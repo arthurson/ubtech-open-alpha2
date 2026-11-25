@@ -234,6 +234,23 @@ public final class DeviceStatus implements SensorEventListener {
     private boolean accelEmaInit = false;
     private long accelEmaAtMs = 0;
 
+    // 跌倒「早期放鬆」專用快速 EMA：alpha 0.5（~100Hz 下時間常數約 2 個 sample ≈ 20ms），
+    // 比 ACCEL_EMA_ALPHA 0.1 嘅 ~100ms 慢濾波快好多，等機身一開始傾就睇到；
+    // 抖動較大，所以只用嚟做早期觸發（要再撐住一小段時間先郁），唔取代 accelSmoothed。
+    private static final float ACCEL_FAST_ALPHA = 0.5f;
+    private final float[] accelFast = new float[3];
+    private boolean accelFastInit = false;
+    private long accelFastAtMs = 0;
+
+    /** 快速平滑加速度 [x,y,z]（m/s²）；未開或讀數過期（&gt; maxAgeMs）回 null。 */
+    public double[] accelFast(long maxAgeMs) {
+        synchronized (accelEma) {
+            if (!accelFastInit) return null;
+            if (android.os.SystemClock.elapsedRealtime() - accelFastAtMs > maxAgeMs) return null;
+            return new double[] {accelFast[0], accelFast[1], accelFast[2]};
+        }
+    }
+
     /** 平滑後加速度 [x,y,z]（m/s²）；sensor 未開或讀數過期（&gt; maxAgeMs）回 null。 */
     public double[] accelSmoothed(long maxAgeMs) {
         synchronized (accelEma) {
@@ -268,7 +285,7 @@ public final class DeviceStatus implements SensorEventListener {
             sensorManager.registerListener(this, accelerometerSensor, SensorManager.SENSOR_DELAY_NORMAL);
         } else {
             sensorManager.unregisterListener(this, accelerometerSensor);
-            synchronized (accelEma) { accelEmaInit = false; }
+            synchronized (accelEma) { accelEmaInit = false; accelFastInit = false; }
         }
         accelerometerEnabled = enabled;
     }
@@ -297,7 +314,18 @@ public final class DeviceStatus implements SensorEventListener {
                     accelEma[i] += ACCEL_EMA_ALPHA * (event.values[i] - accelEma[i]);
                 }
             }
+            if (!accelFastInit) {
+                accelFast[0] = event.values[0];
+                accelFast[1] = event.values[1];
+                accelFast[2] = event.values[2];
+                accelFastInit = true;
+            } else {
+                for (int i = 0; i < 3; i++) {
+                    accelFast[i] += ACCEL_FAST_ALPHA * (event.values[i] - accelFast[i]);
+                }
+            }
             accelEmaAtMs = android.os.SystemClock.elapsedRealtime();
+            accelFastAtMs = accelEmaAtMs;
         }
         // Rate-limited (every ~2s) rather than per-sample: confirms whether the sensor
         // itself is actually delivering events at all, without flooding logcat - a

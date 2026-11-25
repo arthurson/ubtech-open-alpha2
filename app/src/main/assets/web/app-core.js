@@ -489,7 +489,7 @@ const I18N = {
   pol_end_overrun: { zh: "錯過節拍太多（算或送唔切）", en: "too many missed beats (compute/send too slow)" },
 
   // -- Fall recovery (app-level watchdog; independent of a policy session) --
-  fall_toggle_label: { zh: "跌倒後自動起身", en: "Get up automatically after a fall" },
+  fall_toggle_label: { zh: "跌倒時放鬆頭同雙手（雙腳保持上力），並自動起身", en: "On a fall, relax the head and both arms (legs stay powered), then get up automatically" },
   fall_axes_label: { zh: "加速度軸映射", en: "Accelerometer axis mapping" },
 
   tts_heading:           { zh: "語音 / TTS",       en: "Speech / TTS" },

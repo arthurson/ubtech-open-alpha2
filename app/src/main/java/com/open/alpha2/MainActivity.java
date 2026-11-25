@@ -457,7 +457,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         policyCenter = new PolicyCenter(this, ubxPlayer, deviceStatus);
         // 跌倒自己起身看門狗（app 層，獨立於 policy 會話；開關記喺 SharedPreferences，
         // 預設關）。用內建 BackStand／FrontStand 動作，唔使 policy；policyCenter 只用嚟讓路。
-        fallRecoveryCenter = new FallRecoveryCenter(this, deviceStatus, ubxPlayer, actionDirect, policyCenter);
+        fallRecoveryCenter = new FallRecoveryCenter(this, deviceStatus, ubxPlayer, actionDirect, policyCenter, ubxApi);
         // 顏色／人臉追蹤行路跟：跌低要停晒指令、等看門狗起身、起身後自動繼續（行路跟開住時臨時確保看門狗開住，
         // 唔寫偏好設定）；要等 fallRecoveryCenter 起好先掛入。
         if (colorTrackCenter != null) {

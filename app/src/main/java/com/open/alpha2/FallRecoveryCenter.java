@@ -48,7 +48,61 @@ public final class FallRecoveryCenter implements FallMonitor {
     private static final String KEY_MAX = "max_attempts";
     private static final String KEY_AXES = "axes";
 
-    private static final long POLL_MS = 100;
+    /**
+     * 動作本身就會令機身傾角 ≥55° 超過 300ms（按 203 個官方動作逐格 FK 估算，只有「前伸展式」
+     * 1509004889922：跪姿、身體前傾、雙手落地，持續 ≥55° 約 16 秒）：播緊呢啲動作時，看門狗當
+     * busy（保持 DISARMED，唔放鬆、唔起身）；動作完咗要企直 armMs 先重新武裝。
+     */
+    private static final String[] TILT_EXEMPT_ACTIONS = { "1509004889922.ubx" };
+
+    private boolean tiltExemptActionPlaying() {
+        try {
+            if (!ubxPlayer.isPlaying()) return false;
+            String n = ubxPlayer.name();
+            for (String e : TILT_EXEMPT_ACTIONS) {
+                if (e.equals(n)) return true;
+            }
+        } catch (Throwable ignore) {
+            // 查唔到就當冇豁免：寧願照常偵測。
+        }
+        return false;
+    }
+
+    /** 輪詢間隔：早期放鬆要快（detector 用 nowMs 計時，同輪詢頻率無關）。 */
+    private static final long POLL_MS = 25;
+    /**
+     * 早期放鬆：用快速 EMA 嘅傾角 ≥ EARLY_RELAX_TILT_DEG 並撐住 EARLY_RELAX_CONFIRM_MS，
+     * 就喺 detector 確認 FALLEN（55°＋300ms，再加慢 EMA 延遲）之前先卸力。只喺 ARMED 先會觸發
+     * （起身／policy／豁免動作播緊時 detector 唔係 ARMED）。調細會更快保護，但蹲、鞠躬等大幅度
+     * 動作會有誤觸（誤觸＝機身即刻軟腳）；實機測試時按 fall/status 嘅 tiltDeg 調整。
+     */
+    private static final double EARLY_RELAX_TILT_DEG = 60.0;
+    private static final long EARLY_RELAX_CONFIRM_MS = 80;
+    /**
+     * 失重觸發：快速加速度大小 &lt; EARLY_FREEFALL_MS2 撐住 EARLY_FREEFALL_CONFIRM_MS（跌落途中
+     * 機身近乎自由落體，gravityBase 會因為大小唔喺 5–15 而回 null，角度觸發就盲咗）。
+     */
+    private static final double EARLY_FREEFALL_MS2 = 6.0;
+    private static final long EARLY_FREEFALL_CONFIRM_MS = 50;
+    /** 第二／第三輪補放鬆嘅間隔同次數。 */
+    private static final long RERELAX_INTERVAL_MS = 150;
+    private static final int RERELAX_ROUNDS = 2;
+    /** 放鬆幀間隔（ms）；22 顆 × 3ms ≈ 66ms。實機有舵機冇鬆就加大。 */
+    private static final long RELAX_FRAME_GAP_MS = 3;
+    /** 第一輪放鬆之後補發第二輪嘅延遲（防胸板 MCU 丟幀／stop 前最後一格位置指令重新上力）。 */
+    private static final long RERELAX_DELAY_MS = 120;
+    /** 早期放鬆後，如果機身冇跌到 FALLEN（誤觸），最少保持 relaxed 旗標幾耐先清。 */
+    private static final long EARLY_RELAX_HOLD_MS = 2500;
+    /**
+     * 救援：放鬆後（同一次跌倒）機身傾角 ≥ STUCK_TILT_DEG 持續 RESCUE_AFTER_MS，而 detector 又冇
+     * 自己起身（FAILED／側躺未穩／起身後仍然倒／傾角冇夠 FALLEN 門檻），就用傾角方向強行播
+     * BackStand／FrontStand，最多 RESCUE_MAX 次。
+     */
+    private static final double STUCK_TILT_DEG = 50.0;
+    private static final long RESCUE_AFTER_MS = 4000;
+    private static final int RESCUE_MAX = 3;
+    /** 誤觸放鬆（冇跌到 FALLEN）後重新上力嘅移動時間。 */
+    private static final int REENGAGE_MOVE_MS = 400;
     private static final long ACCEL_MAX_AGE_MS = 500;
     /** 起身動作剛開始時 UbxPlayer 可能未咁快 mark playing；呢段時間當佢運行緊，避免誤重試。 */
     private static final long RECOVERY_START_GRACE_MS = 1500;
@@ -58,10 +112,26 @@ public final class FallRecoveryCenter implements FallMonitor {
     private final UbxPlayer ubxPlayer;
     private final ActionDirect actionDirect;
     private final PolicyCenter policyCenter;
+    private final UbxApi ubxApi;
     private final SharedPreferences prefs;
     private final FallRecoveryDetector detector;
 
     private volatile boolean enabled;
+    /** 今次跌倒已經放鬆過頭同雙手舵機（id 1–6、17–20；雙腳唔放鬆）（回到 ARMED／DISARMED 或重新開啟後清除；同一次跌倒只放鬆一次）。 */
+    private volatile boolean relaxed;
+    private volatile long relaxedAtMs = -1;
+    private volatile long rerelaxAtMs = -1;
+    private volatile boolean earlyRelaxed;
+    /** 一次跌倒（由放鬆開始，到企返直武裝／誤觸復位為止）。 */
+    private volatile boolean fallEpisode;
+    private volatile boolean episodeFell;
+    private int rescueTries;
+    private long stuckSinceMs = -1;
+    private long earlyTiltSinceMs = -1;
+    private long earlyFreefallSinceMs = -1;
+    private int rerelaxLeft;
+    private volatile int relaxedServos;
+    private volatile String relaxFailed = "";
     private volatile String axesOverride = "";
     private volatile int recoveries;
     private volatile String lastAction = "";
@@ -76,12 +146,13 @@ public final class FallRecoveryCenter implements FallMonitor {
     private boolean sessionEnabled;
 
     public FallRecoveryCenter(Context context, DeviceStatus deviceStatus, UbxPlayer ubxPlayer,
-                              ActionDirect actionDirect, PolicyCenter policyCenter) {
+                              ActionDirect actionDirect, PolicyCenter policyCenter, UbxApi ubxApi) {
         this.appContext = context.getApplicationContext();
         this.deviceStatus = deviceStatus;
         this.ubxPlayer = ubxPlayer;
         this.actionDirect = actionDirect;
         this.policyCenter = policyCenter;
+        this.ubxApi = ubxApi;
         this.prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
 
         FallRecoveryDetector.Config c = new FallRecoveryDetector.Config();
@@ -158,6 +229,7 @@ public final class FallRecoveryCenter implements FallMonitor {
             recoveries = 0;
             lastError = "";
             lastEvent = "enabled";
+            relaxed = false;
             detector.reset();
             ensureAccel();
             startWorker();
@@ -262,6 +334,9 @@ public final class FallRecoveryCenter implements FallMonitor {
         StringBuilder sb = new StringBuilder("{\"ok\":true");
         sb.append(",\"enabled\":").append(enabled);
         sb.append(",\"walkFollowHolds\":").append(sessionHolds);
+        sb.append(",\"relaxed\":").append(relaxed);
+        sb.append(",\"relaxedServos\":").append(relaxedServos);
+        sb.append(",\"relaxFailed\":\"").append(JsonUtil.esc(relaxFailed)).append('"');
         sb.append(",\"state\":\"").append(detector.state().name()).append('"');
         sb.append(",\"side\":\"").append(JsonUtil.esc(detector.side())).append('"');
         sb.append(",\"tiltDeg\":").append(num(detector.tiltDeg()));
@@ -370,6 +445,8 @@ public final class FallRecoveryCenter implements FallMonitor {
             err = "cannot start " + action + " action";
         }
         if (err == null) {
+            rerelaxAtMs = -1;
+            earlyTiltSinceMs = -1;
             recoveries++;
             recoveryStartedAtMs = SystemClock.elapsedRealtime();
             manualRecovery = !auto;
@@ -385,6 +462,69 @@ public final class FallRecoveryCenter implements FallMonitor {
         }
         publish();
         return err;
+    }
+
+    /**
+     * 跌倒即刻放鬆（保護舵機）：先停晒動作／步態（否則播放緊嘅下一格位置指令會即刻重新上力），
+     * 再對全部舵機卸力。之後 detector 照常等躺穩 dwellMs，由 startGetUpNow() 播 BackStand／
+     * FrontStand 重新上力起身——放鬆同起身係同一次跌倒嘅兩個階段。
+     */
+    /**
+     * UbxPlayer.stop() 會 join 播放線程（最多 2 秒×2），唔可以擋住卸力：先喺背景線程 stop
+     * （佢一開始就 interrupt 播放線程），主線程即刻發放鬆幀；之後再補發幾輪，蓋住 stop 完成前
+     * 播放線程可能多發嘅最後一格位置指令。
+     */
+    private void stopPlayerAsync() {
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    ubxPlayer.stop();
+                } catch (Throwable e) {
+                    Log.w(TAG, "async stop player failed", e);
+                }
+            }
+        }, "FallRelaxStop");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void relaxAfterFall(boolean early) {
+        long t0 = SystemClock.elapsedRealtime();
+        stopPlayerAsync();
+        StringBuilder failed = new StringBuilder();
+        int n = ubxApi.relaxAllServosFast(RELAX_FRAME_GAP_MS, true, failed);
+        long now = SystemClock.elapsedRealtime();
+        relaxedServos = n;
+        relaxFailed = failed.toString();
+        relaxed = true;
+        earlyRelaxed = early;
+        fallEpisode = true;
+        episodeFell = !early;
+        rescueTries = 0;
+        stuckSinceMs = -1;
+        relaxedAtMs = now;
+        rerelaxLeft = RERELAX_ROUNDS;
+        rerelaxAtMs = now + RERELAX_DELAY_MS;
+        lastEvent = (early ? "tilting: servos relaxed early" : "fallen: servos relaxed")
+                + " (" + (now - t0) + "ms)";
+        Log.i(TAG, lastEvent + " relaxed=" + n + " failed=[" + failed + "]");
+        publish();
+    }
+
+    /** 補放鬆：只喺仍然 relaxed 而且冇開始起身嗰陣先補，共 RERELAX_ROUNDS 輪。 */
+    private void rerelaxIfDue(long now) {
+        if (rerelaxAtMs < 0 || now < rerelaxAtMs) return;
+        FallRecoveryDetector.State ds = detector.state();
+        if (!relaxed || rerelaxLeft <= 0 || ds == FallRecoveryDetector.State.RECOVERING
+                || manualRecovery || actionDirect.isPlaying()) {
+            rerelaxAtMs = -1;
+            return;
+        }
+        StringBuilder failed = new StringBuilder();
+        ubxApi.relaxAllServosFast(RELAX_FRAME_GAP_MS, false, failed);
+        rerelaxLeft--;
+        rerelaxAtMs = rerelaxLeft > 0 ? now + RERELAX_INTERVAL_MS : -1;
+        Log.i(TAG, "re-relax done failed=[" + failed + "]");
     }
 
     /** RECOVERING 期間：起身動作係咪仲運行緊（開頭俾少少 grace 等 UbxPlayer mark playing）。 */
@@ -424,6 +564,27 @@ public final class FallRecoveryCenter implements FallMonitor {
                     }
                 }
 
+                // 快速傾角（只用嚟早期放鬆觸發；睇唔到就當冇）。
+                double fastTilt = Double.NaN;
+                double fastMag = Double.NaN;
+                double[] af = deviceStatus.accelFast(ACCEL_MAX_AGE_MS);
+                if (af != null) {
+                    fastMag = Math.sqrt(af[0] * af[0] + af[1] * af[1] + af[2] * af[2]);
+                    try {
+                        int[] pose2 = ubxPlayer.pose();
+                        double fy = 0, fp = 0;
+                        if (pose2 != null && pose2.length >= 20) {
+                            double[] q2 = Alpha2PolicyIo.servoToQ(pose2);
+                            fy = q2[18];
+                            fp = q2[19];
+                        }
+                        double[] gf = Alpha2PolicyIo.gravityBase(af,
+                                Alpha2PolicyIo.parseAxes(effectiveAxes()), fy, fp);
+                        if (gf != null) fastTilt = Math.toDegrees(Alpha2PolicyIo.tiltRad(gf));
+                    } catch (RuntimeException ignore) {
+                        // 讀唔到就唔觸發早期放鬆，照用 detector 慢路徑。
+                    }
+                }
                 boolean policyRunning = policyCenter.policyRunning();
                 // 起身途中如果有 policy 開始控制：放棄今次起身（PolicyCenter 會停咗我哋個動作），
                 // 等 policy 完結、機身企返直先重新武裝。
@@ -442,8 +603,114 @@ public final class FallRecoveryCenter implements FallMonitor {
                 // 起身動作播緊（自動或手動）／有 policy 控制：非 RECOVERING 時 detector 保持
                 // DISARMED，避免搶控制或者手動 fall/recover 之後再自動重複播。
                 boolean busy = actionActive
+                        || tiltExemptActionPlaying()
                         || (policyRunning && detector.state() != FallRecoveryDetector.State.RECOVERING);
                 FallRecoveryDetector.Event ev = detector.update(now, gravity, busy);
+                FallRecoveryDetector.State ds = detector.state();
+                double slowTilt = (gravity != null)
+                        ? Math.toDegrees(Alpha2PolicyIo.tiltRad(gravity)) : Double.NaN;
+                if (fallEpisode && (ds == FallRecoveryDetector.State.FALLEN
+                        || ds == FallRecoveryDetector.State.RECOVERING
+                        || ds == FallRecoveryDetector.State.FAILED)) {
+                    episodeFell = true;
+                }
+                // 結束一次跌倒：企返直武裝（ARMED）；或者 DISARMED 但已經企直（例如 policy／豁免動作令
+                // detector busy）。早期放鬆後如果 EARLY_RELAX_HOLD_MS 都冇跌到 FALLEN（誤觸），手／頭仲
+                // 軟住，要重新上力，否則會「放鬆咗但唔識起身」。
+                if (fallEpisode) {
+                    boolean ended = false;
+                    boolean reengage = false;
+                    boolean upright = !Double.isNaN(slowTilt) && slowTilt < 30.0;
+                    if (ds == FallRecoveryDetector.State.ARMED) {
+                        if (!earlyRelaxed || now - relaxedAtMs >= EARLY_RELAX_HOLD_MS) {
+                            if (episodeFell) {
+                                ended = true;            // 已經起身（getup 動作已重新上力）
+                            } else if (upright) {
+                                ended = true;
+                                reengage = true;         // 誤觸：冇跌過，只係手／頭軟
+                            }
+                        }
+                    } else if (ds == FallRecoveryDetector.State.DISARMED && !manualRecovery
+                            && !actionDirect.isPlaying() && upright
+                            && (episodeFell || now - relaxedAtMs >= EARLY_RELAX_HOLD_MS)) {
+                        ended = true;
+                        reengage = !episodeFell;
+                    }
+                    if (ended) {
+                        relaxed = false;
+                        earlyRelaxed = false;
+                        fallEpisode = false;
+                        episodeFell = false;
+                        rescueTries = 0;
+                        stuckSinceMs = -1;
+                        rerelaxAtMs = -1;
+                        if (reengage) {
+                            int n = ubxApi.reengageRelaxedServos(REENGAGE_MOVE_MS);
+                            lastEvent = "early relax false alarm: servos re-engaged (" + n + ")";
+                            Log.i(TAG, lastEvent);
+                            publish();
+                        }
+                    }
+                }
+                // 救援：放鬆後 detector 冇（或者起身失敗後冇再）自己起身，機身一直倒住。
+                if (fallEpisode && ds != FallRecoveryDetector.State.RECOVERING
+                        && ds != FallRecoveryDetector.State.FALLEN
+                        && !manualRecovery && !policyRunning && !actionDirect.isPlaying()
+                        && !Double.isNaN(slowTilt) && slowTilt >= STUCK_TILT_DEG
+                        && rescueTries < RESCUE_MAX) {
+                    if (stuckSinceMs < 0) stuckSinceMs = now;
+                    if (now - stuckSinceMs >= RESCUE_AFTER_MS) {
+                        stuckSinceMs = now;
+                        String rs = detector.side();
+                        if (rs == null || rs.isEmpty()) rs = Alpha2PolicyIo.lyingKind(gravity);
+                        if (rs == null || rs.isEmpty()) {
+                            // 側躺／未穩：用較闊鬆嘅 |g_x|≥0.5 揀方向。
+                            if (gravity[0] <= -0.5) rs = Alpha2PolicyIo.LYING_BACK;
+                            else if (gravity[0] >= 0.5) rs = Alpha2PolicyIo.LYING_FRONT;
+                            else rs = "";
+                        }
+                        if (!rs.isEmpty()) {
+                            rescueTries++;
+                            String err = startGetUpNow(rs, false);
+                            lastEvent = "rescue get-up " + rescueTries + "/" + RESCUE_MAX
+                                    + " (" + rs + ")" + (err == null ? "" : " failed: " + err);
+                            Log.i(TAG, lastEvent + " tilt=" + num(slowTilt));
+                            publish();
+                        }
+                    }
+                } else {
+                    stuckSinceMs = -1;
+                }
+                // 早期放鬆：detector 仲 ARMED（企直武裝過、冇起身／policy／豁免動作）先會試。
+                // 兩個條件任何一個撐夠時間就卸力：絕對傾角、失重。
+                if (ds == FallRecoveryDetector.State.ARMED && !relaxed) {
+                    boolean byTilt = !Double.isNaN(fastTilt) && fastTilt >= EARLY_RELAX_TILT_DEG;
+                    boolean byFree = !Double.isNaN(fastMag) && fastMag < EARLY_FREEFALL_MS2;
+                    earlyTiltSinceMs = byTilt ? (earlyTiltSinceMs < 0 ? now : earlyTiltSinceMs) : -1;
+                    earlyFreefallSinceMs = byFree ? (earlyFreefallSinceMs < 0 ? now : earlyFreefallSinceMs) : -1;
+                    String why = null;
+                    if (earlyTiltSinceMs >= 0 && now - earlyTiltSinceMs >= EARLY_RELAX_CONFIRM_MS) {
+                        why = "tilt " + num(fastTilt) + "deg";
+                    } else if (earlyFreefallSinceMs >= 0 && now - earlyFreefallSinceMs >= EARLY_FREEFALL_CONFIRM_MS) {
+                        why = "freefall |a|=" + num(fastMag);
+                    }
+                    if (why != null) {
+                        earlyTiltSinceMs = -1;
+                        earlyFreefallSinceMs = -1;
+                        Log.i(TAG, "early relax trigger: " + why);
+                        relaxAfterFall(true);
+                    }
+                } else {
+                    earlyTiltSinceMs = -1;
+                    earlyFreefallSinceMs = -1;
+                }
+                if (!relaxed && ds == FallRecoveryDetector.State.FALLEN) {
+                    // 慢路徑保底：確認跌倒仲未放鬆過就即刻放鬆；起身動作由下面照舊播。
+                    relaxAfterFall(false);
+                } else if (relaxed && ds == FallRecoveryDetector.State.FALLEN && earlyRelaxed) {
+                    earlyRelaxed = false;  // 已經確認跌倒，之後照正常 FALLEN 流程
+                }
+                rerelaxIfDue(now);
                 if (ev == FallRecoveryDetector.Event.START_RECOVERY) {
                     String side = detector.side();
                     String err = startGetUpNow(side, true);

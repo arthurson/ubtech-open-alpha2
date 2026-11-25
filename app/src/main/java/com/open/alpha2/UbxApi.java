@@ -136,6 +136,70 @@ public final class UbxApi {
         return HttpServer.ApiResponse.ok(sb.toString());
     }
 
+    /**
+     * 放鬆（跌倒用，只限 ChestQuery.RELAX_IDS＝頭／雙手）：對每顆名單內嘅舵機打一發 cmd6（firmware 行為：讀會令該顆脫力），
+     * <b>唔寫返位置、唔改啟用 mask</b>。之後任何新嘅位置指令（動作／步態／IK）都會重新上力，
+     * 所以呼叫方要先停晒播放緊嘅動作。單顆 150ms timeout、失敗重試一次（跌倒要快，唔用
+     * readServoAbsLive 嘅 3×250ms）。
+     *
+     * @param failedOut 收集放鬆失敗嘅 id（CSV）
+     * @return 成功放鬆嘅舵機數量
+     */
+    public int relaxAllServos(StringBuilder failedOut) {
+        int ok = 0;
+        for (int id = 1; id <= ServoEnableMask.COUNT; id++) {
+            if (!ChestQuery.isRelaxId(id)) continue;   // 腳唔放鬆
+            if (!ServoEnableMask.isEnabled(id)) continue;
+            Integer angle = (chestQuery == null) ? null : chestQuery.queryServoAbsAngle(id, 150);
+            if (angle == null && chestQuery != null && !Thread.currentThread().isInterrupted()) {
+                angle = chestQuery.queryServoAbsAngle(id, 150);
+            }
+            if (angle != null) {
+                ok++;
+            } else {
+                if (failedOut.length() > 0) failedOut.append(',');
+                failedOut.append(id);
+            }
+        }
+        Log.i(TAG, "relaxAllServos: relaxed=" + ok + " failed=[" + failedOut + "]");
+        return ok;
+    }
+
+    /**
+     * 跌倒用嘅快速放鬆（頭／雙手）：唔等回覆（見 {@link ChestQuery#relaxAllNoWait}）。
+     * 發唔到（胸板未 ready／chestQuery 冇）就退返去慢但有確認嘅 {@link #relaxAllServos}。
+     * 回傳發出放鬆幀嘅舵機數。
+     */
+    public int relaxAllServosFast(long gapMs, boolean tryBroadcast, StringBuilder failedOut) {
+        int n = (chestQuery == null) ? 0 : chestQuery.relaxAllNoWait(gapMs, tryBroadcast, failedOut);
+        if (n > 0) {
+            Log.i(TAG, "relaxAllServosFast: sent=" + n + " failed=[" + failedOut + "]");
+            return n;
+        }
+        failedOut.setLength(0);
+        return relaxAllServos(failedOut);
+    }
+
+    /**
+     * 誤觸放鬆之後重新上力：將放鬆咗嘅舵機（ChestQuery.RELAX_IDS＝頭／雙手）打返去最後一次命令位姿。
+     * 位姿未知就唔郁（回 0）。
+     *
+     * @param timeMs 移返去嘅時間（毫秒）；放鬆咗嘅手可能掉低咗，唔好用太短
+     * @return 成功發出嘅舵機數量
+     */
+    public int reengageRelaxedServos(int timeMs) {
+        int[] pose = ubxPlayer.pose();
+        if (pose == null || pose.length < 20) return 0;
+        int n = 0;
+        for (int id : ChestQuery.RELAX_IDS) {
+            if (id < 1 || id > pose.length || !ServoEnableMask.isEnabled(id)) continue;
+            if (servoSendOneCode(id, pose[id - 1], timeMs)
+                    == UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED) n++;
+        }
+        Log.i(TAG, "reengageRelaxedServos: sent=" + n);
+        return n;
+    }
+
     private static HttpServer.ApiResponse servoDisabledResponse(int id) {
         return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"servo_disabled\",\"id\":" + id + "}");
     }

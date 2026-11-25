@@ -3,7 +3,7 @@
   "info": {
     "title": "Open Alpha2 API",
     "description": "`com.open.alpha2` 裝在 UBTECH Alpha2 機械人 (Android 5.1.1, API 22) 上的本地控制面板 HTTP + WebSocket API。\n依 `MainActivity handleApi()` / `HttpServer` 反向生成，\n覆蓋機械人全部本機能力（原 17 個 AIDL interface 功能，現經直驅實現），加上獨立的 system/xiaozhi/stream/upload 命名空間。\n預設由 `HttpServer.PORT = 8888` 以純 HTTP 提供 (`http://<robot-ip>:8888/`)，同 WiFi 任何瀏覽器可直接訪問。\n所有 `/api/*` 回應皆為 `application/json; charset=utf-8` 的 `{ok: boolean, ...}` 形狀，失敗時帶 `error` 欄位。401 一律附 `WWW-Authenticate: Bearer realm=\"panel\"`。\n即時事件 (觸摸/ASR/電池/跌落/PIR 等) 經 `GET /ws` (RFC6455 WebSocket) 推送，非輪詢。\n實驗 tab 管理面板 token (`/api/system/auth/*`，見 PanelAuth.java)：預設啟用——首次啟動自動產生 token 並顯示於機身畫面（用戶主動清除＝停用，重啟後不會自動重新啟用）； 啟用後成個面板上鎖——全部 `/api/*`（含讀操作、其他分頁、Blockly）、全部 `/upload/*`、 `/stream/*` 同 `/ws` 要帶認證（`Authorization: Bearer <token>` 主；設不到 header 的 `<img>`／WebSocket 用 `?panel_token=` fallback），缺／錯回 401；淨 `system/auth/*` （解鎖入口）同靜態頁開放。Token 記喺瀏覽器 localStorage（同一個面板地址跨 tab 共用）。 舊 `?token=` 別名已移除（同小智 ota `token` 撞名），curl 請用 `-H \"Authorization: Bearer ...\"` 或 `?panel_token=`。\n",
-    "version": "beta 8.4",
+    "version": "beta 8.5",
     "contact": {
       "name": "Open Alpha2",
       "url": "https://github.com/arthurson/ubtech-open-alpha2"
@@ -137,7 +137,7 @@
                 },
                 "example": {
                   "ok": true,
-                  "appVersion": "beta 8.4",
+                  "appVersion": "beta 8.5",
                   "chestAvailable": true,
                   "headerAvailable": true,
                   "androidTtsReady": true
@@ -2894,7 +2894,7 @@
           "fall"
         ],
         "summary": "設定跌倒自己起身（開關／躺穩時間／嘗試次數／加速度軸）",
-        "description": "全部參數均為選填，未傳入則保持現值。on=true 時，若加速度計尚未開啟，會自動開啟。dwell_ms 範圍 500–10000（預設 1500，用於過濾跌落途中的過渡姿勢）；max_attempts 範圍 1–5（預設 2）；axes 留空則使用 -y+x+z（sensor y 為前後方向：+y 為趴住，對應 FrontStand；-y 為仰躺，對應 BackStand），否則格式須為 +x+y+z。起身使用內建的 BackStand／FrontStand 動作，無需 ONNX policy。開啟狀態保存於 SharedPreferences，app 或機械人重啟後仍然有效。",
+        "description": "全部參數均為選填，未傳入則保持現值。on=true 時，若加速度計尚未開啟，會自動開啟。dwell_ms 範圍 500–10000（預設 1500，用於過濾跌落途中的過渡姿勢）；max_attempts 範圍 1–5（預設 2）；axes 留空則使用 -y+x+z（sensor y 為前後方向：+y 為趴住，對應 FrontStand；-y 為仰躺，對應 BackStand），否則格式須為 +x+y+z。跌倒確認（FALLEN）時會先停晒動作／步態並放鬆全部舵機（逐顆 cmd6 脫力，保護舵機），躺穩 dwell_ms 後再用內建的 BackStand／FrontStand 動作重新上力起身，無需 ONNX policy。開啟狀態保存於 SharedPreferences，app 或機械人重啟後仍然有效。",
         "parameters": [
           {
             "name": "on",
@@ -15697,6 +15697,18 @@
           "walkFollowHolds": {
             "type": "integer",
             "description": "行走跟隨（顏色／人臉追蹤）臨時要求開住看門狗嘅計數（>0＝有行走跟隨用緊；唔寫偏好設定，全部放手後如果偏好冇開就自動關返）"
+          },
+          "relaxed": {
+            "type": "boolean",
+            "description": "今次跌倒已經放鬆過頭同雙手舵機（id 1–6、17–20；雙腳唔放鬆）（回到 ARMED／DISARMED 或重新開啟後清除；同一次跌倒只放鬆一次）"
+          },
+          "relaxedServos": {
+            "type": "integer",
+            "description": "最近一次跌倒發出放鬆指令嘅舵機數量（頭／雙手；快速路徑唔等回覆，所以係發出數量，唔代表已確認脫力）"
+          },
+          "relaxFailed": {
+            "type": "string",
+            "description": "最近一次跌倒放鬆指令發送失敗嘅舵機 id（CSV）；空字串＝全部已發出"
           },
           "state": {
             "type": "string",

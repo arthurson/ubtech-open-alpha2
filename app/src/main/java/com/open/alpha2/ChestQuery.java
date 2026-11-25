@@ -69,6 +69,26 @@ public final class ChestQuery {
     private volatile CountDownLatch absAngleLatch;
     private volatile int absAngleExpectId = -1;
     private volatile Integer absAngleValue = null;
+    // relaxAllNoWait 發完就走、唔等回覆：喺呢個時間點之前到嘅 cmd6 回覆幀照樣認領並丟棄
+    //（elapsedRealtime），免得落去舊版本 fallback 被誤食。
+    private volatile long absAngleDrainUntilMs = 0;
+    /**
+     * cmd6 廣播 id 試驗值：-1＝關（預設，逐顆發）。實機用 debug/serial/send 試過
+     * f8 8f 08 00 00 06 <id> <sum> ed（id=0x00 sum=0e／0xFE sum=0c／0xFF sum=0d），
+     * 確認全身舵機都脫力先填入嚟（0–255）。
+     */
+    static final int RELAX_BROADCAST_ID = -1;
+    /**
+     * 跌倒時只放鬆呢啲舵機：右臂 1/2/3、左臂 4/5/6、右指 17、左指 18、頭 19/20；
+     * 雙腳（7–16）唔放鬆，保持上力。因為廣播會連腳一齊鬆，所以只要呢個名單唔係全部，
+     * 廣播就自動唔用。要改放鬆範圍就改呢個陣列。
+     */
+    static final int[] RELAX_IDS = {1, 2, 3, 4, 5, 6, 17, 18, 19, 20};
+
+    static boolean isRelaxId(int id) {
+        for (int r : RELAX_IDS) if (r == id) return true;
+        return false;
+    }
     // 單舵機回讀角度 (cmd 23 / 0x17) latch。PC 工具「讀角度 6」同款問法
     // （官方 flag 在 0x06／0x17 之間切，問法同 0x06 鏡像）：查詢
     // f8 8f 08 00 00 17 <id> <sum> ed；預期回覆
@@ -172,6 +192,11 @@ public final class ChestQuery {
                 }
             }
             return false;
+        }
+        // relaxAllNoWait 嘅回覆：冇人等，直接吞咗（見 absAngleDrainUntilMs）。
+        if (absAngleLatch == null && plen >= 5 && payload[0] == 6
+                && android.os.SystemClock.elapsedRealtime() < absAngleDrainUntilMs) {
+            return true;
         }
         // 絕對角度回覆 latch (cmd 6)。只認領等待中那顆 id，
         // 其他交還（return false），免得 20 連讀時食錯幀。注意放在版本
@@ -711,6 +736,75 @@ public final class ChestQuery {
         } finally {
             absAngleLatch = null;
         }
+    }
+
+    /**
+     * 跌倒專用快速放鬆：對每顆啟用中嘅舵機發一發 cmd6（firmware 行為：讀會令該顆脫力），
+     * <b>唔等回覆</b>、唔攞 servoQueryLock，只喺幀與幀之間留 {@code gapMs} 畀胸板 MCU 消化。
+     * 舊 relaxAllServos 逐顆阻塞等回覆（每顆最多 150ms＋重試 150ms），最壞要幾秒；呢個版本
+     * 理論上 22 顆 × gapMs 就夠。回傳成功寫出嘅幀數（只代表有發出去，唔代表舵機已確認脫力——
+     * 所以呼叫方會再補發一輪）。唔可以喺主 thread 叫（會 sleep）。
+     *
+     * @param gapMs 幀間隔（毫秒，0＝連發）；實機如果見到有舵機冇鬆，加大呢個值。
+     * @param failedOut 收集 sendRaw 失敗嘅 id（CSV）
+     */
+    public int relaxAllNoWait(long gapMs, boolean tryBroadcast, StringBuilder failedOut) {
+        if (!chestReady()) {
+            Log.w(TAG, "relaxAllNoWait: chest not ready");
+            return 0;
+        }
+        absAngleDrainUntilMs = android.os.SystemClock.elapsedRealtime() + 1000;
+        // 實驗：一幀廣播放鬆全部（repo／文件冇任何廣播 id 嘅記載，要實機驗證先打開）。
+        if (tryBroadcast && RELAX_BROADCAST_ID >= 0
+                && RELAX_IDS.length >= com.ubtechinc.alpha.hardware.ServoEnableMask.COUNT) {
+            try {
+                int sum = (8 + 6 + RELAX_BROADCAST_ID) & 0xFF;
+                byte[] frame = new byte[]{(byte) 0xF8, (byte) 0x8F, 0x08, 0x00, 0x00,
+                        0x06, (byte) RELAX_BROADCAST_ID, (byte) sum, (byte) 0xED};
+                if (HardwareDirectManager.get(appContext).chest().sendRaw(frame)) {
+                    absAngleDrainUntilMs = android.os.SystemClock.elapsedRealtime() + 500;
+                    Log.i(TAG, "relaxAllNoWait: broadcast cmd6 id=" + RELAX_BROADCAST_ID);
+                    int n = 0;
+                    for (int id = 1; id <= com.ubtechinc.alpha.hardware.ServoEnableMask.COUNT; id++) {
+                        if (com.ubtechinc.alpha.hardware.ServoEnableMask.isEnabled(id)) n++;
+                    }
+                    return n;  // 第二輪（逐顆）會補發確認
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "relaxAllNoWait broadcast failed, fall back to per-servo", e);
+            }
+        }
+        int sent = 0;
+        for (int id = 1; id <= com.ubtechinc.alpha.hardware.ServoEnableMask.COUNT; id++) {
+            if (!isRelaxId(id)) continue;
+            if (!com.ubtechinc.alpha.hardware.ServoEnableMask.isEnabled(id)) continue;
+            boolean ok;
+            try {
+                int sum = (8 + 6 + id) & 0xFF;
+                byte[] frame = new byte[]{(byte) 0xF8, (byte) 0x8F, 0x08, 0x00, 0x00,
+                        0x06, (byte) id, (byte) sum, (byte) 0xED};
+                ok = HardwareDirectManager.get(appContext).chest().sendRaw(frame);
+            } catch (Exception e) {
+                Log.w(TAG, "relaxAllNoWait send failed id=" + id, e);
+                ok = false;
+            }
+            if (ok) {
+                sent++;
+            } else {
+                if (failedOut.length() > 0) failedOut.append(',');
+                failedOut.append(id);
+            }
+            if (gapMs > 0) {
+                try {
+                    Thread.sleep(gapMs);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        absAngleDrainUntilMs = android.os.SystemClock.elapsedRealtime() + 500;
+        return sent;
     }
 
     /**

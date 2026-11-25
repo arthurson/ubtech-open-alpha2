@@ -21,6 +21,12 @@ function fallApplyStatus(res) {
   if (!res || !res.ok) return;
   const el = fallEl("fallEnabled");
   if (el && !!el.checked !== !!res.enabled) el.checked = !!res.enabled;
+  const hint = fallEl("fallHint");
+  if (hint && res.relaxed) {
+    hint.textContent = "🪫 " + (res.relaxedServos || 0) + " 顆舵機（頭／雙手）已發出放鬆" + (res.relaxFailed ? "（失敗 id：" + res.relaxFailed + "）" : "");
+  } else if (hint && hint.textContent.indexOf("🪫") === 0) {
+    hint.textContent = "";
+  }
   fallApplyAxes(res.axes);
   if (res.axes) fallAxesPrev = res.axes;
 }
