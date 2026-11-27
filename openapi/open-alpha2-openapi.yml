@@ -9196,6 +9196,7 @@ components:
           enum: [stand, walk]
         obsDim:
           type: integer
+          description: 觀測維度：43（stand）｜65（walk、getup）｜68 或 74（unified；74＝68 ＋ 加速度計 block：[68:71] 原始比力 g、[71:74] 上一步嘅比力）
           description: 43（stand）或 65（walk，殘差＋ref）
         controlHz:
           type: number
@@ -9347,6 +9348,10 @@ components:
                 items:
                   type: number
                 description: 統一格式 walk：速度指令上限 [vx m/s, vy m/s, wz rad/s]（manifest cmd_max）
+              defaultPose:
+                type: string
+                enum: [zero, init]
+                description: 統一格式訓練用嘅預設姿勢 q_default（manifest default_pose）：zero＝全部關節 0（rl/alpha2_env.py；統一格式缺省），init＝官方開機姿勢。obs[0:20]、stand／walk 殘差基準同 obs[48:68] 都以佢為準；統一 stand／walk 起步前會先零殘差擺去呢個姿勢。
               obsDim:
                 type: integer
               controlHz:

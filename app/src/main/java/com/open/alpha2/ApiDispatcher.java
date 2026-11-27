@@ -56,6 +56,7 @@ public final class ApiDispatcher {
     private final GrammarCenter grammarCenter;
     private final UbxPlayer ubxPlayer;
     private final MusicController musicController;
+    private final YouTubeMusicController youTubeMusic;
     private final LocalAlpha2Services localServices;
     // servo/sonar 直調這裡 (放最尾，慣例)。
     private final SonarCenter sonarCenter;
@@ -98,6 +99,7 @@ public final class ApiDispatcher {
         this.grammarCenter = grammarCenter;
         this.ubxPlayer = ubxPlayer;
         this.musicController = musicController;
+        this.youTubeMusic = new YouTubeMusicController(context, audioCenter);
         this.localServices = localServices;
         this.sonarCenter = sonarCenter;
         this.actionsPackController = actionsPackController;
@@ -692,6 +694,29 @@ public final class ApiDispatcher {
             case "audio/local_music/resume":
                 return audioCenter.localMusicResume();
 
+            // -- YouTube Music (免登入 InnerTube search/player；播放重用同一個
+            // currentMusicPlayer，所以 status/seek/pause/resume/spectrum/EQ 全部
+            // 照用 audio/local_music/*。解析＋loopback proxy 在
+            // YouTubeMusicController，這裡只做薄 delegate。) --
+            case "audio/youtube/search":
+                return youTubeMusic.searchResponse(query);
+            case "audio/youtube/browse":
+                return youTubeMusic.browseResponse(query);
+            case "audio/youtube/settings":
+                return youTubeMusic.settingsResponse();
+            case "audio/youtube/settings/set":
+                return youTubeMusic.settingsSetResponse(query);
+            case "audio/youtube/play":
+                return youTubeMusic.playResponse(query);
+            case "audio/youtube/download":
+                return youTubeMusic.downloadResponse(query);
+            case "audio/youtube/download/status":
+                return youTubeMusic.downloadStatusResponse();
+            case "audio/youtube/stop":
+                return audioCenter.localMusicStop();
+            case "audio/youtube/status":
+                return audioCenter.localMusicStatus();
+
             case "audio/local_music/filler_action/get":
                 return audioCenter.fillerActionGet();
             case "audio/local_music/filler_action/set":
@@ -1012,6 +1037,14 @@ public final class ApiDispatcher {
                 return ubxApi.ubxStatusResponse();
             default:
                 return unknown("direct", path);
+        }
+    }
+
+    /** Activity 收工：關掉 YouTube audio proxy 的 loopback server／worker threads。 */
+    public void shutdown() {
+        try {
+            youTubeMusic.shutdown();
+        } catch (Throwable ignored) {
         }
     }
 

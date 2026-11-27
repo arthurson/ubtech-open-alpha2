@@ -144,6 +144,7 @@ public final class PolicyCenter {
         m.holdS = o.optDouble("hold_s", m.holdS);
         m.then = o.optString("then", "");
         m.gaitPeriodS = o.optDouble("gait_period_s", m.gaitPeriodS);
+        m.defaultPose = o.optString("default_pose", "");
         JSONArray cm = o.optJSONArray("cmd_max");
         if (cm != null) {
             m.cmdMax = new double[cm.length()];
@@ -309,6 +310,10 @@ public final class PolicyCenter {
         if (m.isUnified()) {
             c.unified = true;
             c.task = m.effectiveTask();
+            c.zeroDefault = m.zeroDefault();
+            c.accelObs = m.accelObs();   // obs 74：統一 obs ＋ 加速度計 block
+            // 統一 stand／walk：起步前先由開機姿勢擺去基準姿勢（零位）；ref 類 task 由 ref 第 0 格處理（get-up 自己有 settle，walk_ref 由 ref 開頭帶動）。
+            c.settleToBase = !"walk_ref".equals(c.task) && m.lyingSide().isEmpty();
             c.gaitPeriodS = m.gaitPeriodS;
             c.cmdMax = m.cmdMax.clone();
         }
@@ -935,6 +940,7 @@ public final class PolicyCenter {
                 sb.append(",\"then\":\"").append(JsonUtil.esc(bm.then)).append('"');
                 if (bm.isUnified()) {
                     sb.append(",\"cmdMax\":[").append(bm.cmdMax[0]).append(',').append(bm.cmdMax[1]).append(',').append(bm.cmdMax[2]).append(']');
+                    sb.append(",\"defaultPose\":\"").append(bm.effectiveDefaultPose()).append('"');
                 }
                 sb.append(",\"controlHz\":").append(bm.controlHz).append(",\"periodMs\":").append(bm.periodMs());
                 sb.append(",\"actScale\":").append(bm.actScale);

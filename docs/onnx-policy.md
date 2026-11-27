@@ -197,25 +197,57 @@ plays the built-in `BackStand` (lying on its back) / `FrontStand` (face down) ac
 * **Caveats**: the accelerometer axis mapping and the Neuron BackStand/FrontStand actions
   are unverified on hardware. Keep the robot supported/harnessed. Off by default.
 
-## Unified format (obs 68, `action` + `delta`, velocity command) — `obs: "unified"`
+## Unified format (obs 74 or 68, `action` + `delta`, velocity command) — `obs: "unified"`
 
 Policies trained by the current `ubtech-alpha2-urdf` `rl/alpha2_env.py` (all tasks share one layout, control
-step `CTRL_DT` = 0.1 s). The runtime builds exactly the vector the web player builds:
+step `CTRL_DT` = **0.2 s** = the robot's stable floor, so no `fast` is needed). The runtime builds exactly the
+vector the web player builds:
 
 | obs | meaning |
 |---|---|
-| `[0:20]` | joint position − q_default (rad) |
+| `[0:20]` | commanded joint pose (dead reckoning, whole degrees) − q_default (rad) |
 | `[20:40]` | previous **action** output (−1..1) |
-| `[40:43]` | gravity direction in the base frame |
+| `[40:43]` | gravity direction in the base frame (= the normalised accelerometer reading) |
 | `[43:46]` | velocity command (vx m/s forward, vy m/s left, wz rad/s CCW); zeros unless task `walk` |
 | `[46:48]` | phase: `stand`/`walk` = sin, cos of a free-running clock (`gait_period_s`, default 1 s); `walk_ref` = sin, cos of the reference loop (0, 0 before the loop starts); get-up = `[min(t/T,1), 1 once t ≥ T]` |
 | `[48:68]` | base target − q_default (0 for stand/walk; reference − q_default for `walk_ref`/get-up) |
+| `[68:71]` | **accelerometer** (74-dim policies only): the raw specific force in g, **not normalised**, base frame, same sign as the gravity direction (upright and still = (0, 0, −1)); its length is 1 g only at rest, so it carries the impacts and sway of walking |
+| `[71:74]` | the same accelerometer reading one control step (200 ms) earlier (74-dim policies only): the change between the two is the tilt rate the policy otherwise cannot see |
+
+`obs_dim` is **74** for policies trained by the current `rl/alpha2_env.py` and **68** for older ones (the first 68 entries are identical,
+so both run; the manifest `obs_dim` and the ONNX input size must agree). The accelerometer block is built exactly like the gravity
+direction (`Alpha2PolicyIo.accelBase`: sensor → head axes `accel_axes`, `−a/9.81`, rotated through the *commanded* head angles) but not
+normalised; an invalid sample (|a| outside 5–15 m/s², e.g. an impact) keeps the previous value. A single accelerometer cannot tell tilt from
+linear acceleration, so the block adds the *length* of the reading and, through the one-step history, the *rate of change* of tilt — which
+is what a balance controller was missing — not a separate acceleration measurement. Training simulates the same sensor (a MuJoCo
+accelerometer on the head, one sample per control step) with mounting rotation, bias and noise randomised; the mounting axes and the
+simulated impacts are not calibrated against the robot yet.
 
 The ONNX has **two outputs**: `action` (goes back into obs) and `delta` (= `SCALE`·action, rad). Target =
-`q_default + obs[48:68] + delta` (clamped to the servo limits). Tasks (`task` in the manifest, also the roles):
+`q_default + obs[48:68] + delta` (rounded to whole servo degrees, clamped to the servo limits and to the speed envelope). Tasks (`task` in the manifest, also the roles):
 `stand`, `walk` (velocity command), `walk_ref`, `getup_back`, `getup_front`. Get-up keeps the behaviour described
 above (lying check, settle, `then`, fall guard suspended while the reference plays); `T = ceil((len−1)·dt/CTRL_DT)+1`
 control steps.
+
+**`q_default` is the ZERO pose (all joints 0: arms down, legs straight) for every unified policy** — that is what
+`rl/alpha2_env.py` trains around — **not** the official boot stance (arms out, hips/knees flexed) that the legacy
+43/65 formats use. The manifest field `default_pose` (`zero`|`init`; `pack` copies it from `meta.json`, default
+`zero` for unified; legacy formats are always `init`, `zero` is rejected for them) selects it; the status shows
+`defaultPose`. Because the robot boots in the boot stance, a unified `stand`/`walk` policy first holds **zero residual**
+until the robot has moved to the zero pose (speed-limited, then one more step for the servos to arrive) and only then
+runs the policy; `walk_ref` starts from reference frame 0 and get-up has its own settle phase, as before.
+
+**Plant model the policy is trained against** (`rl/alpha2_env.py`; the JS players and this runtime must agree, checked by
+`rl/dump_parity.py` + `web/tools/test-policy.mjs` and `scripts/test-policy.py`):
+
+* the target is rounded to whole servo degrees, clamped to the joint range, and limited to `floor(300°/s · move_ms)`
+  (63° at 200 ms) away from the previous *command*; `obs[0:20]` is that commanded pose (no read-back exists);
+* the servo moves linearly from where it is to the new command over `move_ms = 1.05 × period`, then holds
+  (so at 200 ms the move is 95 % done when the next command arrives);
+* training randomises servo zero error (±3°), per-servo stiffness, per-body mass, the base centre of mass, command
+  latency 0–50 ms (+ jitter), friction, push forces and the head-accelerometer gravity estimate (noise, smoothing,
+  linear acceleration). Policies without `plant.version = 2` in `meta.json` were trained against the older step-target /
+  100 ms simulator; `pack` warns about them.
 
 ```bash
 python3 scripts/policy_tool.py pack --obs unified --meta <run>/meta.json --onnx <run>/policy.onnx \
@@ -231,13 +263,20 @@ curl -X POST 'http://<robot>:8888/api/policy/command?vx=0.05&vy=0&wz=0.2'   # ke
   Other tasks ignore it.
 * **Selftest** checks both outputs against onnxruntime; the on-device inference supports multi-output graphs
   (the output named `action` is primary).
-* **Speed envelope**: a full-scale step is `SCALE` rad per 100 ms (stand 0.3 → ~170°/s, walk 0.5 → ~270°/s), so
+* **Speed envelope**: a full-scale step is `SCALE` rad per 210 ms move (stand 0.3 → ~82°/s, walk 0.5 → ~136°/s), so
   `pack` raises `max_speed_dps` for unified stand/walk policies (cap 300) instead of the 90°/s default, which
   would clip steps the policy was trained to make. If it prints a warning, the policy asks for more than the
   protocol allows.
-* **Timing**: 100 ms is below the 200 ms stable floor, so a real run needs `fast=true` (experimental) — or run
-  with `period_ms=200` (out-of-distribution, but it needs no `fast`). With a period override the free-running
-  gait clock and the reference advance in **real time**, only the decision rate changes.
+* **Timing**: unified policies are trained at 200 ms, which is the stable floor: no `fast` needed. Policies trained at a
+  faster `ctrl_dt` (older runs: 100 ms) still need `fast=true` (experimental) or `period_ms=200` (out-of-distribution).
+  With a period override the free-running gait clock and the reference advance in **real time**, only the decision
+  rate changes.
+* **Get-up references**: the lying side comes from the task (`getup_back`/`getup_front`, so the lying check and the
+  player use it); `ref.json` is only the residual baseline and may be either official stand-up action (`FrontStand` or
+  `BackStand`) or your own — `pack --task getup_front --ref backstand.json` is accepted and prints a note, because a
+  cross reference does not stand up on its own in the simulator and the policy has to learn the difference. The
+  `ubtech-alpha2-urdf` README records `FrontStand` as falling on the real robot: a residual policy can differ from it,
+  but simulator success does not by itself prove success on the robot (`pack` prints a note for a FrontStand reference).
 * Legacy 43/65 formats (`obs: stand|walk|getup`) keep working side by side, including in the same preload bank.
 
 ## Pipeline (command line)
@@ -277,7 +316,8 @@ a real run is refused unless both pass.
 | action | 20, clipped to [-1, 1] | 20, clipped to [-1, 1] |
 | target | `q0 + act_scale·a` | `ref_q + act_scale·a` |
 
-* Joint order = servo ID 1..20. `servo° = degrees(q) + servo_at_q0`; `q0` = official boot stance.
+* Joint order = servo ID 1..20. `servo° = degrees(q) + servo_at_q0`; `q0` = official boot stance for the legacy
+  formats, the zero pose for unified policies (see `default_pose`).
   Constants live in `Alpha2PolicyIo` and are cross-checked against `config/servo_map.yaml` by
   `scripts/test-policy.py --urdf-repo <path>`.
 * Gravity direction: upright = (0,0,−1), derived from the head accelerometer through the head joints
@@ -286,7 +326,8 @@ a real run is refused unless both pass.
 * Normalization must be inside the ONNX graph; the runtime never normalizes.
 
 `manifest.json` (schema 1): `name, obs, obs_dim, action_dim, act_scale, control_hz, move_overlap,
-accel_axes, ref, max_speed_dps, max_run_s, lease_ms, tilt_limit_deg, onnx_sha256, notes`.
+accel_axes, ref, max_speed_dps, max_run_s, lease_ms, tilt_limit_deg, onnx_sha256, notes`; unified policies add
+`task, gait_period_s, cmd_max, default_pose`.
 
 ## Limits you must know about
 

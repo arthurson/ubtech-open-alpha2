@@ -65,9 +65,9 @@ public final class AudioCenter {
     // (獨立一個 field, 不共用 currentRingtonePlayer, 因為兩者應該可以互不影響地
     // 各自停止/播放, 例如播放音樂期間都可以獨立播放一個系統提示音), 同樣用
     // STREAM_MUSIC + prepareAsync() + 播完自動 release()。
-    private static final java.io.File LOCAL_MUSIC_DIR = new java.io.File("/mnt/internal_sd/music");
+    static final java.io.File LOCAL_MUSIC_DIR = new java.io.File("/mnt/internal_sd/music");
     private static final java.util.Set<String> LOCAL_MUSIC_EXTENSIONS = new java.util.HashSet<>(
-            java.util.Arrays.asList("mp3", "wav", "ogg", "m4a", "flac"));
+            java.util.Arrays.asList("mp3", "wav", "ogg", "m4a", "flac", "mp4", "webm"));
 
     private android.media.MediaPlayer currentMusicPlayer;
 
@@ -77,6 +77,15 @@ public final class AudioCenter {
      *  currentMusicPlayer 就夠了, 這個 field 只是為了讓 UI 不用自己另外記住選了
      *  哪個檔名。*/
     private volatile String currentMusicTrackName;
+
+    /** 目前 currentMusicPlayer 的來源："local"（/mnt/internal_sd/music/）或
+     *  "youtube"（YouTube Music 經 InnerTube 解析）。null = 沒有載入任何東西。
+     *  純粹給 audio/local_music/status 回給前端，讓音樂 tab 可以顯示來源／
+     *  高亮 YouTube 搜尋結果；播放邏輯本身兩者共用同一個 MediaPlayer。 */
+    private volatile String currentMusicSource;
+
+    /** 目前 YouTube 播放的 videoId（source=="youtube" 時有效）；local 播放時 null。 */
+    private volatile String currentYouTubeVideoId;
 
     /** 明確停止世代號：經 public stopLocalMusicPlayback() 停親（pad 94 總停鍵、
      *  audio/local_music/stop、語音/MCP stop、轉電台前清場……）即 +1；自然播完
@@ -1205,6 +1214,8 @@ public final class AudioCenter {
         currentMusicPlayer = null;
         currentRadioPlayer = null;
         currentMusicTrackName = null;
+        currentMusicSource = null;
+        currentYouTubeVideoId = null;
         currentRadioStationId = null;
         currentRadioStationName = null;
     }
@@ -1225,6 +1236,8 @@ public final class AudioCenter {
         if (file == null || !file.exists()) {
             return;
         }
+        currentMusicSource = "local";
+        currentYouTubeVideoId = null;
         android.media.MediaPlayer player = null;
         try {
             player = new android.media.MediaPlayer();
@@ -1271,6 +1284,73 @@ public final class AudioCenter {
         }
     }
 
+    /**
+     * 播放 YouTube Music 解析出嚟的 loopback proxy URL（見 YouTubeMusicController）。
+     * 刻意重用 currentMusicPlayer，而唔係另開一個 player：音樂 tab 的
+     * status／seek／pause／resume／spectrum／EQ／隨機動作全部照用同一套。
+     * 返回 true = prepareAsync 已發出；false = URL 空或 MediaPlayer 起唔到。
+     */
+    public synchronized boolean playYouTubeStream(String url, String title, String videoId) {
+        localMusicPaused = false;
+        discoPauseHold = false;
+        stopLocalMusicPlaybackLocked();
+        stopRadioPlaybackLocked();
+        ubxPlayer.stopVoice();
+        if (url == null || url.isEmpty()) return false;
+
+        android.media.MediaPlayer player = null;
+        try {
+            player = new android.media.MediaPlayer();
+            player.setAudioStreamType(AudioManager.STREAM_MUSIC);
+            NetLog.out("youtube-play", url);
+            player.setDataSource(url);
+            player.setOnPreparedListener(mp -> {
+                synchronized (AudioCenter.this) {
+                    if (currentMusicPlayer != mp) return;
+                    mp.start();
+                    setupMusicVisualizerLocked(mp);
+                    setupMusicEqualizerLocked(mp);
+                    startMusicFillerActionLoop(mp);
+                    startSharedFillerLoop();
+                }
+            });
+            player.setOnCompletionListener(mp -> {
+                synchronized (AudioCenter.this) {
+                    releaseDoneMusicPlayerLocked(mp);
+                }
+            });
+            player.setOnErrorListener((mp, what, extra) -> {
+                Log.w(TAG, "YouTube stream playback error: what=" + what + " extra=" + extra
+                        + " url=" + url);
+                synchronized (AudioCenter.this) {
+                    releaseDoneMusicPlayerLocked(mp);
+                }
+                return true;
+            });
+            currentMusicPlayer = player;
+            currentMusicTrackName = (title == null || title.isEmpty()) ? videoId : title;
+            currentMusicSource = "youtube";
+            currentYouTubeVideoId = videoId;
+            player.prepareAsync();
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to play YouTube stream " + url, e);
+            if (player != null) {
+                try {
+                    player.release();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (currentMusicPlayer == player) {
+                currentMusicPlayer = null;
+                currentMusicTrackName = null;
+                currentMusicSource = null;
+                currentYouTubeVideoId = null;
+            }
+            return false;
+        }
+    }
+
     public synchronized void stopLocalMusicPlayback() {
         musicStopSeq++;
         stopLocalMusicPlaybackLocked();
@@ -1289,8 +1369,10 @@ public final class AudioCenter {
         if (currentMusicPlayer != null) {
             MediaPlayerUtil.stopRelease(currentMusicPlayer);
             currentMusicPlayer = null;
-            currentMusicTrackName = null;
         }
+        currentMusicTrackName = null;
+        currentMusicSource = null;
+        currentYouTubeVideoId = null;
     }
 
     /** 本地音樂 OnCompletion/OnError 共用：停 filler loop、（電台沒有播先）放共用
@@ -1312,6 +1394,8 @@ public final class AudioCenter {
         if (currentMusicPlayer == mp) {
             currentMusicPlayer = null;
             currentMusicTrackName = null;
+            currentMusicSource = null;
+            currentYouTubeVideoId = null;
         }
     }
 
@@ -1684,7 +1768,7 @@ public final class AudioCenter {
 
     /** 如果 candidate 已經存在, 在副檔名前面加 " (2)"、" (3)"... 直到找到一個
      *  未用過的檔名為止, 保證上傳永遠不會覆蓋一首已經存在的歌。*/
-    private static java.io.File uniqueFileFor(java.io.File candidate) {
+    static java.io.File uniqueFileFor(java.io.File candidate) {
         if (!candidate.exists()) return candidate;
         String name = candidate.getName();
         int dot = name.lastIndexOf('.');
@@ -1742,6 +1826,7 @@ public final class AudioCenter {
             if (mp == null) {
                 return HttpServer.ApiResponse.ok("{\"ok\":true,\"hasTrack\":false,"
                         + "\"playing\":false,\"positionMs\":0,\"durationMs\":0,\"name\":null,"
+                        + "\"source\":null,\"videoId\":null,"
                         + "\"stopSeq\":" + stopSeq + "}");
             }
             boolean playing = false;
@@ -1757,11 +1842,15 @@ public final class AudioCenter {
                 // 使用預設值 0/false, 不算真正錯誤。
             }
             String name = currentMusicTrackName;
+            String source = currentMusicSource;
+            String videoId = currentYouTubeVideoId;
             return HttpServer.ApiResponse.ok("{\"ok\":true,\"hasTrack\":true,"
                     + "\"playing\":" + playing + ","
                     + "\"positionMs\":" + pos + ","
                     + "\"durationMs\":" + dur + ","
                     + "\"name\":" + (name != null ? "\"" + MainActivity.jsonSafe(name) + "\"" : "null") + ","
+                    + "\"source\":" + (source != null ? "\"" + MainActivity.jsonSafe(source) + "\"" : "null") + ","
+                    + "\"videoId\":" + (videoId != null ? "\"" + MainActivity.jsonSafe(videoId) + "\"" : "null") + ","
                     + "\"stopSeq\":" + stopSeq + "}");
         }
     }

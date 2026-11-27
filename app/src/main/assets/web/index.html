@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Open Alpha2</title>
-<link rel="stylesheet" href="style.css?v=20261031a">
+<link rel="stylesheet" href="style.css?v=20261127a">
 </head>
 <body>
 
@@ -953,6 +953,20 @@
     <div id="musicListContainer" class="music-list"></div>
   </section>
 
+  <!-- YouTube Music 卡：搜尋／解析在機械人後端（InnerTube），播放重用
+       共用播放器。免登入、無廣告 renderer；部分受限制內容仍可能失敗。 -->
+  <section class="card" id="youtubeMusicCard">
+    <h2 data-i18n="yt_heading">▶️ YouTube Music</h2>
+    <p class="hint" data-i18n="yt_hint">免登入搜尋 YouTube Music；撳歌即由機械人喇叭播放（無廣告）。</p>
+    <div class="row">
+      <input id="ytSearchInput" placeholder="搜尋歌名、歌手…" data-i18n="yt_search_placeholder" data-i18n-attr="placeholder" style="flex:1" onkeydown="ytOnSearchKeydown(event)">
+      <button onclick="ytSearch()" data-i18n="yt_search_btn">🔍 搜尋</button>
+    </div>
+    <p id="ytSearchStatus" class="hint"></p>
+    <div id="ytListContainer" class="yt-list"></div>
+    <p class="hint" data-i18n="yt_credit" style="margin-bottom:0">音樂來源：YouTube Music（非官方；部分內容可能受地區／版權限制）</p>
+  </section>
+
   <!-- 來源卡：網絡電台 (radio-browser.info) -->
   <section class="card" id="radioCard">
     <h2 data-i18n="radio_heading">📻 網絡電台</h2>
@@ -1607,8 +1621,8 @@
        3. 中間檔案之間沒有排序依賴（function hoisting），保持原 section 順序方便對照。
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完先到那個 inline script。 -->
-<script src="app-core.js?v=20261117a"></script>
-<script src="api-client.js?v=20261115a"></script>
+<script src="app-core.js?v=20261127b"></script>
+<script src="api-client.js?v=20261127b"></script>
 <script src="app-status.js?v=20261117a"></script>
 <script src="app-actions.js?v=20261117a"></script>
 <script src="app-speech.js?v=20261117a"></script>
@@ -1619,7 +1633,7 @@
 <script src="app-led.js?v=20261117a"></script>
 <script src="app-camera.js?v=20261117a"></script>
 <script src="app-xiaozhi.js?v=20261017a"></script>
-<script src="app-music.js?v=20261001a"></script>
+<script src="app-music.js?v=20261127b"></script>
 <script src="app-radio.js?v=20261117a"></script>
 <script src="app-archive.js?v=20261001a"></script>
 <script src="app-group.js?v=20261001a"></script>

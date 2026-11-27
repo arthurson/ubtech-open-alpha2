@@ -116,6 +116,9 @@ public final class PolicyRunner implements Runnable {
         public Ref ref;                            // obsDim==65 先用
         // 統一格式（obs 68，ONNX 兩個輸出 action＋delta；target＝基準＋delta，見 Alpha2PolicyIo.obsUnified）
         public boolean unified = false;
+        public boolean accelObs = false;           // obs 74：統一 obs 68 ＋ 加速度計 block（[68:71] acc、[71:74] 上一步 acc）
+        public boolean zeroDefault = false;        // 預設姿勢 q_default＝零位（統一格式訓練用）；false＝官方開機姿勢（舊格式）
+        public boolean settleToBase = false;       // 統一 stand／walk：起步前先零殘差擺去基準姿勢（開機姿勢→零位），到位先行 policy
         public String task = "";                   // stand｜walk｜walk_ref｜getup_back｜getup_front
         public double gaitPeriodS = 1.0;           // stand／walk 嘅自由運行時鐘週期（秒）
         public double[] cmdMax = {0.05, 0.03, 0.4};   // walk 嘅速度指令上限
@@ -126,6 +129,9 @@ public final class PolicyRunner implements Runnable {
         public double holdS = 3.0;                 // ref 播完後再撐幾耐先當完成
         public String then = "";                   // 完成後交俾嘅預載 slot 名（空＝停機："done"）
     }
+
+    /** 呢個 slot 訓練用嘅預設姿勢 q0（obs 同 stand／walk 殘差基準都以佢為準）。 */
+    static double[] q0Of(Config c) { return c.zeroDefault ? Alpha2PolicyIo.qZero() : Alpha2PolicyIo.qDefault(); }
 
     /** get-up 起步前先慢慢擺去 ref 第 0 格（同訓練 env 嘅 SETTLE 一致：先喺地上守 1 秒），最長等咁耐。 */
     static final long GETUP_SETTLE_MIN_MS = 1000, GETUP_SETTLE_MAX_MS = 6000;
@@ -231,7 +237,7 @@ public final class PolicyRunner implements Runnable {
         if (cfg.getup && !cfg.unified && cfg.obsDim != Alpha2PolicyIo.OBS_WALK) throw new IllegalArgumentException("getup policy needs obs 65");
         if (cfg.getup && !(cfg.holdS >= 0)) throw new IllegalArgumentException("hold_s < 0");
         if (cfg.unified) {
-            if (cfg.obsDim != Alpha2PolicyIo.OBS_UNIFIED) throw new IllegalArgumentException("unified policy needs obs 68");
+            if (cfg.obsDim != (cfg.accelObs ? Alpha2PolicyIo.OBS_UNIFIED_ACC : Alpha2PolicyIo.OBS_UNIFIED)) throw new IllegalArgumentException("unified policy needs obs " + (cfg.accelObs ? Alpha2PolicyIo.OBS_UNIFIED_ACC : Alpha2PolicyIo.OBS_UNIFIED));
             if (!model.hasOutput("action") || !model.hasOutput("delta")
                     || model.outputDim("action") != Alpha2PolicyIo.N || model.outputDim("delta") != Alpha2PolicyIo.N) {
                 throw new IllegalArgumentException("unified policy needs outputs 'action' and 'delta' (20 each)");
@@ -429,7 +435,7 @@ public final class PolicyRunner implements Runnable {
     }
 
     /** 統一 obs：phase 特徵按 task（stand／walk＝自由時鐘；walk_ref＝ref 循環相位；get-up＝進度）。 */
-    private float[] unifiedObs(Config c, double[] q, float[] prev, double[] g, double pos, double clockS, double[] q0) {
+    private float[] unifiedObs(Config c, double[] q, float[] prev, double[] g, double pos, double clockS, double[] q0, double[] acc, double[] accPrev) {
         double p0, p1;
         if (c.getup) {
             double end = getupEnd(c);
@@ -444,7 +450,8 @@ public final class PolicyRunner implements Runnable {
             p0 = Math.sin(ph);
             p1 = Math.cos(ph);
         }
-        return Alpha2PolicyIo.obsUnified(q, prev, g, commandFor(c), p0, p1, baseOf(c, pos, q0));
+        if (c.accelObs) return Alpha2PolicyIo.obsUnified(q, prev, g, commandFor(c), p0, p1, baseOf(c, pos, q0), q0, acc, accPrev);
+        return Alpha2PolicyIo.obsUnified(q, prev, g, commandFor(c), p0, p1, baseOf(c, pos, q0), q0);
     }
 
     /** 基準目標跟循環 ref：舊格式 walk（obs 65）／統一 walk_ref。 */
@@ -489,12 +496,12 @@ public final class PolicyRunner implements Runnable {
         if (cur == null) return "pose_unknown";
         cur = cur.clone();
         float[] prev = new float[Alpha2PolicyIo.N];
-        double[] q0 = Alpha2PolicyIo.qDefault();
-        double[] gLast = null;
+        double[] gLast = null, accLast = null, accPrevStep = null;
         int badG = 0, sendFails = 0, t = 0, fallRun = 0;
         synchronized (this) { traceCount = 0; }
         Slot sl = active;
         Config sc = sl.cfg;                   // 而家 slot 嘅設定（切換時換）
+        double[] q0 = q0Of(sc);               // 呢個 slot 嘅預設姿勢（零位／開機姿勢；切換時換）
         int curP = effPeriod(sc);              // 而家嘅決策週期（可被覆寫，運行中可改）
         effPeriodMs = curP;
         int moveMs = Math.max(20, Math.round(curP * sc.moveOverlap));
@@ -504,7 +511,7 @@ public final class PolicyRunner implements Runnable {
         double refPos = 0.0;                  // ref 位置（格）：逐步累加，運行中改週期都唔會跳
         double clockS = 0.0;                  // 統一格式 stand／walk 嘅自由運行時鐘（秒，真實時間）
         int ts = 0;                           // 呢個 slot 入面嘅步數（ref 位置用；切換時歸零）
-        boolean settling = sc.getup;          // get-up：先擺去 ref 第 0 格（唔行 policy、ref 唔前進）
+        boolean settling = sc.getup || sc.settleToBase;   // get-up：先擺去 ref 第 0 格；統一 stand／walk：先擺去基準姿勢（唔行 policy、ref／時鐘唔前進）
         int settleSteps = 0;
         boolean restartSame = false;          // 自動起身重試：同一個 get-up slot 由頭再嚟
         String lyingNow = "";                 // 跌低等起身：而家穩定緊嘅躺法同開始時間
@@ -528,15 +535,16 @@ public final class PolicyRunner implements Runnable {
                 if (ns != null && (ns != sl || restartSame)) {
                     restartSame = false;
                     Config nc = ns.cfg;
-                    prev = convertPrev(lastTarget, baseOf(nc, 0, q0), nc.actScale);
+                    double[] nq0 = q0Of(nc);
+                    prev = convertPrev(lastTarget, baseOf(nc, 0, nq0), nc.actScale);
                     String from = sl.name;
-                    sl = ns; sc = nc; active = ns;
+                    sl = ns; sc = nc; active = ns; q0 = nq0;
                     curP = effPeriod(sc); effPeriodMs = curP;
                     moveMs = Math.max(20, Math.round(curP * sc.moveOverlap));
                     maxStepDeg = sc.maxSpeedDps * moveMs / 1000.0;
                     framesPerStep = sc.ref != null ? sc.ref.framesPerStep(curP) : 1.0;
                     ts = 0; refPos = 0.0; clockS = 0.0;
-                    settling = nc.getup; settleSteps = 0;
+                    settling = nc.getup || nc.settleToBase; settleSteps = 0;
                     fallRun = 0;
                     lastTarget = null;
                     next = now;                                   // period 變咗：重設節拍同遲到統計
@@ -587,6 +595,15 @@ public final class PolicyRunner implements Runnable {
                 badG = 0;
                 gLast = g;
             }
+            // 加速度計 block（obs 74）：今步讀數（無效就沿用上一個）同上一步讀數；每個迴圈都更新，settle 期間都跟住行
+            double[] acc = null, accPrev = null;
+            if (sc.accelObs) {
+                acc = Alpha2PolicyIo.accelBase(aRaw, sc.axes, q[18], q[19]);
+                if (acc == null) acc = accLast != null ? accLast : g;
+                accLast = acc;
+                accPrev = accPrevStep != null ? accPrevStep : acc;
+                accPrevStep = acc;
+            }
             double tilt = Alpha2PolicyIo.tiltRad(g);
             tiltDeg = Math.toDegrees(tilt);
             row[1] = (float) tiltDeg;
@@ -632,7 +649,7 @@ public final class PolicyRunner implements Runnable {
             }
 
             float[] obs = sc.unified
-                    ? unifiedObs(sc, q, prev, g, pos, clockS, q0)
+                    ? unifiedObs(sc, q, prev, g, pos, clockS, q0, acc, accPrev)
                     : sc.getup
                     ? Alpha2PolicyIo.obsGetUp(q, prev, g, sc.ref.atHold(pos), pos / getupEnd(sc), pos >= getupEnd(sc))
                     : sc.obsDim == Alpha2PolicyIo.OBS_WALK
@@ -704,7 +721,9 @@ public final class PolicyRunner implements Runnable {
                 long ms = (long) settleSteps * curP;
                 boolean reached = true;
                 for (int i = 0; i < cmd.length; i++) if (Math.abs(cmd[i] - want[i]) > 1) reached = false;
-                if ((ms >= GETUP_SETTLE_MIN_MS && reached) || ms >= GETUP_SETTLE_MAX_MS) settling = false;
+                // get-up 要先喺地上守夠 1 s；stand／walk 到位後再守一格（舵機行完 move）就起步。
+                long minMs = sc.getup ? GETUP_SETTLE_MIN_MS : 2L * curP;
+                if ((ms >= minMs && reached) || ms >= GETUP_SETTLE_MAX_MS) settling = false;
             } else {
                 ts++;
                 refPos += framesPerStep;

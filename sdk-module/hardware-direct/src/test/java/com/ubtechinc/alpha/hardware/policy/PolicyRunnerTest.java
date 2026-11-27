@@ -1187,6 +1187,155 @@ public final class PolicyRunnerTest {
         return Alpha2PolicyIo.qToServo(t, LO, HI);
     }
 
+    // ---- 統一格式嘅預設姿勢：零位（default_pose=zero）vs 官方開機姿勢（init）----------------------------
+
+    private static int firstIndex(java.util.List<int[]> sent, int[] want) {
+        synchronized (sent) {
+            for (int i = 0; i < sent.size(); i++) if (java.util.Arrays.equals(sent.get(i), want)) return i;
+        }
+        return -1;
+    }
+
+    // ---- 統一 obs 74：加速度計 block（[68:71] acc、[71:74] 上一步 acc）-------------------------------------
+
+    private static void testUnifiedAccel() throws Exception {
+        final int[] def = Alpha2PolicyIo.servoDefault();
+        final int[] ID = Alpha2PolicyIo.parseAxes("+x+y+z");   // identity: sensor axes = head axes
+        double[] qi = Alpha2PolicyIo.qDefault();
+
+        // -- accelBase：-a/g、唔正規化、經頭角轉入 base、無效讀數 null
+        double[] r = Alpha2PolicyIo.accelBase(new double[] {0, 0, 9.81}, ID, 0, 0);
+        check(r != null && Math.abs(r[0]) < 1e-12 && Math.abs(r[1]) < 1e-12 && Math.abs(r[2] + 1.0) < 1e-12, "accelBase: upright and still = (0,0,-1) g");
+        double[] r2 = Alpha2PolicyIo.accelBase(new double[] {0, 0, 12.0}, ID, 0, 0);
+        check(r2 != null && Math.abs(r2[2] + 12.0 / 9.81) < 1e-12, "accelBase: NOT normalised (|a| = 12 m/s^2 -> 1.223 g)");
+        check(Alpha2PolicyIo.accelBase(new double[] {0, 0, 0.5}, ID, 0, 0) == null && Alpha2PolicyIo.accelBase(new double[] {0, 0, 20}, ID, 0, 0) == null && Alpha2PolicyIo.accelBase(null, ID, 0, 0) == null,
+                "accelBase: |a| outside 5..15 m/s^2 (free fall / impact) is invalid");
+        double[] v = {1.5, -0.8, 10.5};
+        double[] ab = Alpha2PolicyIo.accelBase(v, ID, Math.toRadians(40), Math.toRadians(-15));
+        double[] gb = Alpha2PolicyIo.gravityBase(v, ID, Math.toRadians(40), Math.toRadians(-15));
+        double n = Math.sqrt(ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2]);
+        check(ab != null && gb != null && Math.abs(ab[0] / n - gb[0]) < 1e-12 && Math.abs(ab[1] / n - gb[1]) < 1e-12 && Math.abs(ab[2] / n - gb[2]) < 1e-12
+                && Math.abs(n - Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) / 9.81) < 1e-12, "accelBase direction == gravityBase, length = |a|/g (head angles rotate, never scale)");
+
+        // -- obsUnified 74：前 68 維同舊格式一樣，[68:71] acc、[71:74] accPrev
+        double[] g = {0, 0, -1}, acc = {0.1, -0.2, -0.9}, accPrev = {0.3, 0.4, -1.1};
+        float[] o74 = Alpha2PolicyIo.obsUnified(qi, new float[20], g, null, 0, 1, new double[20], new double[20], acc, accPrev);
+        float[] o68 = Alpha2PolicyIo.obsUnified(qi, new float[20], g, null, 0, 1, new double[20], new double[20]);
+        boolean pre = o74.length == 74 && o68.length == 68;
+        for (int i = 0; pre && i < 68; i++) pre &= o74[i] == o68[i];
+        check(pre && o74[68] == (float) 0.1 && o74[69] == (float) -0.2 && o74[70] == (float) -0.9 && o74[71] == (float) 0.3 && o74[72] == (float) 0.4 && o74[73] == (float) -1.1,
+                "obsUnified 74 = obs 68 + acc + accPrev");
+
+        // -- manifest：統一格式 obs_dim 68 或 74，其他唔准
+        PolicyManifest m = new PolicyManifest();
+        m.name = "ua"; m.obs = "unified"; m.task = "walk"; m.obsDim = 74; m.controlHz = 5;
+        m.validate();
+        check(m.accelObs() && m.zeroDefault(), "manifest: unified obs_dim 74 = accelerometer block, zero pose by default");
+        m.obsDim = 68; m.validate();
+        check(!m.accelObs(), "manifest: unified obs_dim 68 = no accelerometer block");
+        m.obsDim = 70;
+        try { m.validate(); check(false, "manifest: unified obs_dim 70 rejected"); } catch (IllegalArgumentException e) { check(e.getMessage().contains("68") && e.getMessage().contains("74"), "manifest: unified obs_dim 70 rejected"); }
+        PolicyManifest lg = new PolicyManifest();
+        lg.name = "l2"; lg.obs = "stand"; lg.obsDim = 74; lg.controlHz = 5;
+        try { lg.validate(); check(false, "manifest: legacy stand with obs_dim 74 rejected"); } catch (IllegalArgumentException e) { check(true, "manifest: legacy stand with obs_dim 74 rejected"); }
+
+        // -- runner：uni_accprobe 令 delta[0:6]＝0.5×[acc, accPrev]。樣本：靜止 → 有效 → 無效（自由落體）
+        double[] s0 = {0, 0, 9.81}, s1 = {1.5, -0.8, 10.5}, s2 = {0, 0, 0.5};
+        PolicyRunner.Config c = ucfg("stand", 100, 0.3);
+        c.accelObs = true; c.obsDim = 74;   // zeroDefault=false：基準＝開機姿勢，易對
+        double[] a0 = Alpha2PolicyIo.accelBase(s0, c.axes, qi[18], qi[19]), a1 = Alpha2PolicyIo.accelBase(s1, c.axes, qi[18], qi[19]);   // c.axes = the runner's sensor->head mapping
+        Sink sk = new Sink();
+        PolicyRunner pr = make("uni_accprobe.onnx", c, sk, new double[][] {s0, s1, s2}, def);
+        runFor(pr, 700);
+        int[] eRest = uTarget(qi, six(a0, a0)), eNew = uTarget(qi, six(a1, a0)), eHeld = uTarget(qi, six(a1, a1));
+        int iRest = firstIndex(sk.sent, eRest), iNew = firstIndex(sk.sent, eNew), iHeld = firstIndex(sk.sent, eHeld);
+        check(iRest >= 0 && iNew > iRest && iHeld > iNew,
+                "runner obs 74: frames follow [acc, accPrev] = (rest,rest) -> (new,rest) -> invalid sample keeps (new,new)  [" + iRest + "," + iNew + "," + iHeld + "]");
+    }
+
+    /** [acc, accPrev] × 0.5（float32，同 ONNX 一樣）攤入頭 6 格 delta */
+    private static double[] six(double[] a, double[] b) {
+        double[] d = new double[6];
+        for (int i = 0; i < 3; i++) { d[i] = (double) (0.5f * (float) a[i]); d[3 + i] = (double) (0.5f * (float) b[i]); }
+        return d;
+    }
+
+    private static void testUnifiedZeroDefault() throws Exception {
+        final int[] def = Alpha2PolicyIo.servoDefault();
+        double[] qz = Alpha2PolicyIo.qZero(), qi = Alpha2PolicyIo.qDefault();
+        double[] half = new double[20];
+        for (int i = 0; i < 20; i++) half[i] = (double) (0.5f * (float) qi[i]);   // ONNX computes in float32 (half-degree values sit on rounding edges)
+
+        // -- manifest：統一格式預設零位，舊格式預設開機姿勢；default_pose 只准 zero|init，舊格式唔准 zero
+        PolicyManifest m = new PolicyManifest();
+        m.name = "u"; m.obs = "unified"; m.task = "stand"; m.obsDim = 68; m.controlHz = 5;
+        m.validate();
+        check(m.zeroDefault() && "zero".equals(m.effectiveDefaultPose()), "manifest: unified defaults to the zero pose");
+        m.defaultPose = "init"; m.validate();
+        check(!m.zeroDefault() && "init".equals(m.effectiveDefaultPose()), "manifest: unified default_pose=init honoured");
+        m.defaultPose = "bogus";
+        try { m.validate(); check(false, "manifest: bad default_pose rejected"); } catch (IllegalArgumentException e) { check(e.getMessage().contains("default_pose"), "manifest: bad default_pose rejected"); }
+        PolicyManifest lg = new PolicyManifest();
+        lg.name = "l"; lg.obs = "stand"; lg.obsDim = 43; lg.controlHz = 5;
+        lg.validate();
+        check(!lg.zeroDefault() && "init".equals(lg.effectiveDefaultPose()), "manifest: legacy 43/65 defaults to the boot stance");
+        lg.defaultPose = "zero";
+        try { lg.validate(); check(false, "manifest: legacy + zero rejected"); } catch (IllegalArgumentException e) { check(e.getMessage().contains("unified"), "manifest: legacy + zero rejected"); }
+
+        // -- Alpha2PolicyIo：obs[0:20]＝q−q0、obs[48:68]＝target−q0 都減同一個 q0
+        float[] prev = new float[20];
+        double[] g = {0, 0, -1};
+        float[] oz = Alpha2PolicyIo.obsUnified(qi, prev, g, null, 0, 1, qz, qz);
+        float[] oi = Alpha2PolicyIo.obsUnified(qi, prev, g, null, 0, 1, qz);
+        boolean okZ = true, okI = true;
+        for (int i = 0; i < 20; i++) {
+            okZ &= oz[i] == (float) qi[i] && oz[48 + i] == 0f;
+            okI &= oi[i] == 0f && oi[48 + i] == (float) (-qi[i]);
+        }
+        check(okZ, "obsUnified(q0 = zero pose): obs[0:20] = q, obs[48:68] = target");
+        check(okI, "obsUnified(default q0 = boot stance): obs[0:20] = q - q_init (legacy behaviour kept)");
+        check(Alpha2PolicyIo.qZero().length == 20 && java.util.Arrays.equals(Alpha2PolicyIo.qZero(), new double[20]), "qZero = 20 zeros");
+
+        // -- runner：uni_qprobe 令 delta＝0.5×obs[0:20]，睇 runner 餵俾 policy 嘅 q−q0
+        PolicyRunner.Config zc = ucfg("stand", 100, 0.3);
+        zc.zeroDefault = true;
+        Sink s = new Sink();
+        PolicyRunner r = make("uni_qprobe.onnx", zc, s, new double[][] {UPRIGHT}, def);
+        runFor(r, 250);
+        synchronized (s.sent) {
+            check(s.sent.size() >= 1 && java.util.Arrays.equals(uTarget(qz, half), s.sent.get(0)),
+                    "runner zero default: policy sees q - 0 and stand base = zero pose (frame 0 = 0 + 0.5*q_boot)");
+        }
+        PolicyRunner.Config ic = ucfg("stand", 100, 0.3);   // zeroDefault=false：舊行為（開機姿勢）
+        Sink s2 = new Sink();
+        r = make("uni_qprobe.onnx", ic, s2, new double[][] {UPRIGHT}, def);
+        runFor(r, 250);
+        synchronized (s2.sent) {
+            check(s2.sent.size() >= 1 && java.util.Arrays.equals(uTarget(qi, new double[20]), s2.sent.get(0)),
+                    "runner init default: obs[0:20] = q - q_init = 0 and base = boot stance");
+        }
+
+        // -- settleToBase：由開機姿勢先零殘差慢慢擺去零位（有速度包絡），到位後先行 policy
+        double[] dB = new double[20];
+        String[] bs = new String(Files.readAllBytes(fx.resolve("uni_const.txt")), "UTF-8").trim().split(" ");
+        for (int i = 0; i < 20; i++) dB[i] = 0.3 * Float.parseFloat(bs[i]);
+        PolicyRunner.Config sc = ucfg("stand", 100, 0.3);
+        sc.zeroDefault = true; sc.settleToBase = true; sc.maxSpeedDps = 100;   // 100°/s × 105 ms ＝ 每步最多 10°
+        Sink s3 = new Sink();
+        r = make("uni_const.onnx", sc, s3, new double[][] {UPRIGHT}, def);
+        runFor(r, 3500);
+        int[] zeroServo = uTarget(qz, new double[20]), polServo = uTarget(qz, dB);
+        int iZero = firstIndex(s3.sent, zeroServo), iPol = firstIndex(s3.sent, polServo);
+        synchronized (s3.sent) {
+            int[] f0 = s3.sent.get(0);
+            int maxMove = 0, moved = 0;
+            for (int i = 0; i < 20; i++) { maxMove = Math.max(maxMove, Math.abs(f0[i] - def[i])); moved += f0[i] != def[i] ? 1 : 0; }
+            check(maxMove <= 10 && moved > 0, "settleToBase: frame 0 moves toward the zero pose within the speed envelope (max " + maxMove + " deg)");
+            check(!java.util.Arrays.equals(f0, polServo), "settleToBase: no policy output before the base pose is reached");
+        }
+        check(iZero >= 0 && iPol > iZero, "settleToBase: zero pose reached (frame " + iZero + ") before the first policy frame (" + iPol + ")");
+    }
+
     private static void testUnified() throws Exception {
         final int[] def = Alpha2PolicyIo.servoDefault();
         double[] q0 = Alpha2PolicyIo.qDefault();
@@ -1330,6 +1479,8 @@ public final class PolicyRunnerTest {
         testAutoRecover();
         testFallDetector();
         testUnified();
+        testUnifiedZeroDefault();
+        testUnifiedAccel();
         System.out.println("passed=" + passed + " failed=" + failed);
         System.exit(failed == 0 ? 0 : 1);
     }

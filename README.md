@@ -70,8 +70,9 @@ English / Traditional Chinese, 10 tabs, live updates over WebSocket.
   browser; editable key mapping (servos, IK, music, LEDs, actions, photo,
   tracking, stop-everything); hold-to-walk forward/back.
 - **Speech** — conversation UI, Vosk offline ASR, TTS pickers.
-- **Music** — local music (drag-and-drop upload), internet radio, Internet
-  Archive tracks, 5-band equalizer, random-motion and disco-LED options.
+- **Music** — local music (drag-and-drop upload), YouTube Music search/play
+  (no login, ad-free), internet radio, Internet Archive tracks, 5-band
+  equalizer, random-motion and disco-LED options.
 - **LED** — head / eye / mouth presets.
 - **Camera** — MJPEG stream, snapshot, hi-res photo, mp4 recording, zoom,
   pan-tilt joystick, mic listening, face tracking, colour tracking and object tracking (box a target in the preview; with

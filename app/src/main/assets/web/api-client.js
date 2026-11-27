@@ -192,6 +192,26 @@ const Alpha2Api = (function() {
     return api('audio/volume/set', params);
   }
 
+  function audioYoutubePlay(params) {
+    // 播放 YouTube Music（免登入）
+    return api('audio/youtube/play', params);
+  }
+
+  function audioYoutubeSearch(params) {
+    // 搜尋 YouTube Music（免登入 InnerTube）
+    return api('audio/youtube/search', params);
+  }
+
+  function audioYoutubeStatus(params) {
+    // 查詢 YouTube Music 播放狀態（與共用音樂播放器相同）
+    return api('audio/youtube/status', params);
+  }
+
+  function audioYoutubeStop(params) {
+    // 停止 YouTube Music（等同停止共用音樂播放器）
+    return api('audio/youtube/stop', params);
+  }
+
   // ── camera ──────────────────────────────────────────────
   function cameraFps(params) {
     // 查詢相機 FPS 與是否串流中
@@ -1472,6 +1492,10 @@ const Alpha2Api = (function() {
     audioTesttone,
     audioVolumeGet,
     audioVolumeSet,
+    audioYoutubePlay,
+    audioYoutubeSearch,
+    audioYoutubeStatus,
+    audioYoutubeStop,
     cameraFps,
     cameraInfo,
     cameraResolution,

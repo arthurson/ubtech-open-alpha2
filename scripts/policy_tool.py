@@ -29,7 +29,8 @@ RUNNER_SRC = (ROOT / "sdk-module/hardware-direct/src/main/java/com/ubtechinc/alp
 MIN_PERIOD_MS = 200          # 同 PolicyManifest.MIN_PERIOD_MS 一致（一般真機運行下限；50Hz 實機測試會亂震）
 FAST_MIN_PERIOD_MS = 20      # 同 PolicyManifest.FAST_MIN_PERIOD_MS 一致（chest move 時間下限）
 SELFTEST_TOL = 2e-5          # 同 Microduck parity 容差同級
-OBS_DIM = {"stand": 43, "walk": 65, "getup": 65, "unified": 68}   # getup：由躺低企返起身（ref 唔循環；obs 尾二格係 [progress, over]）
+OBS_DIM = {"stand": 43, "walk": 65, "getup": 65, "unified": 68}   # unified：68（舊）或 74（＋加速度計 block [68:71] acc、[71:74] 上一步 acc）
+OBS_DIM_UNIFIED_ACC = 74   # getup：由躺低企返起身（ref 唔循環；obs 尾二格係 [progress, over]）
 
 
 def supported_ops():
@@ -64,8 +65,8 @@ def validate_onnx(path, obs):
         din, dout = dims(ins[0])[-1], dims(m.graph.output[0])[-1]
         if dout != 20:
             raise SystemExit(f"output 維度要係 20，ONNX 係 {dout}")
-    if din != OBS_DIM[obs]:
-        raise SystemExit(f"obs={obs} 要求 input 維度 {OBS_DIM[obs]}，ONNX 係 {din}")
+    if din != OBS_DIM[obs] and not (obs == "unified" and din == OBS_DIM_UNIFIED_ACC):
+        raise SystemExit(f"obs={obs} 要求 input 維度 {OBS_DIM[obs]}{' 或 ' + str(OBS_DIM_UNIFIED_ACC) if obs == 'unified' else ''}，ONNX 係 {din}")
     sup = supported_ops()
     bad = sorted({n.op_type for n in m.graph.node} - sup)
     if bad:
@@ -128,6 +129,13 @@ def cmd_pack(a):
     if a.obs == "unified":
         man["task"] = task
         man["gait_period_s"] = a.gait_period_s
+        # 預設姿勢 q_default：統一格式一律圍住零位訓練（rl/alpha2_env.py），runtime 用零位而唔係官方開機姿勢；meta 有講就跟 meta。
+        man["default_pose"] = meta.get("default_pose", "zero")
+        if man["default_pose"] not in ("zero", "init"):
+            raise SystemExit(f"meta default_pose={man['default_pose']!r}：只可以係 zero 或 init")
+        if meta and (meta.get("plant") or {}).get("version") != 2:
+            print("注意: meta.json 冇 plant.version=2：呢個 policy 係用舊嘅 sim（階躍舵機目標、真實關節角度做 obs、100 ms 步）訓練，"
+                  "同家陣 runtime（整數度指令、dead-reckoning obs、200 ms 步）有 sim-to-real 差距，建議用新 rl/train.py 重新訓練。", file=sys.stderr)
         cfg = meta.get("cfg") or {}
         cm = [cfg.get("cmd_vx", meta.get("cmd_vx", 0.05)), cfg.get("cmd_vy", meta.get("cmd_vy", 0.03)), cfg.get("cmd_wz", meta.get("cmd_wz", 0.4))]
         man["cmd_max"] = [float(v) for v in cm]
@@ -149,8 +157,9 @@ def cmd_pack(a):
         side = task.replace("getup_", "") if task else ref.get("getup")
         if side not in ("back", "front"):
             raise SystemExit("getup policy 要講明邊面：--task getup_back|getup_front（或 ref.json 有 getup: back|front）")
-        if task and ref.get("getup") and ref["getup"] != side:
-            raise SystemExit(f"--task {task} 同 ref.json 嘅 getup={ref['getup']} 唔一致")
+        if task and ref.get("getup") and ref["getup"] != side:   # 躺姿跟 task；ref 可以係任何一個官方起身動作（交叉 ref）
+            print(f"注意: --task {task} 躺喺{side}面，但 ref.json 係 {ref['getup']} 起身動作（{ref.get('source', '?')}）：躺姿跟 task，ref 只係殘差基準。"
+                  f"交叉 ref 零殘差重播唔會企起身（見 rl/test_getup.py），要靠 policy 自己學。", file=sys.stderr)
         hold_s = a.hold_s if a.hold_s is not None else (ref["hold"] * dt if "hold" in ref else 3.0)
         # 官方起身動作嘅關節峰值速度可達 ~250°/s：速度包絡細過 ref 會削走軌跡（起唔到身），所以缺省按 ref 加大（上限 300）。
         peak = max(abs(q[i + 1][j] - q[i][j]) for i in range(len(q) - 1) for j in range(20)) * 180.0 / 3.141592653589793 / dt
@@ -159,6 +168,9 @@ def cmd_pack(a):
         elif a.max_speed_dps < peak:
             print(f"注意: --max-speed-dps {a.max_speed_dps:g} < ref 峰值速度 {peak:.0f}°/s：速度包絡會削走起身軌跡，通常起唔到身。", file=sys.stderr)
         man["task"] = "getup_" + side
+        if "FrontStand" in str(ref.get("source", "")):
+            print("注意: ref 係官方 FrontStand，ubtech-alpha2-urdf README 記錄真機行呢個動作會跌：policy 係殘差學習，可以同 ref 唔同，"
+                  "但 sim 起到身唔等於真機起到，真機先 dry-run／低速、有保護下試。", file=sys.stderr)
         man["hold_s"] = round(hold_s, 3)
         if a.then:
             man["then"] = a.then
@@ -281,6 +293,20 @@ def cmd_make_fixtures(a):
     save2("uni_probe.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["action"], transB=1),
                              helper.make_node("Mul", ["action", "S"], ["delta"])],
           [I(Wp, "W"), I(np.zeros(20, np.float32), "B"), I(np.array([0.5], np.float32), "S")])
+    # uni_qprobe：action＝obs[0:20]（q−q0），delta＝0.5×action——測 obs[0:20] 減嘅係零位定開機姿勢
+    Wq = np.zeros((20, 68), np.float32)
+    for k in range(20):
+        Wq[k, k] = 1.0
+    save2("uni_qprobe.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["action"], transB=1),
+                              helper.make_node("Mul", ["action", "S"], ["delta"])],
+          [I(Wq, "W"), I(np.zeros(20, np.float32), "B"), I(np.array([0.5], np.float32), "S")])
+    # uni_accprobe（obs 74）：action[0:6]＝obs[68:74]（acc、上一步 acc），其餘 0；delta＝0.5×action——測加速度計 block 有冇正確餵俾 policy
+    Wa = np.zeros((20, 74), np.float32)
+    for k in range(6):
+        Wa[k, 68 + k] = 1.0
+    save2("uni_accprobe.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["action"], transB=1),
+                                helper.make_node("Mul", ["action", "S"], ["delta"])],
+          [I(Wa, "W"), I(np.zeros(20, np.float32), "B"), I(np.array([0.5], np.float32), "S")], din=74)
     # multi_noaction：兩個輸出但冇一個叫 action（要被拒）
     save2("multi_noaction.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["a"], transB=1),
                                   helper.make_node("Identity", ["a"], ["b"])],

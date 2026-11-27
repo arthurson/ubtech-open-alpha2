@@ -31,6 +31,7 @@ public final class PolicyManifest {
     public double holdS = 3.0;            // getup：ref 播完後再撐企幾耐先當完成（訓練 env 嘅 HOLD 150 格×0.02s）
     public String then = "";              // getup 完成後交俾邊個預載 policy（空＝停機，舵機保持企姿）
     public double gaitPeriodS = 1.0;      // unified stand／walk：喂俾 policy 嘅自由運行時鐘週期（訓練 GAIT_PERIOD）
+    public String defaultPose = "";       // 訓練用嘅預設姿勢 q_default：zero（全關節 0）｜init（官方開機姿勢）；空＝統一格式 zero、舊格式 init
     public double[] cmdMax = {0.05, 0.03, 0.4};   // unified walk：速度指令上限 (vx m/s, vy m/s, wz rad/s)（訓練 cmd_vx/vy/wz）
     public int obsDim;
     public int actionDim = 20;
@@ -51,6 +52,11 @@ public final class PolicyManifest {
     /** task 欄位（空＝由 obs 推：stand／walk；getup 冇得推，要明寫）。 */
     public String effectiveTask() { return task == null || task.isEmpty() ? ("getup".equals(obs) || "unified".equals(obs) ? "" : obs) : task; }
     public boolean isUnified() { return "unified".equals(obs); }
+    /** 實際預設姿勢：zero｜init（空 → 統一格式 zero；舊格式 43／65 一向圍住開機姿勢訓練 → init）。 */
+    public String effectiveDefaultPose() { return defaultPose == null || defaultPose.isEmpty() ? (isUnified() ? "zero" : "init") : defaultPose; }
+    /** 統一 obs 74：加咗加速度計 block（[68:71] acc、[71:74] 上一步 acc）。 */
+    public boolean accelObs() { return isUnified() && obsDim == Alpha2PolicyIo.OBS_UNIFIED_ACC; }
+    public boolean zeroDefault() { return "zero".equals(effectiveDefaultPose()); }
     public static final String[] UNIFIED_TASKS = {"stand", "walk", "walk_ref", "getup_back", "getup_front"};
 
     /** getup 要求起步時躺住嘅方向："back"／"front"；非 getup 回空。 */
@@ -96,12 +102,15 @@ public final class PolicyManifest {
         }
         if (!"stand".equals(obs) && !"walk".equals(obs) && !"getup".equals(obs) && !"unified".equals(obs)) throw new IllegalArgumentException("obs must be stand|walk|getup|unified");
         int want = "stand".equals(obs) ? Alpha2PolicyIo.OBS_STAND : "unified".equals(obs) ? Alpha2PolicyIo.OBS_UNIFIED : Alpha2PolicyIo.OBS_WALK;
-        if (obsDim != want) throw new IllegalArgumentException("obs_dim " + obsDim + " != " + want + " for obs=" + obs);
+        boolean accOk = "unified".equals(obs) && obsDim == Alpha2PolicyIo.OBS_UNIFIED_ACC;   // 統一格式：68（舊）或 74（加速度計 block）
+        if (obsDim != want && !accOk) throw new IllegalArgumentException("obs_dim " + obsDim + " != " + want + ("unified".equals(obs) ? " or " + Alpha2PolicyIo.OBS_UNIFIED_ACC : "") + " for obs=" + obs);
         if (actionDim != Alpha2PolicyIo.N) throw new IllegalArgumentException("action_dim must be 20");
         if (!(actScale > 0 && actScale <= 0.6)) throw new IllegalArgumentException("act_scale must be in (0,0.6] rad");
         if (!(controlHz > 0 && controlHz <= 100)) throw new IllegalArgumentException("control_hz must be in (0,100]");
         if (!(moveOverlap >= 1.0 && moveOverlap <= 1.5)) throw new IllegalArgumentException("move_overlap must be in [1,1.5]");
         Alpha2PolicyIo.parseAxes(accelAxes);
+        if (defaultPose != null && !defaultPose.isEmpty() && !"zero".equals(defaultPose) && !"init".equals(defaultPose)) throw new IllegalArgumentException("default_pose must be zero|init");
+        if (!isUnified() && "zero".equals(defaultPose)) throw new IllegalArgumentException("default_pose zero needs obs unified (legacy 43/65 policies are trained around the boot stance)");
         String t = effectiveTask();
         boolean getupTask = "getup_back".equals(t) || "getup_front".equals(t);
         if ("unified".equals(obs)) {

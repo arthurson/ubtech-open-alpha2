@@ -33,6 +33,9 @@ public final class Alpha2PolicyIo {
             119, 121, 140, 50, 120, 119, 120, 120, 120, 135};
 
     /** 預設姿勢 q0（rad）。 */
+    /** 零位姿勢（全部關節 q＝0）：統一格式（ubtech-alpha2-urdf rl/alpha2_env.py）訓練同推論用嘅預設姿勢（manifest default_pose=zero）。 */
+    public static double[] qZero() { return new double[N]; }
+
     public static double[] qDefault() {
         double[] q = new double[N];
         for (int i = 0; i < N; i++) q[i] = Math.toRadians(Q_INIT_DEG[i]);
@@ -128,6 +131,29 @@ public final class Alpha2PolicyIo {
         return new double[] {cy * x1 - sy * y1, sy * x1 + cy * y1, z1};
     }
 
+    public static final double G = 9.81;   // m/s²：accelBase 以 g 為單位
+
+    /**
+     * 加速度計讀數（原始比力，**唔正規化**）喺 base 座標、以 g 為單位：靜止企直＝(0,0,-1)（同重力方向 {@link #gravityBase} 同符號；
+     * 長度只有靜止先係 1 g，行路時嘅撞擊／搖擺會令長度同方向偏離）。同 {@code rl/alpha2_env.py _sense} 一致：
+     * sensor→head（axes）→ -a/G → 經指令頭角 Rz(-qYaw)·Ry(qPitch)。回 null＝讀數無效（|a| 不在 [5,15] m/s²）。
+     */
+    public static double[] accelBase(double[] a, int[] axes, double qYaw, double qPitch) {
+        if (a == null || a.length < 3) return null;
+        double mag = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+        if (!(mag >= 5.0 && mag <= 15.0)) return null;
+        double[] h = new double[3];
+        for (int i = 0; i < 3; i++) {
+            int m = axes[i];
+            double v = a[Math.abs(m) - 1] * (m < 0 ? -1 : 1);
+            h[i] = -v / G;
+        }
+        double cp = Math.cos(qPitch), sp = Math.sin(qPitch);
+        double x1 = cp * h[0] + sp * h[2], y1 = h[1], z1 = -sp * h[0] + cp * h[2];
+        double cy = Math.cos(-qYaw), sy = Math.sin(-qYaw);
+        return new double[] {cy * x1 - sy * y1, sy * x1 + cy * y1, z1};
+    }
+
     /** 軀幹傾角（rad）：重力方向同 (0,0,-1) 嘅夾角。 */
     public static double tiltRad(double[] g) {
         double c = -g[2];
@@ -136,8 +162,10 @@ public final class Alpha2PolicyIo {
         return Math.acos(c);
     }
 
-    public static float[] obsStand(double[] q, float[] prevAct, double[] g) {
-        double[] q0 = qDefault();
+    public static float[] obsStand(double[] q, float[] prevAct, double[] g) { return obsStand(q, prevAct, g, qDefault()); }
+
+    /** q0＝呢個 policy 訓練用嘅預設姿勢（舊格式＝{@link #qDefault()}；統一格式＝{@link #qZero()}）。 */
+    public static float[] obsStand(double[] q, float[] prevAct, double[] g, double[] q0) {
         float[] o = new float[OBS_STAND];
         for (int i = 0; i < N; i++) o[i] = (float) (q[i] - q0[i]);
         for (int i = 0; i < N; i++) o[N + i] = prevAct[i];
@@ -176,20 +204,41 @@ public final class Alpha2PolicyIo {
 
     /** 統一 obs 長度（ubtech-alpha2-urdf rl/alpha2_env.py：全部 task 共用）。 */
     public static final int OBS_UNIFIED = 68;
+    public static final int OBS_UNIFIED_ACC = 74;   // ＝統一 obs 68 ＋ [68:71] 加速度計（g，未正規化）＋ [71:74] 上一步嘅加速度計
 
     /**
      * 統一 obs（68）：[0:20] q−q0，[20:40] prev action，[40:43] 重力，[43:46] 速度指令 (vx m/s, vy m/s, wz rad/s)，
      * [46:48] phase 特徵，[48:68] 基準目標 − q0（stand／walk＝0；walk_ref／get-up＝ref−q0）。
      */
     public static float[] obsUnified(double[] q, float[] prevAct, double[] g, double[] cmd, double ph0, double ph1, double[] target) {
-        float[] s = obsStand(q, prevAct, g);
+        return obsUnified(q, prevAct, g, cmd, ph0, ph1, target, qDefault());
+    }
+
+    /** q0＝預設姿勢（零位或開機姿勢，見 manifest default_pose）；obs[0:20]＝q−q0、obs[48:68]＝target−q0 都減同一個 q0。 */
+    public static float[] obsUnified(double[] q, float[] prevAct, double[] g, double[] cmd, double ph0, double ph1, double[] target, double[] q0) {
+        float[] s = obsStand(q, prevAct, g, q0);
         float[] o = new float[OBS_UNIFIED];
         System.arraycopy(s, 0, o, 0, OBS_STAND);
         if (cmd != null) for (int i = 0; i < 3; i++) o[OBS_STAND + i] = (float) cmd[i];
         o[46] = (float) ph0;
         o[47] = (float) ph1;
-        double[] q0 = qDefault();
         for (int i = 0; i < N; i++) o[48 + i] = (float) (target[i] - q0[i]);
+        return o;
+    }
+
+    /**
+     * 74 維統一 obs：前 68 維同 {@link #obsUnified(double[], float[], double[], double[], double, double, double[], double[])}，
+     * [68:71]＝acc（g，未正規化，base 座標）、[71:74]＝accPrev（上一個控制步嘅 acc）。
+     */
+    public static float[] obsUnified(double[] q, float[] prevAct, double[] g, double[] cmd, double ph0, double ph1, double[] target, double[] q0,
+                                     double[] acc, double[] accPrev) {
+        float[] s = obsUnified(q, prevAct, g, cmd, ph0, ph1, target, q0);
+        float[] o = new float[OBS_UNIFIED_ACC];
+        System.arraycopy(s, 0, o, 0, OBS_UNIFIED);
+        for (int i = 0; i < 3; i++) {
+            o[OBS_UNIFIED + i] = (float) acc[i];
+            o[OBS_UNIFIED + 3 + i] = (float) accPrev[i];
+        }
         return o;
     }
 

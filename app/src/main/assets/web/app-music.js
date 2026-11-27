@@ -33,6 +33,10 @@ let musicSpectrumAnimTimer = null; // 平滑動畫 timer (~33ms 重畫)
 let musicSpectrumTargets = [];   // 最近一次 server 取回來的目標值
 let musicSpectrumSmooth = [];    // 平滑化後用來畫的值
 let sharedActiveSource = null;   // "local" 或 "radio"，記錄最後一次播放來源，用於共用上一首/下一首/隨機分流
+let ytSongs = [];                // 最近一次 YouTube Music 搜尋結果
+let ytCurrentVideoId = null;     // 目前正在播的 YouTube videoId（用來高亮）
+let ytLastSong = null;           // 最後一首 YouTube 歌；播完後按 ▶ 可以重播
+let ytSearchSeq = 0;             // 避免慢的舊搜尋 response 覆蓋新搜尋
 
 // ---------------- disco LED ----------------
 // 🪩 節奏燈：播歌嗰陣眼做左右拍子機。後端跑：
@@ -158,6 +162,178 @@ function musicInit() {
   // 若本地有播放即啟動，否則由 radioInit 觸發
 }
 
+// ---------------- YouTube Music (免登入 InnerTube) ----------------
+// 搜尋／解析全部在機械人後端做（YouTube 唔准 browser CORS 直打），播放重用
+// 同一個 currentMusicPlayer；呢個檔案只係 UI＋poll。後端 endpoint 見
+// YouTubeMusicController.java / ApiDispatcher.java 的 audio/youtube/*。
+
+function ytOnSearchKeydown(evt) {
+  if (evt && (evt.key === "Enter" || evt.keyCode === 13)) {
+    if (evt.preventDefault) evt.preventDefault();
+    ytSearch();
+  }
+}
+
+function ytSearch() {
+  const input = document.getElementById("ytSearchInput");
+  const statusEl = document.getElementById("ytSearchStatus");
+  const q = input ? input.value.trim() : "";
+  if (!q) {
+    if (statusEl) statusEl.textContent = t("yt_search_placeholder");
+    return;
+  }
+  const seq = ++ytSearchSeq;
+  if (statusEl) statusEl.textContent = t("yt_searching");
+  Alpha2Api.audioYoutubeSearch({ q: q }).then(function (res) {
+    if (seq !== ytSearchSeq) return; // 已經有更新的搜尋
+    if (!res || !res.ok) {
+      if (statusEl) statusEl.textContent = t("yt_search_error") + ": " + ((res && res.error) || "");
+      return;
+    }
+    ytSongs = res.songs || [];
+    ytRenderList();
+    if (statusEl) {
+      statusEl.textContent = ytSongs.length
+        ? t("yt_results").replace("{n}", String(ytSongs.length))
+        : t("yt_empty");
+    }
+  }).catch(function (e) {
+    if (seq !== ytSearchSeq) return;
+    if (statusEl) statusEl.textContent = t("yt_search_error") + ": " + e;
+  });
+}
+
+function ytRenderList() {
+  const box = document.getElementById("ytListContainer");
+  if (!box) return;
+  box.innerHTML = "";
+  if (!ytSongs.length) return;
+  ytSongs.forEach(function (song) {
+    const row = document.createElement("div");
+    row.className = "yt-row" + (song.videoId === ytCurrentVideoId ? " active" : "");
+    row.onclick = function () { ytPlaySong(song); };
+
+    if (song.thumbnail) {
+      const img = document.createElement("img");
+      img.className = "yt-thumb";
+      img.alt = "";
+      img.src = song.thumbnail;
+      img.onerror = function () { img.style.visibility = "hidden"; };
+      row.appendChild(img);
+    } else {
+      const ph = document.createElement("div");
+      ph.className = "yt-thumb yt-thumb-placeholder";
+      ph.textContent = "♪";
+      row.appendChild(ph);
+    }
+
+    const main = document.createElement("div");
+    main.className = "yt-main";
+    const title = document.createElement("div");
+    title.className = "yt-title";
+    title.textContent = song.title || song.videoId;
+    const sub = document.createElement("div");
+    sub.className = "yt-sub";
+    sub.textContent = [song.artist, song.album].filter(Boolean).join(" • ");
+    main.appendChild(title);
+    main.appendChild(sub);
+    row.appendChild(main);
+
+    const dur = document.createElement("div");
+    dur.className = "yt-duration";
+    dur.textContent = song.duration || "";
+    row.appendChild(dur);
+
+    box.appendChild(row);
+  });
+}
+
+function ytPlaySong(song) {
+  if (!song || !song.videoId) return;
+  const title = song.title || song.videoId;
+  ytLastSong = song;
+  ytCurrentVideoId = song.videoId;
+  sharedActiveSource = "youtube";
+  if (typeof radioCurrentName !== "undefined") radioCurrentName = null;
+  if (typeof radioCurrentId !== "undefined") radioCurrentId = null;
+  musicCurrentName = title;
+  musicLastPlayedName = title;
+  musicPlayAllMode = false;
+  musicRandomMode = false;
+  ytRenderList();
+  if (typeof radioRenderList === "function") radioRenderList();
+  if (typeof updateSharedNowPlaying === "function") updateSharedNowPlaying(title, false);
+
+  const statusEl = document.getElementById("ytSearchStatus");
+  if (statusEl) statusEl.textContent = t("yt_loading") + " " + title;
+  Alpha2Api.audioYoutubePlay({ videoId: song.videoId, title: title }).then(function (res) {
+    if (!res || !res.ok) {
+      if (statusEl) statusEl.textContent = t("yt_error") + ": " + ((res && res.error) || "");
+      ytClearActive();
+      return;
+    }
+    if (statusEl) statusEl.textContent = t("yt_playing") + " " + (res.playing || title);
+    musicRefreshStatus();
+    musicStartStatusPolling();
+  }).catch(function (e) {
+    if (statusEl) statusEl.textContent = t("yt_error") + ": " + e;
+    ytClearActive();
+  });
+}
+
+/** 清走目前播放高亮，但保留 ytLastSong（播完可以再按 ▶ 重播）。 */
+function ytClearActive() {
+  ytCurrentVideoId = null;
+  ytRenderList();
+}
+
+/** 換去本地／電台／總停時用：連 last song 都唔留。 */
+function ytForget() {
+  ytClearActive();
+  ytLastSong = null;
+}
+
+function isYouTubeActive() {
+  return sharedActiveSource === "youtube";
+}
+
+function ytCurrentIndex() {
+  if (!ytCurrentVideoId) return -1;
+  for (let i = 0; i < ytSongs.length; i++) {
+    if (ytSongs[i].videoId === ytCurrentVideoId) return i;
+  }
+  return -1;
+}
+
+function ytPlayNext() {
+  if (ytSongs.length === 0) return false;
+  const idx = ytCurrentIndex();
+  const next = (idx < 0 || idx >= ytSongs.length - 1) ? 0 : idx + 1;
+  ytPlaySong(ytSongs[next]);
+  return true;
+}
+
+function ytPlayPrev() {
+  if (ytSongs.length === 0) return false;
+  const idx = ytCurrentIndex();
+  const prev = idx <= 0 ? ytSongs.length - 1 : idx - 1;
+  ytPlaySong(ytSongs[prev]);
+  return true;
+}
+
+function ytPlayRandom() {
+  if (ytSongs.length === 0) return false;
+  let idx = Math.floor(Math.random() * ytSongs.length);
+  if (ytSongs.length > 1) {
+    let guard = 0;
+    while (ytSongs[idx].videoId === ytCurrentVideoId && guard++ < 10) {
+      idx = Math.floor(Math.random() * ytSongs.length);
+    }
+  }
+  ytPlaySong(ytSongs[idx]);
+  return true;
+}
+
 // ---------------- track list ----------------
 
 function musicRefreshList() {
@@ -215,6 +391,7 @@ function musicPlay(name) {
   musicCurrentName = name;
   musicLastPlayedName = name;
   sharedActiveSource = "local";
+  ytForget();
   if (typeof radioCurrentName !== "undefined") radioCurrentName = null;
   if (typeof radioCurrentId !== "undefined") radioCurrentId = null;
   musicRenderList();
@@ -246,6 +423,7 @@ function isRadioActive() {
   return typeof radioCurrentName !== "undefined" && radioCurrentName && typeof radioStations !== "undefined" && radioStations.length > 0;
 }
 function musicPlayPrev() {
+  if (isYouTubeActive() && ytPlayPrev()) return;
   if (isRadioActive() && typeof radioPlayPrev === "function") { radioPlayPrev(); return; }
   if (musicTracks.length === 0) return;
   const idx = musicCurrentIndex();
@@ -253,6 +431,7 @@ function musicPlayPrev() {
   musicPlay(musicTracks[target].name);
 }
 function musicPlayNext() {
+  if (isYouTubeActive() && ytPlayNext()) return;
   if (isRadioActive() && typeof radioPlayNext === "function") { radioPlayNext(); return; }
   if (musicTracks.length === 0) return;
   const idx = musicCurrentIndex();
@@ -260,6 +439,7 @@ function musicPlayNext() {
   musicPlay(musicTracks[target].name);
 }
 function musicPlayRandom() {
+  if (isYouTubeActive() && ytPlayRandom()) return;
   if (isRadioActive() && typeof radioPlayRandom === "function") { radioPlayRandom(); return; }
   if (musicTracks.length === 0) return;
   // 隨機連播 mode：播完自動再隨機（見 poll loop），同「▶ 全部」二選一
@@ -283,6 +463,7 @@ function musicAdvanceRandom() {
 }
 function musicPlayAll() {
   if (isRadioActive()) return; // 電台為直播，無「全部」概念
+  if (isYouTubeActive() && ytSongs.length > 0) { ytPlaySong(ytSongs[0]); return; }
   if (musicTracks.length === 0) return;
   musicPlayAllMode = true;
   musicRandomMode = false;
@@ -313,6 +494,11 @@ function musicTogglePlayPause() {
     else if (typeof radioPlayRandom === "function") { radioPlayRandom(); }
     return;
   }
+  // YouTube 播完（server 已 release player）但 last song 仍在：按 ▶ 重播
+  if (isYouTubeActive() && !musicHasLoadedTrack && ytLastSong) {
+    ytPlaySong(ytLastSong);
+    return;
+  }
   const btn = document.getElementById("musicPlayPauseBtn");
   const isPlaying = btn && btn.textContent.trim() === "⏸";
   if (isPlaying) {
@@ -328,7 +514,9 @@ function musicTogglePlayPause() {
           musicRefreshStatus();
           return;
         }
-        musicPlay(name); // resume 失敗 (例如已經被 stop 清除) - 由頭播過
+        // resume 失敗 (例如已經被 stop 清除) - YouTube 就重播 last song，本地就由頭播過
+        if (isYouTubeActive() && ytLastSong) ytPlaySong(ytLastSong);
+        else musicPlay(name);
       });
     } else {
       musicPlay(name);
@@ -350,6 +538,7 @@ function musicStopAll() {
   musicRandomMode = false;
   musicHasLoadedTrack = false;
   sharedActiveSource = null;
+  ytForget();
   xiaozhiResetTtsQueue();
   Promise.all([
     Alpha2Api.actionStop(),
@@ -508,6 +697,7 @@ function musicRefreshStatus() {
 }
 
 function updateSharedNowPlaying(text, isRadio) {
+  if (isRadio && (ytLastSong || ytCurrentVideoId)) ytForget();
   const shared = document.getElementById("sharedNowPlaying");
   const progressRow = document.getElementById("sharedProgressRow");
   if (shared) {
@@ -533,6 +723,7 @@ function musicApplyStatus(res) {
     musicHasLoadedTrack = false;
     nowPlaying.textContent = t("music_now_playing_none");
     if (sharedNow && !radioCurrentName) updateSharedNowPlaying(t("music_now_playing_none"), false);
+    if (sharedActiveSource === "youtube") ytClearActive();
     playPauseBtn.textContent = "▶";
     seekBar.max = "0";
     seekBar.value = "0";
@@ -542,6 +733,14 @@ function musicApplyStatus(res) {
   }
 
   musicHasLoadedTrack = true;
+  if (res.source === "youtube") {
+    sharedActiveSource = "youtube";
+    ytCurrentVideoId = res.videoId || ytCurrentVideoId;
+    ytRenderList();
+  } else if (res.source === "local") {
+    if (sharedActiveSource !== "radio") sharedActiveSource = "local";
+    ytClearActive();
+  }
   musicCurrentName = res.name;
   if (res.name) musicLastPlayedName = res.name;
   nowPlaying.textContent = res.name || "";

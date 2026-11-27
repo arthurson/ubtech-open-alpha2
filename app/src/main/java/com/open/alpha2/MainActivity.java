@@ -1326,6 +1326,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
             audioCenter.stopRadioPlayback();
             audioCenter.shutdown();
         }
+        if (apiDispatcher != null) apiDispatcher.shutdown(); // YouTube audio proxy loopback server
     }
 
     @Override
