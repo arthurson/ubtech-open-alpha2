@@ -144,6 +144,14 @@ def cmd_pack(a):
         need = man["act_scale"] * 180.0 / 3.141592653589793 / step_s * 1.1
         if a.max_speed_dps is None and task in ("stand", "walk", "walk_ref"):
             man["max_speed_dps"] = int(min(300, max(90, -(-need // 10) * 10)))
+        if task == "walk_ref" and a.ref and a.max_speed_dps is None:
+            # walk_ref：base ＝ ref，所以每步要郁嘅角度係「ref 喺兩個控制步之間嘅變化 ＋ 殘差」。訓練環境用 63°/步上限，唔夠大嘅包絡會削走官方步行 ref（forward.json 每 200 ms 最多 18°）。
+            rj = json.load(open(a.ref)); rq = rj.get("q") or []; rdt = rj.get("dt", 0.02)
+            if rq and len(rq[0]) == 20 and 0.001 <= rdt <= 1.0:
+                k = max(1, int(round(period / 1000.0 / rdt)))
+                chg = max((abs(rq[i + k][j] - rq[i][j]) for i in range(0, len(rq) - k, k) for j in range(20)), default=0.0) * 180.0 / 3.141592653589793
+                need_ref = (chg + man["act_scale"] * 180.0 / 3.141592653589793) / step_s * 1.1
+                man["max_speed_dps"] = int(min(300, max(man["max_speed_dps"], -(-need_ref // 10) * 10)))
         if need > 300:
             print(f"注意: act_scale {man['act_scale']} rad／{period} ms 步需要 ~{need:.0f}°/s，超過 300°/s 上限：滿幅動作會被削。", file=sys.stderr)
     if is_getup:
