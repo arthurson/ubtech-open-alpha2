@@ -192,6 +192,37 @@ const Alpha2Api = (function() {
     return api('audio/volume/set', params);
   }
 
+  function audioYoutubeBrowse(params) {
+    // 瀏覽 YouTube Music 專輯／播放清單／歌手頁
+    return api('audio/youtube/browse', params);
+  }
+
+  function audioYoutubeDownload(params) {
+    // 下載 YouTube Music 到本地音樂目錄
+    return api('audio/youtube/download', params);
+  }
+
+  function audioYoutubeDownloadStatus(params) {
+    // 查詢 YouTube Music 下載工作狀態
+    return api('audio/youtube/download/status', params);
+  }
+
+  function audioYoutubeFavorites(params) {
+    // 取得 YouTube Music 我的最愛
+    return api('audio/youtube/favorites', params);
+  }
+
+  function audioYoutubeFavoritesToggle(params) {
+    if (params && params.type != null) assertEnum(params.type, ['song', 'album', 'playlist', 'artist'], 'type');
+    // 切換 YouTube Music 最愛（有就刪，冇就加）
+    return api('audio/youtube/favorites/toggle', params);
+  }
+
+  function audioYoutubeLyrics(params) {
+    // 取得歌詞（lrclib.net，免登入）
+    return api('audio/youtube/lyrics', params);
+  }
+
   function audioYoutubePlay(params) {
     // 播放 YouTube Music（免登入）
     return api('audio/youtube/play', params);
@@ -202,6 +233,17 @@ const Alpha2Api = (function() {
     return api('audio/youtube/search', params);
   }
 
+  function audioYoutubeSettings(params) {
+    // 取得 YouTube Music 設定（語言／地區／音質）
+    return api('audio/youtube/settings', params);
+  }
+
+  function audioYoutubeSettingsSet(params) {
+    if (params && params.quality != null) assertEnum(params.quality, ['auto', 'high', 'medium', 'low', 'best'], 'quality');
+    // 設定 YouTube Music（語言／地區／音質）
+    return api('audio/youtube/settings/set', params);
+  }
+
   function audioYoutubeStatus(params) {
     // 查詢 YouTube Music 播放狀態（與共用音樂播放器相同）
     return api('audio/youtube/status', params);
@@ -210,6 +252,11 @@ const Alpha2Api = (function() {
   function audioYoutubeStop(params) {
     // 停止 YouTube Music（等同停止共用音樂播放器）
     return api('audio/youtube/stop', params);
+  }
+
+  function audioYoutubeSuggest(params) {
+    // YouTube Music 搜尋建議（InnerTube autocomplete）
+    return api('audio/youtube/suggest', params);
   }
 
   // ── camera ──────────────────────────────────────────────
@@ -1492,10 +1539,19 @@ const Alpha2Api = (function() {
     audioTesttone,
     audioVolumeGet,
     audioVolumeSet,
+    audioYoutubeBrowse,
+    audioYoutubeDownload,
+    audioYoutubeDownloadStatus,
+    audioYoutubeFavorites,
+    audioYoutubeFavoritesToggle,
+    audioYoutubeLyrics,
     audioYoutubePlay,
     audioYoutubeSearch,
+    audioYoutubeSettings,
+    audioYoutubeSettingsSet,
     audioYoutubeStatus,
     audioYoutubeStop,
+    audioYoutubeSuggest,
     cameraFps,
     cameraInfo,
     cameraResolution,

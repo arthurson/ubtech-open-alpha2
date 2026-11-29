@@ -61,7 +61,7 @@
     },
     {
       "name": "audio",
-      "description": "本地音樂、系統鈴聲、音量、頻譜、EQ"
+      "description": "本地音樂、YouTube Music、系統鈴聲、音量、頻譜、EQ"
     },
     {
       "name": "radio",
@@ -10966,6 +10966,16 @@
                           "type": "string",
                           "nullable": true
                         },
+                        "source": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "現時曲目來源（youtube／本地檔案嘅來源值）；冇曲目就 null"
+                        },
+                        "videoId": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "播緊 YouTube 串流先有值，否則 null"
+                        },
                         "stopSeq": {
                           "type": "integer",
                           "description": "明確停止世代號——pad 94 總停鍵／audio/local_music/stop／語音或 MCP stop 會令佢加一，自然播完同開新歌唔郁；browser play-all／random poll loop 用佢分辨「播完（接下一首）」同「俾人停咗（熄 mode 唔接）」"
@@ -11538,6 +11548,1122 @@
           }
         },
         "operationId": "audioLocalMusicEqSet_get"
+      }
+    },
+    "/api/audio/youtube/search": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "搜尋 YouTube Music（免登入 InnerTube）",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "搜尋字串（trim 後唔可以空）"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "搜尋結果（歌曲／專輯／播放清單／歌手；失敗回 ok:false＋error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "query": {
+                          "type": "string"
+                        },
+                        "songs": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/YouTubeSong"
+                          }
+                        },
+                        "albums": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/YouTubeCollection"
+                          }
+                        },
+                        "playlists": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/YouTubeCollection"
+                          }
+                        },
+                        "artists": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/YouTubeCollection"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeSearch_get"
+      }
+    },
+    "/api/audio/youtube/suggest": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "YouTube Music 搜尋建議（InnerTube autocomplete）",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "已輸入字串（trim 後唔可以空）"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "建議字串（失敗回 ok:false＋error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "q": {
+                          "type": "string"
+                        },
+                        "suggestions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeSuggest_get"
+      }
+    },
+    "/api/audio/youtube/browse": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "瀏覽 YouTube Music 專輯／播放清單／歌手頁",
+        "parameters": [
+          {
+            "name": "browseId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "search／browse 結果入面嘅 browseId（MPRE… 專輯、VL… 播放清單、UC… 歌手；5–80 字元，A-Za-z0-9_-）"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "頁面內容（失敗回 ok:false＋error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "browseId": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "album",
+                            "playlist",
+                            "artist",
+                            "unknown"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "subtitle": {
+                          "type": "string"
+                        },
+                        "thumbnail": {
+                          "type": "string"
+                        },
+                        "songs": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/YouTubeSong"
+                          }
+                        },
+                        "albums": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/YouTubeCollection"
+                          }
+                        },
+                        "playlists": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/YouTubeCollection"
+                          }
+                        },
+                        "artists": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/YouTubeCollection"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeBrowse_get"
+      }
+    },
+    "/api/audio/youtube/settings": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "取得 YouTube Music 設定（語言／地區／音質）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "有效值同原始設定（hlSetting／glSetting 空字串 = 自動）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "hl": {
+                          "type": "string",
+                          "description": "實際生效語言（hlSetting 空就跟系統）"
+                        },
+                        "gl": {
+                          "type": "string",
+                          "description": "實際生效地區（glSetting 空就跟系統，再唔得就 US）"
+                        },
+                        "quality": {
+                          "type": "string",
+                          "enum": [
+                            "auto",
+                            "high",
+                            "medium",
+                            "low",
+                            "best"
+                          ]
+                        },
+                        "hlSetting": {
+                          "type": "string"
+                        },
+                        "glSetting": {
+                          "type": "string"
+                        },
+                        "qualitySetting": {
+                          "type": "string",
+                          "enum": [
+                            "auto",
+                            "high",
+                            "medium",
+                            "low",
+                            "best"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeSettings_get"
+      }
+    },
+    "/api/audio/youtube/settings/set": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "設定 YouTube Music（語言／地區／音質）",
+        "description": "三個參數全部可選。三個一齊驗證先寫入，任何一個不合法都唔會改到任何設定。",
+        "parameters": [
+          {
+            "name": "hl",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "介面語言（如 zh-HK、en；auto 或空字串 = 跟系統；缺席即保留）"
+          },
+          {
+            "name": "gl",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "地區碼，兩個英文字母（如 HK；auto 或空字串 = 跟系統；缺席即保留）"
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "high",
+                "medium",
+                "low",
+                "best"
+              ]
+            },
+            "description": "音質；缺席即保留"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "同 settings 同形狀（已套用嘅新設定）；參數不合法回 ok:false＋error（invalid hl／gl／quality），且唔會寫入任何設定",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "hl": {
+                          "type": "string"
+                        },
+                        "gl": {
+                          "type": "string"
+                        },
+                        "quality": {
+                          "type": "string",
+                          "enum": [
+                            "auto",
+                            "high",
+                            "medium",
+                            "low",
+                            "best"
+                          ]
+                        },
+                        "hlSetting": {
+                          "type": "string"
+                        },
+                        "glSetting": {
+                          "type": "string"
+                        },
+                        "qualitySetting": {
+                          "type": "string",
+                          "enum": [
+                            "auto",
+                            "high",
+                            "medium",
+                            "low",
+                            "best"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeSettingsSet_get"
+      }
+    },
+    "/api/audio/youtube/play": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "播放 YouTube Music（免登入）",
+        "description": "播放走同一個共用播放器，所以 seek／pause／resume／volume／spectrum／EQ 照用 audio/local_music/*。",
+        "parameters": [
+          {
+            "name": "videoId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "11 位 YouTube videoId（A-Za-z0-9_-）"
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "顯示名（可選；缺席用解析到嘅標題，再缺就用 videoId）"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "已開始播放（失敗回 ok:false＋error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "playing": {
+                          "type": "string",
+                          "description": "顯示名"
+                        },
+                        "videoId": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string",
+                          "example": "youtube"
+                        },
+                        "client": {
+                          "type": "string",
+                          "description": "解析到串流嘅 InnerTube client"
+                        },
+                        "itag": {
+                          "type": "integer"
+                        },
+                        "bitrate": {
+                          "type": "integer"
+                        },
+                        "mimeType": {
+                          "type": "string"
+                        },
+                        "quality": {
+                          "type": "string",
+                          "enum": [
+                            "auto",
+                            "high",
+                            "medium",
+                            "low",
+                            "best"
+                          ]
+                        },
+                        "durationSeconds": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubePlay_get"
+      }
+    },
+    "/api/audio/youtube/download": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "下載 YouTube Music 到本地音樂目錄",
+        "description": "同一個 videoId 已有進行中工作就回傳嗰個工作，唔會重複開。",
+        "parameters": [
+          {
+            "name": "videoId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "11 位 YouTube videoId（A-Za-z0-9_-）"
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "標題（可選，用嚟命名檔案）"
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "歌手（可選，用嚟命名檔案）"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "已建立（或已有進行中／已存在）嘅下載工作；用 download/status 追進度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jobId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "queued",
+                            "downloading",
+                            "done",
+                            "error"
+                          ]
+                        },
+                        "alreadyExists": {
+                          "type": "boolean",
+                          "description": "true = 本地已有同 videoId 嘅檔案（直接 done）"
+                        },
+                        "filename": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeDownload_get"
+      }
+    },
+    "/api/audio/youtube/download/status": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "查詢 YouTube Music 下載工作狀態",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "所有（近期）下載工作",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jobs": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "jobId": {
+                                "type": "string"
+                              },
+                              "videoId": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "queued",
+                                  "downloading",
+                                  "done",
+                                  "error"
+                                ]
+                              },
+                              "bytes": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "totalBytes": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "filename": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "error": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "alreadyExists": {
+                                "type": "boolean"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeDownloadStatus_get"
+      }
+    },
+    "/api/audio/youtube/favorites": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "取得 YouTube Music 我的最愛",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "最愛清單（歌曲／專輯／播放清單／歌手）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "favorites": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/YouTubeFavorite"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeFavorites_get"
+      }
+    },
+    "/api/audio/youtube/favorites/toggle": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "切換 YouTube Music 最愛（有就刪，冇就加）",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "song",
+                "album",
+                "playlist",
+                "artist"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "song 用 11 字元 videoId；album/playlist/artist 用 browseId"
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subtitle",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "thumbnail",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "duration",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "顯示用時長（如 3:45）"
+          },
+          {
+            "name": "durationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "切換後的最愛清單（失敗回 ok:false＋error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "favorite": {
+                          "type": "boolean",
+                          "description": "true = 今次加入；false = 今次移除"
+                        },
+                        "favorites": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/YouTubeFavorite"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeFavoritesToggle_get"
+      }
+    },
+    "/api/audio/youtube/lyrics": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "取得歌詞（lrclib.net，免登入）",
+        "description": "先打 /api/get（精確歌手／歌名／專輯／時長），唔中再打 /api/search 揀最接近嘅結果；結果快取 30 首。",
+        "parameters": [
+          {
+            "name": "videoId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "用嚟做快取 key（可選；title 同 videoId 至少要有一個）"
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "歌名"
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "歌手"
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "專輯"
+          },
+          {
+            "name": "duration",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "時長（秒），用嚟揀最接近嘅歌詞"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "歌詞（找不到回 ok:false＋error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "artist": {
+                          "type": "string"
+                        },
+                        "album": {
+                          "type": "string"
+                        },
+                        "duration": {
+                          "type": "integer"
+                        },
+                        "instrumental": {
+                          "type": "boolean"
+                        },
+                        "plainLyrics": {
+                          "type": "string"
+                        },
+                        "syncedLyrics": {
+                          "type": "string",
+                          "description": "LRC 格式（含 [mm:ss.xx] 時間標記）"
+                        },
+                        "source": {
+                          "type": "string",
+                          "example": "lrclib.net"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeLyrics_get"
+      }
+    },
+    "/api/audio/youtube/stop": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "停止 YouTube Music（等同停止共用音樂播放器）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "已停止",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeStop_get"
+      }
+    },
+    "/api/audio/youtube/status": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "查詢 YouTube Music 播放狀態（與共用音樂播放器相同）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "狀態（同 audio/local_music/status 同一個實作；source=youtube 時 videoId 有值）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "hasTrack": {
+                          "type": "boolean"
+                        },
+                        "playing": {
+                          "type": "boolean"
+                        },
+                        "positionMs": {
+                          "type": "integer"
+                        },
+                        "durationMs": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "source": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "現時曲目來源（youtube／本地檔案嘅來源值）；冇曲目就 null"
+                        },
+                        "videoId": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "播緊 YouTube 串流先有值"
+                        },
+                        "stopSeq": {
+                          "type": "integer",
+                          "description": "明確停止世代號，同 audio/local_music/status 一致"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeStatus_get"
       }
     },
     "/api/audio/volume/get": {
@@ -15815,6 +16941,113 @@
           "error": {
             "type": "string",
             "example": "file not found"
+          }
+        }
+      },
+      "YouTubeSong": {
+        "type": "object",
+        "properties": {
+          "videoId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "album": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "string",
+            "description": "顯示用時長（如 3:45）"
+          },
+          "durationSeconds": {
+            "type": "integer"
+          },
+          "thumbnail": {
+            "type": "string"
+          }
+        }
+      },
+      "YouTubeCollection": {
+        "type": "object",
+        "properties": {
+          "browseId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "thumbnail": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "album",
+              "playlist",
+              "artist",
+              "unknown"
+            ]
+          }
+        }
+      },
+      "YouTubeFavorite": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "title"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "song",
+              "album",
+              "playlist",
+              "artist"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "song 用 videoId；album/playlist/artist 用 browseId"
+          },
+          "videoId": {
+            "type": "string"
+          },
+          "browseId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "album": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "thumbnail": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "string"
+          },
+          "durationSeconds": {
+            "type": "integer"
+          },
+          "addedAt": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

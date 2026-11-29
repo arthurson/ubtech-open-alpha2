@@ -1535,6 +1535,128 @@ button.eq-preset-sq.selected {
   color: var(--muted);
   white-space: nowrap;
 }
+.yt-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
+.yt-list .yt-section-title:first-child {
+  margin-top: 0;
+}
+.yt-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.yt-dl-btn {
+  padding: 3px 7px;
+  font-size: 11px;
+  line-height: 1.2;
+  min-width: 30px;
+  border-radius: 6px;
+  background: #eef2f7;
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.yt-dl-btn:hover { background: #dbe1ea; }
+.yt-dl-btn.downloading { color: var(--muted); }
+.yt-dl-btn.done { color: #15803d; border-color: #86efac; background: #f0fdf4; }
+.yt-dl-btn.done:hover { background: #dcfce7; }
+.yt-dl-btn.error { color: #b91c1c; border-color: #fca5a5; background: #fef2f2; }
+.yt-dl-btn.error:hover { background: #fee2e2; }
+.yt-kind {
+  font-size: 10px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.yt-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.yt-filter-chip {
+  padding: 4px 9px;
+  font-size: 11px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.yt-filter-chip:hover { background: #dbe1ea; }
+.yt-filter-chip.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+.yt-filter-chip.active:hover { background: var(--accent-hover); }
+.yt-browse-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 6px 8px;
+  background: #f1f5f9;
+  border-radius: 8px;
+}
+.yt-back-btn {
+  padding: 4px 9px;
+  font-size: 12px;
+  background: #ffffff;
+  color: var(--text);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.yt-back-btn:hover { background: #eef2f7; }
+.yt-browse-title {
+  font-size: 12px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yt-settings {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fbfcfe;
+}
+.yt-settings summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  user-select: none;
+}
+.yt-settings-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin-top: 8px;
+}
+.yt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  flex: 1 1 120px;
+  min-width: 100px;
+}
+.yt-field input, .yt-field select {
+  padding: 5px 7px;
+  font-size: 12px;
+}
+.yt-settings-grid button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
 
 .music-progress-row {
   gap: 10px;

@@ -33,10 +33,21 @@ let musicSpectrumAnimTimer = null; // 平滑動畫 timer (~33ms 重畫)
 let musicSpectrumTargets = [];   // 最近一次 server 取回來的目標值
 let musicSpectrumSmooth = [];    // 平滑化後用來畫的值
 let sharedActiveSource = null;   // "local" 或 "radio"，記錄最後一次播放來源，用於共用上一首/下一首/隨機分流
-let ytSongs = [];                // 最近一次 YouTube Music 搜尋結果
+let ytSongs = [];                // 目前檢視緊嘅可播放歌曲（搜尋結果或 browse 頁）
+let ytSearchData = null;         // 最近一次搜尋完整結果（songs/albums/playlists/artists）
+let ytView = "search";           // "search" | "browse"
+let ytBrowsePage = null;         // 目前 browse 頁（browseResponse 內容）
+let ytBrowseStack = [];          // browse 內再入 collection 嘅返回堆疊
+let ytDownloads = {};            // videoId -> 下載 job（audio/youtube/download/status）
+let ytDownloadPollTimer = null;  // 下載進度輪詢 timer
+let ytSettingsLoaded = false;    // 設定只喺第一次入 music tab 時載入，免得蓋過未儲存嘅輸入
+let ytDataVersion = 0;           // 每次新搜尋／browse 加一，用嚟判斷要唔要重畫
+let ytFilter = "all";            // 搜尋結果分類晶片：all/songs/albums/playlists/artists
+let ytLastRenderSig = "";        // 上次重畫嘅 signature（避免 status poll 每秒重建 DOM）
 let ytCurrentVideoId = null;     // 目前正在播的 YouTube videoId（用來高亮）
 let ytLastSong = null;           // 最後一首 YouTube 歌；播完後按 ▶ 可以重播
 let ytSearchSeq = 0;             // 避免慢的舊搜尋 response 覆蓋新搜尋
+let ytBrowseSeq = 0;             // 避免慢的舊 browse response 覆蓋新頁／返回
 
 // ---------------- disco LED ----------------
 // 🪩 節奏燈：播歌嗰陣眼做左右拍子機。後端跑：
@@ -158,6 +169,7 @@ function musicInit() {
   musicRefreshDiscoToggle();
   musicRefreshEq();
   refreshSharedVolume();
+  ytInit();
   // 頻譜共用：無論本地或電台，同一 canvas 同一輪詢
   // 若本地有播放即啟動，否則由 radioInit 觸發
 }
@@ -166,6 +178,10 @@ function musicInit() {
 // 搜尋／解析全部在機械人後端做（YouTube 唔准 browser CORS 直打），播放重用
 // 同一個 currentMusicPlayer；呢個檔案只係 UI＋poll。後端 endpoint 見
 // YouTubeMusicController.java / ApiDispatcher.java 的 audio/youtube/*。
+//
+// 搜尋結果分四組：歌曲／專輯／播放清單／歌手。撳專輯、播放清單或歌手會經
+// audio/youtube/browse 開該頁（頁內再撳其他專輯可以繼續入，返回鍵沿堆疊彈返）。
+// 每首歌右邊有下載掣；下載喺後端單線程跑，前端輪詢 download/status 顯示進度。
 
 function ytOnSearchKeydown(evt) {
   if (evt && (evt.key === "Enter" || evt.keyCode === 13)) {
@@ -183,6 +199,7 @@ function ytSearch() {
     return;
   }
   const seq = ++ytSearchSeq;
+  ytBrowseSeq++; // 新搜尋作廢任何未返嚟嘅 browse
   if (statusEl) statusEl.textContent = t("yt_searching");
   Alpha2Api.audioYoutubeSearch({ q: q }).then(function (res) {
     if (seq !== ytSearchSeq) return; // 已經有更新的搜尋
@@ -190,63 +207,385 @@ function ytSearch() {
       if (statusEl) statusEl.textContent = t("yt_search_error") + ": " + ((res && res.error) || "");
       return;
     }
-    ytSongs = res.songs || [];
-    ytRenderList();
-    if (statusEl) {
-      statusEl.textContent = ytSongs.length
-        ? t("yt_results").replace("{n}", String(ytSongs.length))
-        : t("yt_empty");
-    }
+    ytView = "search";
+    ytBrowsePage = null;
+    ytBrowseStack = [];
+    ytFilter = "all";
+    ytSearchData = {
+      query: res.query || q,
+      songs: res.songs || [],
+      albums: res.albums || [],
+      playlists: res.playlists || [],
+      artists: res.artists || []
+    };
+    ytSongs = ytSearchData.songs;
+    ytDataVersion++;
+    ytRenderResults(true);
+    ytUpdateSearchStatus();
   }).catch(function (e) {
     if (seq !== ytSearchSeq) return;
     if (statusEl) statusEl.textContent = t("yt_search_error") + ": " + e;
   });
 }
 
-function ytRenderList() {
-  const box = document.getElementById("ytListContainer");
-  if (!box) return;
-  box.innerHTML = "";
-  if (!ytSongs.length) return;
-  ytSongs.forEach(function (song) {
-    const row = document.createElement("div");
-    row.className = "yt-row" + (song.videoId === ytCurrentVideoId ? " active" : "");
-    row.onclick = function () { ytPlaySong(song); };
+/** 搜尋結果狀態行：四組數量。 */
+function ytUpdateSearchStatus() {
+  const statusEl = document.getElementById("ytSearchStatus");
+  if (!statusEl) return;
+  const d = ytSearchData;
+  if (!d) { statusEl.textContent = ""; return; }
+  const total = d.songs.length + d.albums.length + d.playlists.length + d.artists.length;
+  if (!total) { statusEl.textContent = t("yt_empty"); return; }
+  statusEl.textContent = t("yt_results_summary")
+    .replace("{songs}", String(d.songs.length))
+    .replace("{albums}", String(d.albums.length))
+    .replace("{playlists}", String(d.playlists.length))
+    .replace("{artists}", String(d.artists.length));
+}
 
-    if (song.thumbnail) {
-      const img = document.createElement("img");
-      img.className = "yt-thumb";
-      img.alt = "";
-      img.src = song.thumbnail;
-      img.onerror = function () { img.style.visibility = "hidden"; };
-      row.appendChild(img);
-    } else {
-      const ph = document.createElement("div");
-      ph.className = "yt-thumb yt-thumb-placeholder";
-      ph.textContent = "♪";
-      row.appendChild(ph);
+// ---------------- browse（專輯／播放清單／歌手頁） ----------------
+
+function ytOpenCollection(collection) {
+  if (!collection || !collection.browseId) return;
+  const statusEl = document.getElementById("ytSearchStatus");
+  if (statusEl) statusEl.textContent = t("yt_browse_loading") + " " + (collection.title || "");
+  const seq = ++ytBrowseSeq;
+  Alpha2Api.audioYoutubeBrowse({ browseId: collection.browseId }).then(function (res) {
+    if (seq !== ytBrowseSeq) return; // 已經轉咗頁／返回／新搜尋
+    if (!res || !res.ok) {
+      if (statusEl) statusEl.textContent = t("yt_browse_error") + ": " + ((res && res.error) || "");
+      return;
     }
-
-    const main = document.createElement("div");
-    main.className = "yt-main";
-    const title = document.createElement("div");
-    title.className = "yt-title";
-    title.textContent = song.title || song.videoId;
-    const sub = document.createElement("div");
-    sub.className = "yt-sub";
-    sub.textContent = [song.artist, song.album].filter(Boolean).join(" • ");
-    main.appendChild(title);
-    main.appendChild(sub);
-    row.appendChild(main);
-
-    const dur = document.createElement("div");
-    dur.className = "yt-duration";
-    dur.textContent = song.duration || "";
-    row.appendChild(dur);
-
-    box.appendChild(row);
+    // 由搜尋入去就重新開堆疊；喺 browse 頁再入就記住上一頁。
+    if (ytView === "browse" && ytBrowsePage) {
+      ytBrowseStack.push(ytBrowsePage);
+    } else {
+      ytBrowseStack = [];
+    }
+    ytBrowsePage = {
+      browseId: res.browseId || collection.browseId,
+      kind: res.kind || collection.kind || "",
+      title: res.title || collection.title || "",
+      subtitle: res.subtitle || collection.subtitle || "",
+      thumbnail: res.thumbnail || collection.thumbnail || "",
+      songs: res.songs || [],
+      albums: res.albums || [],
+      playlists: res.playlists || [],
+      artists: res.artists || []
+    };
+    ytView = "browse";
+    ytSongs = ytBrowsePage.songs;
+    ytDataVersion++;
+    ytRenderResults(true);
+    if (statusEl) statusEl.textContent = "";
+  }).catch(function (e) {
+    if (seq !== ytBrowseSeq) return;
+    if (statusEl) statusEl.textContent = t("yt_browse_error") + ": " + e;
   });
 }
+
+/** 返回：先彈 browse 堆疊，冇就返搜尋結果。 */
+function ytBack() {
+  ytBrowseSeq++; // 作廢任何未返嚟嘅 browse
+  if (ytBrowseStack.length > 0) {
+    ytBrowsePage = ytBrowseStack.pop();
+    ytView = "browse";
+    ytSongs = ytBrowsePage.songs;
+  } else {
+    ytView = "search";
+    ytBrowsePage = null;
+    ytBrowseStack = [];
+    ytSongs = ytSearchData ? ytSearchData.songs : [];
+  }
+  ytDataVersion++;
+  ytRenderResults(true);
+  if (ytView === "search") ytUpdateSearchStatus();
+}
+
+// ---------------- 設定（hl／gl／音質） ----------------
+
+function ytInit() {
+  ytLoadSettings();
+  ytRefreshDownloadStatus();
+}
+
+function ytLoadSettings() {
+  if (ytSettingsLoaded) return;
+  ytSettingsLoaded = true;
+  Alpha2Api.audioYoutubeSettings().then(function (res) {
+    if (!res || !res.ok) { ytSettingsLoaded = false; return; }
+    const hlEl = document.getElementById("ytHlInput");
+    const glEl = document.getElementById("ytGlInput");
+    const qEl = document.getElementById("ytQualitySelect");
+    if (hlEl) hlEl.value = res.hlSetting || "";
+    if (glEl) glEl.value = res.glSetting || "";
+    if (qEl) qEl.value = res.qualitySetting || "auto";
+    ytShowSettingsStatus(res);
+  }).catch(function () {
+    ytSettingsLoaded = false;
+  });
+}
+
+function ytShowSettingsStatus(res) {
+  const statusEl = document.getElementById("ytSettingsStatus");
+  if (!statusEl || !res) return;
+  statusEl.textContent = t("yt_settings_current")
+    .replace("{hl}", res.hl || "auto")
+    .replace("{gl}", res.gl || "auto")
+    .replace("{quality}", res.quality || res.qualitySetting || "auto");
+}
+
+function ytSaveSettings() {
+  const hlEl = document.getElementById("ytHlInput");
+  const glEl = document.getElementById("ytGlInput");
+  const qEl = document.getElementById("ytQualitySelect");
+  const statusEl = document.getElementById("ytSettingsStatus");
+  const hl = hlEl ? hlEl.value.trim() : "";
+  const gl = glEl ? glEl.value.trim() : "";
+  const quality = qEl ? qEl.value : "auto";
+  if (statusEl) statusEl.textContent = t("yt_settings_saving");
+  Alpha2Api.audioYoutubeSettingsSet({
+    hl: hl || "auto",
+    gl: gl || "auto",
+    quality: quality
+  }).then(function (res) {
+    if (!res || !res.ok) {
+      if (statusEl) statusEl.textContent = t("yt_settings_error") + ": " + ((res && res.error) || "");
+      return;
+    }
+    if (hlEl) hlEl.value = res.hlSetting || "";
+    if (glEl) glEl.value = res.glSetting || "";
+    if (qEl) qEl.value = res.qualitySetting || "auto";
+    if (statusEl) statusEl.textContent = t("yt_settings_saved") + " · " + t("yt_settings_current")
+      .replace("{hl}", res.hl || "auto")
+      .replace("{gl}", res.gl || "auto")
+      .replace("{quality}", res.quality || res.qualitySetting || "auto");
+  }).catch(function (e) {
+    if (statusEl) statusEl.textContent = t("yt_settings_error") + ": " + e;
+  });
+}
+
+// ---------------- 清單渲染 ----------------
+
+/** 任何會改變清單外觀嘅狀態併成 signature，避免 status poll 每秒重建 DOM。
+ *  下載進度（bytes）唔入 signature：poll 會直接更新按鈕文字，唔會洗走 scroll。 */
+function ytRenderSignature() {
+  const dl = Object.keys(ytDownloads).sort().map(function (k) {
+    const j = ytDownloads[k];
+    return k + ":" + j.state;
+  }).join(",");
+  return [ytDataVersion, ytView, ytFilter,
+          ytBrowsePage ? ytBrowsePage.browseId : "-",
+          ytCurrentVideoId || "-", dl].join("|");
+}
+
+function ytRenderResults(force) {
+  const box = document.getElementById("ytListContainer");
+  if (!box) return;
+  const sig = ytRenderSignature();
+  if (!force && sig === ytLastRenderSig && box.childNodes.length > 0) return;
+  ytLastRenderSig = sig;
+  box.innerHTML = "";
+
+  const bar = document.getElementById("ytBrowseBar");
+  const barTitle = document.getElementById("ytBrowseTitle");
+  if (bar) bar.style.display = ytView === "browse" ? "flex" : "none";
+  if (barTitle) {
+    barTitle.textContent = (ytView === "browse" && ytBrowsePage)
+      ? [ytBrowsePage.title, ytBrowsePage.subtitle].filter(Boolean).join(" • ")
+      : "";
+  }
+  ytRenderFilterBar();
+
+  if (ytView === "browse" && ytBrowsePage) {
+    ytRenderBrowsePage(box, ytBrowsePage);
+  } else if (ytSearchData) {
+    ytRenderSearchPage(box, ytSearchData);
+  }
+}
+
+function ytRenderFilterBar() {
+  const bar = document.getElementById("ytFilterBar");
+  if (!bar) return;
+  if (ytView !== "search" || !ytSearchData) {
+    bar.style.display = "none";
+    bar.innerHTML = "";
+    return;
+  }
+  const d = ytSearchData;
+  bar.style.display = "flex";
+  bar.innerHTML = "";
+  const total = d.songs.length + d.albums.length + d.playlists.length + d.artists.length;
+  const items = [
+    ["all", t("yt_filter_all"), total],
+    ["songs", t("yt_section_songs"), d.songs.length],
+    ["albums", t("yt_section_albums"), d.albums.length],
+    ["playlists", t("yt_section_playlists"), d.playlists.length],
+    ["artists", t("yt_section_artists"), d.artists.length]
+  ];
+  items.forEach(function (item) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "yt-filter-chip" + (ytFilter === item[0] ? " active" : "");
+    chip.textContent = item[1] + " " + item[2];
+    chip.onclick = function () {
+      ytFilter = item[0];
+      ytRenderResults(true);
+    };
+    bar.appendChild(chip);
+  });
+}
+
+function ytRenderSearchPage(box, data) {
+  let rendered = 0;
+  if ((ytFilter === "all" || ytFilter === "songs")
+      && ytRenderSongSection(box, data.songs, t("yt_section_songs"))) rendered++;
+  if ((ytFilter === "all" || ytFilter === "albums")
+      && ytRenderCollectionSection(box, data.albums, t("yt_section_albums"))) rendered++;
+  if ((ytFilter === "all" || ytFilter === "playlists")
+      && ytRenderCollectionSection(box, data.playlists, t("yt_section_playlists"))) rendered++;
+  if ((ytFilter === "all" || ytFilter === "artists")
+      && ytRenderCollectionSection(box, data.artists, t("yt_section_artists"))) rendered++;
+  if (!rendered && ytFilter !== "all") {
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = t("yt_filter_empty");
+    box.appendChild(p);
+  }
+}
+
+function ytRenderBrowsePage(box, page) {
+  let rendered = 0;
+  if (ytRenderSongSection(box, page.songs, t("yt_section_songs"))) rendered++;
+  if (ytRenderCollectionSection(box, page.albums, t("yt_section_albums"))) rendered++;
+  if (ytRenderCollectionSection(box, page.playlists, t("yt_section_playlists"))) rendered++;
+  if (ytRenderCollectionSection(box, page.artists, t("yt_section_artists"))) rendered++;
+  if (!rendered) {
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = t("yt_browse_empty");
+    box.appendChild(p);
+  }
+}
+
+function ytSectionHeader(box, label, count) {
+  const h = document.createElement("div");
+  h.className = "yt-section-title";
+  h.textContent = label + (count != null ? " (" + count + ")" : "");
+  box.appendChild(h);
+}
+
+function ytRenderSongSection(box, songs, label) {
+  if (!songs || !songs.length) return false;
+  ytSectionHeader(box, label, songs.length);
+  songs.forEach(function (song) {
+    box.appendChild(ytBuildSongRow(song));
+  });
+  return true;
+}
+
+function ytRenderCollectionSection(box, items, label) {
+  if (!items || !items.length) return false;
+  ytSectionHeader(box, label, items.length);
+  items.forEach(function (item) {
+    box.appendChild(ytBuildCollectionRow(item));
+  });
+  return true;
+}
+
+function ytThumbElement(src) {
+  if (src) {
+    const img = document.createElement("img");
+    img.className = "yt-thumb";
+    img.alt = "";
+    img.loading = "lazy";
+    img.src = src;
+    img.onerror = function () { img.style.visibility = "hidden"; };
+    return img;
+  }
+  const ph = document.createElement("div");
+  ph.className = "yt-thumb yt-thumb-placeholder";
+  ph.textContent = "♪";
+  return ph;
+}
+
+function ytBuildSongRow(song) {
+  const row = document.createElement("div");
+  row.className = "yt-row" + (song.videoId === ytCurrentVideoId ? " active" : "");
+  row.onclick = function () { ytPlaySong(song); };
+  row.appendChild(ytThumbElement(song.thumbnail));
+
+  const main = document.createElement("div");
+  main.className = "yt-main";
+  const title = document.createElement("div");
+  title.className = "yt-title";
+  title.textContent = song.title || song.videoId;
+  const sub = document.createElement("div");
+  sub.className = "yt-sub";
+  sub.textContent = [song.artist, song.album].filter(Boolean).join(" • ");
+  main.appendChild(title);
+  main.appendChild(sub);
+  row.appendChild(main);
+
+  const actions = document.createElement("div");
+  actions.className = "yt-actions";
+  const dur = document.createElement("span");
+  dur.className = "yt-duration";
+  dur.textContent = song.duration || "";
+  actions.appendChild(dur);
+
+  const dl = document.createElement("button");
+  dl.type = "button";
+  dl.className = "yt-dl-btn";
+  dl.setAttribute("data-video-id", song.videoId);
+  ytApplyDownloadButton(dl, song.videoId);
+  dl.onclick = function (evt) {
+    if (evt && evt.stopPropagation) evt.stopPropagation();
+    ytDownloadSong(song);
+  };
+  actions.appendChild(dl);
+  row.appendChild(actions);
+  return row;
+}
+
+function ytBuildCollectionRow(item) {
+  const row = document.createElement("div");
+  row.className = "yt-row yt-collection";
+  row.onclick = function () { ytOpenCollection(item); };
+  row.appendChild(ytThumbElement(item.thumbnail));
+
+  const main = document.createElement("div");
+  main.className = "yt-main";
+  const title = document.createElement("div");
+  title.className = "yt-title";
+  title.textContent = item.title || item.browseId;
+  const sub = document.createElement("div");
+  sub.className = "yt-sub";
+  sub.textContent = item.subtitle || "";
+  main.appendChild(title);
+  if (sub.textContent) main.appendChild(sub);
+  row.appendChild(main);
+
+  const kind = document.createElement("span");
+  kind.className = "yt-kind";
+  kind.textContent = ytKindLabel(item.kind);
+  row.appendChild(kind);
+  return row;
+}
+
+function ytKindLabel(kind) {
+  if (kind === "album") return t("yt_kind_album");
+  if (kind === "playlist") return t("yt_kind_playlist");
+  if (kind === "artist") return t("yt_kind_artist");
+  return "";
+}
+
+/** 舊名保留：status poll 同其他模組都係叫 ytRenderList()。 */
+function ytRenderList() {
+  ytRenderResults(false);
+}
+
+// ---------------- 播放 ----------------
 
 function ytPlaySong(song) {
   if (!song || !song.videoId) return;
@@ -260,7 +599,7 @@ function ytPlaySong(song) {
   musicLastPlayedName = title;
   musicPlayAllMode = false;
   musicRandomMode = false;
-  ytRenderList();
+  ytRenderResults(true);
   if (typeof radioRenderList === "function") radioRenderList();
   if (typeof updateSharedNowPlaying === "function") updateSharedNowPlaying(title, false);
 
@@ -284,7 +623,7 @@ function ytPlaySong(song) {
 /** 清走目前播放高亮，但保留 ytLastSong（播完可以再按 ▶ 重播）。 */
 function ytClearActive() {
   ytCurrentVideoId = null;
-  ytRenderList();
+  ytRenderResults(false);
 }
 
 /** 換去本地／電台／總停時用：連 last song 都唔留。 */
@@ -332,6 +671,123 @@ function ytPlayRandom() {
   }
   ytPlaySong(ytSongs[idx]);
   return true;
+}
+
+// ---------------- 下載到本地音樂庫 ----------------
+
+function ytApplyDownloadButton(btn, videoId) {
+  const job = ytDownloads[videoId];
+  btn.classList.remove("downloading", "done", "error");
+  btn.textContent = "⬇";
+  btn.title = t("yt_download");
+  if (!job) return;
+  if (job.state === "done") {
+    btn.classList.add("done");
+    btn.textContent = "✓";
+    btn.title = job.alreadyExists ? t("yt_download_exists") : t("yt_download_done");
+  } else if (job.state === "error") {
+    btn.classList.add("error");
+    btn.textContent = "⚠";
+    btn.title = t("yt_download_failed") + (job.error ? ": " + job.error : "");
+  } else {
+    btn.classList.add("downloading");
+    if (job.totalBytes > 0 && job.bytes > 0) {
+      btn.textContent = Math.min(99, Math.round(job.bytes / job.totalBytes * 100)) + "%";
+    } else {
+      btn.textContent = "…";
+    }
+    btn.title = t("yt_downloading");
+  }
+}
+
+/** 只更新下載掣，唔重建成個清單（保住 scroll 位）。 */
+function ytUpdateDownloadButtons() {
+  const box = document.getElementById("ytListContainer");
+  if (!box || !box.querySelectorAll) return;
+  const buttons = box.querySelectorAll(".yt-dl-btn");
+  for (let i = 0; i < buttons.length; i++) {
+    const btn = buttons[i];
+    const videoId = btn.getAttribute("data-video-id");
+    if (videoId) ytApplyDownloadButton(btn, videoId);
+  }
+}
+
+function ytDownloadSong(song) {
+  if (!song || !song.videoId) return;
+  const existing = ytDownloads[song.videoId];
+  if (existing && (existing.state === "queued" || existing.state === "downloading" || existing.state === "done")) return;
+  const statusEl = document.getElementById("ytSearchStatus");
+  if (statusEl) statusEl.textContent = t("yt_download_started") + " " + (song.title || song.videoId);
+  Alpha2Api.audioYoutubeDownload({
+    videoId: song.videoId,
+    title: song.title || "",
+    artist: song.artist || ""
+  }).then(function (res) {
+    if (!res || !res.ok) {
+      if (statusEl) statusEl.textContent = t("yt_download_failed") + ": " + ((res && res.error) || "");
+      return;
+    }
+    ytDownloads[song.videoId] = {
+      jobId: res.jobId,
+      videoId: song.videoId,
+      title: song.title || "",
+      state: res.state || "queued",
+      bytes: 0,
+      totalBytes: -1,
+      filename: res.filename || null,
+      error: null,
+      alreadyExists: !!res.alreadyExists
+    };
+    ytRenderResults(true);
+    ytStartDownloadPolling();
+  }).catch(function (e) {
+    if (statusEl) statusEl.textContent = t("yt_download_failed") + ": " + e;
+  });
+}
+
+function ytStartDownloadPolling() {
+  if (ytDownloadPollTimer) return;
+  ytDownloadPollTimer = setTimeout(ytPollDownloads, 800);
+}
+
+function ytPollDownloads() {
+  ytDownloadPollTimer = null;
+  Alpha2Api.audioYoutubeDownloadStatus().then(function (res) {
+    if (!res || !res.ok) return;
+    const map = {};
+    let active = false;
+    (res.jobs || []).forEach(function (job) {
+      map[job.videoId] = job;
+      if (job.state === "queued" || job.state === "downloading") active = true;
+    });
+    ytDownloads = map;
+    ytUpdateDownloadButtons();
+    ytRenderResults(false);
+    if (active) {
+      ytDownloadPollTimer = setTimeout(ytPollDownloads, 1000);
+    } else {
+      musicRefreshList();
+    }
+  }).catch(function () {
+    // 一次失敗就停；再撳下載會重新開始輪詢。
+  });
+}
+
+/** 入 music tab 時同步一次：恢復未完成／已完成嘅下載狀態。 */
+function ytRefreshDownloadStatus() {
+  Alpha2Api.audioYoutubeDownloadStatus().then(function (res) {
+    if (!res || !res.ok) return;
+    const map = {};
+    let active = false;
+    (res.jobs || []).forEach(function (job) {
+      map[job.videoId] = job;
+      if (job.state === "queued" || job.state === "downloading") active = true;
+    });
+    ytDownloads = map;
+    ytUpdateDownloadButtons();
+    ytRenderResults(false);
+    if (active) ytStartDownloadPolling();
+  }).catch(function () {});
 }
 
 // ---------------- track list ----------------

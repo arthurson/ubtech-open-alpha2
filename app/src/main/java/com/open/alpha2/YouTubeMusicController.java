@@ -95,6 +95,10 @@ public final class YouTubeMusicController {
     private static final String PREF_HL = "youtube_music_hl";
     private static final String PREF_GL = "youtube_music_gl";
     private static final String PREF_QUALITY = "youtube_music_quality";
+    private static final String PREF_FAVORITES = "youtube_music_favorites_json";
+    private static final int FAVORITES_MAX = 200;
+    private static final int SUGGESTION_LIMIT = 8;
+    private static final int LYRICS_CACHE_MAX = 30;
 
     private static final String QUALITY_AUTO = "auto";
     private static final String QUALITY_HIGH = "high";
@@ -119,6 +123,11 @@ public final class YouTubeMusicController {
             "canzone", "música", "video", "playlist", "artista", "profilo",
             "песня", "альбом", "плейлист", "исполнитель", "профиль", "видео"));
 
+    /** Podcast 單集類型標籤；有 videoId 但唔想當歌放入歌曲清單。 */
+    private static final Set<String> EPISODE_LABELS = new HashSet<String>(Arrays.asList(
+            "單集", "单集", "episode", "episodes", "エピソード", "에피소드",
+            "episodio", "episodios", "épisode", "épisodes", "folge", "aflevering"));
+
     private final AudioCenter audioCenter;
     private final YouTubeAudioProxy proxy = new YouTubeAudioProxy();
     private final SharedPreferences prefs;
@@ -127,6 +136,17 @@ public final class YouTubeMusicController {
     private final Object downloadLock = new Object();
     private final Map<String, DownloadJob> downloadJobs = new LinkedHashMap<String, DownloadJob>();
     private final AtomicLong downloadSeq = new AtomicLong();
+
+    /** 我的最愛（SharedPreferences JSON array）；讀寫都要 synchronized。 */
+    private final Object favoritesLock = new Object();
+
+    /** 歌詞快取：videoId -> lyricsResponse JSON 字串（LRU，最多 30 首）。 */
+    private final Map<String, String> lyricsCache = new LinkedHashMap<String, String>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+            return size() > LYRICS_CACHE_MAX;
+        }
+    };
 
     private volatile String visitorData;
     private volatile long visitorDataAtMs;
@@ -390,6 +410,162 @@ public final class YouTubeMusicController {
         return settingsResponse();
     }
 
+    // ---------------------------------------------------------------------
+    // Favorites storage（同電台收藏一樣：機身 SharedPreferences，多瀏覽器共用）
+    // ---------------------------------------------------------------------
+
+    private static boolean isFavoriteType(String type) {
+        return "song".equals(type) || "album".equals(type)
+                || "playlist".equals(type) || "artist".equals(type);
+    }
+
+    /** 讀出收藏（內部用，呼叫方自行 synchronized(favoritesLock)）。 */
+    private List<JSONObject> loadFavoritesLocked() {
+        List<JSONObject> out = new ArrayList<JSONObject>();
+        String raw;
+        try {
+            raw = prefs.getString(PREF_FAVORITES, "[]");
+        } catch (Throwable t) {
+            return out;
+        }
+        if (raw == null || raw.trim().isEmpty()) return out;
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String type = o.optString("type", "");
+                String id = o.optString("id", "");
+                if (!isFavoriteType(type) || id.isEmpty()) continue;
+                out.add(o);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "favorites parse failed, reset", e);
+            try {
+                prefs.edit().remove(PREF_FAVORITES).apply();
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
+    private void saveFavoritesLocked(List<JSONObject> list) {
+        try {
+            JSONArray arr = new JSONArray();
+            int cap = Math.min(list.size(), FAVORITES_MAX);
+            for (int i = 0; i < cap; i++) arr.put(list.get(i));
+            prefs.edit().putString(PREF_FAVORITES, arr.toString()).apply();
+        } catch (Throwable t) {
+            Log.w(TAG, "favorites save failed", t);
+        }
+    }
+
+    private static JSONArray favoritesJson(List<JSONObject> list) {
+        JSONArray arr = new JSONArray();
+        for (JSONObject o : list) arr.put(o);
+        return arr;
+    }
+
+    private static String trimToEmpty(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    // ---------------------------------------------------------------------
+    // Lyrics（lrclib.net：免登入、社群歌詞；先 /api/get，唔中再 /api/search）
+    // ---------------------------------------------------------------------
+
+    private static JSONObject fetchLyrics(String title, String artist, String album, int duration)
+            throws IOException, JSONException {
+        if (title.isEmpty()) return null;
+
+        StringBuilder getQuery = new StringBuilder();
+        appendQueryParam(getQuery, "track_name", title);
+        appendQueryParam(getQuery, "artist_name", artist);
+        appendQueryParam(getQuery, "album_name", album);
+        if (duration > 0) appendQueryParam(getQuery, "duration", String.valueOf(duration));
+        String getUrl = "https://lrclib.net/api/get"
+                + (getQuery.length() > 0 ? "?" + getQuery : "");
+        try {
+            JSONObject direct = new JSONObject(getJson("youtube-lyrics", getUrl, lyricsHeaders()));
+            JSONObject out = lyricsJson(direct);
+            if (out != null) return out;
+        } catch (IOException e) {
+            Log.d(TAG, "lyrics get failed, trying search: " + describe(e));
+        }
+
+        StringBuilder searchQuery = new StringBuilder();
+        appendQueryParam(searchQuery, "track_name", title);
+        appendQueryParam(searchQuery, "artist_name", artist);
+        appendQueryParam(searchQuery, "album_name", album);
+        String searchUrl = "https://lrclib.net/api/search"
+                + (searchQuery.length() > 0 ? "?" + searchQuery : "");
+        JSONArray arr = new JSONArray(getJson("youtube-lyrics-search", searchUrl, lyricsHeaders()));
+        JSONObject best = null;
+        int bestScore = Integer.MIN_VALUE;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            String plain = o.optString("plainLyrics", "");
+            String synced = o.optString("syncedLyrics", "");
+            if (plain.isEmpty() && synced.isEmpty() && !o.optBoolean("instrumental", false)) continue;
+            int score = 0;
+            if (!plain.isEmpty() || !synced.isEmpty()) score += 100;
+            if (duration > 0) {
+                int d = o.optInt("duration", 0);
+                if (d > 0) {
+                    int diff = Math.abs(d - duration);
+                    if (diff <= 3) score += 50;
+                    else if (diff <= 8) score += 20;
+                    else if (diff > 30) score -= 20;
+                }
+            }
+            if (!album.isEmpty() && album.equalsIgnoreCase(o.optString("albumName", ""))) score += 10;
+            if (!artist.isEmpty() && artist.equalsIgnoreCase(o.optString("artistName", ""))) score += 10;
+            if (score > bestScore) {
+                bestScore = score;
+                best = o;
+            }
+        }
+        return best != null ? lyricsJson(best) : null;
+    }
+
+    private static JSONObject lyricsJson(JSONObject o) throws JSONException {
+        if (o == null) return null;
+        String plain = o.optString("plainLyrics", "");
+        String synced = o.optString("syncedLyrics", "");
+        boolean instrumental = o.optBoolean("instrumental", false);
+        if (plain.isEmpty() && synced.isEmpty() && !instrumental) return null;
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("title", o.optString("trackName", ""));
+        out.put("artist", o.optString("artistName", ""));
+        out.put("album", o.optString("albumName", ""));
+        out.put("duration", o.optInt("duration", 0));
+        out.put("instrumental", instrumental);
+        out.put("plainLyrics", plain);
+        out.put("syncedLyrics", synced);
+        out.put("source", "lrclib.net");
+        return out;
+    }
+
+    private static Map<String, String> lyricsHeaders() {
+        Map<String, String> headers = new LinkedHashMap<String, String>();
+        headers.put("Accept", "application/json");
+        headers.put("User-Agent", "OpenAlpha2-Robot/1.0 (Android)");
+        return headers;
+    }
+
+    private static void appendQueryParam(StringBuilder sb, String key, String value) {
+        if (value == null || value.trim().isEmpty()) return;
+        try {
+            if (sb.length() > 0) sb.append('&');
+            sb.append(java.net.URLEncoder.encode(key, "UTF-8"))
+                    .append('=')
+                    .append(java.net.URLEncoder.encode(value.trim(), "UTF-8"));
+        } catch (Exception ignored) {
+        }
+    }
+
     public HttpServer.ApiResponse playResponse(Map<String, String> query) {
         String videoId;
         try {
@@ -492,6 +668,195 @@ public final class YouTubeMusicController {
             return HttpServer.ApiResponse.ok(out.toString());
         } catch (Exception e) {
             return HttpServer.ApiResponse.ok(JsonUtil.okFalse(describe(e)));
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Search suggestions / favorites / lyrics
+    // ---------------------------------------------------------------------
+
+    public HttpServer.ApiResponse suggestResponse(Map<String, String> query) {
+        String q;
+        try {
+            q = ApiValidator.require(query, "q").trim();
+        } catch (Exception e) {
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse(e.getMessage()));
+        }
+        if (q.isEmpty()) {
+            return HttpServer.ApiResponse.ok("{\"ok\":true,\"suggestions\":[]}");
+        }
+        try {
+            JSONObject body = new JSONObject();
+            body.put("context", contextJson());
+            body.put("input", q);
+            String raw = postJson("youtube-suggest",
+                    MUSIC_ORIGIN + "/youtubei/v1/music/get_search_suggestions?prettyPrint=false",
+                    body.toString(), webRemixHeaders());
+            JSONObject root = new JSONObject(raw);
+            updateVisitorData(root);
+
+            JSONArray suggestions = new JSONArray();
+            Set<String> seen = new HashSet<String>();
+            JSONArray sections = root.optJSONArray("contents");
+            if (sections != null) {
+                for (int i = 0; i < sections.length() && suggestions.length() < SUGGESTION_LIMIT; i++) {
+                    JSONObject section = sections.optJSONObject(i);
+                    JSONObject sectionRenderer = section != null
+                            ? section.optJSONObject("searchSuggestionsSectionRenderer") : null;
+                    JSONArray items = sectionRenderer != null
+                            ? sectionRenderer.optJSONArray("contents") : null;
+                    if (items == null) continue;
+                    for (int j = 0; j < items.length() && suggestions.length() < SUGGESTION_LIMIT; j++) {
+                        JSONObject item = items.optJSONObject(j);
+                        JSONObject renderer = item != null
+                                ? item.optJSONObject("searchSuggestionRenderer") : null;
+                        JSONObject suggestion = renderer != null
+                                ? renderer.optJSONObject("suggestion") : null;
+                        String text = textOf(suggestion);
+                        if (!text.isEmpty() && seen.add(text)) suggestions.put(text);
+                    }
+                }
+            }
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("q", q);
+            out.put("suggestions", suggestions);
+            return HttpServer.ApiResponse.ok(out.toString());
+        } catch (Exception e) {
+            Log.w(TAG, "suggest failed: " + q, e);
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse(
+                    "YouTube suggest failed: " + describe(e)));
+        }
+    }
+
+    public HttpServer.ApiResponse favoritesResponse() {
+        try {
+            synchronized (favoritesLock) {
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                out.put("favorites", favoritesJson(loadFavoritesLocked()));
+                return HttpServer.ApiResponse.ok(out.toString());
+            }
+        } catch (Exception e) {
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse(describe(e)));
+        }
+    }
+
+    public HttpServer.ApiResponse favoritesToggleResponse(Map<String, String> query) {
+        String type;
+        String id;
+        try {
+            type = ApiValidator.require(query, "type").trim().toLowerCase(Locale.US);
+            id = ApiValidator.require(query, "id").trim();
+        } catch (Exception e) {
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse(e.getMessage()));
+        }
+        if (!isFavoriteType(type)) {
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse("invalid type"));
+        }
+        if ("song".equals(type)) {
+            if (!isVideoId(id)) return HttpServer.ApiResponse.ok(JsonUtil.okFalse("invalid id"));
+        } else if (!isBrowseId(id)) {
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse("invalid id"));
+        }
+
+        String title = trimToEmpty(ApiValidator.optionalNullable(query, "title"));
+        String artist = trimToEmpty(ApiValidator.optionalNullable(query, "artist"));
+        String album = trimToEmpty(ApiValidator.optionalNullable(query, "album"));
+        String subtitle = trimToEmpty(ApiValidator.optionalNullable(query, "subtitle"));
+        String thumbnail = trimToEmpty(ApiValidator.optionalNullable(query, "thumbnail"));
+        String duration = trimToEmpty(ApiValidator.optionalNullable(query, "duration"));
+        int durationSeconds = 0;
+        String durationRaw = ApiValidator.optionalNullable(query, "durationSeconds");
+        if (durationRaw != null) {
+            try {
+                durationSeconds = Integer.parseInt(durationRaw.trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        try {
+            synchronized (favoritesLock) {
+                List<JSONObject> list = loadFavoritesLocked();
+                JSONObject existing = null;
+                for (JSONObject f : list) {
+                    if (type.equals(f.optString("type")) && id.equals(f.optString("id"))) {
+                        existing = f;
+                        break;
+                    }
+                }
+                boolean favorite;
+                if (existing != null) {
+                    list.remove(existing);
+                    favorite = false;
+                } else {
+                    JSONObject o = new JSONObject();
+                    o.put("type", type);
+                    o.put("id", id);
+                    if ("song".equals(type)) o.put("videoId", id);
+                    else o.put("browseId", id);
+                    o.put("title", title.isEmpty() ? id : title);
+                    if (!artist.isEmpty()) o.put("artist", artist);
+                    if (!album.isEmpty()) o.put("album", album);
+                    if (!subtitle.isEmpty()) o.put("subtitle", subtitle);
+                    if (!thumbnail.isEmpty()) o.put("thumbnail", thumbnail);
+                    if (!duration.isEmpty()) o.put("duration", duration);
+                    if (durationSeconds > 0) o.put("durationSeconds", durationSeconds);
+                    o.put("addedAt", System.currentTimeMillis());
+                    list.add(0, o);
+                    while (list.size() > FAVORITES_MAX) list.remove(list.size() - 1);
+                    favorite = true;
+                }
+                saveFavoritesLocked(list);
+
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                out.put("favorite", favorite);
+                out.put("favorites", favoritesJson(list));
+                return HttpServer.ApiResponse.ok(out.toString());
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "favorite toggle failed: " + type + ":" + id, e);
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse(
+                    "YouTube favorite failed: " + describe(e)));
+        }
+    }
+
+    public HttpServer.ApiResponse lyricsResponse(Map<String, String> query) {
+        String videoId = trimToEmpty(ApiValidator.optionalNullable(query, "videoId"));
+        String title = trimToEmpty(ApiValidator.optionalNullable(query, "title"));
+        String artist = trimToEmpty(ApiValidator.optionalNullable(query, "artist"));
+        String album = trimToEmpty(ApiValidator.optionalNullable(query, "album"));
+        int duration = 0;
+        String durationRaw = ApiValidator.optionalNullable(query, "duration");
+        if (durationRaw != null) {
+            try {
+                duration = Integer.parseInt(durationRaw.trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (title.isEmpty() && videoId.isEmpty()) {
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse("title or videoId is required"));
+        }
+        String cacheKey = !videoId.isEmpty() ? videoId : (title + "|" + artist);
+        synchronized (lyricsCache) {
+            String cached = lyricsCache.get(cacheKey);
+            if (cached != null) return HttpServer.ApiResponse.ok(cached);
+        }
+        try {
+            JSONObject result = fetchLyrics(title, artist, album, duration);
+            if (result == null) {
+                return HttpServer.ApiResponse.ok(JsonUtil.okFalse("lyrics not found"));
+            }
+            String json = result.toString();
+            synchronized (lyricsCache) {
+                lyricsCache.put(cacheKey, json);
+            }
+            return HttpServer.ApiResponse.ok(json);
+        } catch (Exception e) {
+            Log.w(TAG, "lyrics failed: " + title + " / " + artist, e);
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse(
+                    "YouTube lyrics failed: " + describe(e)));
         }
     }
 
@@ -689,8 +1054,8 @@ public final class YouTubeMusicController {
         String title = textOf(card.optJSONObject("title"));
         String subtitle = textOf(card.optJSONObject("subtitle"));
         String browseId = browseIdFromCard(card);
-        String kind = collectionKind(browseId);
-        if (kind != null && !title.isEmpty()) {
+        String kind = collectionKindOf(card, browseId);
+        if (kind != null && !kind.isEmpty() && !title.isEmpty()) {
             addCollection(out, new Collection(browseId, title, stripTypeLabelFromText(subtitle),
                     thumbnailUrl(card), kind), collectionIds);
         }
@@ -728,23 +1093,25 @@ public final class YouTubeMusicController {
 
     private static void parseSearchResponsiveItem(JSONObject li, SearchResults out,
             Set<String> songIds, Set<String> collectionIds) {
-        String browseId = browseIdOf(li);
-        String kind = collectionKind(browseId);
-        if (kind != null) {
-            addCollection(out, collectionFromResponsive(li, kind, browseId, true), collectionIds);
-            return;
-        }
+        // 先看 videoId：歌曲 row 的第二欄（歌手／專輯）本身都有 browseEndpoint，
+        // 如果先看 browseId 就會將每首歌都誤判成歌手／專輯。有 videoId 就是歌。
         String videoId = videoIdOf(li);
         if (isVideoId(videoId) && !isEpisodeItem(li)) {
             addSong(out, parseTrack(li, true, "", ""), songIds);
+            return;
+        }
+        String browseId = browseIdOf(li);
+        String kind = collectionKindOf(li, browseId);
+        if (kind != null && !kind.isEmpty()) {
+            addCollection(out, collectionFromResponsive(li, kind, browseId, true), collectionIds);
         }
     }
 
     private static void parseSearchTwoRowItem(JSONObject tr, SearchResults out,
             Set<String> collectionIds) {
         String browseId = browseIdOf(tr);
-        String kind = collectionKind(browseId);
-        if (kind != null) {
+        String kind = collectionKindOf(tr, browseId);
+        if (kind != null && !kind.isEmpty()) {
             addCollection(out, collectionFromTwoRow(tr, kind, browseId), collectionIds);
         }
     }
@@ -821,8 +1188,8 @@ public final class YouTubeMusicController {
             JSONObject tr = item.optJSONObject("musicTwoRowItemRenderer");
             if (tr != null) {
                 String browseId = browseIdOf(tr);
-                String kind = collectionKind(browseId);
-                if (kind != null) {
+                String kind = collectionKindOf(tr, browseId);
+                if (kind != null && !kind.isEmpty()) {
                     addCollection(out, collectionFromTwoRow(tr, kind, browseId), collectionIds);
                 }
             }
@@ -1087,6 +1454,18 @@ public final class YouTubeMusicController {
     private static String browseIdOf(JSONObject item) {
         String id = browseIdFromNavigation(item.optJSONObject("navigationEndpoint"));
         if (!id.isEmpty()) return id;
+        // musicTwoRowItemRenderer（搜尋 carousel／歌手頁專輯）通常將 browseId
+        // 掛在 title.runs[].navigationEndpoint，而唔係 renderer 本身。
+        JSONObject title = item.optJSONObject("title");
+        JSONArray titleRuns = title != null ? title.optJSONArray("runs") : null;
+        if (titleRuns != null) {
+            for (int i = 0; i < titleRuns.length(); i++) {
+                JSONObject run = titleRuns.optJSONObject(i);
+                id = run != null
+                        ? browseIdFromNavigation(run.optJSONObject("navigationEndpoint")) : "";
+                if (!id.isEmpty()) return id;
+            }
+        }
         JSONArray flex = item.optJSONArray("flexColumns");
         if (flex != null) {
             for (int i = 0; i < flex.length(); i++) {
@@ -1161,37 +1540,13 @@ public final class YouTubeMusicController {
         return isVideoId(v) ? v : "";
     }
 
+    /** 單集 row 的第一段 metadata 就係「單集／Episode」等類型標籤。 */
     private static boolean isEpisodeItem(JSONObject item) {
-        boolean browse = flexColumnHasEndpoint(item, "browseEndpoint")
-                || navigationHas(item, "browseEndpoint");
-        boolean watch = flexColumnHasEndpoint(item, "watchEndpoint")
-                || navigationHas(item, "watchEndpoint");
-        return browse && !watch;
-    }
-
-    private static boolean navigationHas(JSONObject item, String key) {
-        JSONObject navigation = item.optJSONObject("navigationEndpoint");
-        return navigation != null && navigation.optJSONObject(key) != null;
-    }
-
-    private static boolean flexColumnHasEndpoint(JSONObject item, String key) {
-        JSONArray flex = item.optJSONArray("flexColumns");
-        if (flex == null) return false;
-        for (int i = 0; i < flex.length(); i++) {
-            JSONObject col = flex.optJSONObject(i);
-            JSONObject renderer = col != null
-                    ? col.optJSONObject("musicResponsiveListItemFlexColumnRenderer") : null;
-            JSONObject text = renderer != null ? renderer.optJSONObject("text") : null;
-            JSONArray runs = text != null ? text.optJSONArray("runs") : null;
-            if (runs == null) continue;
-            for (int j = 0; j < runs.length(); j++) {
-                JSONObject run = runs.optJSONObject(j);
-                JSONObject navigation = run != null
-                        ? run.optJSONObject("navigationEndpoint") : null;
-                if (navigation != null && navigation.optJSONObject(key) != null) return true;
-            }
-        }
-        return false;
+        List<String> meta = metaParts(item, 1, false);
+        if (meta.isEmpty()) return false;
+        String first = meta.get(0).trim();
+        return EPISODE_LABELS.contains(first)
+                || EPISODE_LABELS.contains(first.toLowerCase(Locale.US));
     }
 
     private static String collectionKind(String browseId) {
@@ -1200,6 +1555,71 @@ public final class YouTubeMusicController {
         if (browseId.startsWith("VL")) return "playlist";
         if (browseId.startsWith("UC")) return "artist";
         return null;
+    }
+
+    /** pageType 係唔受介面語言影響嘅類型來源。回傳 null＝冇 pageType（用
+     *  browseId prefix fallback）；空字串＝有 pageType 但唔係支援嘅音樂
+     *  collection（個人頻道／Podcast 節目），應該跳過。 */
+    private static String kindFromPageType(String pageType) {
+        if (pageType == null || pageType.isEmpty()) return null;
+        if ("MUSIC_PAGE_TYPE_ALBUM".equals(pageType)) return "album";
+        if ("MUSIC_PAGE_TYPE_PLAYLIST".equals(pageType)) return "playlist";
+        if ("MUSIC_PAGE_TYPE_ARTIST".equals(pageType)) return "artist";
+        return "";
+    }
+
+    private static String collectionKindOf(JSONObject item, String browseId) {
+        String pageType = pageTypeOf(item);
+        if (!pageType.isEmpty()) return kindFromPageType(pageType);
+        return collectionKind(browseId);
+    }
+
+    private static String pageTypeOf(JSONObject item) {
+        String pageType = pageTypeFromNavigation(item.optJSONObject("navigationEndpoint"));
+        if (!pageType.isEmpty()) return pageType;
+        // musicCardShelfRenderer 用 onTap 而唔係 navigationEndpoint。
+        pageType = pageTypeFromNavigation(item.optJSONObject("onTap"));
+        if (!pageType.isEmpty()) return pageType;
+
+        JSONObject title = item.optJSONObject("title");
+        JSONArray titleRuns = title != null ? title.optJSONArray("runs") : null;
+        if (titleRuns != null) {
+            for (int i = 0; i < titleRuns.length(); i++) {
+                JSONObject run = titleRuns.optJSONObject(i);
+                pageType = run != null
+                        ? pageTypeFromNavigation(run.optJSONObject("navigationEndpoint")) : "";
+                if (!pageType.isEmpty()) return pageType;
+            }
+        }
+
+        JSONArray flex = item.optJSONArray("flexColumns");
+        if (flex != null) {
+            for (int i = 0; i < flex.length(); i++) {
+                JSONObject col = flex.optJSONObject(i);
+                JSONObject renderer = col != null
+                        ? col.optJSONObject("musicResponsiveListItemFlexColumnRenderer") : null;
+                JSONObject text = renderer != null ? renderer.optJSONObject("text") : null;
+                JSONArray runs = text != null ? text.optJSONArray("runs") : null;
+                if (runs == null) continue;
+                for (int j = 0; j < runs.length(); j++) {
+                    JSONObject run = runs.optJSONObject(j);
+                    pageType = run != null
+                            ? pageTypeFromNavigation(run.optJSONObject("navigationEndpoint")) : "";
+                    if (!pageType.isEmpty()) return pageType;
+                }
+            }
+        }
+        return "";
+    }
+
+    private static String pageTypeFromNavigation(JSONObject navigation) {
+        if (navigation == null) return "";
+        JSONObject browse = navigation.optJSONObject("browseEndpoint");
+        if (browse == null) return "";
+        JSONObject supported = browse.optJSONObject("browseEndpointContextSupportedConfigs");
+        JSONObject music = supported != null
+                ? supported.optJSONObject("browseEndpointContextMusicConfig") : null;
+        return music != null ? music.optString("pageType", "") : "";
     }
 
     private static boolean isVideoId(String v) {
@@ -1508,8 +1928,8 @@ public final class YouTubeMusicController {
             }
         } else if (QUALITY_LOW.equals(quality)) {
             switch (itag) {
-                case 249: tier = 900_000; break; // Opus 50k
-                case 139: tier = 800_000; break; // AAC 48k
+                case 139: tier = 900_000; break; // AAC 48k（舊機最穩）
+                case 249: tier = 800_000; break; // Opus 50k
                 case 250: tier = 700_000; break; // Opus 70k
                 case 140: tier = 600_000; break; // AAC 128k
                 case 251: tier = 500_000; break; // Opus 160k
@@ -1583,6 +2003,7 @@ public final class YouTubeMusicController {
         Locale locale = Locale.getDefault();
         String lang = locale.getLanguage();
         String country = locale.getCountry();
+        if (country != null) country = country.toUpperCase(Locale.US);
         if ("zh".equals(lang)) {
             if ("TW".equals(country)) return "zh-TW";
             if ("HK".equals(country) || "MO".equals(country)) return "zh-HK";
@@ -1596,7 +2017,10 @@ public final class YouTubeMusicController {
         String s = glSetting;
         if (s != null && !s.isEmpty()) return s;
         String country = Locale.getDefault().getCountry();
-        if (country != null && country.matches("[A-Z]{2}")) return country;
+        if (country != null) {
+            country = country.toUpperCase(Locale.US);
+            if (country.matches("[A-Z]{2}")) return country;
+        }
         return "US";
     }
 
@@ -1935,8 +2359,41 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // HTTPS POST
+    // HTTPS GET / POST
     // ---------------------------------------------------------------------
+
+    private static String getJson(String purpose, String urlStr, Map<String, String> headers)
+            throws IOException {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            NetLog.out(purpose, urlStr);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(READ_TIMEOUT_MS);
+            conn.setUseCaches(false);
+            if (headers != null) {
+                for (Map.Entry<String, String> entry : headers.entrySet()) {
+                    conn.setRequestProperty(entry.getKey(), entry.getValue());
+                }
+            }
+            if (conn instanceof HttpsURLConnection) {
+                BundledCaSsl.applyWith(conn,
+                        new Tls12SocketFactory(BundledCaSsl.socketFactory()));
+            }
+            int status = conn.getResponseCode();
+            InputStream in = (status >= 200 && status < 300)
+                    ? conn.getInputStream() : conn.getErrorStream();
+            String text = in != null ? IOUtil.readFully(in) : "";
+            if (status < 200 || status >= 300) {
+                throw new IOException("HTTP " + status + ": " + JsonUtil.truncate(text, 300));
+            }
+            return text;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
 
     private static String postJson(String purpose, String urlStr, String body,
             Map<String, String> headers) throws IOException {

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Open Alpha2</title>
-<link rel="stylesheet" href="style.css?v=20261127a">
+<link rel="stylesheet" href="style.css?v=20261128a">
 </head>
 <body>
 
@@ -962,7 +962,38 @@
       <input id="ytSearchInput" placeholder="搜尋歌名、歌手…" data-i18n="yt_search_placeholder" data-i18n-attr="placeholder" style="flex:1" onkeydown="ytOnSearchKeydown(event)">
       <button onclick="ytSearch()" data-i18n="yt_search_btn">🔍 搜尋</button>
     </div>
+    <details class="yt-settings" id="ytSettingsBox">
+      <summary data-i18n="yt_settings">⚙️ 語言／地區／音質</summary>
+      <div class="yt-settings-grid">
+        <label class="yt-field">
+          <span data-i18n="yt_lang_label">介面語言 (hl)</span>
+          <input id="ytHlInput" placeholder="auto / zh-TW / en" autocomplete="off">
+        </label>
+        <label class="yt-field">
+          <span data-i18n="yt_region_label">地區 (gl)</span>
+          <input id="ytGlInput" placeholder="auto / TW / US" autocomplete="off">
+        </label>
+        <label class="yt-field">
+          <span data-i18n="yt_quality_label">音質</span>
+          <select id="ytQualitySelect">
+            <option value="auto" data-i18n="yt_quality_auto">自動</option>
+            <option value="high" data-i18n="yt_quality_high">高</option>
+            <option value="medium" data-i18n="yt_quality_medium">中</option>
+            <option value="low" data-i18n="yt_quality_low">低</option>
+            <option value="best" data-i18n="yt_quality_best">最佳</option>
+          </select>
+        </label>
+        <button type="button" onclick="ytSaveSettings()" data-i18n="yt_settings_save">💾 儲存</button>
+      </div>
+      <p class="hint" data-i18n="yt_settings_hint">留空或填 auto 會跟隨機械人系統語言／地區；hl 例子：zh-TW、en，gl 例子：TW、US。音質影響下一次播放。</p>
+      <p id="ytSettingsStatus" class="hint"></p>
+    </details>
+    <div id="ytBrowseBar" class="yt-browse-bar" style="display:none">
+      <button type="button" class="yt-back-btn" onclick="ytBack()" data-i18n="yt_back">← 返回</button>
+      <div id="ytBrowseTitle" class="yt-browse-title"></div>
+    </div>
     <p id="ytSearchStatus" class="hint"></p>
+    <div id="ytFilterBar" class="yt-filter-bar" style="display:none"></div>
     <div id="ytListContainer" class="yt-list"></div>
     <p class="hint" data-i18n="yt_credit" style="margin-bottom:0">音樂來源：YouTube Music（非官方；部分內容可能受地區／版權限制）</p>
   </section>
@@ -1621,8 +1652,8 @@
        3. 中間檔案之間沒有排序依賴（function hoisting），保持原 section 順序方便對照。
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完先到那個 inline script。 -->
-<script src="app-core.js?v=20261127b"></script>
-<script src="api-client.js?v=20261127b"></script>
+<script src="app-core.js?v=20261128a"></script>
+<script src="api-client.js?v=20261128a"></script>
 <script src="app-status.js?v=20261117a"></script>
 <script src="app-actions.js?v=20261117a"></script>
 <script src="app-speech.js?v=20261117a"></script>
@@ -1633,7 +1664,7 @@
 <script src="app-led.js?v=20261117a"></script>
 <script src="app-camera.js?v=20261117a"></script>
 <script src="app-xiaozhi.js?v=20261017a"></script>
-<script src="app-music.js?v=20261127b"></script>
+<script src="app-music.js?v=20261128a"></script>
 <script src="app-radio.js?v=20261117a"></script>
 <script src="app-archive.js?v=20261001a"></script>
 <script src="app-group.js?v=20261001a"></script>

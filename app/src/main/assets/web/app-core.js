@@ -764,6 +764,44 @@ const I18N = {
   yt_search_error:              { zh: "YouTube 搜尋失敗",       en: "YouTube search failed" },
   yt_credit:                    { zh: "音樂來源：YouTube Music（非官方；部分內容可能受地區／版權限制）",
                                   en: "Source: YouTube Music (unofficial; some content may be region/copyright restricted)" },
+  yt_results_summary:           { zh: "歌曲 {songs}・專輯 {albums}・播放清單 {playlists}・歌手 {artists}",
+                                  en: "{songs} songs · {albums} albums · {playlists} playlists · {artists} artists" },
+  yt_section_songs:             { zh: "歌曲",                  en: "Songs" },
+  yt_section_albums:            { zh: "專輯",                  en: "Albums" },
+  yt_section_playlists:         { zh: "播放清單",               en: "Playlists" },
+  yt_section_artists:           { zh: "歌手",                  en: "Artists" },
+  yt_filter_all:                { zh: "全部",                  en: "All" },
+  yt_filter_empty:              { zh: "呢個分類無結果",         en: "No results in this category" },
+  yt_kind_album:                { zh: "專輯",                  en: "Album" },
+  yt_kind_playlist:             { zh: "播放清單",               en: "Playlist" },
+  yt_kind_artist:               { zh: "歌手",                  en: "Artist" },
+  yt_back:                      { zh: "← 返回",                en: "← Back" },
+  yt_browse_loading:            { zh: "載入頁面…",             en: "Loading page…" },
+  yt_browse_error:              { zh: "載入頁面失敗",           en: "Could not load page" },
+  yt_browse_empty:              { zh: "呢個頁面無歌",           en: "No songs on this page" },
+  yt_settings:                  { zh: "⚙️ 語言／地區／音質",     en: "⚙️ Language / region / quality" },
+  yt_lang_label:                { zh: "介面語言 (hl)",          en: "Language (hl)" },
+  yt_region_label:              { zh: "地區 (gl)",             en: "Region (gl)" },
+  yt_quality_label:             { zh: "音質",                  en: "Quality" },
+  yt_quality_auto:              { zh: "自動",                  en: "Auto" },
+  yt_quality_high:              { zh: "高",                    en: "High" },
+  yt_quality_medium:            { zh: "中",                    en: "Medium" },
+  yt_quality_low:               { zh: "低",                    en: "Low" },
+  yt_quality_best:              { zh: "最佳",                  en: "Best" },
+  yt_settings_save:             { zh: "💾 儲存",               en: "💾 Save" },
+  yt_settings_hint:             { zh: "留空或填 auto 會跟隨機械人系統語言／地區；hl 例子：zh-TW、en，gl 例子：TW、US。音質影響下一次播放；舊機建議「自動」或「高」（AAC），「最佳」可能用 Opus/WebM。",
+                                  en: "Blank or auto follows the robot system locale; hl e.g. zh-TW, en; gl e.g. TW, US. Quality applies to the next playback; on older devices prefer Auto or High (AAC); Best may use Opus/WebM." },
+  yt_settings_current:          { zh: "目前：hl={hl}・gl={gl}・音質={quality}",
+                                  en: "Current: hl={hl} · gl={gl} · quality={quality}" },
+  yt_settings_saving:           { zh: "儲存中…",               en: "Saving…" },
+  yt_settings_saved:            { zh: "設定已儲存",             en: "Settings saved" },
+  yt_settings_error:            { zh: "設定失敗",               en: "Could not save settings" },
+  yt_download:                  { zh: "下載到本地音樂庫",        en: "Download to local library" },
+  yt_downloading:               { zh: "下載中…",               en: "Downloading…" },
+  yt_download_started:          { zh: "開始下載：",             en: "Download started: " },
+  yt_download_done:             { zh: "已下載到本地音樂庫",      en: "Downloaded to local library" },
+  yt_download_exists:           { zh: "本地音樂庫已有呢首歌",    en: "Already in local library" },
+  yt_download_failed:           { zh: "下載失敗",               en: "Download failed" },
   // -- radio (radio-browser.info) --
   radio_heading:                { zh: "📻 網絡電台",           en: "📻 Internet Radio" },
   radio_browser_hint:          { zh: "全球公開電台：搜尋即列出 50 個隨機結果，點擊名稱即播", en: "Worldwide public stations: search lists 50 random results, tap a name to play" },
@@ -1033,6 +1071,10 @@ function applyUiLanguage() {
     btn.classList.toggle("active", btn.dataset.uiLangBtn === uiLang);
   });
   refreshFilePickers();
+  // 動態清單（YouTube Music 分組／browse）唔在 data-i18n 管轄，語言一轉要重畫。
+  if (typeof ytRenderResults === "function") {
+    try { ytRenderResults(true); } catch (e) { if (typeof console !== "undefined") console.warn("ytRenderResults:", e); }
+  }
 }
 
 /** 原生 <input type="file"> 嘅「選擇檔案／未選擇任何檔案」字樣由瀏覽器按自己嘅介面語言畫，

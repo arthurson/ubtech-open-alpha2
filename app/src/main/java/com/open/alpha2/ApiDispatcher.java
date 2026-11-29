@@ -712,6 +712,14 @@ public final class ApiDispatcher {
                 return youTubeMusic.downloadResponse(query);
             case "audio/youtube/download/status":
                 return youTubeMusic.downloadStatusResponse();
+            case "audio/youtube/suggest":
+                return youTubeMusic.suggestResponse(query);
+            case "audio/youtube/favorites":
+                return youTubeMusic.favoritesResponse();
+            case "audio/youtube/favorites/toggle":
+                return youTubeMusic.favoritesToggleResponse(query);
+            case "audio/youtube/lyrics":
+                return youTubeMusic.lyricsResponse(query);
             case "audio/youtube/stop":
                 return audioCenter.localMusicStop();
             case "audio/youtube/status":
