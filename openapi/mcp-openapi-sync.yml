@@ -316,3 +316,116 @@ mappings:
     description: Stop whatever radio station is currently playing.
     params: []
     exclude: [panel_token]
+
+  # -- YouTube Music (免登入 InnerTube)：邏輯全部委托 YouTubeMusicController mcp*()，
+  # 同面板 HTTP endpoint 共用同一批 *Response（校驗／superseded／已下載優先播本機檔）。
+  - mcp: self.media.search_youtube_music
+    openapi: /api/audio/youtube/search
+    method: GET
+    description: >-
+      Search YouTube Music for songs, albums, playlists and artists. Songs come
+      with a videoId, albums/playlists/artists with a browseId. To simply play a
+      song by name, call self.media.play_youtube_music with query directly - no
+      need to search first.
+    params:
+      - mcp: q
+        openapi: q
+        required: true
+        desc: Search text, e.g. "Jay Chou", "lofi beats" or "周杰倫 晴天".
+    exclude: [panel_token]
+
+  - mcp: self.media.browse_youtube_music
+    openapi: /api/audio/youtube/browse
+    method: GET
+    description: >-
+      List the songs of a YouTube Music album, playlist or artist page. Use a
+      browseId from self.media.search_youtube_music. Returns songs with a
+      videoId - then call self.media.play_youtube_music with one of them.
+    params:
+      - mcp: browseId
+        openapi: browseId
+        required: true
+        desc: browseId of an album, playlist or artist from a search result.
+    exclude: [panel_token]
+
+  - mcp: self.media.play_youtube_music
+    openapi: /api/audio/youtube/play
+    method: GET
+    description: >-
+      Play a song from YouTube Music on the robot. Pass either query (a song
+      name, optionally with the artist - the top matching song is played) or an
+      exact videoId from search/browse results. Replaces whatever is currently
+      playing, so no need to stop first.
+    params:
+      - mcp: videoId
+        openapi: videoId
+        required: false
+        desc: Exact 11-character YouTube videoId from a search/browse result. Takes priority over query.
+      - mcp: title
+        openapi: title
+        required: false
+        desc: Optional display title (only used together with videoId).
+    exclude: [panel_token]
+    mcp_only:
+      - mcp: query
+        type: string
+        required: false
+        desc: 'Song name to search and play, e.g. "Jay Chou Qing Hua Ci" or "晴天 周杰倫". Used when videoId is not given.'
+    note: videoId／query 至少要有一個（callTool 側校驗）；query 為 MCP 獨有（搜尋後播第一首歌）
+
+  - mcp: self.media.stop_youtube_music
+    openapi: /api/audio/youtube/stop
+    method: GET
+    description: Stop YouTube Music playback (also cancels a song that is still loading).
+    params: []
+    exclude: [panel_token]
+
+  - mcp: self.media.get_youtube_status
+    openapi: /api/audio/youtube/status
+    method: GET
+    description: >-
+      Get what is playing right now: track name, source, videoId, playing or
+      paused, position and duration. Use it to find the videoId of the current
+      song, e.g. to add it to the favorites.
+    params: []
+    exclude: [panel_token]
+
+  - mcp: self.media.list_youtube_favorites
+    openapi: /api/audio/youtube/favorites
+    method: GET
+    description: >-
+      List the YouTube Music favorites saved on this robot (songs, albums,
+      playlists, artists). Songs can be played with self.media.play_youtube_music
+      using their id as videoId.
+    params: []
+    exclude: [panel_token]
+
+  - mcp: self.media.set_youtube_favorite
+    openapi: /api/audio/youtube/favorites/toggle
+    method: GET
+    description: >-
+      Add an item to, or remove it from, the YouTube Music favorites. For a song
+      use its videoId as id; for an album, playlist or artist use its browseId.
+    params:
+      - mcp: type
+        openapi: type
+        required: true
+        desc: What kind of item the id refers to.
+      - mcp: id
+        openapi: id
+        required: true
+        desc: videoId for a song, browseId for an album, playlist or artist.
+      - mcp: favorite
+        openapi: favorite
+        required: false
+        desc: '"true" to add (default), "false" to remove.'
+      - mcp: title
+        openapi: title
+        required: false
+        desc: Item title (recommended when adding, so the list is readable).
+      - mcp: artist
+        openapi: artist
+        required: false
+        desc: Artist name (optional).
+    exclude: [album, subtitle, thumbnail, duration, durationSeconds, panel_token]
+    note: favorite 缺席時 callTool 側補 "true"（冪等加入；HTTP 側缺席＝toggle，唔適合 LLM 重試）

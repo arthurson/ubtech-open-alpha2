@@ -45,7 +45,7 @@ python scripts/generate-api-client.py
 
 ## 2+ MCP 對齊（全部自動生成）
 
-`openapi/mcp-openapi-sync.yml`（v2）係 MCP 聲明源：22 個 tool（`self.robot.*` /
+`openapi/mcp-openapi-sync.yml`（v2）係 MCP 聲明源：29 個 tool（`self.robot.*` /
 `self.sensors.*` / `self.camera.*` / `self.media.*`）嘅 `description`、alias
 （`time_ms→time`、`enabled→on`、`distance_cm→distance`、`speed_ms→speed`）、
 MCP 版 `required`、MCP 獨有參數（`take_photo.question`、`image_to_text.uuid`）、

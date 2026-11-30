@@ -23,7 +23,7 @@ import org.json.JSONObject;
 public final class McpToolsGenerated {
     private McpToolsGenerated() {}
 
-    public static final int TOOL_COUNT = 22;
+    public static final int TOOL_COUNT = 29;
 
     public static JSONArray buildTools() throws JSONException {
         JSONArray tools = new JSONArray();
@@ -480,6 +480,162 @@ public final class McpToolsGenerated {
             s.put("type", "object");
             JSONObject props = new JSONObject();
             s.put("properties", props);
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 23. self.media.search_youtube_music (/api/audio/youtube/search GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.search_youtube_music");
+            t.put("description", "Search YouTube Music for songs, albums, playlists and artists. Songs come with a videoId, albums/playlists/artists with a browseId. To simply play a song by name, call self.media.play_youtube_music with query directly - no need to search first.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Search text, e.g. \"Jay Chou\", \"lofi beats\" or \"周杰倫 晴天\".");
+                props.put("q", p);
+            }
+            s.put("properties", props);
+            s.put("required", new org.json.JSONArray().put("q"));
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 24. self.media.browse_youtube_music (/api/audio/youtube/browse GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.browse_youtube_music");
+            t.put("description", "List the songs of a YouTube Music album, playlist or artist page. Use a browseId from self.media.search_youtube_music. Returns songs with a videoId - then call self.media.play_youtube_music with one of them.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "browseId of an album, playlist or artist from a search result.");
+                props.put("browseId", p);
+            }
+            s.put("properties", props);
+            s.put("required", new org.json.JSONArray().put("browseId"));
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 25. self.media.play_youtube_music (/api/audio/youtube/play GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.play_youtube_music");
+            t.put("description", "Play a song from YouTube Music on the robot. Pass either query (a song name, optionally with the artist - the top matching song is played) or an exact videoId from search/browse results. Replaces whatever is currently playing, so no need to stop first.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Exact 11-character YouTube videoId from a search/browse result. Takes priority over query.");
+                props.put("videoId", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Optional display title (only used together with videoId).");
+                props.put("title", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Song name to search and play, e.g. \"Jay Chou Qing Hua Ci\" or \"晴天 周杰倫\". Used when videoId is not given.");
+                props.put("query", p);
+            }
+            s.put("properties", props);
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 26. self.media.stop_youtube_music (/api/audio/youtube/stop GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.stop_youtube_music");
+            t.put("description", "Stop YouTube Music playback (also cancels a song that is still loading).");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            s.put("properties", props);
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 27. self.media.get_youtube_status (/api/audio/youtube/status GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.get_youtube_status");
+            t.put("description", "Get what is playing right now: track name, source, videoId, playing or paused, position and duration. Use it to find the videoId of the current song, e.g. to add it to the favorites.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            s.put("properties", props);
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 28. self.media.list_youtube_favorites (/api/audio/youtube/favorites GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.list_youtube_favorites");
+            t.put("description", "List the YouTube Music favorites saved on this robot (songs, albums, playlists, artists). Songs can be played with self.media.play_youtube_music using their id as videoId.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            s.put("properties", props);
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 29. self.media.set_youtube_favorite (/api/audio/youtube/favorites/toggle GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.set_youtube_favorite");
+            t.put("description", "Add an item to, or remove it from, the YouTube Music favorites. For a song use its videoId as id; for an album, playlist or artist use its browseId.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "What kind of item the id refers to.");
+                p.put("enum", new org.json.JSONArray().put("song").put("album").put("playlist").put("artist"));
+                props.put("type", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "videoId for a song, browseId for an album, playlist or artist.");
+                props.put("id", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "\"true\" to add (default), \"false\" to remove.");
+                p.put("enum", new org.json.JSONArray().put("true").put("false"));
+                props.put("favorite", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Item title (recommended when adding, so the list is readable).");
+                props.put("title", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Artist name (optional).");
+                props.put("artist", p);
+            }
+            s.put("properties", props);
+            s.put("required", new org.json.JSONArray().put("type").put("id"));
             t.put("inputSchema", s);
             tools.put(t);
         }

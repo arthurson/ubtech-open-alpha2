@@ -115,7 +115,7 @@ Served on the robot: `/docs`, `/openapi.yml`, `/asyncapi.yml`,
 `/.well-known/openapi.json`, `/apis.yml`, `/llms.txt`.
 
 `assets/web/api-client.js` (228 typed wrappers) and `McpToolsGenerated.java`
-(22 MCP tools) are generated — never hand-edit:
+(29 MCP tools) are generated — never hand-edit:
 
 ```bash
 python scripts/generate-api-client.py          # add --check for drift
@@ -128,9 +128,9 @@ python scripts/check-spec-copies.py --fix      # web mirrors of the spec
 ## Xiaozhi AI bridge + MCP
 
 Connects the robot to a Xiaozhi backend for open-ended voice chat. Over MCP it
-exposes 22 tools: `self.robot.*` (actions, servos, LEDs, speak),
+exposes 29 tools: `self.robot.*` (actions, servos, LEDs, speak),
 `self.sensors.*` (PIR/sonar), `self.camera.*` (photo, image Q&A) and
-`self.media.*` (local music / radio).
+`self.media.*` (local music, radio, YouTube Music search / play / favorites).
 
 ## Tests and scripts
 

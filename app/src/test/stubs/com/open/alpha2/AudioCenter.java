@@ -41,6 +41,15 @@ public final class AudioCenter {
         return HttpServer.ApiResponse.ok("{\"ok\":true}");
     }
 
+    /** localMusicStatus() 回傳嘅 JSON（測試 mcpStatus 用；預設「冇歌」）。 */
+    public volatile String statusJson = "{\"ok\":true,\"hasTrack\":false,\"playing\":false,"
+            + "\"positionMs\":0,\"durationMs\":0,\"name\":null,\"source\":null,\"videoId\":null,"
+            + "\"lastError\":null,\"lastErrorVideoId\":null,\"stopSeq\":0}";
+
+    public HttpServer.ApiResponse localMusicStatus() {
+        return HttpServer.ApiResponse.ok(statusJson);
+    }
+
     static File uniqueFileFor(File candidate) {
         if (!candidate.exists()) return candidate;
         String name = candidate.getName();

@@ -102,7 +102,7 @@ uninstall。App 開機自動啟動。出貨前行 `./gradlew clean assembleDebug
 `/.well-known/openapi.json`、`/apis.yml`、`/llms.txt`。
 
 `assets/web/api-client.js`（228 個 typed wrapper）同 `McpToolsGenerated.java`
-（22 個 MCP 工具）都係生成檔——唔好手改：
+（29 個 MCP 工具）都係生成檔——唔好手改：
 
 ```bash
 python scripts/generate-api-client.py          # 加 --check 驗漂移
@@ -114,9 +114,9 @@ python scripts/check-spec-copies.py --fix      # spec 嘅 web 副本
 
 ## 小智 AI 橋接＋MCP
 
-將機械人接駁小智後端做開放式語音對話。經 MCP 提供 22 個工具：`self.robot.*`
+將機械人接駁小智後端做開放式語音對話。經 MCP 提供 29 個工具：`self.robot.*`
 （動作、舵機、LED、說話）、`self.sensors.*`（PIR／聲納）、`self.camera.*`
-（拍照、看圖問答）、`self.media.*`（本地音樂／電台）。
+（拍照、看圖問答）、`self.media.*`（本地音樂／電台／YouTube Music 搜尋、播放、最愛）。
 
 ## 測試同腳本
 

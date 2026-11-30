@@ -821,6 +821,96 @@ public final class YouTubeMusicTest {
         }
     }
 
+    /** MCP tool 本體（XiaozhiBridge 轉調）：參數校驗、播放／取代／停止、最愛、狀態；全部走真 controller。 */
+    private static void testMcpTools() throws Exception {
+        final AudioCenter audio = new AudioCenter();
+        final YouTubeMusicController yt = newController(new FakePrefs(), audio);
+        final AtomicInteger resolveCalls = new AtomicInteger();
+        final AtomicInteger cancelDuringResolve = new AtomicInteger();
+        yt.setStreamResolverForTest(new YouTubeMusicController.StreamResolver() {
+            @Override
+            public YouTubeMusicController.ResolvedStream resolve(String videoId, boolean preferAac,
+                    YouTubeMusicController.Cancel cancel) {
+                resolveCalls.incrementAndGet();
+                if (cancelDuringResolve.get() > 0) yt.cancelPendingPlay(); // 模擬 resolve 期間來咗更新嘅 stop
+                return fakeStream(videoId);
+            }
+        });
+
+        // 缺參數／非法參數：isError，唔上網、唔播
+        SonarCenter.McpResult r = yt.mcpSearch(new JSONObject());
+        check(r.isError && r.resultText.contains("missing required argument: q"), "mcpSearch 缺 q");
+        r = yt.mcpBrowse(new JSONObject());
+        check(r.isError && r.resultText.contains("missing required argument: browseId"), "mcpBrowse 缺 browseId");
+        r = yt.mcpPlay(new JSONObject());
+        check(r.isError && r.resultText.contains("either videoId or query"), "mcpPlay 冇 videoId 亦冇 query");
+        r = yt.mcpPlay(new JSONObject().put("videoId", "bad"));
+        check(r.isError && r.resultText.contains("invalid videoId") && audio.playCalls == 0,
+                "mcpPlay 非法 videoId → 錯誤、冇播");
+
+        // 按 videoId 播（唔搜尋）：經同一個 playResponse，label 用 title
+        r = yt.mcpPlay(new JSONObject().put("videoId", "aaaaaaaaaaa").put("title", "Hello"));
+        check(!r.isError && r.resultText.contains("now playing \"Hello\"")
+                && r.resultText.contains("videoId=aaaaaaaaaaa"), "mcpPlay videoId 成功 (got " + r.resultText + ")");
+        check("aaaaaaaaaaa".equals(audio.lastPlayVideoId) && audio.playCalls == 1 && resolveCalls.get() == 1,
+                "mcpPlay 真係交咗畀 player");
+
+        // resolve 期間被 stop／新 play 取代：HTTP 明言唔係錯誤，MCP 都唔報 isError，亦唔開聲
+        cancelDuringResolve.set(1);
+        int callsBefore = audio.playCalls;
+        r = yt.mcpPlay(new JSONObject().put("videoId", "bbbbbbbbbbb"));
+        check(!r.isError && r.resultText.contains("superseded") && audio.playCalls == callsBefore,
+                "mcpPlay 被取代 → 非錯誤、冇開聲 (got " + r.resultText + ")");
+        cancelDuringResolve.set(0);
+
+        // stop：經 stopResponse 去到 player
+        int stopsBefore = audio.stopCalls;
+        r = yt.mcpStop();
+        check(!r.isError && audio.stopCalls == stopsBefore + 1, "mcpStop 停咗 player");
+
+        // 最愛：favorite 缺席 → 冪等加入；boolean false → 移除；列表唔帶 thumbnail 等長欄位
+        String id = "dQw4w9WgXcQ";
+        r = yt.mcpFavorites();
+        check(!r.isError && r.resultText.contains("no YouTube Music favorites yet"), "mcpFavorites 空");
+        r = yt.mcpSetFavorite(new JSONObject().put("type", "song").put("id", id).put("title", "Never Gonna")
+                .put("artist", "Rick"));
+        check(!r.isError && r.resultText.contains("\"Never Gonna\" is in the YouTube Music favorites"),
+                "mcpSetFavorite 預設加入 (got " + r.resultText + ")");
+        r = yt.mcpSetFavorite(new JSONObject().put("type", "song").put("id", id));
+        check(!r.isError && r.resultText.contains("is in the YouTube Music favorites"),
+                "mcpSetFavorite 重複加入係冪等（唔會變 toggle 刪除）");
+        r = yt.mcpFavorites();
+        JSONObject favs = new JSONObject(r.resultText);
+        JSONObject f0 = favs.getJSONArray("favorites").getJSONObject(0);
+        check(!r.isError && favs.getJSONArray("favorites").length() == 1 && id.equals(f0.optString("id"))
+                && "song".equals(f0.optString("type")) && "Rick".equals(f0.optString("artist"))
+                && !f0.has("thumbnail") && !f0.has("addedAt"), "mcpFavorites 精簡欄位");
+        r = yt.mcpSetFavorite(new JSONObject().put("type", "song").put("id", id).put("favorite", false));
+        check(!r.isError && r.resultText.contains("is not in the YouTube Music favorites"),
+                "mcpSetFavorite favorite=false（JSON boolean）移除");
+        check(yt.mcpFavorites().resultText.contains("no YouTube Music favorites yet"), "移除後列表空");
+        check(yt.mcpSetFavorite(new JSONObject().put("type", "bogus").put("id", id)).isError, "非法 type → 錯誤");
+        r = yt.mcpSetFavorite(new JSONObject().put("type", "song"));
+        check(r.isError && r.resultText.contains("missing required argument: id"), "mcpSetFavorite 缺 id");
+
+        // 狀態：毫秒→秒；冇歌時 JSON null 唔會變 "null" 字串
+        audio.statusJson = "{\"ok\":true,\"hasTrack\":true,\"playing\":true,\"positionMs\":65432,"
+                + "\"durationMs\":239000,\"name\":\"Hello\",\"source\":\"youtube\","
+                + "\"videoId\":\"aaaaaaaaaaa\",\"stopSeq\":3}";
+        JSONObject st = new JSONObject(yt.mcpStatus().resultText);
+        check(st.optBoolean("hasTrack") && st.optBoolean("playing") && st.optInt("positionSec") == 65
+                && st.optInt("durationSec") == 239 && "aaaaaaaaaaa".equals(st.optString("videoId"))
+                && "Hello".equals(st.optString("name")), "mcpStatus 有歌");
+        audio.statusJson = "{\"ok\":true,\"hasTrack\":false,\"name\":null,\"source\":null,\"videoId\":null,"
+                + "\"lastError\":null}";
+        st = new JSONObject(yt.mcpStatus().resultText);
+        check(!st.optBoolean("hasTrack", true) && !st.has("lastError") && !st.has("videoId"),
+                "mcpStatus 冇歌：null 欄位唔輸出");
+        audio.statusJson = "{\"ok\":true,\"hasTrack\":false,\"lastError\":\"MediaPlayer error -38\"}";
+        st = new JSONObject(yt.mcpStatus().resultText);
+        check("MediaPlayer error -38".equals(st.optString("lastError")), "mcpStatus 帶出最近一次播放錯誤");
+    }
+
     public static void main(String[] args) throws Exception {
         testHelpers();
         testAlbumHeader();
@@ -835,6 +925,7 @@ public final class YouTubeMusicTest {
         testLyricsNegativeCache();
         testVersionOverride();
         testProxyRefresh();
+        testMcpTools();
         System.out.println("YouTubeMusicTest: " + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

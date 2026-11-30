@@ -61,6 +61,10 @@ public final class XiaozhiBridge {
     private final HostState hostState;
     // sensors 4 tool 經這裡直調 (放最尾，慣例)。
     private final SonarCenter sonarCenter;
+    // YouTube Music MCP tool 轉調對象：由 ApiDispatcher 建（單例），建好後經
+    // setYouTubeMusic() 補上（xiaozhiBridge 起得比 apiDispatcher 早）；補上前
+    // call 呢幾個 tool 回 "not ready"。
+    private volatile YouTubeMusicController youTubeMusic;
     private XiaozhiConfig xiaozhiConfig;
 
     public XiaozhiBridge(Context context, Handler mainHandler, ActionDirect actionDirect,
@@ -82,6 +86,11 @@ public final class XiaozhiBridge {
         this.xiaozhiConfig = new XiaozhiConfig(context);
         // device id 讀 prefs。
         this.xiaozhiClient = new XiaozhiClient(getXiaozhiDeviceId());
+    }
+
+    /** MainActivity 建好 apiDispatcher 後補上 YouTube Music controller（見 field 註解）。 */
+    public void setYouTubeMusic(YouTubeMusicController controller) {
+        this.youTubeMusic = controller;
     }
 
     /** onDestroy 共用：斷線＋停 audio。 */
@@ -1904,6 +1913,39 @@ public final class XiaozhiBridge {
                         case "self.media.stop_radio":
                             r = audioCenter.mcpStopRadio();
                             break;
+
+                        // -- YouTube Music: 薄包裝, 邏輯全部委托給 YouTubeMusicController
+                        // mcp*() (跟 audio/youtube/* 那幾個 HTTP endpoint 共用同一批
+                        // *Response, 不在這裡重複實現)。
+                        case "self.media.search_youtube_music":
+                        case "self.media.browse_youtube_music":
+                        case "self.media.play_youtube_music":
+                        case "self.media.stop_youtube_music":
+                        case "self.media.get_youtube_status":
+                        case "self.media.list_youtube_favorites":
+                        case "self.media.set_youtube_favorite": {
+                            YouTubeMusicController yt = youTubeMusic;
+                            if (yt == null) {
+                                r = SonarCenter.McpResult.err("YouTube Music is not ready yet");
+                                break;
+                            }
+                            if ("self.media.search_youtube_music".equals(name)) {
+                                r = yt.mcpSearch(arguments);
+                            } else if ("self.media.browse_youtube_music".equals(name)) {
+                                r = yt.mcpBrowse(arguments);
+                            } else if ("self.media.play_youtube_music".equals(name)) {
+                                r = yt.mcpPlay(arguments);
+                            } else if ("self.media.stop_youtube_music".equals(name)) {
+                                r = yt.mcpStop();
+                            } else if ("self.media.get_youtube_status".equals(name)) {
+                                r = yt.mcpStatus();
+                            } else if ("self.media.list_youtube_favorites".equals(name)) {
+                                r = yt.mcpFavorites();
+                            } else {
+                                r = yt.mcpSetFavorite(arguments);
+                            }
+                            break;
+                        }
                         default:
                             isError = true;
                             resultText = "unknown tool: " + name;

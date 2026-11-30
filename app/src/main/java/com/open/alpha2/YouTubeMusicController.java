@@ -1239,6 +1239,270 @@ public final class YouTubeMusicController {
         }
     }
 
+    // ---------------------------------------------------------------------
+    // MCP tools（XiaozhiBridge callTool switch 轉調）
+    // ---------------------------------------------------------------------
+    // 邏輯全部走上面同一批 *Response()，唔另起實現：校驗、superseded、已下載優先
+    // 播本機檔等行為同面板 HTTP 一致。結果轉成 LLM 易讀嘅精簡 JSON（去掉 thumbnail
+    // 等長 URL，慳 token）。*Response 本身唔 throw，失敗回 ok:false＋error，
+    // 這裡原樣轉成 isError。
+
+    private static final int MCP_SEARCH_SONGS_MAX = 8;
+    private static final int MCP_COLLECTIONS_MAX = 5;
+    private static final int MCP_BROWSE_SONGS_MAX = 25;
+    private static final int MCP_FAVORITES_LIST_MAX = 50;
+
+    /** nullable／缺席欄位統一當空字串（org.json 對 JSON null optString 會回 "null"）。 */
+    private static String mcpStr(JSONObject o, String key) {
+        if (o == null || o.isNull(key)) return "";
+        return o.optString(key, "").trim();
+    }
+
+    private static JSONArray mcpSongs(JSONArray src, int max) throws JSONException {
+        JSONArray out = new JSONArray();
+        if (src == null) return out;
+        for (int i = 0; i < src.length() && out.length() < max; i++) {
+            JSONObject s = src.optJSONObject(i);
+            if (s == null) continue;
+            JSONObject o = new JSONObject();
+            o.put("videoId", mcpStr(s, "videoId"));
+            o.put("title", mcpStr(s, "title"));
+            String artist = mcpStr(s, "artist");
+            if (!artist.isEmpty()) o.put("artist", artist);
+            String duration = mcpStr(s, "duration");
+            if (!duration.isEmpty()) o.put("duration", duration);
+            out.put(o);
+        }
+        return out;
+    }
+
+    private static JSONArray mcpCollections(JSONArray src, int max) throws JSONException {
+        JSONArray out = new JSONArray();
+        if (src == null) return out;
+        for (int i = 0; i < src.length() && out.length() < max; i++) {
+            JSONObject c = src.optJSONObject(i);
+            if (c == null) continue;
+            JSONObject o = new JSONObject();
+            o.put("browseId", mcpStr(c, "browseId"));
+            o.put("title", mcpStr(c, "title"));
+            String subtitle = mcpStr(c, "subtitle");
+            if (!subtitle.isEmpty()) o.put("subtitle", subtitle);
+            out.put(o);
+        }
+        return out;
+    }
+
+    private JSONObject mcpSearchBody(String q) throws JSONException {
+        Map<String, String> query = new HashMap<String, String>();
+        query.put("q", q);
+        return new JSONObject(searchResponse(query).body);
+    }
+
+    /** self.media.search_youtube_music 本體。 */
+    public SonarCenter.McpResult mcpSearch(JSONObject arguments) {
+        String q = arguments.optString("q", "").trim();
+        if (q.isEmpty()) return SonarCenter.McpResult.missingArg("q");
+        try {
+            JSONObject res = mcpSearchBody(q);
+            if (!res.optBoolean("ok", false)) {
+                return SonarCenter.McpResult.err(mcpStr(res, "error").isEmpty()
+                        ? "YouTube search failed" : mcpStr(res, "error"));
+            }
+            JSONArray songs = mcpSongs(res.optJSONArray("songs"), MCP_SEARCH_SONGS_MAX);
+            JSONArray albums = mcpCollections(res.optJSONArray("albums"), MCP_COLLECTIONS_MAX);
+            JSONArray playlists = mcpCollections(res.optJSONArray("playlists"), MCP_COLLECTIONS_MAX);
+            JSONArray artists = mcpCollections(res.optJSONArray("artists"), MCP_COLLECTIONS_MAX);
+            if (songs.length() == 0 && albums.length() == 0 && playlists.length() == 0
+                    && artists.length() == 0) {
+                return SonarCenter.McpResult.ok("no YouTube Music results for \"" + q + "\"");
+            }
+            JSONObject out = new JSONObject();
+            if (songs.length() > 0) out.put("songs", songs);
+            if (albums.length() > 0) out.put("albums", albums);
+            if (playlists.length() > 0) out.put("playlists", playlists);
+            if (artists.length() > 0) out.put("artists", artists);
+            return SonarCenter.McpResult.ok(out.toString());
+        } catch (JSONException e) {
+            return SonarCenter.McpResult.err("YouTube search failed: " + describe(e));
+        }
+    }
+
+    /** self.media.browse_youtube_music 本體。 */
+    public SonarCenter.McpResult mcpBrowse(JSONObject arguments) {
+        String browseId = arguments.optString("browseId", "").trim();
+        if (browseId.isEmpty()) return SonarCenter.McpResult.missingArg("browseId");
+        try {
+            Map<String, String> query = new HashMap<String, String>();
+            query.put("browseId", browseId);
+            JSONObject res = new JSONObject(browseResponse(query).body);
+            if (!res.optBoolean("ok", false)) {
+                return SonarCenter.McpResult.err(mcpStr(res, "error").isEmpty()
+                        ? "YouTube browse failed" : mcpStr(res, "error"));
+            }
+            JSONObject out = new JSONObject();
+            out.put("kind", mcpStr(res, "kind"));
+            out.put("title", mcpStr(res, "title"));
+            String subtitle = mcpStr(res, "subtitle");
+            if (!subtitle.isEmpty()) out.put("subtitle", subtitle);
+            JSONArray allSongs = res.optJSONArray("songs");
+            int total = allSongs == null ? 0 : allSongs.length();
+            out.put("songs", mcpSongs(allSongs, MCP_BROWSE_SONGS_MAX));
+            if (total > MCP_BROWSE_SONGS_MAX) out.put("moreSongs", total - MCP_BROWSE_SONGS_MAX);
+            JSONArray albums = mcpCollections(res.optJSONArray("albums"), MCP_COLLECTIONS_MAX);
+            if (albums.length() > 0) out.put("albums", albums);
+            JSONArray playlists = mcpCollections(res.optJSONArray("playlists"), MCP_COLLECTIONS_MAX);
+            if (playlists.length() > 0) out.put("playlists", playlists);
+            return SonarCenter.McpResult.ok(out.toString());
+        } catch (JSONException e) {
+            return SonarCenter.McpResult.err("YouTube browse failed: " + describe(e));
+        }
+    }
+
+    /** self.media.play_youtube_music 本體：videoId 優先，否則 query 搜尋後播第一首歌。 */
+    public SonarCenter.McpResult mcpPlay(JSONObject arguments) {
+        String videoId = arguments.optString("videoId", "").trim();
+        String title = arguments.optString("title", "").trim();
+        String q = arguments.optString("query", "").trim();
+        String label = title;
+        try {
+            if (videoId.isEmpty()) {
+                if (q.isEmpty()) {
+                    return SonarCenter.McpResult.err("provide either videoId or query");
+                }
+                JSONObject found = mcpSearchBody(q);
+                if (!found.optBoolean("ok", false)) {
+                    return SonarCenter.McpResult.err(mcpStr(found, "error").isEmpty()
+                            ? "YouTube search failed" : mcpStr(found, "error"));
+                }
+                JSONArray songs = found.optJSONArray("songs");
+                JSONObject top = songs == null ? null : songs.optJSONObject(0);
+                if (top == null || mcpStr(top, "videoId").isEmpty()) {
+                    return SonarCenter.McpResult.err("no song found on YouTube Music matching \""
+                            + q + "\" - try different words or call self.media.search_youtube_music");
+                }
+                videoId = mcpStr(top, "videoId");
+                title = mcpStr(top, "title");
+                String artist = mcpStr(top, "artist");
+                label = artist.isEmpty() ? title : title + " - " + artist;
+            }
+            Map<String, String> playQuery = new HashMap<String, String>();
+            playQuery.put("videoId", videoId);
+            if (!title.isEmpty()) playQuery.put("title", title);
+            JSONObject res = new JSONObject(playResponse(playQuery).body);
+            // 被更新嘅 play／stop 取代：HTTP 側明言「唔係錯誤」，MCP 同樣唔報 isError。
+            if (res.optBoolean("superseded", false)) {
+                return SonarCenter.McpResult.ok("superseded by a newer play/stop request");
+            }
+            if (!res.optBoolean("ok", false)) {
+                return SonarCenter.McpResult.err(mcpStr(res, "error").isEmpty()
+                        ? "YouTube playback failed" : mcpStr(res, "error"));
+            }
+            if (label.isEmpty()) {
+                label = mcpStr(res, "playing").isEmpty() ? videoId : mcpStr(res, "playing");
+            }
+            return SonarCenter.McpResult.ok("now playing \"" + label + "\" (videoId=" + videoId + ")");
+        } catch (JSONException e) {
+            return SonarCenter.McpResult.err("YouTube playback failed: " + describe(e));
+        }
+    }
+
+    /** self.media.stop_youtube_music 本體（連仍喺 resolve 嘅 play 一齊作廢）。 */
+    public SonarCenter.McpResult mcpStop() {
+        stopResponse();
+        return SonarCenter.McpResult.ok("ok");
+    }
+
+    /** self.media.get_youtube_status 本體（共用播放器狀態，毫秒換成秒）。 */
+    public SonarCenter.McpResult mcpStatus() {
+        try {
+            JSONObject res = new JSONObject(audioCenter.localMusicStatus().body);
+            JSONObject out = new JSONObject();
+            if (!res.optBoolean("hasTrack", false)) {
+                out.put("hasTrack", false);
+                String lastError = mcpStr(res, "lastError");
+                if (!lastError.isEmpty()) out.put("lastError", lastError);
+                return SonarCenter.McpResult.ok(out.toString());
+            }
+            out.put("hasTrack", true);
+            out.put("playing", res.optBoolean("playing", false));
+            out.put("name", mcpStr(res, "name"));
+            String source = mcpStr(res, "source");
+            if (!source.isEmpty()) out.put("source", source);
+            String videoId = mcpStr(res, "videoId");
+            if (!videoId.isEmpty()) out.put("videoId", videoId);
+            out.put("positionSec", res.optInt("positionMs", 0) / 1000);
+            int durationSec = res.optInt("durationMs", 0) / 1000;
+            if (durationSec > 0) out.put("durationSec", durationSec);
+            return SonarCenter.McpResult.ok(out.toString());
+        } catch (JSONException e) {
+            return SonarCenter.McpResult.err("status failed: " + describe(e));
+        }
+    }
+
+    /** self.media.list_youtube_favorites 本體。 */
+    public SonarCenter.McpResult mcpFavorites() {
+        try {
+            JSONObject res = new JSONObject(favoritesResponse().body);
+            if (!res.optBoolean("ok", false)) {
+                return SonarCenter.McpResult.err(mcpStr(res, "error").isEmpty()
+                        ? "could not read favorites" : mcpStr(res, "error"));
+            }
+            JSONArray src = res.optJSONArray("favorites");
+            if (src == null || src.length() == 0) {
+                return SonarCenter.McpResult.ok("no YouTube Music favorites yet");
+            }
+            JSONArray items = new JSONArray();
+            for (int i = 0; i < src.length() && items.length() < MCP_FAVORITES_LIST_MAX; i++) {
+                JSONObject f = src.optJSONObject(i);
+                if (f == null) continue;
+                JSONObject o = new JSONObject();
+                o.put("type", mcpStr(f, "type"));
+                o.put("id", mcpStr(f, "id"));
+                o.put("title", mcpStr(f, "title"));
+                String artist = mcpStr(f, "artist");
+                if (!artist.isEmpty()) o.put("artist", artist);
+                items.put(o);
+            }
+            JSONObject out = new JSONObject();
+            out.put("favorites", items);
+            if (src.length() > items.length()) out.put("more", src.length() - items.length());
+            return SonarCenter.McpResult.ok(out.toString());
+        } catch (JSONException e) {
+            return SonarCenter.McpResult.err("could not read favorites: " + describe(e));
+        }
+    }
+
+    /** self.media.set_youtube_favorite 本體：favorite 缺席補 "true"（冪等加入，LLM 重試安全）。 */
+    public SonarCenter.McpResult mcpSetFavorite(JSONObject arguments) {
+        String type = arguments.optString("type", "").trim();
+        String id = arguments.optString("id", "").trim();
+        if (type.isEmpty()) return SonarCenter.McpResult.missingArg("type");
+        if (id.isEmpty()) return SonarCenter.McpResult.missingArg("id");
+        String title = arguments.optString("title", "").trim();
+        String artist = arguments.optString("artist", "").trim();
+        String favorite = arguments.optString("favorite", "").trim();
+        if (favorite.isEmpty()) favorite = "true";
+        try {
+            Map<String, String> query = new HashMap<String, String>();
+            query.put("type", type);
+            query.put("id", id);
+            query.put("favorite", favorite);
+            if (!title.isEmpty()) query.put("title", title);
+            if (!artist.isEmpty()) query.put("artist", artist);
+            JSONObject res = new JSONObject(favoritesToggleResponse(query).body);
+            if (!res.optBoolean("ok", false)) {
+                return SonarCenter.McpResult.err(mcpStr(res, "error").isEmpty()
+                        ? "YouTube favorite failed" : mcpStr(res, "error"));
+            }
+            String name = title.isEmpty() ? id : title;
+            return SonarCenter.McpResult.ok(res.optBoolean("favorite", false)
+                    ? "\"" + name + "\" is in the YouTube Music favorites"
+                    : "\"" + name + "\" is not in the YouTube Music favorites");
+        } catch (JSONException e) {
+            return SonarCenter.McpResult.err("YouTube favorite failed: " + describe(e));
+        }
+    }
+
     public void shutdown() {
         proxy.shutdown();
         try {

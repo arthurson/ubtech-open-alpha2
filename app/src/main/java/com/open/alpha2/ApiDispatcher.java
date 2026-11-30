@@ -110,6 +110,12 @@ public final class ApiDispatcher {
         this.fallRecoveryCenter = fallRecoveryCenter;
     }
 
+    /** 同一個 YouTubeMusicController 實例（proxy／最愛／下載工作／playSeq 都係單例狀態）：
+     *  MainActivity 建好 dispatcher 後交俾 XiaozhiBridge，等 MCP tool 同面板 HTTP 共用。 */
+    public YouTubeMusicController youTubeMusic() {
+        return youTubeMusic;
+    }
+
     // directChestReady() 內聯：經 appContext 不用 Activity（各 center 自帶副本）。
     private boolean directChestReady() {
         return directReady(true);
