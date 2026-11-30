@@ -292,6 +292,7 @@ def main() -> int:
     # (內建 CA bundle ＋ 測試證書 fixtures，見 scripts/make-tls-fixtures.py)。
     files7 = [
         str(src / "BundledCaSsl.java"),
+        str(src / "Tls12SocketFactory.java"),
         str(src / "SecureDownload.java"),
         str(testdir / "TlsPolicyTest.java"),
     ]
