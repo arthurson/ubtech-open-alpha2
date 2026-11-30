@@ -71,6 +71,18 @@ public final class AudioCenter {
 
     private android.media.MediaPlayer currentMusicPlayer;
 
+    /** 已經 onPrepared 嘅 music player（要持 this 鎖讀寫）。
+     *  Android 5.x 嘅 native MediaPlayer 喺 Preparing 狀態下調 getDuration()／
+     *  getCurrentPosition()／seekTo()／pause()／start() 唔會擲 exception，而係直接
+     *  post MEDIA_ERROR(-38, 0)（INVALID_OPERATION）去 onError，onError 又會 release
+     *  咗個 player——即係「播唔到、error -38」。YouTube 要經 proxy 行網絡先 prepare 完，
+     *  window 好長，前端 status poll 一定撞中。所以所有 state 敏感嘅呼叫都要先睇呢個。 */
+    private android.media.MediaPlayer preparedMusicPlayer;
+
+    private boolean isMusicPlayerReadyLocked(android.media.MediaPlayer mp) {
+        return mp != null && mp == preparedMusicPlayer;
+    }
+
     /** 目前正在播放 (或正在 prepare) 的本地音樂檔名 (含副檔名), null = 沒有 -
      *  純粹提供給 audio/local_music/status 這個新 endpoint 顯示用, 不影響播放邏輯
      *  本身。和 currentRadioStationName 一樣的想法 - 播放狀態本身只要看
@@ -86,6 +98,13 @@ public final class AudioCenter {
 
     /** 目前 YouTube 播放的 videoId（source=="youtube" 時有效）；local 播放時 null。 */
     private volatile String currentYouTubeVideoId;
+    /** resolve 時 YouTube 回報嘅歌長（ms，0＝未知）。
+     *  呢部機嘅 FFmpeg player 播 DASH fragmented m4a（冇 sidx）時，getDuration() 只係「已經 parse 咗
+     *  幾多個 fragment」嘅估算（見到 29954／59907／19969ms 呢啲 10 秒倍數），所以 status 用呢個校正。 */
+    private volatile int currentYouTubeDurationMs;
+    /** 最近一次 YouTube MediaPlayer 錯誤（status 無 track 時帶出，等面板分辨「播完」同「出錯」）。 */
+    private volatile String lastMusicError;
+    private volatile String lastMusicErrorVideoId;
 
     /** 明確停止世代號：經 public stopLocalMusicPlayback() 停親（pad 94 總停鍵、
      *  audio/local_music/stop、語音/MCP stop、轉電台前清場……）即 +1；自然播完
@@ -146,7 +165,7 @@ public final class AudioCenter {
     // （long 常亮、光度 9 最光），全程唔經 HTTP。
     // 24 格 band 真 log 均分（40Hz-16kHz）：左錶/鼓用 0-5，
     // 右錶/高頻用 10-23，眼用人聲 4-19。
-    // 任何經呢個 visualizer 播嘅嘢都閃：本地/電台/網上點歌/小智播歌
+    // 任何經呢個 visualizer 播嘅嘢都閃：本地/電台/小智播歌
     // 全部入同一個 visualizer（短鈴聲/TTS 唔經呢度，唔閃）。
     // 熄開關即熄頭+眼（嘴唔郁，留返畀 TTS）；停歌就停手（callback 冇咗）。
     private static final String PREF_DISCO_ENABLED = "music_disco_enabled";
@@ -1216,6 +1235,7 @@ public final class AudioCenter {
         currentMusicTrackName = null;
         currentMusicSource = null;
         currentYouTubeVideoId = null;
+        currentYouTubeDurationMs = 0;
         currentRadioStationId = null;
         currentRadioStationName = null;
     }
@@ -1238,6 +1258,7 @@ public final class AudioCenter {
         }
         currentMusicSource = "local";
         currentYouTubeVideoId = null;
+        currentYouTubeDurationMs = 0;
         android.media.MediaPlayer player = null;
         try {
             player = new android.media.MediaPlayer();
@@ -1248,6 +1269,7 @@ public final class AudioCenter {
                 // release 嘅 player 起 Visualizer／Equalizer 而漏咗（*Locked helper 本身要求持鎖）。
                 synchronized (AudioCenter.this) {
                     if (currentMusicPlayer != mp) return; // 已被停止／取代
+                    preparedMusicPlayer = mp;
                     mp.start();
                     setupMusicVisualizerLocked(mp);
                     setupMusicEqualizerLocked(mp);
@@ -1291,6 +1313,14 @@ public final class AudioCenter {
      * 返回 true = prepareAsync 已發出；false = URL 空或 MediaPlayer 起唔到。
      */
     public synchronized boolean playYouTubeStream(String url, String title, String videoId) {
+        return playYouTubeStream(url, title, videoId, 0);
+    }
+
+    /** @param durationSeconds resolve 時攞到嘅歌長（秒，0＝未知），用嚟校正 FFmpeg player 偏短嘅 getDuration()。 */
+    public synchronized boolean playYouTubeStream(String url, String title, String videoId,
+            int durationSeconds) {
+        lastMusicError = null;
+        lastMusicErrorVideoId = null;
         localMusicPaused = false;
         discoPauseHold = false;
         stopLocalMusicPlaybackLocked();
@@ -1302,11 +1332,15 @@ public final class AudioCenter {
         try {
             player = new android.media.MediaPlayer();
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
-            NetLog.out("youtube-play", url);
+            if (url.startsWith("http")) NetLog.out("youtube-play", url); // 本機檔案路徑唔係網絡請求
+            final long prepareStartMs = System.currentTimeMillis();
             player.setDataSource(url);
             player.setOnPreparedListener(mp -> {
                 synchronized (AudioCenter.this) {
                     if (currentMusicPlayer != mp) return;
+                    Log.i(TAG, "YouTube stream prepared in "
+                            + (System.currentTimeMillis() - prepareStartMs) + "ms");
+                    preparedMusicPlayer = mp;
                     mp.start();
                     setupMusicVisualizerLocked(mp);
                     setupMusicEqualizerLocked(mp);
@@ -1323,6 +1357,11 @@ public final class AudioCenter {
                 Log.w(TAG, "YouTube stream playback error: what=" + what + " extra=" + extra
                         + " url=" + url);
                 synchronized (AudioCenter.this) {
+                    // 只記「而家播緊嗰部」嘅錯：舊 player 嘅遲來 callback 唔可以賴到新歌頭上。
+                    if (currentMusicPlayer == mp) {
+                        lastMusicError = "MediaPlayer error (what=" + what + ", extra=" + extra + ")";
+                        lastMusicErrorVideoId = videoId;
+                    }
                     releaseDoneMusicPlayerLocked(mp);
                 }
                 return true;
@@ -1331,6 +1370,7 @@ public final class AudioCenter {
             currentMusicTrackName = (title == null || title.isEmpty()) ? videoId : title;
             currentMusicSource = "youtube";
             currentYouTubeVideoId = videoId;
+            currentYouTubeDurationMs = durationSeconds > 0 ? durationSeconds * 1000 : 0;
             player.prepareAsync();
             return true;
         } catch (Exception e) {
@@ -1346,6 +1386,7 @@ public final class AudioCenter {
                 currentMusicTrackName = null;
                 currentMusicSource = null;
                 currentYouTubeVideoId = null;
+                currentYouTubeDurationMs = 0;
             }
             return false;
         }
@@ -1370,9 +1411,11 @@ public final class AudioCenter {
             MediaPlayerUtil.stopRelease(currentMusicPlayer);
             currentMusicPlayer = null;
         }
+        preparedMusicPlayer = null;
         currentMusicTrackName = null;
         currentMusicSource = null;
         currentYouTubeVideoId = null;
+        currentYouTubeDurationMs = 0;
     }
 
     /** 本地音樂 OnCompletion/OnError 共用：停 filler loop、（電台沒有播先）放共用
@@ -1391,11 +1434,13 @@ public final class AudioCenter {
             releaseMusicEqualizerLocked();
         }
         mp.release();
+        if (preparedMusicPlayer == mp) preparedMusicPlayer = null;
         if (currentMusicPlayer == mp) {
             currentMusicPlayer = null;
             currentMusicTrackName = null;
             currentMusicSource = null;
             currentYouTubeVideoId = null;
+            currentYouTubeDurationMs = 0;
         }
     }
 
@@ -1824,26 +1869,35 @@ public final class AudioCenter {
             android.media.MediaPlayer mp = currentMusicPlayer;
             int stopSeq = musicStopSeq;
             if (mp == null) {
+                String err = lastMusicError;
+                String errVideoId = lastMusicErrorVideoId;
                 return HttpServer.ApiResponse.ok("{\"ok\":true,\"hasTrack\":false,"
                         + "\"playing\":false,\"positionMs\":0,\"durationMs\":0,\"name\":null,"
                         + "\"source\":null,\"videoId\":null,"
+                        + "\"lastError\":" + (err != null ? "\"" + MainActivity.jsonSafe(err) + "\"" : "null") + ","
+                        + "\"lastErrorVideoId\":" + (errVideoId != null ? "\"" + MainActivity.jsonSafe(errVideoId) + "\"" : "null") + ","
                         + "\"stopSeq\":" + stopSeq + "}");
             }
             boolean playing = false;
             int pos = 0;
             int dur = 0;
-            try {
-                playing = mp.isPlaying();
-                pos = mp.getCurrentPosition();
-                dur = mp.getDuration();
-            } catch (Exception e) {
-                // MediaPlayer 在 prepareAsync() 尚未完成的那段窗口呼叫這幾個
-                // getter 會拋出 IllegalStateException - 當「尚未準備好」, 退回
-                // 使用預設值 0/false, 不算真正錯誤。
+            // prepareAsync() 未完成嗰段窗口絕對唔可以調呢幾個 getter：native 層唔會擲
+            // exception，而係 post MEDIA_ERROR(-38,0) 去 onError，個 player 即刻被 release。
+            // 所以未 prepared 就直接用預設值 0/false，唔好碰 MediaPlayer。
+            if (isMusicPlayerReadyLocked(mp)) {
+                try {
+                    playing = mp.isPlaying();
+                    pos = mp.getCurrentPosition();
+                    dur = mp.getDuration();
+                } catch (Exception e) {
+                    // 已 release／無效：當冇資料。
+                }
             }
             String name = currentMusicTrackName;
             String source = currentMusicSource;
             String videoId = currentYouTubeVideoId;
+            int knownDur = currentYouTubeDurationMs;
+            if ("youtube".equals(source) && knownDur > dur) dur = knownDur;
             return HttpServer.ApiResponse.ok("{\"ok\":true,\"hasTrack\":true,"
                     + "\"playing\":" + playing + ","
                     + "\"positionMs\":" + pos + ","
@@ -1860,6 +1914,9 @@ public final class AudioCenter {
         synchronized (this) {
             if (currentMusicPlayer == null) {
                 return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"no track loaded\"}");
+            }
+            if (!isMusicPlayerReadyLocked(currentMusicPlayer)) {
+                return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"track still loading\"}");
             }
             try {
                 currentMusicPlayer.seekTo(ms);
@@ -2007,6 +2064,9 @@ public final class AudioCenter {
             if (currentMusicPlayer == null) {
                 return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"no track loaded\"}");
             }
+            if (!isMusicPlayerReadyLocked(currentMusicPlayer)) {
+                return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"track still loading\"}");
+            }
             try {
                 currentMusicPlayer.pause();
                 // pause 即熄燈（唔等過期，個嘴唔會自己熄），兼 hold 住尾音幀唔好再推。
@@ -2026,6 +2086,9 @@ public final class AudioCenter {
         synchronized (this) {
             if (currentMusicPlayer == null) {
                 return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"no track loaded\"}");
+            }
+            if (!isMusicPlayerReadyLocked(currentMusicPlayer)) {
+                return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"track still loading\"}");
             }
             try {
                 currentMusicPlayer.start();
@@ -2075,7 +2138,7 @@ public final class AudioCenter {
     /** GamepadCenter／手柄映射共用：有載入即暫停（同 localMusicPause 同語義，
      *  無 track 即 false）。任意線程可調。 */
     public synchronized boolean pauseLocalMusicNow() {
-        if (currentMusicPlayer == null) return false;
+        if (!isMusicPlayerReadyLocked(currentMusicPlayer)) return false;
         try {
             currentMusicPlayer.pause();
             discoPauseHold = true;
@@ -2093,7 +2156,7 @@ public final class AudioCenter {
      *  任意線程可調（music_toggle 用）。 */
     public synchronized boolean isLocalMusicPlayingNow() {
         try {
-            return currentMusicPlayer != null && currentMusicPlayer.isPlaying();
+            return isMusicPlayerReadyLocked(currentMusicPlayer) && currentMusicPlayer.isPlaying();
         } catch (Throwable t) {
             return false;
         }
@@ -2102,7 +2165,7 @@ public final class AudioCenter {
     /** GamepadCenter／手柄映射共用：有載入即繼續（同 localMusicResume 同語義，
      *  無 track 即 false）。任意線程可調。 */
     public synchronized boolean resumeLocalMusicNow() {
-        if (currentMusicPlayer == null) return false;
+        if (!isMusicPlayerReadyLocked(currentMusicPlayer)) return false;
         try {
             currentMusicPlayer.start();
             discoPauseHold = false;

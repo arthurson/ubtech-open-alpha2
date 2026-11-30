@@ -680,6 +680,7 @@ public final class ApiDispatcher {
             case "audio/local_music/play":
                 return audioCenter.localMusicPlay(query);
             case "audio/local_music/stop":
+                youTubeMusic.cancelPendingPlay(); // 仍喺 resolve 嘅 YouTube play 唔可以喺 stop 之後先開聲
                 return audioCenter.localMusicStop();
             case "audio/local_music/status":
                 return audioCenter.localMusicStatus();
@@ -711,7 +712,9 @@ public final class ApiDispatcher {
             case "audio/youtube/download":
                 return youTubeMusic.downloadResponse(query);
             case "audio/youtube/download/status":
-                return youTubeMusic.downloadStatusResponse();
+                return youTubeMusic.downloadStatusResponse(query);
+            case "audio/youtube/download/cancel":
+                return youTubeMusic.downloadCancelResponse(query);
             case "audio/youtube/suggest":
                 return youTubeMusic.suggestResponse(query);
             case "audio/youtube/favorites":
@@ -721,7 +724,7 @@ public final class ApiDispatcher {
             case "audio/youtube/lyrics":
                 return youTubeMusic.lyricsResponse(query);
             case "audio/youtube/stop":
-                return audioCenter.localMusicStop();
+                return youTubeMusic.stopResponse();
             case "audio/youtube/status":
                 return audioCenter.localMusicStatus();
 

@@ -10976,6 +10976,16 @@
                           "nullable": true,
                           "description": "播緊 YouTube 串流先有值，否則 null"
                         },
+                        "lastError": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "冇 track（hasTrack=false）時帶出最近一次 YouTube 播放錯誤（MediaPlayer error）；面板用佢分辨「播完」同「出錯」。下次開 YouTube 播放時清除"
+                        },
+                        "lastErrorVideoId": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "lastError 對應嘅 videoId"
+                        },
                         "stopSeq": {
                           "type": "integer",
                           "description": "明確停止世代號——pad 94 總停鍵／audio/local_music/stop／語音或 MCP stop 會令佢加一，自然播完同開新歌唔郁；browser play-all／random poll loop 用佢分辨「播完（接下一首）」同「俾人停咗（熄 mode 唔接）」"
@@ -11758,6 +11768,10 @@
                         "thumbnail": {
                           "type": "string"
                         },
+                        "truncated": {
+                          "type": "boolean",
+                          "description": "長播放清單分頁到上限（30 頁）仍然有更多時先出現並係 true"
+                        },
                         "songs": {
                           "type": "array",
                           "items": {
@@ -11816,7 +11830,7 @@
             }
           },
           "200": {
-            "description": "有效值同原始設定（hlSetting／glSetting 空字串 = 自動）",
+            "description": "有效值同原始設定（hlSetting／glSetting 空字串 = 自動：語言跟 Android 系統語言、地區跟出口 IP）",
             "content": {
               "application/json": {
                 "schema": {
@@ -11829,11 +11843,31 @@
                       "properties": {
                         "hl": {
                           "type": "string",
-                          "description": "實際生效語言（hlSetting 空就跟系統）"
+                          "description": "實際生效語言（hlSetting 空就跟 Android 系統語言，唔係 app 自己嘅 locale）"
                         },
                         "gl": {
                           "type": "string",
-                          "description": "實際生效地區（glSetting 空就跟系統，再唔得就 US）"
+                          "description": "實際生效地區（glSetting 空就跟出口 IP 偵測到嘅國家；未偵測到＝空字串，請求唔帶 gl，由 YouTube 按 IP 判斷）"
+                        },
+                        "hlSource": {
+                          "type": "string",
+                          "enum": [
+                            "android",
+                            "manual"
+                          ]
+                        },
+                        "glSource": {
+                          "type": "string",
+                          "enum": [
+                            "ip",
+                            "ip-pending",
+                            "manual"
+                          ],
+                          "description": "ip＝已由 IP 偵測；ip-pending＝仲未偵測到"
+                        },
+                        "systemLocale": {
+                          "type": "string",
+                          "description": "Android 系統 locale（BCP-47，如 zh-HK）"
                         },
                         "quality": {
                           "type": "string",
@@ -11987,7 +12021,7 @@
           "audio"
         ],
         "summary": "播放 YouTube Music（免登入）",
-        "description": "播放走同一個共用播放器，所以 seek／pause／resume／volume／spectrum／EQ 照用 audio/local_music/*。",
+        "description": "播放走同一個共用播放器，所以 seek／pause／resume／volume／spectrum／EQ 照用 audio/local_music/*。 解析串流期間如果有更新嘅 play 或者 stop，呢個請求會放棄並回 ok:false＋superseded:true（唔係錯誤，唔好顯示）。",
         "parameters": [
           {
             "name": "videoId",
@@ -12150,7 +12184,8 @@
                             "queued",
                             "downloading",
                             "done",
-                            "error"
+                            "error",
+                            "cancelled"
                           ]
                         },
                         "alreadyExists": {
@@ -12178,6 +12213,17 @@
         ],
         "summary": "查詢 YouTube Music 下載工作狀態",
         "parameters": [
+          {
+            "name": "items",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "帶 1 會連已下載清單嘅歌名／歌手一齊回（libraryItems）；status 輪詢唔需要，慳流量"
+          },
           {
             "$ref": "#/components/parameters/PanelToken"
           }
@@ -12226,7 +12272,8 @@
                                   "queued",
                                   "downloading",
                                   "done",
-                                  "error"
+                                  "error",
+                                  "cancelled"
                                 ]
                               },
                               "bytes": {
@@ -12250,6 +12297,42 @@
                               }
                             }
                           }
+                        },
+                        "library": {
+                          "type": "array",
+                          "description": "本機音樂資料夾入面已下載嘅 videoId（靠檔名 [videoId] 標記；唔受工作紀錄 10 分鐘保留期影響）",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "libraryItems": {
+                          "type": "array",
+                          "description": "只喺 items=1 時有；已下載清單（新→舊，最多 500），由檔名 \"歌手 - 歌名 [videoId].ext\" 拆出",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "videoId": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "artist": {
+                                "type": "string"
+                              },
+                              "filename": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "addedAt": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            }
+                          }
                         }
                       }
                     }
@@ -12260,6 +12343,83 @@
           }
         },
         "operationId": "audioYoutubeDownloadStatus_get"
+      }
+    },
+    "/api/audio/youtube/download/cancel": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "取消 YouTube Music 下載（排隊中／下載中）",
+        "description": "jobId、videoId、all=true 三選一。排隊中即刻變 cancelled；下載中喺下一個 buffer 邊界中止並刪走 .part。",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "指定工作"
+          },
+          {
+            "name": "videoId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "指定歌曲（取消佢進行中嘅工作）"
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "description": "取消所有排隊中同下載中嘅工作"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "已取消嘅工作數（失敗回 ok:false＋error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "cancelled": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioYoutubeDownloadCancel_get"
       }
     },
     "/api/audio/youtube/favorites": {
@@ -12393,6 +12553,18 @@
               "type": "integer",
               "minimum": 0
             }
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "明確指定目標狀態（冪等：重試／雙擊／多部裝置同時撳都安全）；唔傳就維持「有就刪、冇就加」嘅 toggle"
           },
           {
             "$ref": "#/components/parameters/PanelToken"

@@ -18,7 +18,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -29,7 +32,10 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.net.ssl.HttpsURLConnection;
 
@@ -69,7 +75,16 @@ public final class YouTubeMusicController {
 
     private static final String MUSIC_ORIGIN = "https://music.youtube.com";
     private static final String YOUTUBE_ORIGIN = "https://www.youtube.com";
-    private static final String WEB_REMIX_VERSION = "1.20260707.12.00";
+
+    // ---- InnerTube client profiles（YouTube 改版時只需要改呢一組；全部集中喺度）----
+    // WEB_REMIX 版本亦可以唔使重新 build，直接寫 SharedPreferences 覆寫（key＝PREF_WEB_REMIX_VERSION，
+    // 格式 1.YYYYMMDD.NN.NN）；其他 client 版本字串連同 UA 一齊喺下面。
+    private static final String WEB_REMIX_VERSION_DEFAULT = "1.20260707.12.00";
+    private static final Pattern WEB_REMIX_VERSION_FORMAT =
+            Pattern.compile("\\d{1,2}\\.\\d{8}\\.\\d{1,3}\\.\\d{1,3}");
+    private static final String VISIONOS_CLIENT_VERSION = "0.1";
+    private static final String ANDROID_CLIENT_VERSION = "21.26.364";
+    private static final String IOS_PRODUCER_CLIENT_VERSION = "0.10";
     private static final String WEB_REMIX_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
     private static final String VISIONOS_UA =
@@ -95,8 +110,32 @@ public final class YouTubeMusicController {
     private static final String PREF_HL = "youtube_music_hl";
     private static final String PREF_GL = "youtube_music_gl";
     private static final String PREF_QUALITY = "youtube_music_quality";
+    /** IP 偵測到嘅國家碼（同偵測時間）：重開機之後未連到網都仍然有上次嘅值。 */
+    private static final String PREF_GL_DETECTED = "youtube_music_gl_detected";
+    private static final String PREF_GL_DETECTED_AT = "youtube_music_gl_detected_at";
+    private static final long REGION_TTL_MS = 6L * 60 * 60 * 1000;
+    private static final long REGION_RETRY_MS = 5L * 60 * 1000;
     private static final String PREF_FAVORITES = "youtube_music_favorites_json";
+    /** 最愛 JSON 解析失敗時，原文備份喺呢個 key（唔再直接刪走）。 */
+    private static final String PREF_FAVORITES_BACKUP = "youtube_music_favorites_corrupt_backup";
+    private static final String PREF_WEB_REMIX_VERSION = "youtube_music_web_remix_version";
     private static final int FAVORITES_MAX = 200;
+    // 寫入 SharedPreferences／轉發出去之前嘅長度上限（200 筆 × 無上限字串會令 prefs 脹到失控）
+    private static final int FAV_TITLE_MAX = 200;
+    private static final int FAV_NAME_MAX = 120;
+    private static final int FAV_SUBTITLE_MAX = 200;
+    private static final int FAV_DURATION_MAX = 12;
+    private static final int FAV_THUMBNAIL_MAX = 500;
+    private static final int QUERY_MAX_CHARS = 200;
+    private static final int SUGGEST_QUERY_MAX_CHARS = 100;
+    /** 一次 play request 由 resolve 到出聲嘅最長時間；三個 client 全部失敗最壞要等成分鐘，太長。 */
+    private static final long RESOLVE_DEADLINE_MS = 25_000L;
+    private static final int BROWSE_CONTINUATION_MAX_PAGES = 30;
+    private static final long LYRICS_MISS_TTL_MS = 10 * 60 * 1000L;
+    private static final int LYRICS_MISS_MAX = 60;
+    private static final long LIBRARY_CACHE_MS = 2_000L;
+    private static final Pattern DOWNLOADED_ID_IN_NAME =
+            Pattern.compile("\\[([A-Za-z0-9_-]{11})\\]\\.[A-Za-z0-9]+$");
     private static final int SUGGESTION_LIMIT = 8;
     private static final int LYRICS_CACHE_MAX = 30;
 
@@ -140,6 +179,23 @@ public final class YouTubeMusicController {
     /** 我的最愛（SharedPreferences JSON array）；讀寫都要 synchronized。 */
     private final Object favoritesLock = new Object();
 
+    /** 最新 play request 嘅序號：resolve 期間有更新嘅 play／stop 就放棄舊嗰個（唔好覆蓋新歌）。 */
+    private final AtomicLong playSeq = new AtomicLong();
+    private final Object playLock = new Object();
+
+    /** 搵唔到歌詞嘅短期 negative cache：videoId／title|artist -> 時間（避免每次都打兩個 lrclib request）。 */
+    private final Map<String, Long> lyricsMiss = new LinkedHashMap<String, Long>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+            return size() > LYRICS_MISS_MAX;
+        }
+    };
+
+    private volatile long libraryCachedAtMs;
+    private volatile JSONArray libraryCached = new JSONArray();
+    private volatile JSONArray libraryItemsCached = new JSONArray();
+    private static final int LIBRARY_ITEMS_MAX = 500;
+
     /** 歌詞快取：videoId -> lyricsResponse JSON 字串（LRU，最多 30 首）。 */
     private final Map<String, String> lyricsCache = new LinkedHashMap<String, String>(16, 0.75f, true) {
         @Override
@@ -149,10 +205,36 @@ public final class YouTubeMusicController {
     };
 
     private volatile String visitorData;
+    /** 上次 resolve 成功嘅 client（0=VISIONOS／1=ANDROID／2=IOS_PRODUCER），下次先試佢。 */
+    private volatile int lastGoodClient = 0;
     private volatile long visitorDataAtMs;
     private volatile String hlSetting;
     private volatile String glSetting;
+    /** 由 IP 偵測到嘅國家碼（"" ＝未知；未知時唔送 gl，等 YouTube 自己按 IP 判斷）。 */
+    private volatile String detectedGl = "";
+    private volatile long detectedGlAtMs;
+    private volatile long regionAttemptMs;
+    private final AtomicBoolean regionInFlight = new AtomicBoolean();
+    private volatile RegionDetector regionDetector = new IpRegionDetector();
     private volatile String qualitySetting;
+    private volatile String webRemixVersion = WEB_REMIX_VERSION_DEFAULT;
+
+    /** resolve 期間用嚟查「呢個請求仲有冇人要」。 */
+    interface Cancel {
+        boolean cancelled();
+    }
+
+    /** 測試 seam：取代真正嘅網絡 resolve（生產環境永遠係 null）。 */
+    interface StreamResolver {
+        ResolvedStream resolve(String videoId, boolean preferAac, Cancel cancel)
+                throws IOException, JSONException;
+    }
+
+    private volatile StreamResolver streamResolver;
+
+    void setStreamResolverForTest(StreamResolver resolver) {
+        this.streamResolver = resolver;
+    }
 
     public YouTubeMusicController(Context context, AudioCenter audioCenter) {
         this.audioCenter = audioCenter;
@@ -160,7 +242,13 @@ public final class YouTubeMusicController {
                 .getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
         this.hlSetting = normalizeHl(prefs.getString(PREF_HL, ""));
         this.glSetting = normalizeGl(prefs.getString(PREF_GL, ""));
+        this.detectedGl = normalizeGl(prefs.getString(PREF_GL_DETECTED, ""));
+        this.detectedGlAtMs = prefs.getLong(PREF_GL_DETECTED_AT, 0L);
         this.qualitySetting = normalizeQuality(prefs.getString(PREF_QUALITY, QUALITY_AUTO));
+        String versionOverride = prefs.getString(PREF_WEB_REMIX_VERSION, "");
+        if (versionOverride != null && WEB_REMIX_VERSION_FORMAT.matcher(versionOverride.trim()).matches()) {
+            this.webRemixVersion = versionOverride.trim();
+        }
         this.downloadExecutor = Executors.newSingleThreadExecutor(new ThreadFactory() {
             @Override
             public Thread newThread(Runnable r) {
@@ -216,12 +304,17 @@ public final class YouTubeMusicController {
         final List<Collection> artists = new ArrayList<Collection>();
     }
 
-    private static final class BrowseResult {
+    static final class BrowseResult {
         String browseId;
         String kind;
         String title;
         String subtitle;
         String thumbnailUrl;
+        /** 長播放清單分頁 token（下一批）；null＝冇更多。 */
+        String continuation;
+        /** 分頁上限到咗但仍然有更多。 */
+        boolean truncated;
+        final Set<String> seenSongIds = new HashSet<String>();
         final List<Song> songs = new ArrayList<Song>();
         final List<Collection> albums = new ArrayList<Collection>();
         final List<Collection> playlists = new ArrayList<Collection>();
@@ -242,7 +335,7 @@ public final class YouTubeMusicController {
         }
     }
 
-    private static final class ResolvedStream {
+    static final class ResolvedStream {
         final String url;
         final String title;
         final String userAgent;
@@ -305,6 +398,7 @@ public final class YouTubeMusicController {
         if (q.isEmpty()) {
             return HttpServer.ApiResponse.ok(JsonUtil.okFalse("q is required"));
         }
+        q = clip(q, QUERY_MAX_CHARS);
         try {
             SearchResults results = search(q);
             JSONObject out = new JSONObject();
@@ -341,6 +435,7 @@ public final class YouTubeMusicController {
             out.put("title", result.title);
             out.put("subtitle", result.subtitle);
             out.put("thumbnail", result.thumbnailUrl);
+            if (result.truncated) out.put("truncated", true);
             out.put("songs", songsJson(result.songs));
             out.put("albums", collectionsJson(result.albums));
             out.put("playlists", collectionsJson(result.playlists));
@@ -360,6 +455,10 @@ public final class YouTubeMusicController {
             out.put("hl", effectiveHl());
             out.put("gl", effectiveGl());
             out.put("quality", qualitySetting);
+            // 語言跟 Android 系統、地區跟 IP；只有手動設過先係 "manual"（舊版儲存嘅值）。
+            out.put("hlSource", hlSetting.isEmpty() ? "android" : "manual");
+            out.put("glSource", !glSetting.isEmpty() ? "manual" : (!detectedGl.isEmpty() ? "ip" : "ip-pending"));
+            out.put("systemLocale", systemLocale().toLanguageTag());
             out.put("hlSetting", hlSetting);
             out.put("glSetting", glSetting);
             out.put("qualitySetting", qualitySetting);
@@ -440,23 +539,26 @@ public final class YouTubeMusicController {
                 out.add(o);
             }
         } catch (Exception e) {
-            Log.w(TAG, "favorites parse failed, reset", e);
+            // 解析失敗唔再刪走：原文備份落另一個 key（下次成功 save 會覆蓋主 key，備份仍在可人手救返）。
+            Log.w(TAG, "favorites parse failed, raw kept in backup key", e);
             try {
-                prefs.edit().remove(PREF_FAVORITES).apply();
+                prefs.edit().putString(PREF_FAVORITES_BACKUP, raw).commit();
             } catch (Throwable ignored) {
             }
         }
         return out;
     }
 
-    private void saveFavoritesLocked(List<JSONObject> list) {
+    /** commit() 而唔係 apply()：寫入失敗要俾 caller 知，唔好回 ok:true 假裝成功。 */
+    private boolean saveFavoritesLocked(List<JSONObject> list) {
         try {
             JSONArray arr = new JSONArray();
             int cap = Math.min(list.size(), FAVORITES_MAX);
             for (int i = 0; i < cap; i++) arr.put(list.get(i));
-            prefs.edit().putString(PREF_FAVORITES, arr.toString()).apply();
+            return prefs.edit().putString(PREF_FAVORITES, arr.toString()).commit();
         } catch (Throwable t) {
             Log.w(TAG, "favorites save failed", t);
+            return false;
         }
     }
 
@@ -464,6 +566,33 @@ public final class YouTubeMusicController {
         JSONArray arr = new JSONArray();
         for (JSONObject o : list) arr.put(o);
         return arr;
+    }
+
+    /** 按 code point 截斷（唔會斬開 surrogate pair），null 當空字串。 */
+    static String clip(String value, int maxChars) {
+        String v = value == null ? "" : value.trim();
+        if (v.length() <= maxChars) return v;
+        int end = maxChars;
+        if (Character.isHighSurrogate(v.charAt(end - 1))) end--;
+        return v.substring(0, end).trim();
+    }
+
+    /** 只接受 https 縮圖 URL（長度有限）；其他一律當冇，免得 prefs 存入任意字串。 */
+    static String sanitizeThumbnail(String value) {
+        String v = value == null ? "" : value.trim();
+        if (v.length() > FAV_THUMBNAIL_MAX) return "";
+        if (!v.regionMatches(true, 0, "https://", 0, 8)) return "";
+        return v;
+    }
+
+    /** 對外 log 用：去走 query（googlevideo URL 帶 signed token／IP），只留 scheme://host/path。 */
+    static String redactUrl(String urlStr) {
+        try {
+            URL u = new URL(urlStr);
+            return u.getProtocol() + "://" + u.getHost() + u.getPath();
+        } catch (Exception e) {
+            return "(url)";
+        }
     }
 
     private static String trimToEmpty(String value) {
@@ -493,6 +622,16 @@ public final class YouTubeMusicController {
             Log.d(TAG, "lyrics get failed, trying search: " + describe(e));
         }
 
+        JSONObject found = searchLyrics(title, artist, album, duration);
+        // 歌手／專輯名可能係解析出嚟嘅雜訊（例如 featuring 字串）：帶住佢哋搵唔到就退回淨係用歌名搵。
+        if (found == null && (!artist.isEmpty() || !album.isEmpty())) {
+            found = searchLyrics(title, "", "", duration);
+        }
+        return found;
+    }
+
+    private static JSONObject searchLyrics(String title, String artist, String album, int duration)
+            throws IOException, JSONException {
         StringBuilder searchQuery = new StringBuilder();
         appendQueryParam(searchQuery, "track_name", title);
         appendQueryParam(searchQuery, "artist_name", artist);
@@ -566,6 +705,39 @@ public final class YouTubeMusicController {
         }
     }
 
+    /** 令仍喺 resolve 緊嘅 play request 作廢（停播／開其他來源前叫）。 */
+    public void cancelPendingPlay() {
+        playSeq.incrementAndGet();
+    }
+
+    /** audio/youtube/stop、audio/local_music/stop：先作廢未完成嘅 play，再停。 */
+    public HttpServer.ApiResponse stopResponse() {
+        cancelPendingPlay();
+        return audioCenter.localMusicStop();
+    }
+
+    private static HttpServer.ApiResponse supersededResponse() throws JSONException {
+        JSONObject out = new JSONObject();
+        out.put("ok", false);
+        out.put("error", "superseded by a newer request");
+        out.put("superseded", true);
+        return HttpServer.ApiResponse.ok(out.toString());
+    }
+
+    private YouTubeAudioProxy.Refresher proxyRefresher() {
+        return new YouTubeAudioProxy.Refresher() {
+            @Override
+            public YouTubeAudioProxy.Upstream refresh(String videoId) throws IOException {
+                try {
+                    ResolvedStream fresh = resolve(videoId, false, null);
+                    return new YouTubeAudioProxy.Upstream(fresh.url, fresh.userAgent, fresh.extension);
+                } catch (JSONException e) {
+                    throw new IOException(describe(e));
+                }
+            }
+        };
+    }
+
     public HttpServer.ApiResponse playResponse(Map<String, String> query) {
         String videoId;
         try {
@@ -577,13 +749,61 @@ public final class YouTubeMusicController {
             return HttpServer.ApiResponse.ok(JsonUtil.okFalse("invalid videoId"));
         }
         String titleHint = ApiValidator.optionalNullable(query, "title");
+        final long seq = playSeq.incrementAndGet();
+        Cancel superseded = new Cancel() {
+            @Override
+            public boolean cancelled() {
+                return playSeq.get() != seq;
+            }
+        };
         try {
-            ResolvedStream stream = resolve(videoId, false);
+            // 已經下載咗嘅歌：直接播本機檔案，唔使再 resolve／上網串流（開播即時，亦唔食流量）。
+            // source 仍然係 "youtube"，歌詞、上／下一首、高亮嘅邏輯全部照舊。
+            File local = findDownloadedFile(videoId);
+            if (local != null && local.length() > 0) {
+                int durationHint = 0;
+                try {
+                    durationHint = ApiValidator.optionalIntRange(query, "durationSeconds", 0, 86_400, 0);
+                } catch (Exception ignored) {
+                    // 前端傳嚟嘅歌長只係校正用，格式錯就當冇。
+                }
+                String localTitle = (titleHint != null && !titleHint.trim().isEmpty())
+                        ? titleHint.trim() : videoId;
+                boolean localStarted;
+                synchronized (playLock) {
+                    if (superseded.cancelled()) return supersededResponse();
+                    localStarted = audioCenter.playYouTubeStream(local.getAbsolutePath(), localTitle,
+                            videoId, durationHint);
+                }
+                if (localStarted) {
+                    Log.i(TAG, "play " + videoId + ": downloaded file " + local.getName());
+                    JSONObject out = new JSONObject();
+                    out.put("ok", true);
+                    out.put("playing", localTitle);
+                    out.put("videoId", videoId);
+                    out.put("source", "youtube");
+                    out.put("offline", true);
+                    out.put("filename", local.getName());
+                    out.put("durationSeconds", durationHint);
+                    return HttpServer.ApiResponse.ok(out.toString());
+                }
+                Log.w(TAG, "downloaded file failed to start, falling back to streaming: " + local.getName());
+            }
+            long playT0 = System.currentTimeMillis();
+            ResolvedStream stream = resolve(videoId, false, superseded);
+            long resolveMs = System.currentTimeMillis() - playT0;
+            Log.i(TAG, "play " + videoId + ": resolve " + resolveMs + "ms via " + stream.client);
             String title = (titleHint != null && !titleHint.trim().isEmpty())
                     ? titleHint.trim()
                     : (stream.title != null && !stream.title.isEmpty() ? stream.title : videoId);
-            String proxyUrl = proxy.register(stream.url, stream.userAgent, stream.extension);
-            boolean started = audioCenter.playYouTubeStream(proxyUrl, title, videoId);
+            boolean started;
+            synchronized (playLock) {
+                // check-and-play 要喺同一把鎖：否則兩個 request 都過咗檢查，後完成嗰個照樣蓋走新歌。
+                if (superseded.cancelled()) return supersededResponse();
+                String proxyUrl = proxy.register(stream.url, stream.userAgent, stream.extension,
+                        videoId, proxyRefresher());
+                started = audioCenter.playYouTubeStream(proxyUrl, title, videoId, stream.durationSeconds);
+            }
             if (!started) {
                 return HttpServer.ApiResponse.ok(
                         JsonUtil.okFalse("MediaPlayer could not start this stream"));
@@ -599,14 +819,20 @@ public final class YouTubeMusicController {
             out.put("mimeType", stream.mimeType);
             out.put("quality", qualitySetting);
             out.put("durationSeconds", stream.durationSeconds);
+            out.put("resolveMs", resolveMs);
             return HttpServer.ApiResponse.ok(out.toString());
         } catch (Exception e) {
+            if (superseded.cancelled()) {
+                try {
+                    return supersededResponse();
+                } catch (JSONException ignored) {
+                }
+            }
             Log.w(TAG, "play failed: " + videoId, e);
             return HttpServer.ApiResponse.ok(JsonUtil.okFalse(
                     "YouTube playback failed: " + describe(e)));
         }
     }
-
     public HttpServer.ApiResponse downloadResponse(Map<String, String> query) {
         String videoId;
         try {
@@ -617,8 +843,8 @@ public final class YouTubeMusicController {
         if (!isVideoId(videoId)) {
             return HttpServer.ApiResponse.ok(JsonUtil.okFalse("invalid videoId"));
         }
-        String title = ApiValidator.optionalNullable(query, "title");
-        String artist = ApiValidator.optionalNullable(query, "artist");
+        String title = clip(ApiValidator.optionalNullable(query, "title"), FAV_TITLE_MAX);
+        String artist = clip(ApiValidator.optionalNullable(query, "artist"), FAV_NAME_MAX);
         try {
             File existing = findDownloadedFile(videoId);
             if (existing != null) {
@@ -653,7 +879,119 @@ public final class YouTubeMusicController {
         }
     }
 
+    /**
+     * 取消排隊中／下載中嘅工作：jobId、videoId 或 all=true 揀其一。
+     * queued 即刻變 cancelled；downloading 喺下一個 buffer 邊界中止並刪走 .part。
+     */
+    public HttpServer.ApiResponse downloadCancelResponse(Map<String, String> query) {
+        String jobId = trimToEmpty(ApiValidator.optionalNullable(query, "jobId"));
+        String videoId = trimToEmpty(ApiValidator.optionalNullable(query, "videoId"));
+        boolean all = "true".equalsIgnoreCase(trimToEmpty(ApiValidator.optionalNullable(query, "all")));
+        if (jobId.isEmpty() && videoId.isEmpty() && !all) {
+            return HttpServer.ApiResponse.ok(
+                    JsonUtil.okFalse("jobId, videoId or all=true is required"));
+        }
+        int cancelled = 0;
+        long now = System.currentTimeMillis();
+        synchronized (downloadLock) {
+            for (DownloadJob job : downloadJobs.values()) {
+                boolean active = "queued".equals(job.state) || "downloading".equals(job.state);
+                if (!active) continue;
+                if (!(all || jobId.equals(job.jobId) || videoId.equals(job.videoId))) continue;
+                job.cancelRequested = true;
+                if ("queued".equals(job.state)) {
+                    job.state = "cancelled";
+                    job.finishedAt = now;
+                }
+                cancelled++;
+            }
+        }
+        try {
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("cancelled", cancelled);
+            return HttpServer.ApiResponse.ok(out.toString());
+        } catch (JSONException e) {
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse(describe(e)));
+        }
+    }
+
+    /** 本機音樂資料夾入面已下載嘅 videoId（靠檔名嘅 [videoId] 標記；short cache）。 */
+    private JSONArray downloadedLibraryIds() {
+        scanLibrary();
+        return libraryCached;
+    }
+
+    /** 已下載清單（新→舊）：檔名 "Artist - Title [id].ext" 拆返歌手／歌名，畀「已下載」清單顯示。 */
+    private JSONArray downloadedLibraryItems() {
+        scanLibrary();
+        return libraryItemsCached;
+    }
+
+    private synchronized void scanLibrary() {
+        long now = System.currentTimeMillis();
+        if (now - libraryCachedAtMs < LIBRARY_CACHE_MS) return;
+        JSONArray ids = new JSONArray();
+        List<File> found = new ArrayList<File>();
+        File[] files = AudioCenter.LOCAL_MUSIC_DIR.listFiles();
+        Set<String> seen = new HashSet<String>();
+        if (files != null) {
+            for (File f : files) {
+                if (!f.isFile()) continue;
+                Matcher m = DOWNLOADED_ID_IN_NAME.matcher(f.getName());
+                if (m.find() && seen.add(m.group(1))) {
+                    ids.put(m.group(1));
+                    found.add(f);
+                }
+            }
+        }
+        Collections.sort(found, new Comparator<File>() {
+            @Override
+            public int compare(File a, File b) {
+                return Long.compare(b.lastModified(), a.lastModified());
+            }
+        });
+        JSONArray items = new JSONArray();
+        for (File f : found) {
+            if (items.length() >= LIBRARY_ITEMS_MAX) break;
+            try {
+                items.put(libraryItemJson(f));
+            } catch (JSONException ignored) {
+            }
+        }
+        libraryCached = ids;
+        libraryItemsCached = items;
+        libraryCachedAtMs = now;
+    }
+
+    private static JSONObject libraryItemJson(File f) throws JSONException {
+        String name = f.getName();
+        Matcher m = DOWNLOADED_ID_IN_NAME.matcher(name);
+        String id = m.find() ? m.group(1) : "";
+        String base = m.reset().find() ? name.substring(0, m.start()).trim() : name;
+        String artist = "";
+        String title = base;
+        int dash = base.indexOf(" - ");
+        if (dash > 0) {
+            artist = base.substring(0, dash).trim();
+            title = base.substring(dash + 3).trim();
+        }
+        if (title.isEmpty()) title = id;
+        JSONObject o = new JSONObject();
+        o.put("videoId", id);
+        o.put("title", title);
+        o.put("artist", artist);
+        o.put("filename", name);
+        o.put("size", f.length());
+        o.put("addedAt", f.lastModified());
+        return o;
+    }
+
     public HttpServer.ApiResponse downloadStatusResponse() {
+        return downloadStatusResponse(new HashMap<String, String>());
+    }
+
+    public HttpServer.ApiResponse downloadStatusResponse(Map<String, String> query) {
         try {
             JSONArray jobs = new JSONArray();
             synchronized (downloadLock) {
@@ -665,6 +1003,11 @@ public final class YouTubeMusicController {
             JSONObject out = new JSONObject();
             out.put("ok", true);
             out.put("jobs", jobs);
+            out.put("library", downloadedLibraryIds());
+            // items=1：連歌名／歌手一齊回（「已下載」清單用；status 輪詢唔帶，慳流量）。
+            if (query != null && "1".equals(query.get("items"))) {
+                out.put("libraryItems", downloadedLibraryItems());
+            }
             return HttpServer.ApiResponse.ok(out.toString());
         } catch (Exception e) {
             return HttpServer.ApiResponse.ok(JsonUtil.okFalse(describe(e)));
@@ -685,6 +1028,7 @@ public final class YouTubeMusicController {
         if (q.isEmpty()) {
             return HttpServer.ApiResponse.ok("{\"ok\":true,\"suggestions\":[]}");
         }
+        q = clip(q, SUGGEST_QUERY_MAX_CHARS);
         try {
             JSONObject body = new JSONObject();
             body.put("context", contextJson());
@@ -760,17 +1104,27 @@ public final class YouTubeMusicController {
             return HttpServer.ApiResponse.ok(JsonUtil.okFalse("invalid id"));
         }
 
-        String title = trimToEmpty(ApiValidator.optionalNullable(query, "title"));
-        String artist = trimToEmpty(ApiValidator.optionalNullable(query, "artist"));
-        String album = trimToEmpty(ApiValidator.optionalNullable(query, "album"));
-        String subtitle = trimToEmpty(ApiValidator.optionalNullable(query, "subtitle"));
-        String thumbnail = trimToEmpty(ApiValidator.optionalNullable(query, "thumbnail"));
-        String duration = trimToEmpty(ApiValidator.optionalNullable(query, "duration"));
+        // favorite=true|false：明確指定目標狀態（冪等，重試／雙擊／多部裝置同時撳都安全）；
+        // 冇傳就維持舊行為：有就刪、冇就加。
+        String favoriteRaw = trimToEmpty(ApiValidator.optionalNullable(query, "favorite"));
+        Boolean desired = null;
+        if ("true".equalsIgnoreCase(favoriteRaw)) desired = Boolean.TRUE;
+        else if ("false".equalsIgnoreCase(favoriteRaw)) desired = Boolean.FALSE;
+        else if (!favoriteRaw.isEmpty()) {
+            return HttpServer.ApiResponse.ok(JsonUtil.okFalse("invalid favorite (use true or false)"));
+        }
+
+        String title = clip(ApiValidator.optionalNullable(query, "title"), FAV_TITLE_MAX);
+        String artist = clip(ApiValidator.optionalNullable(query, "artist"), FAV_NAME_MAX);
+        String album = clip(ApiValidator.optionalNullable(query, "album"), FAV_NAME_MAX);
+        String subtitle = clip(ApiValidator.optionalNullable(query, "subtitle"), FAV_SUBTITLE_MAX);
+        String thumbnail = sanitizeThumbnail(ApiValidator.optionalNullable(query, "thumbnail"));
+        String duration = clip(ApiValidator.optionalNullable(query, "duration"), FAV_DURATION_MAX);
         int durationSeconds = 0;
         String durationRaw = ApiValidator.optionalNullable(query, "durationSeconds");
         if (durationRaw != null) {
             try {
-                durationSeconds = Integer.parseInt(durationRaw.trim());
+                durationSeconds = Math.max(0, Math.min(86_400, Integer.parseInt(durationRaw.trim())));
             } catch (NumberFormatException ignored) {
             }
         }
@@ -786,9 +1140,19 @@ public final class YouTubeMusicController {
                     }
                 }
                 boolean favorite;
+                boolean changed;
                 if (existing != null) {
-                    list.remove(existing);
-                    favorite = false;
+                    if (desired == null || !desired.booleanValue()) {
+                        list.remove(existing);
+                        favorite = false;
+                        changed = true;
+                    } else {
+                        favorite = true; // 已經係最愛：冪等，唔改
+                        changed = false;
+                    }
+                } else if (desired != null && !desired.booleanValue()) {
+                    favorite = false; // 本來就唔係最愛：冪等，唔改
+                    changed = false;
                 } else {
                     JSONObject o = new JSONObject();
                     o.put("type", type);
@@ -806,8 +1170,11 @@ public final class YouTubeMusicController {
                     list.add(0, o);
                     while (list.size() > FAVORITES_MAX) list.remove(list.size() - 1);
                     favorite = true;
+                    changed = true;
                 }
-                saveFavoritesLocked(list);
+                if (changed && !saveFavoritesLocked(list)) {
+                    return HttpServer.ApiResponse.ok(JsonUtil.okFalse("could not save favorites"));
+                }
 
                 JSONObject out = new JSONObject();
                 out.put("ok", true);
@@ -824,14 +1191,14 @@ public final class YouTubeMusicController {
 
     public HttpServer.ApiResponse lyricsResponse(Map<String, String> query) {
         String videoId = trimToEmpty(ApiValidator.optionalNullable(query, "videoId"));
-        String title = trimToEmpty(ApiValidator.optionalNullable(query, "title"));
-        String artist = trimToEmpty(ApiValidator.optionalNullable(query, "artist"));
-        String album = trimToEmpty(ApiValidator.optionalNullable(query, "album"));
+        String title = clip(ApiValidator.optionalNullable(query, "title"), FAV_TITLE_MAX);
+        String artist = clip(ApiValidator.optionalNullable(query, "artist"), FAV_NAME_MAX);
+        String album = clip(ApiValidator.optionalNullable(query, "album"), FAV_NAME_MAX);
         int duration = 0;
         String durationRaw = ApiValidator.optionalNullable(query, "duration");
         if (durationRaw != null) {
             try {
-                duration = Integer.parseInt(durationRaw.trim());
+                duration = Math.max(0, Math.min(86_400, Integer.parseInt(durationRaw.trim())));
             } catch (NumberFormatException ignored) {
             }
         }
@@ -842,15 +1209,27 @@ public final class YouTubeMusicController {
         synchronized (lyricsCache) {
             String cached = lyricsCache.get(cacheKey);
             if (cached != null) return HttpServer.ApiResponse.ok(cached);
+            Long missAt = lyricsMiss.get(cacheKey);
+            if (missAt != null) {
+                if (System.currentTimeMillis() - missAt.longValue() < LYRICS_MISS_TTL_MS) {
+                    return HttpServer.ApiResponse.ok(JsonUtil.okFalse("lyrics not found"));
+                }
+                lyricsMiss.remove(cacheKey);
+            }
         }
         try {
             JSONObject result = fetchLyrics(title, artist, album, duration);
             if (result == null) {
+                // 只快取「確實搵唔到」；網絡錯誤（下面 catch）唔快取，下次仍可重試。
+                synchronized (lyricsCache) {
+                    lyricsMiss.put(cacheKey, Long.valueOf(System.currentTimeMillis()));
+                }
                 return HttpServer.ApiResponse.ok(JsonUtil.okFalse("lyrics not found"));
             }
             String json = result.toString();
             synchronized (lyricsCache) {
                 lyricsCache.put(cacheKey, json);
+                lyricsMiss.remove(cacheKey);
             }
             return HttpServer.ApiResponse.ok(json);
         } catch (Exception e) {
@@ -885,7 +1264,32 @@ public final class YouTubeMusicController {
 
     public BrowseResult browse(String browseId) throws IOException, JSONException {
         String raw = browseRaw(browseId);
-        return parseBrowseResponse(raw, browseId);
+        BrowseResult result = parseBrowseResponse(raw, browseId);
+        // 長播放清單：首批只有約 100 首，要跟 continuation 攞齊（有頁數上限）。
+        String token = result.continuation;
+        int pages = 0;
+        while (token != null && !token.isEmpty() && pages < BROWSE_CONTINUATION_MAX_PAGES) {
+            pages++;
+            token = parseBrowseContinuation(browseContinuationRaw(token), result);
+        }
+        result.truncated = token != null && !token.isEmpty();
+        result.continuation = null;
+        return result;
+    }
+
+    private String browseContinuationRaw(String token) throws IOException, JSONException {
+        JSONObject body = new JSONObject();
+        body.put("context", contextJson());
+        String enc;
+        try {
+            enc = java.net.URLEncoder.encode(token, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IOException(describe(e));
+        }
+        return postJson("youtube-browse-continuation",
+                MUSIC_ORIGIN + "/youtubei/v1/browse?ctoken=" + enc + "&continuation=" + enc
+                        + "&type=next&prettyPrint=false",
+                body.toString(), webRemixHeaders());
     }
 
     private String searchRaw(String query) throws IOException, JSONException {
@@ -909,9 +1313,9 @@ public final class YouTubeMusicController {
     private JSONObject contextJson() throws JSONException {
         JSONObject client = new JSONObject();
         client.put("clientName", "WEB_REMIX");
-        client.put("clientVersion", WEB_REMIX_VERSION);
+        client.put("clientVersion", webRemixVersion);
         client.put("hl", effectiveHl());
-        client.put("gl", effectiveGl());
+        putRegion(client);
         return new JSONObject().put("client", client);
     }
 
@@ -919,7 +1323,7 @@ public final class YouTubeMusicController {
         Map<String, String> headers = new LinkedHashMap<String, String>();
         headers.put("Content-Type", "application/json; charset=UTF-8");
         headers.put("X-YouTube-Client-Name", "67");
-        headers.put("X-YouTube-Client-Version", WEB_REMIX_VERSION);
+        headers.put("X-YouTube-Client-Version", webRemixVersion);
         headers.put("Origin", MUSIC_ORIGIN);
         headers.put("Referer", MUSIC_ORIGIN + "/");
         headers.put("User-Agent", WEB_REMIX_UA);
@@ -995,15 +1399,26 @@ public final class YouTubeMusicController {
         if (out.title == null || out.title.isEmpty()) out.title = browseId;
 
         if ("album".equals(out.kind)) {
+            // 專輯頁嘅歌多數冇獨立歌手欄：歌手要由頁面 header 取，唔可以用 microformat.description
+            // （佢係一段介紹文字，之前被當成每首歌嘅 artist，連累下載檔名、歌詞查詢同最愛）。
+            String[] header = albumHeaderInfo(root);
+            String albumArtist = header[0];
+            if (!header[1].isEmpty()) out.subtitle = header[1];
+            else out.subtitle = clip(out.subtitle, 80);
+            if (header[2] != null && !header[2].isEmpty()
+                    && (microData == null || microData.optString("title", "").isEmpty())) {
+                out.title = header[2];
+            }
             JSONObject shelf = browseSecondaryShelf(root, "musicShelfRenderer");
             if (shelf == null) shelf = findFirstObject(root, "musicShelfRenderer");
             parseTrackContents(shelf != null ? shelf.optJSONArray("contents") : null,
-                    out.songs, false, out.subtitle, out.title, null);
+                    out.songs, false, albumArtist, out.title, out.seenSongIds);
         } else if ("playlist".equals(out.kind)) {
             JSONObject shelf = browseSecondaryShelf(root, "musicPlaylistShelfRenderer");
             if (shelf == null) shelf = findFirstObject(root, "musicPlaylistShelfRenderer");
             parseTrackContents(shelf != null ? shelf.optJSONArray("contents") : null,
-                    out.songs, false, "", "", null);
+                    out.songs, false, "", "", out.seenSongIds);
+            out.continuation = continuationTokenOfShelf(shelf);
         } else if ("artist".equals(out.kind)) {
             parseArtist(root, out);
         } else {
@@ -1030,6 +1445,123 @@ public final class YouTubeMusicController {
             }
         }
         return findFirstObject(root, "sectionListRenderer");
+    }
+
+    /**
+     * 專輯頁 header → {歌手, 乾淨副標題（歌手 • 年份）, 標題}。兩種 header 都支援：
+     * 新版 musicResponsiveHeaderRenderer（straplineTextOne ＝歌手），
+     * 舊版 musicDetailHeaderRenderer（subtitle runs：類型 • 歌手 • 年份，歌手 run 帶 UC… browseId）。
+     * 搵唔到就回空字串（artist 空好過錯）。
+     */
+    static String[] albumHeaderInfo(JSONObject root) {
+        String artist = "";
+        String subtitle = "";
+        String title = "";
+
+        JSONObject responsive = findFirstObject(root, "musicResponsiveHeaderRenderer");
+        if (responsive != null) {
+            title = textOf(responsive.optJSONObject("title"));
+            artist = textOf(responsive.optJSONObject("straplineTextOne"));
+            List<String> parts = new ArrayList<String>();
+            addMetaParts(parts, textOf(responsive.optJSONObject("subtitle")));
+            stripKnownTypeLabel(parts);
+            List<String> sub = new ArrayList<String>();
+            if (!artist.isEmpty()) sub.add(artist);
+            sub.addAll(parts);
+            subtitle = join(sub, " • ");
+        }
+        if (artist.isEmpty()) {
+            JSONObject detail = findFirstObject(root, "musicDetailHeaderRenderer");
+            if (detail != null) {
+                if (title.isEmpty()) title = textOf(detail.optJSONObject("title"));
+                JSONObject sub = detail.optJSONObject("subtitle");
+                JSONArray runs = sub != null ? sub.optJSONArray("runs") : null;
+                if (runs != null) {
+                    for (int i = 0; i < runs.length() && artist.isEmpty(); i++) {
+                        JSONObject run = runs.optJSONObject(i);
+                        if (run == null) continue;
+                        JSONObject nav = run.optJSONObject("navigationEndpoint");
+                        JSONObject browse = nav != null ? nav.optJSONObject("browseEndpoint") : null;
+                        String id = browse != null ? browse.optString("browseId", "") : "";
+                        if (id.startsWith("UC")) artist = run.optString("text", "").trim();
+                    }
+                }
+                List<String> parts = new ArrayList<String>();
+                addMetaParts(parts, textOf(sub));
+                stripKnownTypeLabel(parts);
+                subtitle = join(parts, " • ");
+                if (artist.isEmpty()) {
+                    // 冇帶 browseId 嘅歌手 run：取第一個唔係年份／曲數嘅部份
+                    for (String part : parts) {
+                        if (!looksLikeCountOrYear(part) && !isTypeLabel(part)) {
+                            artist = part;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return new String[] { artist, subtitle, title };
+    }
+
+    private static String continuationTokenOfContents(JSONArray contents) {
+        if (contents == null) return "";
+        for (int i = contents.length() - 1; i >= 0; i--) {
+            JSONObject item = contents.optJSONObject(i);
+            JSONObject cir = item != null ? item.optJSONObject("continuationItemRenderer") : null;
+            if (cir == null) continue;
+            JSONObject endpoint = cir.optJSONObject("continuationEndpoint");
+            JSONObject command = endpoint != null ? endpoint.optJSONObject("continuationCommand") : null;
+            String token = command != null ? command.optString("token", "") : "";
+            if (!token.isEmpty()) return token;
+        }
+        return "";
+    }
+
+    /** 舊版 shelf.continuations[0].nextContinuationData.continuation。 */
+    private static String continuationTokenOfLegacy(JSONObject shelf) {
+        JSONArray continuations = shelf != null ? shelf.optJSONArray("continuations") : null;
+        JSONObject first = continuations != null ? continuations.optJSONObject(0) : null;
+        JSONObject next = first != null ? first.optJSONObject("nextContinuationData") : null;
+        return next != null ? next.optString("continuation", "") : "";
+    }
+
+    private static String continuationTokenOfShelf(JSONObject shelf) {
+        if (shelf == null) return "";
+        String token = continuationTokenOfContents(shelf.optJSONArray("contents"));
+        return token.isEmpty() ? continuationTokenOfLegacy(shelf) : token;
+    }
+
+    /**
+     * 解析播放清單下一批，加入 out.songs；回傳再下一批嘅 token（冇＝空字串）。
+     * 新版：onResponseReceivedActions[].appendContinuationItemsAction.continuationItems；
+     * 舊版：continuationContents.musicPlaylistShelfContinuation.contents。
+     */
+    static String parseBrowseContinuation(String raw, BrowseResult out) throws JSONException {
+        JSONObject root = new JSONObject(raw);
+        JSONArray items = null;
+        String legacyToken = "";
+        JSONArray actions = root.optJSONArray("onResponseReceivedActions");
+        if (actions != null) {
+            for (int i = 0; i < actions.length() && items == null; i++) {
+                JSONObject action = actions.optJSONObject(i);
+                JSONObject append = action != null
+                        ? action.optJSONObject("appendContinuationItemsAction") : null;
+                if (append != null) items = append.optJSONArray("continuationItems");
+            }
+        }
+        if (items == null) {
+            JSONObject cc = root.optJSONObject("continuationContents");
+            JSONObject shelf = cc != null ? cc.optJSONObject("musicPlaylistShelfContinuation") : null;
+            if (shelf != null) {
+                items = shelf.optJSONArray("contents");
+                legacyToken = continuationTokenOfLegacy(shelf);
+            }
+        }
+        if (items == null) return "";
+        parseTrackContents(items, out.songs, false, "", "", out.seenSongIds);
+        String token = continuationTokenOfContents(items);
+        return token.isEmpty() ? legacyToken : token;
     }
 
     private static JSONObject browseSecondaryShelf(JSONObject root, String shelfKey) {
@@ -1686,34 +2218,54 @@ public final class YouTubeMusicController {
     }
 
     private ResolvedStream resolve(String videoId, boolean preferAac) throws IOException, JSONException {
+        return resolve(videoId, preferAac, null);
+    }
+
+    /** 每試下一個 client 之前檢查「有冇被取代／超時」：三個 client 都失敗最壞要等成分鐘。 */
+    static void checkResolveBudget(long deadlineMs, Cancel cancel, StringBuilder errors)
+            throws IOException {
+        if (cancel != null && cancel.cancelled()) throw new IOException("cancelled");
+        if (System.currentTimeMillis() > deadlineMs) {
+            throw new IOException("resolve timed out" + (errors.length() == 0 ? "" : ": " + errors));
+        }
+    }
+
+    private ResolvedStream resolve(String videoId, boolean preferAac, Cancel cancel)
+            throws IOException, JSONException {
+        StreamResolver injected = streamResolver;
+        if (injected != null) return injected.resolve(videoId, preferAac, cancel);
         StringBuilder errors = new StringBuilder();
+        long deadline = System.currentTimeMillis() + RESOLVE_DEADLINE_MS;
+        checkResolveBudget(deadline, cancel, errors);
 
-        try {
-            String vd = ensureVisitorData(false);
-            ResolvedStream stream = resolveVisionOs(videoId, vd, preferAac);
-            if (stream != null) return stream;
-            appendResolveError(errors, "VISIONOS: no direct audio");
-        } catch (Exception e) {
-            appendResolveError(errors, "VISIONOS: " + describe(e));
-            Log.w(TAG, "VISIONOS resolve failed for " + videoId, e);
-        }
-
-        try {
-            ResolvedStream stream = resolveAndroid(videoId, preferAac);
-            if (stream != null) return stream;
-            appendResolveError(errors, "ANDROID: no direct stream");
-        } catch (Exception e) {
-            appendResolveError(errors, "ANDROID: " + describe(e));
-            Log.w(TAG, "ANDROID resolve failed for " + videoId, e);
-        }
-
-        try {
-            ResolvedStream stream = resolveIosProducer(videoId, preferAac);
-            if (stream != null) return stream;
-            appendResolveError(errors, "IOS_PRODUCER: no direct stream");
-        } catch (Exception e) {
-            appendResolveError(errors, "IOS_PRODUCER: " + describe(e));
-            Log.w(TAG, "IOS_PRODUCER resolve failed for " + videoId, e);
+        // 由「上次成功嘅 client」開始試：之前永遠先試 VISIONOS，佢若長期失敗，
+        // 每首歌都要白白多行一轉 TLS＋HTTP（舊機上動輒數秒）先輪到真正work嗰個。
+        final String[] names = {"VISIONOS", "ANDROID", "IOS_PRODUCER"};
+        int first = lastGoodClient;
+        for (int k = 0; k < names.length; k++) {
+            int idx = (first + k) % names.length;
+            if (k > 0) checkResolveBudget(deadline, cancel, errors);
+            long t0 = System.currentTimeMillis();
+            try {
+                ResolvedStream stream;
+                if (idx == 0) {
+                    stream = resolveVisionOs(videoId, ensureVisitorData(false), preferAac);
+                } else if (idx == 1) {
+                    stream = resolveAndroid(videoId, preferAac);
+                } else {
+                    stream = resolveIosProducer(videoId, preferAac);
+                }
+                if (stream != null) {
+                    lastGoodClient = idx;
+                    Log.i(TAG, names[idx] + " resolve ok in " + (System.currentTimeMillis() - t0) + "ms");
+                    return stream;
+                }
+                appendResolveError(errors, names[idx] + ": no direct stream");
+            } catch (Exception e) {
+                appendResolveError(errors, names[idx] + ": " + describe(e));
+                Log.w(TAG, names[idx] + " resolve failed for " + videoId + " after "
+                        + (System.currentTimeMillis() - t0) + "ms", e);
+            }
         }
 
         throw new IOException(errors.length() == 0 ? "no playable stream" : errors.toString());
@@ -1758,9 +2310,9 @@ public final class YouTubeMusicController {
             throws IOException, JSONException {
         JSONObject client = new JSONObject();
         client.put("clientName", "VISIONOS");
-        client.put("clientVersion", "0.1");
+        client.put("clientVersion", VISIONOS_CLIENT_VERSION);
         client.put("hl", effectiveHl());
-        client.put("gl", effectiveGl());
+        putRegion(client);
         client.put("osName", "VISION_OS");
         client.put("osVersion", "1.3");
         client.put("deviceMake", "Apple");
@@ -1781,7 +2333,7 @@ public final class YouTubeMusicController {
         Map<String, String> headers = new LinkedHashMap<String, String>();
         headers.put("Content-Type", "application/json; charset=UTF-8");
         headers.put("X-YouTube-Client-Name", "101");
-        headers.put("X-YouTube-Client-Version", "0.1");
+        headers.put("X-YouTube-Client-Version", VISIONOS_CLIENT_VERSION);
         headers.put("X-Goog-Visitor-Id", vd);
         headers.put("Origin", MUSIC_ORIGIN);
         headers.put("Referer", MUSIC_ORIGIN + "/");
@@ -1789,16 +2341,16 @@ public final class YouTubeMusicController {
 
         String raw = postJson("youtube-player-visionos",
                 MUSIC_ORIGIN + "/youtubei/v1/player?prettyPrint=false", body.toString(), headers);
-        return parsePlayerResponse(raw, "VISIONOS_0_1", VISIONOS_UA, preferAac);
+        return parsePlayerResponse(raw, "VISIONOS_" + VISIONOS_CLIENT_VERSION.replace('.', '_'), VISIONOS_UA, preferAac);
     }
 
     private ResolvedStream resolveAndroid(String videoId, boolean preferAac)
             throws IOException, JSONException {
         JSONObject client = new JSONObject();
         client.put("clientName", "ANDROID");
-        client.put("clientVersion", "21.26.364");
+        client.put("clientVersion", ANDROID_CLIENT_VERSION);
         client.put("hl", effectiveHl());
-        client.put("gl", effectiveGl());
+        putRegion(client);
         client.put("osName", "Android");
         client.put("osVersion", "11");
         client.put("androidSdkVersion", "30");
@@ -1812,23 +2364,23 @@ public final class YouTubeMusicController {
         Map<String, String> headers = new LinkedHashMap<String, String>();
         headers.put("Content-Type", "application/json; charset=UTF-8");
         headers.put("X-YouTube-Client-Name", "3");
-        headers.put("X-YouTube-Client-Version", "21.26.364");
+        headers.put("X-YouTube-Client-Version", ANDROID_CLIENT_VERSION);
         headers.put("Origin", YOUTUBE_ORIGIN);
         headers.put("Referer", YOUTUBE_ORIGIN + "/");
         headers.put("User-Agent", ANDROID_UA);
 
         String raw = postJson("youtube-player-android",
                 YOUTUBE_ORIGIN + "/youtubei/v1/player?prettyPrint=false", body.toString(), headers);
-        return parsePlayerResponse(raw, "ANDROID_21_26_364", ANDROID_UA, preferAac);
+        return parsePlayerResponse(raw, "ANDROID_" + ANDROID_CLIENT_VERSION.replace('.', '_'), ANDROID_UA, preferAac);
     }
 
     private ResolvedStream resolveIosProducer(String videoId, boolean preferAac)
             throws IOException, JSONException {
         JSONObject client = new JSONObject();
         client.put("clientName", "IOS_PRODUCER");
-        client.put("clientVersion", "0.10");
+        client.put("clientVersion", IOS_PRODUCER_CLIENT_VERSION);
         client.put("hl", effectiveHl());
-        client.put("gl", effectiveGl());
+        putRegion(client);
         client.put("osName", "iPhone");
         client.put("osVersion", "18.6.2.22G100");
         client.put("deviceMake", "Apple");
@@ -1843,14 +2395,14 @@ public final class YouTubeMusicController {
         Map<String, String> headers = new LinkedHashMap<String, String>();
         headers.put("Content-Type", "application/json; charset=UTF-8");
         headers.put("X-YouTube-Client-Name", "92");
-        headers.put("X-YouTube-Client-Version", "0.10");
+        headers.put("X-YouTube-Client-Version", IOS_PRODUCER_CLIENT_VERSION);
         headers.put("Origin", YOUTUBE_ORIGIN);
         headers.put("Referer", YOUTUBE_ORIGIN + "/");
         headers.put("User-Agent", IOS_PRODUCER_UA);
 
         String raw = postJson("youtube-player-ios-producer",
                 YOUTUBE_ORIGIN + "/youtubei/v1/player?prettyPrint=false", body.toString(), headers);
-        return parsePlayerResponse(raw, "IOS_PRODUCER_0_10", IOS_PRODUCER_UA, preferAac);
+        return parsePlayerResponse(raw, "IOS_PRODUCER_" + IOS_PRODUCER_CLIENT_VERSION.replace('.', '_'), IOS_PRODUCER_UA, preferAac);
     }
 
     private ResolvedStream parsePlayerResponse(String raw, String clientName, String userAgent,
@@ -1997,31 +2549,150 @@ public final class YouTubeMusicController {
     // Settings
     // ---------------------------------------------------------------------
 
-    private String effectiveHl() {
-        String s = hlSetting;
-        if (s != null && !s.isEmpty()) return s;
-        Locale locale = Locale.getDefault();
-        String lang = locale.getLanguage();
-        String country = locale.getCountry();
+    /** Android 系統語言（唔係 app 自己嘅 Locale.getDefault()：用戶改系統語言即跟）。
+     *  JVM 單元測試用 android.jar stub 會擲 RuntimeException，退回 JVM 預設。 */
+    static Locale systemLocale() {
+        try {
+            Locale l = android.content.res.Resources.getSystem().getConfiguration().locale;
+            if (l != null && l.getLanguage() != null && !l.getLanguage().isEmpty()) return l;
+        } catch (Throwable ignored) {
+            // 非 Android 環境
+        }
+        return Locale.getDefault();
+    }
+
+    /** Locale → YouTube hl。舊 ISO 碼（iw／in／ji）轉返新碼；中文按地區／文字分 zh-TW／zh-HK／zh-CN。 */
+    static String hlFromLocale(Locale locale) {
+        String lang = locale == null ? "" : locale.getLanguage();
+        String country = locale == null ? "" : locale.getCountry();
         if (country != null) country = country.toUpperCase(Locale.US);
+        String script = locale == null ? "" : locale.getScript();
+        if (lang == null || lang.isEmpty()) return "en";
+        if ("iw".equals(lang)) return "he";
+        if ("in".equals(lang)) return "id";
+        if ("ji".equals(lang)) return "yi";
         if ("zh".equals(lang)) {
             if ("TW".equals(country)) return "zh-TW";
             if ("HK".equals(country) || "MO".equals(country)) return "zh-HK";
+            if ("Hant".equalsIgnoreCase(script)) return "zh-TW";
             return "zh-CN";
         }
-        if (lang == null || lang.isEmpty()) return "en";
         return lang;
     }
 
+    private String effectiveHl() {
+        String s = hlSetting;
+        if (s != null && !s.isEmpty()) return s;
+        return hlFromLocale(systemLocale());
+    }
+
+    /** gl：手動設定優先；否則用 IP 偵測到嘅國家。未知回 ""（呼叫方唔送 gl，YouTube 自己按 IP 判斷）。 */
     private String effectiveGl() {
         String s = glSetting;
         if (s != null && !s.isEmpty()) return s;
-        String country = Locale.getDefault().getCountry();
-        if (country != null) {
-            country = country.toUpperCase(Locale.US);
-            if (country.matches("[A-Z]{2}")) return country;
+        maybeRefreshRegion();
+        return detectedGl;
+    }
+
+    private void putRegion(JSONObject client) throws JSONException {
+        String gl = effectiveGl();
+        if (gl != null && !gl.isEmpty()) client.put("gl", gl);
+    }
+
+    // ---------------------------------------------------------------------
+    // 地區：跟 IP
+    // ---------------------------------------------------------------------
+
+    /** IP → 國家碼（ISO 3166-1 alpha-2，大寫）。測試可注入。 */
+    interface RegionDetector {
+        String detect() throws IOException;
+    }
+
+    void setRegionDetectorForTest(RegionDetector detector) {
+        this.regionDetector = detector;
+        this.detectedGl = "";
+        this.detectedGlAtMs = 0L;
+        this.regionAttemptMs = 0L;
+    }
+
+    /** 同步做一次偵測（測試用）。 */
+    boolean refreshRegionNowForTest() {
+        return refreshRegion(regionDetector);
+    }
+
+    private void maybeRefreshRegion() {
+        final RegionDetector d = regionDetector;
+        if (d == null) return;
+        long now = System.currentTimeMillis();
+        boolean fresh = !detectedGl.isEmpty() && now - detectedGlAtMs < REGION_TTL_MS;
+        if (fresh) return;
+        if (regionAttemptMs != 0 && now - regionAttemptMs < REGION_RETRY_MS) return;
+        if (!regionInFlight.compareAndSet(false, true)) return;
+        regionAttemptMs = now;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    refreshRegion(d);
+                } finally {
+                    regionInFlight.set(false);
+                }
+            }
+        }, "YouTubeRegion");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private boolean refreshRegion(RegionDetector d) {
+        if (d == null) return false;
+        try {
+            String cc = normalizeGl(d.detect());
+            if (cc.isEmpty()) return false;
+            detectedGl = cc;
+            detectedGlAtMs = System.currentTimeMillis();
+            prefs.edit().putString(PREF_GL_DETECTED, cc).putLong(PREF_GL_DETECTED_AT, detectedGlAtMs).apply();
+            Log.i(TAG, "region from IP: " + cc);
+            return true;
+        } catch (Throwable e) {
+            Log.w(TAG, "region detect failed: " + e.getMessage());
+            return false;
         }
-        return "US";
+    }
+
+    /** 用 Cloudflare trace（loc=XX）同 country.is 由出口 IP 判斷國家；兩個都唔使 key。 */
+    static final class IpRegionDetector implements RegionDetector {
+        private static final Pattern TRACE_LOC = Pattern.compile("(?m)^loc=([A-Za-z]{2})\\s*$");
+        private static final Pattern JSON_COUNTRY = Pattern.compile("\"country\"\\s*:\\s*\"([A-Za-z]{2})\"");
+
+        @Override
+        public String detect() throws IOException {
+            String[] urls = {"https://www.cloudflare.com/cdn-cgi/trace", "https://api.country.is/"};
+            IOException last = null;
+            for (String url : urls) {
+                try {
+                    String cc = parseCountry(getJson("region-ip", url, new LinkedHashMap<String, String>()));
+                    if (cc != null) return cc;
+                } catch (IOException e) {
+                    last = e;
+                }
+            }
+            throw last != null ? last : new IOException("no region in response");
+        }
+
+        static String parseCountry(String body) {
+            if (body == null) return null;
+            Matcher m = TRACE_LOC.matcher(body);
+            String cc = null;
+            if (m.find()) cc = m.group(1);
+            else {
+                m = JSON_COUNTRY.matcher(body);
+                if (m.find()) cc = m.group(1);
+            }
+            if (cc == null) return null;
+            cc = cc.toUpperCase(Locale.US);
+            // XX＝未知、T1＝Tor、ZZ＝保留：唔係真地區
+            return ("XX".equals(cc) || "T1".equals(cc) || "ZZ".equals(cc)) ? null : cc;
+        }
     }
 
     private static boolean isValidHl(String value) {
@@ -2080,8 +2751,19 @@ public final class YouTubeMusicController {
         File tmp = null;
         boolean success = false;
         try {
+            if (job.cancelRequested) { // 排隊時已被取消
+                job.state = "cancelled";
+                job.finishedAt = System.currentTimeMillis();
+                success = true; // 唔好落 finally 嘅 error 分支
+                return;
+            }
             job.state = "downloading";
-            ResolvedStream stream = resolve(job.videoId, true);
+            ResolvedStream stream = resolve(job.videoId, true, new Cancel() {
+                @Override
+                public boolean cancelled() {
+                    return job.cancelRequested;
+                }
+            });
             String title = job.title;
             if (title.isEmpty()) title = stream.title;
             if (title == null || title.isEmpty()) title = job.videoId;
@@ -2147,16 +2829,23 @@ public final class YouTubeMusicController {
                 job.filename = dest.getName();
                 job.state = "done";
                 job.finishedAt = System.currentTimeMillis();
+                libraryCachedAtMs = 0; // 下載完：library 清單要重新掃
                 success = true;
                 Log.i(TAG, "downloaded " + dest.getName() + " (" + job.bytes + " bytes)");
             } finally {
                 if (conn != null) conn.disconnect();
             }
         } catch (Exception e) {
-            job.error = describe(e);
-            job.state = "error";
             job.finishedAt = System.currentTimeMillis();
-            Log.w(TAG, "download failed: " + job.videoId, e);
+            if (job.cancelRequested) {
+                job.state = "cancelled";
+                job.error = null;
+                Log.i(TAG, "download cancelled: " + job.videoId);
+            } else {
+                job.error = describe(e);
+                job.state = "error";
+                Log.w(TAG, "download failed: " + job.videoId, e);
+            }
         } finally {
             if (tmp != null) {
                 //noinspection ResultOfMethodCallIgnored
@@ -2173,7 +2862,7 @@ public final class YouTubeMusicController {
     private static HttpURLConnection openMediaConnection(String urlStr, String userAgent)
             throws IOException {
         URL url = new URL(urlStr);
-        NetLog.out("youtube-download", urlStr);
+        NetLog.out("youtube-download", redactUrl(urlStr)); // signed URL 唔入 event log
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setConnectTimeout(DOWNLOAD_CONNECT_TIMEOUT_MS);
         conn.setReadTimeout(DOWNLOAD_READ_TIMEOUT_MS);
@@ -2185,8 +2874,7 @@ public final class YouTubeMusicController {
         }
         conn.setRequestProperty("Accept", "*/*");
         if (conn instanceof HttpsURLConnection) {
-            BundledCaSsl.applyWith(conn,
-                    new Tls12SocketFactory(BundledCaSsl.socketFactory()));
+            BundledCaSsl.applyWith(conn, BundledCaSsl.tls12Factory());
         }
         return conn;
     }
@@ -2365,6 +3053,7 @@ public final class YouTubeMusicController {
     private static String getJson(String purpose, String urlStr, Map<String, String> headers)
             throws IOException {
         HttpURLConnection conn = null;
+        boolean clean = false; // 成功讀完＝連線還畀 pool（keep-alive），下個 request 慳返 TLS handshake
         try {
             URL url = new URL(urlStr);
             NetLog.out(purpose, urlStr);
@@ -2379,25 +3068,36 @@ public final class YouTubeMusicController {
                 }
             }
             if (conn instanceof HttpsURLConnection) {
-                BundledCaSsl.applyWith(conn,
-                        new Tls12SocketFactory(BundledCaSsl.socketFactory()));
+                BundledCaSsl.applyWith(conn, BundledCaSsl.tls12Factory());
             }
             int status = conn.getResponseCode();
             InputStream in = (status >= 200 && status < 300)
                     ? conn.getInputStream() : conn.getErrorStream();
-            String text = in != null ? IOUtil.readFully(in) : "";
+            String text;
+            try {
+                text = in != null ? IOUtil.readFully(in) : "";
+            } finally {
+                if (in != null) {
+                    try {
+                        in.close();
+                    } catch (IOException ignored) {
+                    }
+                }
+            }
             if (status < 200 || status >= 300) {
                 throw new IOException("HTTP " + status + ": " + JsonUtil.truncate(text, 300));
             }
+            clean = true;
             return text;
         } finally {
-            if (conn != null) conn.disconnect();
+            if (conn != null && !clean) conn.disconnect();
         }
     }
 
     private static String postJson(String purpose, String urlStr, String body,
             Map<String, String> headers) throws IOException {
         HttpURLConnection conn = null;
+        boolean clean = false;
         try {
             URL url = new URL(urlStr);
             NetLog.out(purpose, urlStr);
@@ -2414,8 +3114,7 @@ public final class YouTubeMusicController {
                 }
             }
             if (conn instanceof HttpsURLConnection) {
-                BundledCaSsl.applyWith(conn,
-                        new Tls12SocketFactory(BundledCaSsl.socketFactory()));
+                BundledCaSsl.applyWith(conn, BundledCaSsl.tls12Factory());
             }
 
             byte[] bytes = body.getBytes("UTF-8");
@@ -2433,13 +3132,24 @@ public final class YouTubeMusicController {
             int status = conn.getResponseCode();
             InputStream in = (status >= 200 && status < 300)
                     ? conn.getInputStream() : conn.getErrorStream();
-            String text = in != null ? IOUtil.readFully(in) : "";
+            String text;
+            try {
+                text = in != null ? IOUtil.readFully(in) : "";
+            } finally {
+                if (in != null) {
+                    try {
+                        in.close();
+                    } catch (IOException ignored) {
+                    }
+                }
+            }
             if (status < 200 || status >= 300) {
                 throw new IOException("HTTP " + status + ": " + JsonUtil.truncate(text, 300));
             }
+            clean = true;
             return text;
         } finally {
-            if (conn != null) conn.disconnect();
+            if (conn != null && !clean) conn.disconnect();
         }
     }
 }

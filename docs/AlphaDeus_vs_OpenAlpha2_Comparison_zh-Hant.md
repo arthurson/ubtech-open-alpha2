@@ -181,7 +181,7 @@
 | Virtual Input | ✅ 注入假語音指令 | ✅ `speech/semantic_simulate` | |
 | Memory Manager | ✅ SQL 學習語句／回覆 | ❌ 未見 | Alpha Deus 獨有 |
 | 對話 AI | 🟡 原廠／離線 TFLite | ✅ 可選小智 AI＋MCP 22 tools | |
-| 音樂／電台 | ✅ Radio | ✅ 本地音樂／radio-browser／Internet Archive／EQ | |
+| 音樂／電台 | ✅ Radio | ✅ 本地音樂／radio-browser／EQ | |
 | 鈴聲 | ❓ | ✅ 系統鈴聲／自訂 | |
 | 5-band EQ | ❌ | ✅ | |
 | Walkie-talkie 音頻上載 | ❌ | ✅ `/upload/audio` | |
@@ -370,7 +370,7 @@
 - **IK 動作＋Direct transition：** 蹲、劈腿、踢、側弓步、半蹲、屈臂、前後一字馬。
 - **Hold-to-walk：** 速度控制、lease heartbeat、失去連線自動停。
 - **相機完整：** MJPEG、錄影、變焦、雲台、face＋color tracking、walk-follow。
-- **音樂完整：** 本地／電台／Internet Archive／EQ／頻譜。
+- **音樂完整：** 本地／電台／EQ／頻譜。
 - **Servo 完整：** 22 軸、回讀、trim、ID、firmware、calibration。
 - **Panel token：** opt-in 認證，constant-time 比對、log 脫敏。
 - **代碼完整、可 build、可審、有 CI。**

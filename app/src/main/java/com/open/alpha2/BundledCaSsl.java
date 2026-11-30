@@ -69,6 +69,25 @@ final class BundledCaSsl {
         }
     }
 
+    private static volatile SSLSocketFactory cachedTls12;
+
+    /**
+     * {@link #socketFactory()} 外面包一層 {@link Tls12SocketFactory}，<b>全域只建一個</b>。
+     * HttpsURLConnection（OkHttp）嘅連線池係按 SSLSocketFactory 物件身份分 key：之前每個 request
+     * 都 new 一個 wrapper，永遠 pool miss，每次都要重新 TCP＋TLS handshake（舊機 CPU 上
+     * 每次動輒 1–3 秒）。共用同一個 instance 先可以 keep-alive 重用連線。
+     */
+    static SSLSocketFactory tls12Factory() throws IOException {
+        SSLSocketFactory f = cachedTls12;
+        if (f != null) return f;
+        synchronized (BundledCaSsl.class) {
+            if (cachedTls12 == null) {
+                cachedTls12 = new Tls12SocketFactory(socketFactory());
+            }
+            return cachedTls12;
+        }
+    }
+
     /**
      * 幫連線裝上嚴格 TLS。唔係 HTTPS 即拋（唔會靜默降級做明文）；唔設 HostnameVerifier，
      * 用平台預設嘅嚴格驗證；任何設定失敗都拋 IOException，由呼叫方當下載失敗處理。

@@ -11,6 +11,8 @@ on:
       - 'app/src/main/java/com/open/alpha2/UbxApi.java'
       - 'app/src/main/java/com/open/alpha2/ChestUpgrade.java'
       - 'app/src/main/java/com/open/alpha2/AudioCenter.java'
+      - 'app/src/main/java/com/open/alpha2/YouTubeMusicController.java'
+      - 'app/src/main/java/com/open/alpha2/YouTubeAudioProxy.java'
       - 'app/src/main/java/com/open/alpha2/XiaozhiBridge.java'
       - 'app/src/main/java/com/open/alpha2/McpToolsGenerated.java'
       - 'app/src/main/java/com/open/alpha2/ApiValidator.java'
@@ -35,6 +37,8 @@ on:
       - 'app/src/main/java/com/open/alpha2/UbxApi.java'
       - 'app/src/main/java/com/open/alpha2/ChestUpgrade.java'
       - 'app/src/main/java/com/open/alpha2/AudioCenter.java'
+      - 'app/src/main/java/com/open/alpha2/YouTubeMusicController.java'
+      - 'app/src/main/java/com/open/alpha2/YouTubeAudioProxy.java'
       - 'app/src/main/java/com/open/alpha2/XiaozhiBridge.java'
       - 'app/src/main/java/com/open/alpha2/McpToolsGenerated.java'
       - 'app/src/main/java/com/open/alpha2/ApiValidator.java'
@@ -79,6 +83,11 @@ jobs:
         run: python -c "import yaml, pathlib; yaml.safe_load(open('openapi/asyncapi.yml', encoding='utf-8')); print('asyncapi.yml OK')"
       - name: Run ApiValidator unit tests
         run: python scripts/test-apivalidator.py
+      - name: Run YouTube Music unit tests (needs real org.json)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libandroid-json-org-java
+          python scripts/test-youtube-music.py
       - name: Run SerialFrameCodec unit tests
         run: python scripts/test-serialcodec.py
       - name: Run HeadKeyPoller unit tests

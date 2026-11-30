@@ -1562,8 +1562,8 @@ button.eq-preset-sq.selected {
 }
 .yt-dl-btn:hover { background: #dbe1ea; }
 .yt-dl-btn.downloading { color: var(--muted); }
-.yt-dl-btn.done { color: #15803d; border-color: #86efac; background: #f0fdf4; }
-.yt-dl-btn.done:hover { background: #dcfce7; }
+.yt-dl-btn.done { color: #15803d; border-color: #86efac; background: #f0fdf4; cursor: default; white-space: nowrap; }
+.yt-dl-btn.done:hover { background: #f0fdf4; }
 .yt-dl-btn.error { color: #b91c1c; border-color: #fca5a5; background: #fef2f2; }
 .yt-dl-btn.error:hover { background: #fee2e2; }
 .yt-kind {
@@ -1653,10 +1653,117 @@ button.eq-preset-sq.selected {
   padding: 5px 7px;
   font-size: 12px;
 }
-.yt-settings-grid button {
-  padding: 6px 10px;
-  font-size: 12px;
+
+/* 搜尋建議 dropdown */
+.yt-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
 }
+.yt-search-wrap input {
+  width: 100%;
+}
+.yt-suggest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 30;
+  margin-top: 2px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.12);
+  max-height: 260px;
+  overflow-y: auto;
+}
+.yt-suggest-item {
+  padding: 7px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yt-suggest-item:hover, .yt-suggest-item.active { background: #eef2ff; }
+
+/* 工具列：我的最愛／縮圖開關／歌詞開關。同其他位置一樣用平常方型掣，
+   唔用圓角 chip；white-space:nowrap 令中英文標籤都唔會斷半行。 */
+.yt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.yt-toolbar button {
+  white-space: nowrap;
+}
+/* 設定入面嘅唯讀值（語言跟 Android、地區跟 IP） */
+.yt-readonly {
+  padding: 5px 7px;
+  font-size: 12px;
+  color: var(--text);
+  background: #f1f5f9;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  min-height: 18px;
+}
+/* 已下載：整行左邊一條綠線，下載掣變「已下載」標籤 */
+.yt-row.yt-downloaded { box-shadow: inset 3px 0 0 #86efac; }
+
+/* 無縮圖：list 行少一欄 */
+.yt-row.yt-no-thumb { grid-template-columns: minmax(0, 1fr) auto; }
+
+/* 我的最愛 ♡／♥ */
+.yt-fav-btn {
+  padding: 3px 7px;
+  font-size: 13px;
+  line-height: 1.2;
+  min-width: 28px;
+  border-radius: 6px;
+  background: #eef2f7;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.yt-fav-btn:hover { background: #dbe1ea; }
+.yt-fav-btn.on { color: #e11d48; border-color: #fda4af; background: #fff1f2; }
+.yt-fav-btn.on:hover { background: #ffe4e6; }
+
+/* browse bar：標題佔餘位，右邊放 ♡／下載全部 */
+.yt-browse-bar .yt-browse-title { flex: 1; min-width: 0; }
+.yt-dl-all { white-space: nowrap; }
+
+/* 歌詞面板 */
+.yt-lyrics {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fbfcfe;
+  padding: 8px 10px;
+}
+.yt-lyrics-head {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yt-lyrics-body {
+  position: relative;
+  max-height: 170px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.8;
+  text-align: center;
+  scroll-behavior: smooth;
+}
+.yt-lyrics-plain { white-space: pre-wrap; }
+.yt-lyrics-msg { color: var(--muted); font-size: 12px; }
+.yt-lyric-line { color: var(--muted); transition: color 0.2s; }
+.yt-lyric-line.active { color: var(--accent); font-weight: 600; }
+.yt-lyrics-credit { font-size: 10px; color: var(--muted); text-align: right; margin-top: 4px; }
 
 .music-progress-row {
   gap: 10px;

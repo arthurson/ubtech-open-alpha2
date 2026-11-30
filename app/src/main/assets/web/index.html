@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Open Alpha2</title>
-<link rel="stylesheet" href="style.css?v=20261128a">
+<link rel="stylesheet" href="style.css?v=20261130b">
 </head>
 <body>
 
@@ -959,23 +959,34 @@
     <h2 data-i18n="yt_heading">▶️ YouTube Music</h2>
     <p class="hint" data-i18n="yt_hint">免登入搜尋 YouTube Music；撳歌即由機械人喇叭播放（無廣告）。</p>
     <div class="row">
-      <input id="ytSearchInput" placeholder="搜尋歌名、歌手…" data-i18n="yt_search_placeholder" data-i18n-attr="placeholder" style="flex:1" onkeydown="ytOnSearchKeydown(event)">
+      <div class="yt-search-wrap">
+        <input id="ytSearchInput" placeholder="搜尋歌名、歌手…" data-i18n="yt_search_placeholder" data-i18n-attr="placeholder" autocomplete="off" onkeydown="ytOnSearchKeydown(event)" oninput="ytOnSearchInput()" onfocus="ytOnSearchInput()" onblur="ytHideSuggest()">
+        <div id="ytSuggestBox" class="yt-suggest" style="display:none"></div>
+      </div>
       <button onclick="ytSearch()" data-i18n="yt_search_btn">🔍 搜尋</button>
+    </div>
+    <div class="yt-toolbar">
+      <button type="button" id="ytFavViewBtn" class="secondary" onclick="ytToggleFavoritesView()" data-i18n="yt_fav_btn">❤ 我的最愛</button>
+      <button type="button" id="ytDownloadsViewBtn" class="secondary" onclick="ytToggleDownloadsView()" data-i18n="yt_downloads_btn">💾 已下載</button>
+      <button type="button" id="ytThumbToggle" class="active" aria-pressed="true" onclick="ytSetShowThumbs(!ytShowThumbs)" data-i18n="yt_toggle_thumbs">🖼 縮圖</button>
+      <button type="button" id="ytLyricsToggle" class="secondary" aria-pressed="false" onclick="ytSetShowLyrics(!ytShowLyrics)" data-i18n="yt_toggle_lyrics">🎤 歌詞</button>
+      <button type="button" id="ytAutoNextToggle" class="active" aria-pressed="true" onclick="ytSetAutoNext(!ytAutoNext)" data-i18n="yt_toggle_autonext">⏭ 自動續播</button>
+      <button type="button" id="ytCancelDlBtn" class="secondary" style="display:none" onclick="ytCancelDownloads()"></button>
     </div>
     <details class="yt-settings" id="ytSettingsBox">
       <summary data-i18n="yt_settings">⚙️ 語言／地區／音質</summary>
       <div class="yt-settings-grid">
-        <label class="yt-field">
-          <span data-i18n="yt_lang_label">介面語言 (hl)</span>
-          <input id="ytHlInput" placeholder="auto / zh-TW / en" autocomplete="off">
-        </label>
-        <label class="yt-field">
-          <span data-i18n="yt_region_label">地區 (gl)</span>
-          <input id="ytGlInput" placeholder="auto / TW / US" autocomplete="off">
-        </label>
+        <div class="yt-field">
+          <span data-i18n="yt_lang_label">語言</span>
+          <div class="yt-readonly" id="ytLangInfo">—</div>
+        </div>
+        <div class="yt-field">
+          <span data-i18n="yt_region_label">地區</span>
+          <div class="yt-readonly" id="ytRegionInfo">—</div>
+        </div>
         <label class="yt-field">
           <span data-i18n="yt_quality_label">音質</span>
-          <select id="ytQualitySelect">
+          <select id="ytQualitySelect" onchange="ytSaveSettings()">
             <option value="auto" data-i18n="yt_quality_auto">自動</option>
             <option value="high" data-i18n="yt_quality_high">高</option>
             <option value="medium" data-i18n="yt_quality_medium">中</option>
@@ -983,16 +994,18 @@
             <option value="best" data-i18n="yt_quality_best">最佳</option>
           </select>
         </label>
-        <button type="button" onclick="ytSaveSettings()" data-i18n="yt_settings_save">💾 儲存</button>
       </div>
-      <p class="hint" data-i18n="yt_settings_hint">留空或填 auto 會跟隨機械人系統語言／地區；hl 例子：zh-TW、en，gl 例子：TW、US。音質影響下一次播放。</p>
+      <p class="hint" data-i18n="yt_settings_hint">語言自動跟隨機械人嘅 Android 系統語言，地區自動跟隨上網 IP。音質影響下一次播放。</p>
       <p id="ytSettingsStatus" class="hint"></p>
     </details>
     <div id="ytBrowseBar" class="yt-browse-bar" style="display:none">
       <button type="button" class="yt-back-btn" onclick="ytBack()" data-i18n="yt_back">← 返回</button>
       <div id="ytBrowseTitle" class="yt-browse-title"></div>
+      <button type="button" id="ytBrowseFavBtn" class="yt-fav-btn" style="display:none" onclick="ytToggleBrowseFavorite()">♡</button>
+      <button type="button" id="ytBrowseDlAllBtn" class="yt-dl-btn yt-dl-all" style="display:none" onclick="ytDownloadBrowsePage()"></button>
     </div>
     <p id="ytSearchStatus" class="hint"></p>
+    <div id="ytLyricsBox" class="yt-lyrics" style="display:none"></div>
     <div id="ytFilterBar" class="yt-filter-bar" style="display:none"></div>
     <div id="ytListContainer" class="yt-list"></div>
     <p class="hint" data-i18n="yt_credit" style="margin-bottom:0">音樂來源：YouTube Music（非官方；部分內容可能受地區／版權限制）</p>
@@ -1028,21 +1041,6 @@
     </div>
     <p id="radioSearchStatus" class="hint"></p>
     <div id="radioListContainer" class="radio-list"></div>
-  </section>
-
-  <!-- 網上點歌卡：Internet Archive 免費音樂，無需 login。搜尋＋metadata 經瀏覽器
-       直打 archive.org（機械人 TLS 太舊打不到 https），拿到 http MP3 直鏈之後經
-       現成 audio/radio/play_url 叫機械人播（見 app-archive.js）。內容期望：
-       現場／獨立／舊錄音，無商業流行榜歌。 -->
-  <section class="card" id="archiveCard">
-    <h2 data-i18n="arc_heading">🌐 網上點歌</h2>
-    <p class="hint" data-i18n="arc_hint">Internet Archive 免費音樂（現場／獨立／舊錄音），無需登入；搜尋經你的瀏覽器，播放經機械人。</p>
-    <div class="row">
-      <input id="archiveSearchInput" placeholder="搜尋歌名、歌手、樂隊…" data-i18n="arc_search_placeholder" data-i18n-attr="placeholder" style="flex:1" onkeydown="arcOnSearchKeydown(event)">
-      <button onclick="archiveSearch()" data-i18n="arc_search_btn">🔍 搜尋</button>
-    </div>
-    <p id="archiveSearchStatus" class="hint"></p>
-    <div id="archiveListContainer" class="radio-list"></div>
   </section>
 
   <!-- 共用播放器：頻譜 / 進度 / 控制 / 音量+隨機動作 — 本地與電台共用 -->
@@ -1652,8 +1650,8 @@
        3. 中間檔案之間沒有排序依賴（function hoisting），保持原 section 順序方便對照。
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完先到那個 inline script。 -->
-<script src="app-core.js?v=20261128a"></script>
-<script src="api-client.js?v=20261128a"></script>
+<script src="app-core.js?v=20261130b"></script>
+<script src="api-client.js?v=20261130a"></script>
 <script src="app-status.js?v=20261117a"></script>
 <script src="app-actions.js?v=20261117a"></script>
 <script src="app-speech.js?v=20261117a"></script>
@@ -1664,9 +1662,8 @@
 <script src="app-led.js?v=20261117a"></script>
 <script src="app-camera.js?v=20261117a"></script>
 <script src="app-xiaozhi.js?v=20261017a"></script>
-<script src="app-music.js?v=20261128a"></script>
+<script src="app-music.js?v=20261130b"></script>
 <script src="app-radio.js?v=20261117a"></script>
-<script src="app-archive.js?v=20261001a"></script>
 <script src="app-group.js?v=20261001a"></script>
 <script src="app-mic.js?v=20261017a"></script>
 <script src="app-accel.js?v=20261117a"></script>

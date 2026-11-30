@@ -202,7 +202,14 @@ const Alpha2Api = (function() {
     return api('audio/youtube/download', params);
   }
 
+  function audioYoutubeDownloadCancel(params) {
+    if (params && params.all != null) assertEnum(params.all, ['true'], 'all');
+    // 取消 YouTube Music 下載（排隊中／下載中）
+    return api('audio/youtube/download/cancel', params);
+  }
+
   function audioYoutubeDownloadStatus(params) {
+    if (params && params.items != null) assertEnum(params.items, ['1'], 'items');
     // 查詢 YouTube Music 下載工作狀態
     return api('audio/youtube/download/status', params);
   }
@@ -214,6 +221,7 @@ const Alpha2Api = (function() {
 
   function audioYoutubeFavoritesToggle(params) {
     if (params && params.type != null) assertEnum(params.type, ['song', 'album', 'playlist', 'artist'], 'type');
+    if (params && params.favorite != null) assertEnum(params.favorite, ['true', 'false'], 'favorite');
     // 切換 YouTube Music 最愛（有就刪，冇就加）
     return api('audio/youtube/favorites/toggle', params);
   }
@@ -1541,6 +1549,7 @@ const Alpha2Api = (function() {
     audioVolumeSet,
     audioYoutubeBrowse,
     audioYoutubeDownload,
+    audioYoutubeDownloadCancel,
     audioYoutubeDownloadStatus,
     audioYoutubeFavorites,
     audioYoutubeFavoritesToggle,

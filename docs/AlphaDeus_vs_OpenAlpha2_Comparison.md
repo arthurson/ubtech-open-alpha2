@@ -181,7 +181,7 @@ These are **not two versions of the same project**. They solve the same problem 
 | Virtual input | ✅ inject fake voice commands | ✅ `speech/semantic_simulate` | |
 | Memory Manager | ✅ SQL learned phrases/responses | ❌ not found | Alpha Deus only |
 | Conversational AI | 🟡 original/offline TFLite | ✅ optional Xiaozhi AI + 22 MCP tools | |
-| Music / radio | ✅ Radio | ✅ local music, radio-browser, Internet Archive, EQ | |
+| Music / radio | ✅ Radio | ✅ local music, radio-browser, EQ | |
 | Ringtones | ❓ | ✅ system/custom ringtones | |
 | 5-band EQ | ❌ | ✅ | |
 | Walkie-talkie audio upload | ❌ | ✅ `/upload/audio` | |
@@ -370,7 +370,7 @@ These are **not two versions of the same project**. They solve the same problem 
 - **IK actions + direct transition**: squat, split, kick, side lunge, half squat, bent-arm reach, front/back split.
 - **Hold-to-walk**: speed control, heartbeat lease, automatic stop on lost connection.
 - **Complete camera pipeline**: MJPEG, recording, zoom, pan-tilt, face and color tracking, walk-follow.
-- **Complete music pipeline**: local music, radio, Internet Archive, EQ, spectrum.
+- **Complete music pipeline**: local music, radio, EQ, spectrum.
 - **Complete servo pipeline**: 22 axes, read-back, trim, ID change, firmware, calibration.
 - **Panel token**: opt-in authentication with constant-time comparison and log redaction.
 - **Auditable, buildable, testable source**.
