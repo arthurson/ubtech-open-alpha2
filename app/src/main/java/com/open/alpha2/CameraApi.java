@@ -102,7 +102,12 @@ public final class CameraApi {
     public HttpServer.ApiResponse colorTrackStop() {
         HttpServer.ApiResponse err = colorOrError();
         if (err != null) return err;
-        return colorTrackCenter.stop();
+        HttpServer.ApiResponse r = colorTrackCenter.stop();
+        // 追蹤 start 會開相機（cameraController.start），但 center.stop() 只取消訂閱，
+        // 唔會放開相機；CameraController.onPreviewFrame 又係逐幀無條件 JPEG 壓縮，
+        // 所以要喺度 stopIfIdle()：冇其他串流訂閱者先真正放開，避免 stop 後仲不停壓縮。
+        cameraController.stopIfIdle();
+        return r;
     }
 
     public HttpServer.ApiResponse colorTrackStatus() {
@@ -150,7 +155,12 @@ public final class CameraApi {
     public HttpServer.ApiResponse objectTrackStop() {
         HttpServer.ApiResponse err = objectOrError();
         if (err != null) return err;
-        return objectTrackCenter.stop();
+        HttpServer.ApiResponse r = objectTrackCenter.stop();
+        // 追蹤 start 會開相機（cameraController.start），但 center.stop() 只取消訂閱，
+        // 唔會放開相機；CameraController.onPreviewFrame 又係逐幀無條件 JPEG 壓縮，
+        // 所以要喺度 stopIfIdle()：冇其他串流訂閱者先真正放開，避免 stop 後仲不停壓縮。
+        cameraController.stopIfIdle();
+        return r;
     }
 
     public HttpServer.ApiResponse objectTrackStatus() {
@@ -263,7 +273,12 @@ public final class CameraApi {
     public HttpServer.ApiResponse faceTrackStop() {
         HttpServer.ApiResponse err = faceOrError();
         if (err != null) return err;
-        return faceTrackCenter.stop();
+        HttpServer.ApiResponse r = faceTrackCenter.stop();
+        // 追蹤 start 會開相機（cameraController.start），但 center.stop() 只取消訂閱，
+        // 唔會放開相機；CameraController.onPreviewFrame 又係逐幀無條件 JPEG 壓縮，
+        // 所以要喺度 stopIfIdle()：冇其他串流訂閱者先真正放開，避免 stop 後仲不停壓縮。
+        cameraController.stopIfIdle();
+        return r;
     }
 
     public HttpServer.ApiResponse faceTrackStatus() {
