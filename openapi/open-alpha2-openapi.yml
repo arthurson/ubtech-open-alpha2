@@ -25,7 +25,7 @@ info:
 或 `?panel_token=`。
 
     '
-  version: beta 8.5
+  version: beta 8.6
   contact:
     name: Open Alpha2
     url: https://github.com/arthurson/ubtech-open-alpha2
@@ -103,7 +103,7 @@ paths:
                 $ref: '#/components/schemas/StatusResponse'
               example:
                 ok: true
-                appVersion: beta 8.5
+                appVersion: beta 8.6
                 chestAvailable: true
                 headerAvailable: true
                 androidTtsReady: true

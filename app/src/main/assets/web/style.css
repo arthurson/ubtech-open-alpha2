@@ -2449,3 +2449,105 @@ body.gp-fs-open { overflow: hidden; }
 .servo-sw.on { background: #2563eb; border-color: #2563eb; }
 .servo-sw.on:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .servo-sw:disabled { opacity: .6; cursor: wait; }
+
+/* ---------------- Desktop (>=900px): tabs in a left sidebar ----------------
+   Body becomes a 2-column grid: nav spans the full height on the left,
+   error banner + <main> stack on the right. Below 900px nothing changes
+   (horizontal scrolling tab bar as before). */
+.side-brand { display: none; }
+
+@media (min-width: 900px) {
+  /* blockly.html shares this stylesheet and has its own layout -> leave it alone */
+  body:not(.blockly-body) {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  body:not(.blockly-body) > .error-banner { grid-column: 2; grid-row: 1; }
+  main          { grid-column: 2; grid-row: 2; padding: 20px 24px 28px 24px; }
+
+  .tab-bar {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 14px 10px;
+    border-bottom: none;
+    border-right: 1px solid var(--border);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .side-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 16px 8px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .side-brand-logo {
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    border-radius: 10px;
+    background: rgba(59, 125, 255, 0.12);
+  }
+  .side-brand-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+  .side-brand-name { font-size: 15px; font-weight: 700; color: var(--text); }
+  .side-brand-sub  { font-size: 12px; color: var(--muted); }
+
+  .tab-btn {
+    width: 100%;
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: none;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  .tab-btn:hover { background: var(--track); }
+  .tab-btn.active {
+    background: rgba(59, 125, 255, 0.12);
+    color: var(--accent);
+    border-bottom-color: transparent;
+  }
+  .tab-btn-link { display: block; margin-top: auto; }
+}
+
+/* ---------------- Desktop (>=900px): WebSocket event log on the right ----------------
+   <main> = [ .main-pane (all tabs, scrolls on its own) | .event-log-card (right column) ].
+   Below 900px .main-pane is just a flex column, i.e. the old stacked layout. */
+.main-pane { display: flex; flex-direction: column; gap: 14px; }
+
+@media (min-width: 900px) {
+  body:not(.blockly-body) > main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 16px;
+    overflow: hidden;
+  }
+  main > .main-pane {
+    grid-column: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  main > .event-log-card {
+    grid-column: 2;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  main > .event-log-card > .row { flex: 0 0 auto; margin-bottom: 10px; }
+  main > .event-log-card > .event-log {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+  }
+}

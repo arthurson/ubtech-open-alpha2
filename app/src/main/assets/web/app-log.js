@@ -310,6 +310,7 @@ window.addEventListener("DOMContentLoaded", function () {
   }
   // 裝置資訊 UUID＋胸板固件改入頁自動直顯 (不用再按鈕)。
   refreshDeviceInfo();
+  refreshAppVersion();
   requestUuid();
   refreshChestFw();
   // 實驗 tab 面板 token 狀態行（有卡先做；auth/status 永遠開放，不用驚 401）。

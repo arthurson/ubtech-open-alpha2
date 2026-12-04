@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Open Alpha2</title>
-<link rel="stylesheet" href="style.css?v=20261130b">
+<link rel="stylesheet" href="style.css?v=20261204c">
 </head>
 <body>
 
@@ -29,6 +29,14 @@
 <div id="errorBanner" class="error-banner"></div>
 
 <nav class="tab-bar" id="navAlpha2" data-backend-nav="alpha2">
+  <div class="side-brand" aria-hidden="false">
+    <span class="side-brand-logo">🤖</span>
+    <span class="side-brand-text">
+      <span class="side-brand-name">Open Alpha2</span>
+      <!-- 版本字串：入頁由 /api/status 嘅 appVersion（= build.gradle versionName）自動填，見 app-status.js refreshAppVersion() -->
+      <span class="side-brand-sub" id="sideBrandVersion">-</span>
+    </span>
+  </div>
   <button class="tab-btn active" data-tab="tab-status" onclick="switchTab('tab-status')" data-i18n="nav_status">📊 狀態</button>
   <button class="tab-btn" data-tab="tab-actions" onclick="switchTab('tab-actions')" data-i18n="nav_actions">🕺 動作</button>
   <button class="tab-btn" data-tab="tab-servo" onclick="switchTab('tab-servo')" data-i18n="nav_servo">⚙️ 舵機</button>
@@ -43,6 +51,8 @@
 </nav>
 
 <main>
+<!-- .main-pane：全部 tab 內容；桌面版 (>=900px) 同右邊嘅 WebSocket 事件 Log 分左右兩欄 -->
+<div class="main-pane">
 
 <div id="pagesAlpha2" data-backend-pages="alpha2">
   <!-- ============ TAB: STATUS ============ -->
@@ -1621,10 +1631,12 @@
     <section class="card">
       <h3 data-i18n="about_version_heading">ℹ️ Open Alpha2 版本</h3>
       <div class="row">
-        <button onclick="window.open('https://github.com/arthurson/ubtech-open-alpha2/releases','_blank','noopener')" style="font-weight:700;">Open Alpha2 beta 8.5 ↗</button>
+        <button onclick="window.open('https://github.com/arthurson/ubtech-open-alpha2/releases','_blank','noopener')" style="font-weight:700;">Open Alpha2 beta 8.6 ↗</button>
       </div>
     </section>
   </div>
+
+</div><!-- /.main-pane -->
 
   <!-- ============ EVENT LOG (常駐，在 main 的捲動區域內，不屬於任何一個tab) ============ -->
   <section class="card event-log-card">
@@ -1652,7 +1664,7 @@
      所以全部 <script src> 一定要行完先到那個 inline script。 -->
 <script src="app-core.js?v=20261130b"></script>
 <script src="api-client.js?v=20261130a"></script>
-<script src="app-status.js?v=20261117a"></script>
+<script src="app-status.js?v=20261204a"></script>
 <script src="app-actions.js?v=20261117a"></script>
 <script src="app-speech.js?v=20261117a"></script>
 <script src="app-vosk.js?v=20261001a"></script>
@@ -1673,7 +1685,7 @@
 <script src="app-apk.js?v=20261001a"></script>
 <script src="app-policy.js?v=20261106a"></script>
 <script src="app-fall.js?v=20261117a"></script>
-<script src="app-log.js?v=20261117a"></script>
+<script src="app-log.js?v=20261204a"></script>
 
 <!-- ============================================================
      Sample: 4角度傾側控制頭/眼 LED

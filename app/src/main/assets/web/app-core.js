@@ -37,6 +37,7 @@ const I18N = {
   nav_led:                { zh: "💡 LED",           en: "💡 LED" },
   nav_camera:             { zh: "📷 相機",          en: "📷 Camera" },
   nav_blockly:            { zh: "🧩 積木編程 ↗",   en: "🧩 Blockly ↗" },
+  nav_brand_sub:          { zh: "機械人控制台",    en: "Robot Console" },
   nav_blockly_title:      { zh: "在新分頁開啟 Blockly 積木編程", en: "Open Blockly visual programming in a new tab" },
 
   // -- status tab --

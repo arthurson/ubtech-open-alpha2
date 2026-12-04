@@ -2,7 +2,7 @@
 
 > 語言：[English](README.md) | 繁體中文（本檔）
 
-`com.open.alpha2`（`versionName "beta 8.5"`、`versionCode 9`）係裝喺 UBTECH Alpha2
+`com.open.alpha2`（`versionName "beta 8.6"`、`versionCode 9`）係裝喺 UBTECH Alpha2
 機械人上嘅 Android 應用程式。開機後自動啟動 HTTP＋WebSocket 伺服器（port `8888`）；
 同一 Wi-Fi 下用瀏覽器開 `http://<機械人IP>:8888/` 就有完整控制面板。
 `/blockly.html` 係積木編程頁，`/docs` 係 OpenAPI 嘅 Swagger UI。
@@ -47,7 +47,7 @@ adb forward tcp:8888 tcp:8888          # 可選，用 USB 連面板
 用已入庫嘅 debug key `app/debug.keystore`（密碼 `android`）簽名；簽名衝突就先
 uninstall。App 開機自動啟動。出貨前行 `./gradlew clean assembleDebug --offline`
 （增量編譯會令 APK 變大）。CI（`build-apk.yml`）會清走 web 註解、編譯並上傳
-`open-alpha2-beta8.5.apk`。
+`open-alpha2-beta8.6.apk`。
 
 ## 控制面板（`app/src/main/assets/web/`）
 

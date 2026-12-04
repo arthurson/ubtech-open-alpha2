@@ -35,6 +35,20 @@ function refreshDeviceInfo() {
   });
 }
 
+// 左上角版本字：讀 /api/status 嘅 appVersion（後端 PackageManager versionName，
+// 即 app/build.gradle 嘅 versionName），之後改 build.gradle 就自動跟，唔使掂 HTML。
+// 讀唔到（例如直接開 HTML 檔、冇連機）就維持 "-"，唔寫死任何版本。
+function refreshAppVersion() {
+  const el = document.getElementById("sideBrandVersion");
+  if (!el) return Promise.resolve();
+  return Alpha2Api.status().then(function (r) {
+    if (r && r.ok && r.appVersion && r.appVersion !== "?") {
+      el.textContent = r.appVersion;
+      document.title = "Open Alpha2 " + r.appVersion;
+    }
+  }).catch(function () {});
+}
+
 // ---------------- Hardware variant (alpha2_10005 / alpha2_10002) ----------------
 // 10002 = 2-mic（Android 4.4.2）：冇 PIR、冇胸板固件升級卡。呢個 flag 亦俾
 // app-servo.js 嘅 PIR polling 用；未讀到版本前當 5-mic，讀到 10002 先收埋。
