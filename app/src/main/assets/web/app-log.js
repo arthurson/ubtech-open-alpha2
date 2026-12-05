@@ -138,7 +138,11 @@ function appendLog(msg) {
   }
   if (msg.type === "battery" && msg.data) {
     const el = document.getElementById("batteryOut");
-    if (el) el.textContent = msg.data.level + "/" + msg.data.scale + " " + (msg.data.charging ? t("battery_charging") : "") + " (" + msg.data.status + ")";
+    const d = msg.data;
+    const pct = (d.level != null && d.level >= 0)
+      ? (d.scale != null && d.scale > 0 ? Math.round(d.level * 100 / d.scale) : d.level)
+      : null;
+    if (el) el.textContent = (pct != null ? pct + "%" : "—") + (d.charging ? " " + t("battery_charging") : "");
   }
   if (msg.type === "asr_result" && msg.data) {
     // 對話界面：辨識結果顯示做 user 氣泡 (經 cleanChatText 過濾，JSON 碎片不出現在對話流)。

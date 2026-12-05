@@ -13498,7 +13498,7 @@
         "tags": [
           "core"
         ],
-        "summary": "查詢電池狀態 (BatteryManager broadcast 緩存)",
+        "summary": "查詢電池狀態 (胸板 CHEST_SEND_POWER 0x80；Android BatteryManager 只作 fallback)",
         "parameters": [
           {
             "$ref": "#/components/parameters/PanelToken"
@@ -13538,6 +13538,10 @@
                         },
                         "status": {
                           "type": "string"
+                        },
+                        "source": {
+                          "type": "string",
+                          "description": "chest（胸板 0x80）／android（fallback）／unavailable／unknown"
                         }
                       }
                     }

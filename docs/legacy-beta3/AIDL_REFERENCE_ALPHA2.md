@@ -362,7 +362,7 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 56 | `CHEST_SQUAT` | 蹲下 | 未用過 |
 | 64 | `CHEST_POWER_SAVE` | 省電模式 | 未用過 |
 | 72 | *(沒有對應常數名)* | PIR 感應器開關 | ⚠️ **未在這台機實測撞中過**——`chest_setPirSensorEnabled()` 用著這個 cmd 值，但兩份提供了的 logcat 裡面，胸口收到的 cmd 只見過 `-109`/`-111`/`-115`，從未見過 `72`。送出去之後要看 logcat／`onListenSerialPortRcvData` 的 ack 幀才知道機身有沒有反應，在實測撞中之前當「未證實的假設」看待 |
-| -128 | `CHEST_SEND_POWER` | 電量回報（接收方向） | 未用過 |
+| -128 | `CHEST_SEND_POWER` | 電量回報（接收方向） | ✅ 已用——胸板每 ~6.2s 主動上報；`param[1]`=電量 0-100，`param[2]`=充電 flag（1=充電中）。Android BatteryManager 喺 Alpha2 係 placeholder，見 DeviceStatus |
 | -127 | `CHES_SEND_OBSTACLE` | 障礙物／聲納（接收方向）| ⚠️ 見下面「聲納讀數不走這條路」段落——理論上是聲納 raw 幀的 cmd byte，但實測聲納讀數根本不會經這個 AIDL rcv callback 送到，真正生效的路徑是獨立 broadcast `SONAR_DISTANCE_ACTION`（見第 7 節） |
 | -126 | `CHES_SEND_ANGLEINFO` | 角度回報（接收方向） | 未用過 |
 | -125 | `CHES_SEND_SHUTDWON` | 關機通知（接收方向） | 未用過 |

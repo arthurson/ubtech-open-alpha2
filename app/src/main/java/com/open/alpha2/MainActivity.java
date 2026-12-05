@@ -868,17 +868,30 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         if (frame == null || frame.length == 0) return;
         byte[] payload = stripSerialFrame(frame);
         if (payload == null) payload = frame;
-        // 心跳靜音 - cmd 0x8B(-117, ~1Hz telemetry) 同 0x8D(-115, 5s
+        int plen = payload.length;
+        // CHEST_SEND_POWER (cmd 0x80) = 胸板每 ~6.2s 主動上報嘅真電量：
+        //   F8 8F 0A 00 00 80 | 01 <percent> <charging> | SUM ED
+        // stripSerialFrame() 之後 payload = [0x80, param0, param1, param2]；
+        // param1 = 電量 0-100，param2 = 充電 flag。Android BatteryManager 喺
+        // Alpha2 係 present=false placeholder，見 DeviceStatus.onChestPower()。
+        if (plen >= 4 && payload[0] == (byte) 0x80 && deviceStatus != null) {
+            try {
+                deviceStatus.onChestPower(payload[2] & 0xFF, payload[3] != 0);
+            } catch (Throwable t) {
+                Log.w(TAG, "onChestPower failed", t);
+            }
+        }
+        // 週期 telemetry 靜音 - 0x80 battery、0x8B(-117, ~1Hz) 同 0x8D(-115, 5s
         // heartbeat) 不再 publish chest_rcv 上 WebSocket (Event Log 刷屏, 見
-        // logcat 定量: 5 分鐘 361 幀幾乎全部是這兩種)。其他 cmd (UUID 回覆 0x37、
-        // PIR 0x93 等) 照舊發布; -109 PIR 採集/轉發邏輯在下面完全不動。
+        // logcat 定量: 5 分鐘 361 幀幾乎全部是這兩種)。0x80 已經轉做 DeviceStatus
+        // 嘅 battery 事件（只喺值變時 publish），唔使每 6 秒洗版。其他 cmd (UUID
+        // 回覆 0x37、PIR 0x93 等) 照舊發布; -109 PIR 採集/轉發邏輯在下面完全不動。
         // logcat 的 DirectSerialPort RX hex 照樣保留, 要看 raw 幀去那裡看。
-        boolean noisyHeartbeat = payload.length >= 1
-                && (payload[0] == (byte) 0x8B || payload[0] == (byte) 0x8D);
-        if (!noisyHeartbeat) {
+        boolean periodicTelemetry = plen >= 1
+                && (payload[0] == (byte) 0x80 || payload[0] == (byte) 0x8B || payload[0] == (byte) 0x8D);
+        if (!periodicTelemetry) {
             EventBus.get().publish("chest_rcv", "{\"hex\":\"" + toHex(frame, frame.length) + "\"}");
         }
-        int plen = payload.length;
         handleChestObstacleFrame(payload, plen);
         // pure-direct: 心口 mute 鍵 (-111/0x91) 與 PIR (-109/0x93) 直接從串口幀來。
         // 舊路徑（CHEST_ACTION broadcast 由 alpha2services 轉發）已隨 APK 移除而消失，

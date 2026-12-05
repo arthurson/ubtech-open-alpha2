@@ -856,7 +856,8 @@ public final class ApiDispatcher {
         switch (path) {
             // 一次搜齊機器資料（lynx 年代 sys/* 七連發的 pure-direct 版，一個回包齊完，
             // 慢 query 各 1.5s 上限）。batteryFw 讀胸 cmd 57（V352 POWER_INFO；
-            // 冇回覆時 null，如實缺席）；電量/充電走 Android 系統廣播。micFw（原廠叫
+            // 冇回覆時 null，如實缺席）；電量/充電走胸板 0x80 CHEST_SEND_POWER
+            // （Android battery 只作 fallback，見 DeviceStatus）。micFw（原廠叫
             // 「MIC 固件」，其實係 ro.hardware.version）一齊帶埋——alpha2_10005 =
             // Lynx 5mic／alpha2_10002 = 舊款。
             case "discover": {
@@ -898,7 +899,8 @@ public final class ApiDispatcher {
                 sb.append("\"power\":{\"level\":").append(deviceStatus.getBatteryLevel()).append(",")
                         .append("\"scale\":").append(deviceStatus.getBatteryScale()).append(",")
                         .append("\"charging\":").append(deviceStatus.isBatteryCharging()).append(",")
-                        .append("\"status\":\"").append(MainActivity.jsonSafe(deviceStatus.getBatteryStatus())).append("\"},");
+                        .append("\"status\":\"").append(MainActivity.jsonSafe(deviceStatus.getBatteryStatus())).append("\",")
+                        .append("\"source\":\"").append(MainActivity.jsonSafe(deviceStatus.getBatterySource())).append("\"},");
                 sb.append("\"sensors\":{\"sonarCm\":").append(sensorState.getSonarDistanceCm()).append(",")
                         .append("\"sonarThresholdCm\":").append(sensorState.getSonarThreshold()).append(",")
                         .append("\"pir\":").append(sensorState.getPirTriggeredState()).append("},");

@@ -23,7 +23,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 裝置狀態直讀：WiFi／藍牙（標準 Android framework，不經機身服務）、
- * 電池 receiver（含低電量自動蹲下）+ battery/status、accelerometer set/get +
+ * 胸板 0x80 電量（Android battery fallback，含低電量自動蹲下）+ battery/status、
+ * accelerometer set/get +
  * SensorEventListener、handleApi status 健康聚合 (statusResponse)。
  * 低電量蹲下經傳入的同一個 ActionDirect；synchronized 鎖用自己
  * (調用方全部經同一個 instance，互斥等價；見 AudioCenter 同例)。
@@ -123,53 +124,103 @@ public final class DeviceStatus implements SensorEventListener {
         }
     }
 
+    // -- Battery/charging -----------------------------------------------------
+    //
+    // Alpha2 嘅真電量嚟自胸板 MCU，唔係 Android BatteryManager：實機
+    // `dumpsys battery` 係 present:false / level:100 / voltage:0（AOSP 冇 battery
+    // device 嘅 placeholder，見 docs/capabilities.md "Battery and charging"）。
+    // 胸板每 ~6.2s 主動上報 CHEST_SEND_POWER（cmd 0x80）：
+    //   F8 8F 0A 00 00 80 | 01 <percent> <charging> | SUM ED
+    // param[1] = 電量 0-100，param[2] = 充電 flag（Alpha2OpenSdk hardware.md 嘅
+    // 56% 放電樣本係 00；本機插電 99-100% 樣本係 01）。0x80 由
+    // MainActivity.onDirectChestFrame() 拆好後交落 onChestPower()。
+    //
+    // Android ACTION_BATTERY_CHANGED 只留作冇胸板數據時嘅 fallback（其他 hardware
+    // revision／測試環境），而且 present=false 時完全唔採用，避免將 placeholder
+    // 嘅 100% 當真電量 publish 出去。
     private BroadcastReceiver batteryReceiver;
+    private final Object batteryLock = new Object();
+    /** 收過至少一次胸板 0x80；之後 Android battery 唔可以覆蓋。 */
+    private volatile boolean chestPowerSeen = false;
+    private volatile String batterySource = "unknown";
     /** 低電量蹲下 latch：10% 播過一次後不再重複，直到充過電或回升過 12% 才重置。 */
     private boolean batteryLowSquatDone = false;
 
     private volatile int lastBatteryLevel = -1;
-    private volatile int lastBatteryScale = -1;
+    private volatile int lastBatteryScale = 100;
     private volatile boolean lastBatteryCharging = false;
     private volatile String lastBatteryStatus = "unknown";
 
     /**
-     * Battery/charging is NOT available through Alpha2RobotApi (see capabilities.md
-     * "Battery and charging") - the chest board does stream it on the serial link
-     * (CHEST_SEND_POWER), but the SDK never surfaces a getter for it. The documented,
-     * reliable path for an on-robot app is the standard Android battery intent instead.
-     * ACTION_BATTERY_CHANGED is a sticky broadcast, so this also fires immediately with
-     * the current state upon registration.
+     * 胸板 CHEST_SEND_POWER（cmd 0x80）上報。由 DirectSerial-* thread 呼叫。
+     * payload 係 MainActivity.stripSerialFrame() 拆出嚟嘅
+     * {@code [0x80, param0, param1, param2]}；param1=電量%，param2=充電 flag。
+     */
+    public void onChestPower(int percent, boolean charging) {
+        if (percent < 0 || percent > 100) return;
+        String status = percent >= 100 ? "full" : (charging ? "charging" : "discharging");
+        boolean changed;
+        synchronized (batteryLock) {
+            changed = !"chest".equals(batterySource)
+                    || lastBatteryLevel != percent || lastBatteryScale != 100
+                    || lastBatteryCharging != charging || !status.equals(lastBatteryStatus);
+            chestPowerSeen = true;
+            batterySource = "chest";
+            lastBatteryLevel = percent;
+            lastBatteryScale = 100;
+            lastBatteryCharging = charging;
+            lastBatteryStatus = status;
+        }
+        if (changed) {
+            Log.i(TAG, "chest power " + percent + "% charging=" + charging + " (source=chest)");
+            publishBatteryEvent();
+        }
+        // 用戶要求：電量跌到 10%（且不在充電）自動蹲下一次。每次上報都行（latch
+        // 防重複；正在充電/回升過 12% 重置），唔靠「數值有變」先 reset。
+        maybeLowBatterySquat(percent, charging);
+    }
+
+    /**
+     * Android battery intent fallback。ACTION_BATTERY_CHANGED 係 sticky broadcast，
+     * 註冊即刻有一次。Alpha2 上 present=false，唔可以當真；胸板 0x80 一到就以佢為準。
      */
     public void registerBatteryReceiver() {
         batteryReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
+                if (chestPowerSeen) return; // 胸板 0x80 已經有真數據
+                boolean present = intent.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false);
                 int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
                 int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+                if (!present || level < 0 || scale <= 0) {
+                    // 冇 battery device：保持 unknown，等胸板 0x80。唔好將 AOSP
+                    // placeholder（level=100/scale=100）publish 出去。
+                    synchronized (batteryLock) {
+                        if (!chestPowerSeen) {
+                            batterySource = "unavailable";
+                            lastBatteryLevel = -1;
+                            lastBatteryScale = 100;
+                            lastBatteryCharging = false;
+                            lastBatteryStatus = "unknown";
+                        }
+                    }
+                    return;
+                }
                 int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
                 int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
-                lastBatteryLevel = level;
-                lastBatteryScale = scale;
-                lastBatteryCharging = (status == BatteryManager.BATTERY_STATUS_CHARGING) || plugged != 0;
-                lastBatteryStatus = batteryStatusName(status);
-                EventBus.get().publish("battery", "{\"level\":" + level + ",\"scale\":" + scale
-                        + ",\"charging\":" + lastBatteryCharging + ",\"status\":\"" + lastBatteryStatus + "\"}");
-                // 用戶要求：電量跌到 10%（且不在充電）自動蹲下一次。ACTION_BATTERY_CHANGED
-                // 是 sticky broadcast，註冊即刻有一次，latch 防重複；正在充電/回升過 12% 重置。
-                int pct = (level >= 0 && scale > 0) ? (level * 100 / scale) : -1;
-                if (lastBatteryCharging || pct > 12) {
-                    batteryLowSquatDone = false;
-                } else if (pct >= 0 && pct <= 10 && !batteryLowSquatDone) {
-                    batteryLowSquatDone = true;
-                    new Thread(new Runnable() {
-                        @Override public void run() {
-                            if (actionDirect.playActionDirect(ActionDirect.STOP_RECOVERY_ACTION_ID)
-                                    != UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED) {
-                                Log.w(TAG, "low-battery squat not started: " + ubxPlayer.lastError());
-                            }
-                        }
-                    }, "LowBatterySquat").start();
+                boolean charging;
+                synchronized (batteryLock) {
+                    if (chestPowerSeen) return; // race: 0x80 喺上面檢查之後到咗
+                    batterySource = "android";
+                    lastBatteryLevel = level;
+                    lastBatteryScale = scale;
+                    lastBatteryCharging = (status == BatteryManager.BATTERY_STATUS_CHARGING) || plugged != 0;
+                    lastBatteryStatus = batteryStatusName(status);
+                    charging = lastBatteryCharging;
                 }
+                publishBatteryEvent();
+                int pct = level * 100 / scale;
+                maybeLowBatterySquat(pct, charging);
             }
         };
         appContext.registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -195,15 +246,61 @@ public final class DeviceStatus implements SensorEventListener {
         }
     }
 
-    // -- Battery/charging: NOT in Alpha2RobotApi (see capabilities.md); read via
-    // the standard Android BatteryManager broadcast this Activity already listens
-    // for and caches. ------------------------------------------------------------
+    private void publishBatteryEvent() {
+        int level;
+        int scale;
+        boolean charging;
+        String status;
+        String source;
+        synchronized (batteryLock) {
+            level = lastBatteryLevel;
+            scale = lastBatteryScale;
+            charging = lastBatteryCharging;
+            status = lastBatteryStatus;
+            source = batterySource;
+        }
+        EventBus.get().publish("battery", "{\"level\":" + level + ",\"scale\":" + scale
+                + ",\"charging\":" + charging + ",\"status\":\"" + status + "\""
+                + ",\"source\":\"" + source + "\"}");
+    }
+
+    /** 10% 以下（且不在充電）自動蹲下；latch 防重複，充電或回升過 12% 重置。 */
+    private synchronized void maybeLowBatterySquat(int pct, boolean charging) {
+        if (charging || pct > 12) {
+            batteryLowSquatDone = false;
+        } else if (pct >= 0 && pct <= 10 && !batteryLowSquatDone) {
+            batteryLowSquatDone = true;
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    if (actionDirect.playActionDirect(ActionDirect.STOP_RECOVERY_ACTION_ID)
+                            != UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED) {
+                        Log.w(TAG, "low-battery squat not started: " + ubxPlayer.lastError());
+                    }
+                }
+            }, "LowBatterySquat").start();
+        }
+    }
+
+    /** /api/battery/status：胸板 0x80 為主，Android battery 只係 fallback。 */
     public HttpServer.ApiResponse batteryStatus() {
+        int level;
+        int scale;
+        boolean charging;
+        String status;
+        String source;
+        synchronized (batteryLock) {
+            level = lastBatteryLevel;
+            scale = lastBatteryScale;
+            charging = lastBatteryCharging;
+            status = lastBatteryStatus;
+            source = batterySource;
+        }
         return HttpServer.ApiResponse.ok("{\"ok\":true,"
-                + "\"level\":" + lastBatteryLevel + ","
-                + "\"scale\":" + lastBatteryScale + ","
-                + "\"charging\":" + lastBatteryCharging + ","
-                + "\"status\":\"" + lastBatteryStatus + "\"}");
+                + "\"level\":" + level + ","
+                + "\"scale\":" + scale + ","
+                + "\"charging\":" + charging + ","
+                + "\"status\":\"" + status + "\","
+                + "\"source\":\"" + source + "\"}");
     }
 
     /** system/status power 段用 (原直接讀 MainActivity field)。 */
@@ -214,6 +311,8 @@ public final class DeviceStatus implements SensorEventListener {
     public boolean isBatteryCharging() { return lastBatteryCharging; }
     /** system/status power 段用 (原直接讀 MainActivity field)。 */
     public String getBatteryStatus() { return lastBatteryStatus; }
+    /** 電量來源：chest（胸板 0x80）／android（fallback）／unavailable／unknown。 */
+    public String getBatterySource() { return batterySource; }
 
     // -- Accelerometer (IMU): standard Android SensorManager, NOT the UBTECH AIDL SDK -
     // see docs/capabilities.md "IMU / accelerometer" in the Alpha2OpenSdk repo and the

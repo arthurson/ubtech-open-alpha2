@@ -530,7 +530,7 @@ const Alpha2Api = (function() {
 
   // ── core ──────────────────────────────────────────────
   function batteryStatus(params) {
-    // 查詢電池狀態 (BatteryManager broadcast 緩存)
+    // 查詢電池狀態 (胸板 CHEST_SEND_POWER 0x80；Android BatteryManager 只作 fallback)
     return api('battery/status', params);
   }
 

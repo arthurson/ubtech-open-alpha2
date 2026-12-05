@@ -118,7 +118,7 @@ components:
         - name: battery
           payload:
             type: battery
-            data: { level: 80, scale: 100, charging: false, status: "discharging" }
+            data: { level: 80, scale: 100, charging: false, status: "discharging", source: "chest" }
             ts: 1725710000000
         - name: sonar
           payload:

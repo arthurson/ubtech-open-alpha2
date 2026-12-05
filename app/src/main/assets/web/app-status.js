@@ -19,8 +19,14 @@ function switchTab(tabId) {
 
 function refreshDeviceInfo() {
   return Alpha2Api.batteryStatus().then(function (battery) {
+    // 胸板 0x80 未到之前 level=-1（Android BatteryManager 喺 Alpha2 係
+    // present=false placeholder，見後端 DeviceStatus）——顯示 "—" 唔好顯示 -1。
+    // 只顯示百分比（9X%）；電量狀態（full/charging/discharging）唔顯示。
+    const pct = (battery.level != null && battery.level >= 0)
+      ? (battery.scale != null && battery.scale > 0 ? Math.round(battery.level * 100 / battery.scale) : battery.level)
+      : null;
     document.getElementById("batteryOut").textContent = battery.ok
-      ? (battery.level + "/" + battery.scale + " " + (battery.charging ? t("battery_charging") : "") + " (" + battery.status + ")")
+      ? ((pct != null ? pct + "%" : "—") + (battery.charging ? " " + t("battery_charging") : ""))
       : t("status_read_failed");
 
     return Alpha2Api.btStatus();
