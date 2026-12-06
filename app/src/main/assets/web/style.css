@@ -753,6 +753,7 @@ button.eq-preset-sq.selected {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px 12px;
+  text-align: center;
 }
 
 .device-label {
@@ -764,6 +765,9 @@ button.eq-preset-sq.selected {
 .device-value {
   font-size: 14px;
   font-weight: 600;
+}
+.device-value.device-warn {
+  color: #dc2626;
 }
 .device-value button {
   font-size: 12px;

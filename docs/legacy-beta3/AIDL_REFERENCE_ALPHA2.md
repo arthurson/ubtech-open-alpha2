@@ -345,6 +345,7 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 20 | `CHES_CMD_WIFISTATUS` | WiFi 狀態 | 未用過 |
 | 21 | `CHES_CMD_ACTION` | 動作 | 未用過 |
 | 22 | `CHES_CMD_BTSTATUS` | 藍牙狀態 | 未用過 |
+| 23 | *(沒有對應常數名，0x17)* | 讀舵機實際角度（PC 工具「讀角度 6」） | ✅ 已用——`UbxApi`／`ChestQuery` 逐顆讀回；0x17 純讀唔寫回 |
 | 25 | `CHES_CMD_MOTOR_POWER` | 馬達電源 | 未用過 |
 | 26 | `CHES_CMD_SAVE_ALARM` | 儲存鬧鐘 | 未用過 |
 | 27 | `CHES_CMD_END_ALARM` | 結束鬧鐘 | 未用過 |
@@ -354,12 +355,13 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 48 | `CHES_CMD_START_UPDATE` | 開始韌體更新 | 未用過（危險，勿亂試） |
 | 49 | `CHES_CMD_UPDATE_PAGE` | 更新分頁 | 未用過（危險） |
 | 50 | `CHES_CMD_UPDATE_END` | 更新結束 | 未用過（危險） |
-| 51 | `CHEST_READ_VERSION` | 讀取版本 | 未用過 |
+| 51 | `CHEST_READ_VERSION` | 讀取版本 | ✅ 已用——`/api/chest/version` 經 ttyS1 直發；回覆 ASCII（實測 `ALPHA2Q-CHEST-A-V352-PATCHED`），App publish `chest_fw` |
 | 52 | `CHEST_SET_ALL_ANGLE` | 全部 20 顆伺服角度 | ✅ 已用——`chest_SendFreeAngle(int[20], time)`，payload = `[20 個 angle byte, time(2 bytes)]` |
 | 53 | `CHEST_CHANGE_PLAY` | 切換播放 | 未用過 |
 | 54 | `CHEST_WRITE_SID_EEPROM` | 寫伺服 ID EEPROM | 未用過（危險，會改伺服硬體 ID） |
 | 55 | `CHEST_READ_SID_EEPROM` | 讀伺服 ID EEPROM | 未用過 |
 | 56 | `CHEST_SQUAT` | 蹲下 | 未用過 |
+| 57 | `CHEST_POWER_INFO` | 電池資訊／版本（V352 POWER_INFO） | ✅ 已用——`/api/battery/version` 發 `[3]` 查版本；回覆 payload `[57,00,03,"V1.5"]`，App publish `battery_fw` |
 | 64 | `CHEST_POWER_SAVE` | 省電模式 | 未用過 |
 | 72 | *(沒有對應常數名)* | PIR 感應器開關 | ⚠️ **未在這台機實測撞中過**——`chest_setPirSensorEnabled()` 用著這個 cmd 值，但兩份提供了的 logcat 裡面，胸口收到的 cmd 只見過 `-109`/`-111`/`-115`，從未見過 `72`。送出去之後要看 logcat／`onListenSerialPortRcvData` 的 ack 幀才知道機身有沒有反應，在實測撞中之前當「未證實的假設」看待 |
 | -128 | `CHEST_SEND_POWER` | 電量回報（接收方向） | ✅ 已用——胸板每 ~6.2s 主動上報；`param[1]`=電量 0-100，`param[2]`=充電 flag（1=充電中）。Android BatteryManager 喺 Alpha2 係 placeholder，見 DeviceStatus |
@@ -368,8 +370,9 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | -125 | `CHES_SEND_SHUTDWON` | 關機通知（接收方向） | 未用過 |
 | -121 | `CHES_SEND_ALARM` | 鬧鐘通知（接收方向） | 未用過 |
 | -119 | `CHEST_TOUCH_BOARD` | 觸摸板（接收方向） | 未用過 |
-| -118 | `CHES_DC_STATE` | 直流電狀態（接收方向） | 未用過 |
-| -115 | *(沒有對應常數名)* | *(未知，實測見過)* | ⚠️ logcat 見過胸口 broadcast 收到這個值，但 `StaticValue` 沒有對應常數名，用途未反查 |
+| -118 | `CHES_DC_STATE` | 直流電狀態（接收方向） | ✅ 已實測——cmd 1 START 之後回 `f8 8f 08 00 00 8a 01 93 ed`（param[0]=1 插電中） |
+| -117 | *(沒有對應常數名)* | 聲納距離 telemetry（接收方向） | ✅ 已實測——sonar 開啟後 ~1Hz：`f8 8f 0a 00 00 8b ea 04 7d 00 ed`；`EA 04` = 1258 mm（little-endian），第三個 param 未解；sonar 關閉即停。官方 `StaticValue` 冇呢個名 |
+| -115 | *(沒有對應常數名)* | 胸板回報過熱警示（接收方向；量度對象未證實，多數係電池／充電溫度） | ✅ 已實測——~5s 一幀 `f8 8f 08 00 00 8d 02 97 ed`；官方 AlphaMainSeviceImpl log 顯示 `!!! tempBeyondParam 2` 之後 `ches cmd = -115`，即 param[0]=2 係溫度警示值。`StaticValue` 將 `CHES_SEND_TEMPBEYOND` 標做 -110，同實機 -115 唔一致，以實測為準。0x8D 由胸板 MCU 經 ttyS1 發出，唔係 Android BatteryManager；實際量度電池定胸板 PCB 未有 schematic 證實。App 收到後記錄做 `DeviceStatus.tempBeyond`，經 `/api/battery/status`／`/api/system/discover` 嘅 power 段同 WS `battery` event 對外；30 秒無新 frame 自動回落 0 |
 | -111 | *(沒有對應常數名，0x91)* | 心口 mute 鍵按下 | ✅ **已在真機確認會實際觸發**（logcat 見到 `ches cmd = -111`，raw wire frame `f8 8f 08 00 00 91 01 9a ed` / `f8 8f 08 00 00 91 00 99 ed`）。這個不是經 `IAlpha2SerialPortService` 的 AIDL rcv callback 收到，是經 `CHEST_ACTION`（`"com.ubtechinc.services.chest"`）這個普通 broadcast 的 `"value"` extra（`byte[]`）裡面找到，詳見第 7 節 |
 | -110 | `CHES_SEND_TEMPBEYOND` | 過熱通知（接收方向） | 未用過 |
 | -109 | *(沒有對應常數名，0x93)* | PIR 感應器觸發（"PIR HUMON DETECT"） | ✅ **已在真機確認會觸發**（同上，經 `CHEST_ACTION` broadcast 的 `"value"` extra 讀到，不經 AIDL rcv callback）。詳見第 7 節 |

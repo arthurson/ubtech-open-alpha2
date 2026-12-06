@@ -64,8 +64,10 @@ components:
               - asr_result
               - authorize
               - battery
+              - battery_fw
               - bt_connection
               - chest_broadcast_debug
+              - chest_fw
               - chest_mute_key
               - chest_rcv
               - chest_upgrade_done
@@ -118,8 +120,16 @@ components:
         - name: battery
           payload:
             type: battery
-            data: { level: 80, scale: 100, charging: false, status: "discharging", source: "chest" }
+            data: { level: 80, scale: 100, charging: false, status: "discharging", tempBeyond: 0, source: "chest" }
             ts: 1725710000000
+        - name: chest_fw
+          payload:
+            type: chest_fw
+            data: { version: "ALPHA2Q-CHEST-A-V352-PATCHED" }
+        - name: battery_fw
+          payload:
+            type: battery_fw
+            data: { version: "V1.5" }
         - name: sonar
           payload:
             type: sonar_obstacle

@@ -321,6 +321,7 @@ public class CameraController {
      * (must NOT be the main thread) until the camera has either started or failed.
      */
     public StartResult start(long timeoutMs) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         if (camera != null) {
             return StartResult.ok();
         }

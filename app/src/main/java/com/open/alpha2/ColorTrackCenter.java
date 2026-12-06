@@ -234,6 +234,9 @@ public final class ColorTrackCenter {
 
     /** 啟動追蹤：先確保相機開流，再訂閱抽樣。HTTP worker 線程調用（會 block 開相機）。 */
     public synchronized HttpServer.ApiResponse start(Map<String, String> query) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isLocked()) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"low battery motion lock\"}");
+        }
         applyConfigFromQuery(query);
         CameraController.StartResult sr = cameraController.start(8000);
         if (sr.error != null) {

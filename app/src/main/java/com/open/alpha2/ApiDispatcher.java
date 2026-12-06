@@ -900,6 +900,7 @@ public final class ApiDispatcher {
                         .append("\"scale\":").append(deviceStatus.getBatteryScale()).append(",")
                         .append("\"charging\":").append(deviceStatus.isBatteryCharging()).append(",")
                         .append("\"status\":\"").append(MainActivity.jsonSafe(deviceStatus.getBatteryStatus())).append("\",")
+                        .append("\"tempBeyond\":").append(deviceStatus.getTempBeyond()).append(",")
                         .append("\"source\":\"").append(MainActivity.jsonSafe(deviceStatus.getBatterySource())).append("\"},");
                 sb.append("\"sensors\":{\"sonarCm\":").append(sensorState.getSonarDistanceCm()).append(",")
                         .append("\"sonarThresholdCm\":").append(sensorState.getSonarThreshold()).append(",")

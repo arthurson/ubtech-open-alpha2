@@ -57,6 +57,7 @@ public final class DirectHeadController {
      * payload = [0xFF, 0xFF, bright, upHi, upLo, downHi, downLo, runHi, runLo]。
      */
     public boolean setEarLed2Mic(int bright, int upMs, int downMs, int runMs) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         DeveloperPacketData p = new DeveloperPacketData(9);
         p.putByte((byte) 0xFF);
         p.putByte((byte) 0xFF);
@@ -74,6 +75,7 @@ public final class DirectHeadController {
      * payload = [0xFF, 0xFF, bright, color, upHi, upLo, downHi, downLo, runHi, runLo]。
      */
     public boolean setEyeLed2Mic(int color, int bright, int upMs, int downMs, int runMs) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         DeveloperPacketData p = new DeveloperPacketData(10);
         p.putByte((byte) 0xFF);
         p.putByte((byte) 0xFF);
@@ -104,6 +106,7 @@ public final class DirectHeadController {
 
     /** 原始幀透傳（debug/serial/send 用）。pure-direct 下取代 robot.header_sendRawData。 */
     public boolean sendRaw(byte[] rawFrame) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         if (rawFrame == null || rawFrame.length == 0) return false;
         return port.sendRaw(rawFrame);
     }

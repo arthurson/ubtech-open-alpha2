@@ -533,6 +533,7 @@ public final class VoskController {
      * 結果經 asr_partial（即時）／asr_result（成句，沿用舊管線：氣泡＋語意配對＋TTS）。
      */
     public synchronized String startListening() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
         if (state == State.LISTENING) return null;
         return startListeningLocked();
     }

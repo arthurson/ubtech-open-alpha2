@@ -132,6 +132,7 @@ public class AudioPlaybackController {
      *  call repeatedly - a no-op if already playing. Blocks the calling thread (must
      *  NOT be the main thread) until playback has either started or failed. */
     public StartResult start(long timeoutMs) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         if (audioTrack != null) {
             return StartResult.ok();
         }
@@ -519,6 +520,7 @@ public class AudioPlaybackController {
      * continuous refeeding.
      */
     public StartResult playTestTone(long timeoutMs) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         final CountDownLatch latch = new CountDownLatch(1);
         final AtomicReference<String> error = new AtomicReference<>();
         startThreadIfNeeded();

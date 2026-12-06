@@ -202,6 +202,9 @@ public final class ObjectTrackCenter {
     }
 
     public synchronized HttpServer.ApiResponse start(Map<String, String> query) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isLocked()) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"low battery motion lock\"}");
+        }
         applyConfigFromQuery(query);
         if (pendingBox == null) {
             // 冇框＝以畫面正中做目標（將物件對正鏡頭再開）。

@@ -51,6 +51,7 @@ public final class RingtoneCenter {
      * setAudioStreamType(STREAM_MUSIC) instead, which does follow the stream we set.
      */
     public void playStopCue() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
         if (!stopCueLookupDone) {
             stopCueUri = findRingtoneByTitle(STOP_CUE_RINGTONE_TITLE);
             stopCueLookupDone = true;
@@ -71,6 +72,7 @@ public final class RingtoneCenter {
      * name a specific built-in system sound across devices/Android versions.
      */
     public void playShutterCue() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
         if (!shutterCueLookupDone) {
             shutterCueUri = findRingtoneByTitle(SHUTTER_CUE_RINGTONE_TITLE);
             shutterCueLookupDone = true;
@@ -87,6 +89,7 @@ public final class RingtoneCenter {
      *  playStopCue()'s javadoc for why title lookup + STREAM_MUSIC via playRingtoneUri()
      *  instead of a plain Ringtone.play()). */
     public void playPirAlertCue() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
         if (!pirAlertLookupDone) {
             pirAlertUri = findRingtoneByTitle(PIR_ALERT_RINGTONE_TITLE);
             pirAlertLookupDone = true;
@@ -108,6 +111,7 @@ public final class RingtoneCenter {
      *  to completion. No-ops silently if uri is null (title lookup found nothing on this
      *  device). */
     public synchronized void playRingtoneUri(android.net.Uri uri) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
         stopRingtonePlaybackLocked();
         if (uri == null) {
             return;
@@ -295,6 +299,7 @@ public final class RingtoneCenter {
     /** GamepadCenter 分表鈴聲共用：type phone／notification 分表搵，
      *  null／其他即全表搵（舊式 ring: 相容）。搵唔到回 false。任意線程可調。 */
     public synchronized boolean playRingtoneNow(String type, String title) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
         if (title == null || title.trim().isEmpty()) return false;
         int rmType;
         if ("phone".equals(type)) {
@@ -319,6 +324,7 @@ public final class RingtoneCenter {
     /** GamepadCenter 映射共用：播系統預設電話鈴聲（TYPE_RINGTONE default；
      *  無即 false）。任意線程可調。 */
     public synchronized boolean playDefaultPhoneRingtoneNow() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
         try {
             android.net.Uri uri = android.media.RingtoneManager.getDefaultUri(
                     android.media.RingtoneManager.TYPE_RINGTONE);
@@ -334,6 +340,7 @@ public final class RingtoneCenter {
     /** GamepadCenter ring_random 共用：隨機播一首系統鈴聲（TYPE_RINGTONE 表；
      *  無聲回 false）。任意線程可調。 */
     public synchronized boolean playRandomRingtoneNow() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
         try {
             android.media.RingtoneManager manager =
                     getCachedRingtoneManager(android.media.RingtoneManager.TYPE_RINGTONE);

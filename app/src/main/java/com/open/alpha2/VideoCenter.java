@@ -131,6 +131,7 @@ public final class VideoCenter {
 
     /** 開始錄影（query 暫無參數，留 dispatcher 一致性）。有聲優先，搶唔到咪自動轉純畫面。 */
     public synchronized HttpServer.ApiResponse start(Map<String, String> query) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return HttpServer.ApiResponse.error("low battery power lock"); // 低電量鎖
         if (recording) {
             return HttpServer.ApiResponse.error("already recording: " + outPath);
         }

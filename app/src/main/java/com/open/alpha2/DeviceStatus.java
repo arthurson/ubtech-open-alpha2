@@ -12,6 +12,7 @@ import android.hardware.SensorManager;
 import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.text.format.Formatter;
 import android.util.Log;
 
@@ -143,13 +144,55 @@ public final class DeviceStatus implements SensorEventListener {
     /** 收過至少一次胸板 0x80；之後 Android battery 唔可以覆蓋。 */
     private volatile boolean chestPowerSeen = false;
     private volatile String batterySource = "unknown";
-    /** 低電量蹲下 latch：10% 播過一次後不再重複，直到充過電或回升過 12% 才重置。 */
-    private boolean batteryLowSquatDone = false;
+    /**
+     * 低電量兩級鎖（電量來自胸板 0x80，每 ~6s 一次）：
+     * <ul>
+     * <li>第一級「運動鎖」：電量 ≤ {@link #LOW_BATT_LOCK_PCT}% 且未充電 → 蹲低，並停晒所有會郁舵機嘅
+     *     上層邏輯（追蹤、行路 follower、行路、policy…）；開始充電或電量 &gt;
+     *     {@link #LOW_BATT_RELEASE_PCT}% 先解鎖。</li>
+     * <li>第二級「全停鎖」：電量 &lt; {@link #FULL_LOCK_PCT}% 且未充電 → 再停 LED／TTS／音頻
+     *     (speaker)／鏡頭／mic／小智；開始充電或電量 &gt; {@link #FULL_RELEASE_PCT}% 解鎖。</li>
+     * </ul>
+     * 舵機層攔截見 MotionLock／DirectChestController／UbxPlayer。
+     */
+    static final int LOW_BATT_LOCK_PCT = 10;
+    static final int LOW_BATT_RELEASE_PCT = 15;
+    static final int FULL_LOCK_PCT = 5;
+    static final int FULL_RELEASE_PCT = 10;
+    /** 低電量蹲低用「蹲下」（1514366181328，蹲低唔企返起身）。 */
+    static final String LOW_BATT_SQUAT_ACTION_ID = "1514366181328";
+    private boolean batteryLowLocked = false;
+    private boolean batteryFullLocked = false;
+    /** 蹲下動作已成功啟動（失敗就喺下一次胸板上報 ~6s 重試，鎖住期間一直試到成功）。 */
+    private volatile boolean lowBattSquatStarted = false;
+    private final java.util.concurrent.atomic.AtomicBoolean lowBattSquatBusy =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /** MainActivity 注入：鎖定時停各個 Center（DeviceStatus 唔直接認識佢哋）。喺 worker 線程呼叫。 */
+    public interface LowBatteryHooks {
+        /** 第一級：停追蹤／行路 follower／行路／policy 等會郁舵機嘅上層邏輯。 */
+        void onMotionLock();
+        /** 第二級（全停鎖已生效、LED 閘暫時繞過）：熄 LED。 */
+        void onFullLockLedOff();
+        /** 第二級：停 TTS／音頻／鏡頭／mic／小智。 */
+        void onFullLockStop();
+    }
+
+    private volatile LowBatteryHooks lowBatteryHooks;
+
+    public void setLowBatteryHooks(LowBatteryHooks hooks) {
+        lowBatteryHooks = hooks;
+    }
 
     private volatile int lastBatteryLevel = -1;
     private volatile int lastBatteryScale = 100;
     private volatile boolean lastBatteryCharging = false;
     private volatile String lastBatteryStatus = "unknown";
+
+    /** 胸板 0x8D 過熱警示：level + 最後收到時間；30 秒無新 frame 當回落正常。 */
+    private static final long TEMP_BEYOND_TIMEOUT_MS = 30000L;
+    private volatile int chestTempBeyondLevel = 0;
+    private volatile long chestTempBeyondAtMs = 0;
 
     /**
      * 胸板 CHEST_SEND_POWER（cmd 0x80）上報。由 DirectSerial-* thread 呼叫。
@@ -175,9 +218,56 @@ public final class DeviceStatus implements SensorEventListener {
             Log.i(TAG, "chest power " + percent + "% charging=" + charging + " (source=chest)");
             publishBatteryEvent();
         }
-        // 用戶要求：電量跌到 10%（且不在充電）自動蹲下一次。每次上報都行（latch
-        // 防重複；正在充電/回升過 12% 重置），唔靠「數值有變」先 reset。
+        // 用戶要求：電量 ≤10%（且不在充電）蹲低並停晒會郁舵機嘅邏輯，充電或 >15% 解鎖；
+        // <5% 再停 LED／TTS／音頻／鏡頭，充電或 >10% 解鎖。每次上報（~6s）都行，唔靠「數值有變」。
         maybeLowBatterySquat(percent, charging);
+    }
+
+    /**
+     * 胸板 0x8D 過熱警示（~5s 一幀，param[0] = level，實測 2）。
+     * 只喺 level 變先 publish battery event；30 秒無新 frame 自動回落 0。
+     */
+    public void onChestTempBeyond(int level) {
+        if (level < 0) return;
+        boolean changed;
+        synchronized (batteryLock) {
+            changed = chestTempBeyondLevel != level;
+            chestTempBeyondLevel = level;
+            chestTempBeyondAtMs = SystemClock.elapsedRealtime();
+        }
+        if (changed) {
+            Log.i(TAG, "chest temp beyond level=" + level);
+            publishBatteryEvent();
+        }
+        if (mainHandler != null) {
+            mainHandler.removeCallbacks(tempBeyondClearCheck);
+            mainHandler.postDelayed(tempBeyondClearCheck, TEMP_BEYOND_TIMEOUT_MS + 1000L);
+        }
+    }
+
+    /** 最後一幀 0x8D 之後 30 秒都冇再收到，就當溫度回落正常（0）。 */
+    private final Runnable tempBeyondClearCheck = new Runnable() {
+        @Override public void run() {
+            boolean changed = false;
+            synchronized (batteryLock) {
+                if (chestTempBeyondLevel != 0
+                        && SystemClock.elapsedRealtime() - chestTempBeyondAtMs > TEMP_BEYOND_TIMEOUT_MS) {
+                    chestTempBeyondLevel = 0;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                Log.i(TAG, "chest temp beyond cleared (no 0x8D for " + TEMP_BEYOND_TIMEOUT_MS + "ms)");
+                publishBatteryEvent();
+            }
+        }
+    };
+
+    /** 讀目前有效嘅過熱 level（0=正常；>0=警示）。必須喺 batteryLock 內呼叫。 */
+    private int currentTempBeyondLocked() {
+        if (chestTempBeyondLevel <= 0) return 0;
+        if (SystemClock.elapsedRealtime() - chestTempBeyondAtMs > TEMP_BEYOND_TIMEOUT_MS) return 0;
+        return chestTempBeyondLevel;
     }
 
     /**
@@ -252,33 +342,91 @@ public final class DeviceStatus implements SensorEventListener {
         boolean charging;
         String status;
         String source;
+        int tempBeyond;
         synchronized (batteryLock) {
             level = lastBatteryLevel;
             scale = lastBatteryScale;
             charging = lastBatteryCharging;
             status = lastBatteryStatus;
             source = batterySource;
+            tempBeyond = currentTempBeyondLocked();
         }
         EventBus.get().publish("battery", "{\"level\":" + level + ",\"scale\":" + scale
                 + ",\"charging\":" + charging + ",\"status\":\"" + status + "\""
+                + ",\"tempBeyond\":" + tempBeyond
                 + ",\"source\":\"" + source + "\"}");
     }
 
-    /** 10% 以下（且不在充電）自動蹲下；latch 防重複，充電或回升過 12% 重置。 */
+    /** 兩級低電量鎖狀態機；每次胸板上報都行。5%–10%／10%–15% 為遲滯區：保持原狀態。 */
     private synchronized void maybeLowBatterySquat(int pct, boolean charging) {
-        if (charging || pct > 12) {
-            batteryLowSquatDone = false;
-        } else if (pct >= 0 && pct <= 10 && !batteryLowSquatDone) {
-            batteryLowSquatDone = true;
-            new Thread(new Runnable() {
-                @Override public void run() {
-                    if (actionDirect.playActionDirect(ActionDirect.STOP_RECOVERY_ACTION_ID)
-                            != UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED) {
-                        Log.w(TAG, "low-battery squat not started: " + ubxPlayer.lastError());
-                    }
-                }
-            }, "LowBatterySquat").start();
+        // 第一級：運動鎖＋蹲低
+        if (batteryLowLocked) {
+            if (charging || pct > LOW_BATT_RELEASE_PCT) {
+                batteryLowLocked = false;
+                lowBattSquatStarted = false;
+                com.ubtechinc.alpha.hardware.MotionLock.unlock();
+                Log.i(TAG, "low-battery motion lock released (pct=" + pct + " charging=" + charging + ")");
+            } else if (!lowBattSquatStarted) {
+                startLowBatterySquat(false); // 上次未成功蹲低：重試
+            }
+        } else if (!charging && pct >= 0 && pct <= LOW_BATT_LOCK_PCT) {
+            batteryLowLocked = true;
+            lowBattSquatStarted = false;
+            com.ubtechinc.alpha.hardware.MotionLock.lock(LOW_BATT_SQUAT_ACTION_ID);
+            Log.w(TAG, "low-battery motion lock engaged (pct=" + pct + ")");
+            startLowBatterySquat(true);
         }
+        // 第二級：全停鎖
+        if (batteryFullLocked) {
+            if (charging || pct > FULL_RELEASE_PCT) {
+                batteryFullLocked = false;
+                com.ubtechinc.alpha.hardware.MotionLock.setFull(false);
+                Log.i(TAG, "low-battery full lock released (pct=" + pct + " charging=" + charging + ")");
+            }
+        } else if (!charging && pct >= 0 && pct < FULL_LOCK_PCT) {
+            batteryFullLocked = true;
+            com.ubtechinc.alpha.hardware.MotionLock.setFull(true);
+            Log.w(TAG, "low-battery full lock engaged (pct=" + pct + ")");
+            startFullLockStop();
+        }
+    }
+
+    private void startLowBatterySquat(final boolean runHooks) {
+        if (!lowBattSquatBusy.compareAndSet(false, true)) return;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    LowBatteryHooks h = lowBatteryHooks;
+                    if (runHooks && h != null) {
+                        try { h.onMotionLock(); } catch (Throwable t) { Log.w(TAG, "onMotionLock failed", t); }
+                    }
+                    // 先硬停當前動作／行路／policy task（鎖已生效，新幀都會被擋）。
+                    ubxPlayer.stop();
+                    if (actionDirect.playActionDirect(LOW_BATT_SQUAT_ACTION_ID)
+                            == UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED) {
+                        lowBattSquatStarted = true;
+                    } else {
+                        Log.w(TAG, "low-battery squat not started (will retry): " + ubxPlayer.lastError());
+                    }
+                } finally {
+                    lowBattSquatBusy.set(false);
+                }
+            }
+        }, "LowBatterySquat").start();
+    }
+
+    private void startFullLockStop() {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                LowBatteryHooks h = lowBatteryHooks;
+                if (h == null) return;
+                // 全停鎖已生效：熄燈呢步暫時繞過 LED 閘。
+                com.ubtechinc.alpha.hardware.MotionLock.enterFullBypass();
+                try { h.onFullLockLedOff(); } catch (Throwable t) { Log.w(TAG, "onFullLockLedOff failed", t); }
+                finally { com.ubtechinc.alpha.hardware.MotionLock.leaveFullBypass(); }
+                try { h.onFullLockStop(); } catch (Throwable t) { Log.w(TAG, "onFullLockStop failed", t); }
+            }
+        }, "LowBatteryFullStop").start();
     }
 
     /** /api/battery/status：胸板 0x80 為主，Android battery 只係 fallback。 */
@@ -288,18 +436,21 @@ public final class DeviceStatus implements SensorEventListener {
         boolean charging;
         String status;
         String source;
+        int tempBeyond;
         synchronized (batteryLock) {
             level = lastBatteryLevel;
             scale = lastBatteryScale;
             charging = lastBatteryCharging;
             status = lastBatteryStatus;
             source = batterySource;
+            tempBeyond = currentTempBeyondLocked();
         }
         return HttpServer.ApiResponse.ok("{\"ok\":true,"
                 + "\"level\":" + level + ","
                 + "\"scale\":" + scale + ","
                 + "\"charging\":" + charging + ","
                 + "\"status\":\"" + status + "\","
+                + "\"tempBeyond\":" + tempBeyond + ","
                 + "\"source\":\"" + source + "\"}");
     }
 
@@ -313,6 +464,10 @@ public final class DeviceStatus implements SensorEventListener {
     public String getBatteryStatus() { return lastBatteryStatus; }
     /** 電量來源：chest（胸板 0x80）／android（fallback）／unavailable／unknown。 */
     public String getBatterySource() { return batterySource; }
+    /** 胸板 0x8D 過熱警示 level（0=正常；>0=過熱）。 */
+    public int getTempBeyond() {
+        synchronized (batteryLock) { return currentTempBeyondLocked(); }
+    }
 
     // -- Accelerometer (IMU): standard Android SensorManager, NOT the UBTECH AIDL SDK -
     // see docs/capabilities.md "IMU / accelerometer" in the Alpha2OpenSdk repo and the

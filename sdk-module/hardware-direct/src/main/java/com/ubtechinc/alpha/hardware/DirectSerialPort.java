@@ -466,27 +466,29 @@ public final class DirectSerialPort {
         readerThread.start();
     }
 
-    private int heartbeatSuppressed = 0;
-    private long heartbeatLastLogMs = 0;
+    private int periodicSuppressed = 0;
+    private long periodicLastLogMs = 0;
 
-    /** 收幀 log：心跳（0x8B/0x8D）逐幀印會洗 logcat（實測 0x8D 洪水），呢度淨係
-     *  唔印，dispatch 照行（上唔上 WebSocket 由 MainActivity.onDirectChestFrame
-     *  決定，嗰邊一樣濾咗呢兩隻）。60 秒報一次數，等人知串口仲生勾勾。 */
+    /** 收幀 log：胸板週期 telemetry（0x8B 聲納 ~1Hz、0x8D 過熱 ~5s）逐幀印會洗
+     *  logcat，呢度淨係唔印，dispatch 照行（上唔上 WebSocket 由
+     *  MainActivity.onDirectChestFrame 決定，嗰邊一樣濾咗呢兩隻）。60 秒報一次
+     *  數，等人知串口仲生勾勾。 */
     private void logRxFrame(byte[] frame) {
-        if (isHeartbeat(frame)) {
-            heartbeatSuppressed++;
+        if (isPeriodicTelemetry(frame)) {
+            periodicSuppressed++;
             long now = System.currentTimeMillis();
-            if (now - heartbeatLastLogMs > 60000) {
-                heartbeatLastLogMs = now;
-                Log.d(TAG, "RX(" + openedPath + ") heartbeat 0x8B/0x8D suppressed x" + heartbeatSuppressed);
+            if (now - periodicLastLogMs > 60000) {
+                periodicLastLogMs = now;
+                Log.d(TAG, "RX(" + openedPath + ") periodic 0x8B/0x8D suppressed x" + periodicSuppressed);
             }
             return;
         }
         Log.d(TAG, "RX(" + openedPath + ") " + SerialFrameCodec.toHex(frame));
     }
 
-    /** 長式 F8 8F LEN SRC DST CMD…：SRC 05/00、DST 00、CMD 8B/8D 即心跳。 */
-    private static boolean isHeartbeat(byte[] frame) {
+    /** 長式 F8 8F LEN SRC DST CMD…：SRC 05/00、DST 00、CMD 8B（聲納距離）或
+     *  8D（過熱狀態）即週期 telemetry。 */
+    private static boolean isPeriodicTelemetry(byte[] frame) {
         if (frame == null || frame.length < 8) return false;
         if ((frame[0] & 0xFF) != 0xF8 || (frame[1] & 0xFF) != 0x8F) return false;
         int src = frame[3] & 0xFF;

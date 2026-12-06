@@ -660,6 +660,7 @@ public final class TtsCenter {
      * @return true = 已送去播放, false = Android TTS 未 ready (呼叫方要自己關燈)
      */
     public boolean speakAndroidTts(String text, java.util.Locale locale) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
         TextToSpeech tts = androidTts;
         if (tts == null || !androidTtsReady || text == null || text.isEmpty()) {
             Log.w(TAG, "speakAndroidTts: Android TTS not ready, drop: " + text);
@@ -739,6 +740,7 @@ public final class TtsCenter {
      *  明確帶咗 lang／voice（Blockly／curl）一律優先，唔受跟隨影響。
      *  pitch／rate（可 null）：null＝用 speech/tts_prosody 預設值。 */
     public String speakPanelTts(String text, String lang, String voice, Float pitch, Float rate) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
         if (androidTts == null || !androidTtsReady) {
             return "Android TTS not ready";
         }

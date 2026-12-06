@@ -30,6 +30,7 @@ public final class DirectLedController {
     // p3/p4 用全 mask（31/31，跟上面講嘅原 binder 行為；之前誤傳 color，
     // 搞到同一隻色比 LedCenter preset 暗一截）。
     public static boolean setHead5Mic(int color, int bright, int p5, int p6, int runTime, int mode) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         if (HardwareVersion.is2Mic()) {
             // 2-mic 耳燈冇 color/mode：官方 2-mic 分支只傳 bright + up/down/run。
             return setHead2Mic(color, bright, 31, 31, p5, p6, runTime);
@@ -41,6 +42,7 @@ public final class DirectLedController {
     }
 
     public static boolean setMouth(int runTime, int breathe, int off, int play, int mode) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         if (HardwareVersion.is2Mic()) {
             // 2-mic 冇嘴燈（官方 PlayMouthLedBlockData / XMPP mouth LED 都係 no-op）。
             return true;
@@ -53,6 +55,7 @@ public final class DirectLedController {
     }
 
     public static boolean setOff() {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         if (HardwareVersion.is2Mic()) {
             return setOff2Mic();
         }
@@ -146,6 +149,7 @@ public final class DirectLedController {
     }
 
     private static boolean callLedReflect(String method, Object[] args, String desc) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         synchronized (DRIVER_LOCK) {
             return callLedReflectLocked(method, args, desc);
         }
@@ -188,6 +192,7 @@ public final class DirectLedController {
     }
 
     public static boolean runBatch(java.util.List<LedOp> ops) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         synchronized (DRIVER_LOCK) {
             if (HardwareVersion.is2Mic()) {
                 return runBatch2Mic(ops);
@@ -263,6 +268,7 @@ public final class DirectLedController {
 
     /** 出面用：全局 OFF 之後補返個咀（之前呼吸緊先做）。自己開關一次。 */
     public static boolean restoreMouthAfterOff() {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         if (HardwareVersion.is2Mic()) return true; // 2-mic 冇嘴燈
         synchronized (DRIVER_LOCK) {
             try {
@@ -302,6 +308,7 @@ public final class DirectLedController {
     }
 
     private static boolean callLedReflectLocked(String method, Object[] args, String desc) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         try {
             if (!ensureInit()) return false;
             java.lang.reflect.Method m = methodFor(method);
@@ -340,6 +347,7 @@ public final class DirectLedController {
      * pure-direct 下 p3/p4 保持原值，行為不變。
      */
     public static boolean setHead5MicRaw(int p1, int p2, int p3, int p4, int p5, int p6, int p7, int p8) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         if (HardwareVersion.is2Mic()) {
             return setHead2Mic(p1, p2, p3, p4, p5, p6, p7);
         }
@@ -350,6 +358,7 @@ public final class DirectLedController {
     }
 
     public static boolean setEye5MicRaw(int p1, int p2, int p3, int p4, int p5, int p6, int p7, int p8) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         if (HardwareVersion.is2Mic()) {
             return setEye2Mic(p1, p2, p3, p4, p5, p6, p7);
         }
@@ -361,6 +370,7 @@ public final class DirectLedController {
 
     // 預設：與 MainActivity 的 translateColor 等價
     public static boolean headSolid(int color) {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         return setHead5Mic(color, 9, Integer.MAX_VALUE, 0, Integer.MAX_VALUE, 0);
     }
     public static boolean clear() { return setOff(); }
@@ -372,6 +382,7 @@ public final class DirectLedController {
      * 而家要成組熄先用 clear()/setOff()。
      */
     public static boolean stopHead5Mic() {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         if (HardwareVersion.is2Mic()) {
             return stopHead2Mic();
         }
@@ -380,6 +391,7 @@ public final class DirectLedController {
         return ok;
     }
     public static boolean stopEye5Mic() {
+        if (MotionLock.isFull()) return false; // 極低電量鎖
         if (HardwareVersion.is2Mic()) {
             return stopEye2Mic();
         }

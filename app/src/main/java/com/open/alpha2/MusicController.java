@@ -94,6 +94,7 @@ public class MusicController {
      *  path 必須是 SCAN_DIRS 裡面找到的其中一個檔案 (由 listTracks() 產生),
      *  不接受任意路徑, 避免經這個 API 讀到 SD 卡上其他不想給人讀的檔案。*/
     public String play(final String path) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
         if (path == null || path.isEmpty()) return "path is required";
         File f = new File(path);
         if (!isAllowedPath(f)) {
@@ -172,6 +173,7 @@ public class MusicController {
     }
 
     public String resume() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
         synchronized (lock) {
             if (player == null) return "no track loaded";
             playRequestedOnPrepare = true;

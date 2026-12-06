@@ -44,6 +44,9 @@ const I18N = {
   lang_switch_label:     { zh: "語言：", en: "Language:" },
   device_info_heading:   { zh: "裝置資訊",        en: "Device Info" },
   device_battery:        { zh: "🔋 電池",         en: "🔋 Battery" },
+  device_overheat:       { zh: "🌡️ 過熱警示",    en: "🌡️ Overheat" },
+  overheat_normal:       { zh: "正常",            en: "Normal" },
+  overheat_warning:      { zh: "過熱",            en: "Overheat" },
   device_bluetooth:      { zh: "🔷 藍牙",         en: "🔷 Bluetooth" },
   device_uuid:           { zh: "🤖 機械人 UUID",  en: "🤖 Robot UUID" },
   device_chest_fw:       { zh: "🧠 胸板固件",    en: "🧠 Chest FW" },
@@ -988,6 +991,9 @@ const I18N = {
   copy_log_btn:          { zh: "複製 Log",         en: "Copy Log" },
   log_copied:            { zh: "已複製 ✓",         en: "Copied ✓" },
   auto_scroll_label:     { zh: "自動捲動",         en: "Auto-scroll" },
+  chest_rcv_toggle_label:{ zh: "胸板原始回報", en: "Chest raw frames" },
+  log_unknown_cmd:       { zh: "未知 cmd",        en: "Unknown cmd" },
+  log_unknown_frame:     { zh: "未知 frame",      en: "Unknown frame" },
 
   // -- 原生 <input type=file> 嘅「選擇檔案／未選擇檔案」字樣跟瀏覽器語言，唔跟面板語言，
   //    所以隱藏原生 input，改用下面兩條 key 畫自己嘅掣＋檔名（見 enhanceFilePickers）。
@@ -1162,6 +1168,8 @@ function setUiLanguage(lang) {
   try { if (typeof drawSonarChart === "function") drawSonarChart(); } catch (e) {}
   // 電池／藍牙狀態字由後端數據拼出，重讀一次就帶住新語言。
   try { if (typeof refreshDeviceInfo === "function") refreshDeviceInfo(); } catch (e) {}
+  // Event Log 嘅 cmd 解釋跟語言重畫（用記住的 raw msg，不重跑 side effects）。
+  try { if (typeof relabelEventLog === "function") relabelEventLog(); } catch (e) {}
   // 音樂清單（空清單提示）同面板驗證狀態行都係 JS 寫入，轉語言要重畫；兩者都唔會重 build 清單。
   try { if (typeof musicRenderList === "function") musicRenderList(); } catch (e) {}
   // YouTube Music：帶數量嘅工具列／browse 列／歌詞面板都係 JS 寫入，轉語言即重寫。

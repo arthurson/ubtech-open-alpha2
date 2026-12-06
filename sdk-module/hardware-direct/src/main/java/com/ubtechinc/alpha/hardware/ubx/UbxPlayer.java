@@ -3,6 +3,7 @@ package com.ubtechinc.alpha.hardware.ubx;
 import android.util.Log;
 
 import com.ubtechinc.alpha.hardware.DirectChestController;
+import com.ubtechinc.alpha.hardware.MotionLock;
 import com.ubtechinc.alpha.hardware.ServoPoseTracker;
 
 import java.io.File;
@@ -171,6 +172,10 @@ public final class UbxPlayer {
 
     /** 開始播放（已在播則返回 false）。ubxFile 供配樂尋址（null 則無聲）。 */
     public synchronized boolean play(UbxFile ubx, String name, DirectChestController chest, File ubxFile) {
+        if (MotionLock.refusesPlay(name)) {
+            lastError = "low battery motion lock";
+            return false;
+        }
         if ((playThread != null && playThread.isAlive())
                 || (voiceThread != null && voiceThread.isAlive())) {
             lastError = "already playing " + currentName;
@@ -231,8 +236,16 @@ public final class UbxPlayer {
         final List<VSong> vplan = vsongs;
         final DirectChestController c = chest;
         if (!plan.isEmpty()) {
+            final String playName = name;
             playThread = new Thread(new Runnable() {
-                @Override public void run() { loop(plan, c, gen); }
+                @Override public void run() {
+                    MotionLock.enterPlay(playName);
+                    try {
+                        loop(plan, c, gen);
+                    } finally {
+                        MotionLock.leavePlay();
+                    }
+                }
             }, "ubx-play");
             playThread.start();
         }
@@ -484,6 +497,10 @@ public final class UbxPlayer {
 
     private synchronized boolean startWalkLocked(GaitProgram prog, final DirectChestController chest,
             float speed, long leaseMs, String name) {
+        if (MotionLock.isLocked()) {
+            lastError = "low battery motion lock";
+            return false;
+        }
         if ((playThread != null && playThread.isAlive())
                 || (voiceThread != null && voiceThread.isAlive())) {
             lastError = "already playing " + currentName;
@@ -542,6 +559,10 @@ public final class UbxPlayer {
      * （{@link #lastError()} 有原因）。
      */
     public synchronized boolean startTask(final String name, final Runnable body) {
+        if (MotionLock.isLocked()) {
+            lastError = "low battery motion lock";
+            return false;
+        }
         if ((playThread != null && playThread.isAlive())
                 || (voiceThread != null && voiceThread.isAlive())) {
             lastError = "already playing " + currentName;
@@ -633,6 +654,13 @@ public final class UbxPlayer {
 
     /** 停止播放（中斷雙線，停歌，舵機保持末位姿）。 */
     public void stop() {
+        // 低電量運動鎖：正在蹲低嘅動作唔畀任何入口（全停／搶佔播放）打斷。
+        synchronized (this) {
+            if (MotionLock.isLocked() && !MotionLock.refusesPlay(currentName)
+                    && playThread != null && playThread.isAlive()) {
+                return;
+            }
+        }
         final Thread pt;
         final Thread vt;
         final int gen;

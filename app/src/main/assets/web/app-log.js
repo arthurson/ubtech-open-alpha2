@@ -82,7 +82,21 @@ function cleanChatText(s) {
   return t;
 }
 
-const MAX_LOG_LINES = 200;
+const MAX_LOG_LINES = 500;
+// 後台 buffer 比畫面大：toggle 關住時收到嘅 chest_rcv 都會記住，
+// 開返 toggle 可以即刻補顯示（畫面仍然最多 MAX_LOG_LINES 行）。
+const MAX_LOG_BUFFER = 2000;
+const logBuffer = [];
+
+// chest_rcv toggle：開=顯示所有已記錄嘅胸板 raw frame（包括 toggle 關住時收到嘅），
+// 關=即刻 hide 晒所有 chest_rcv（其他 event 照舊）。預設關，記 localStorage。
+let chestRcvVisible = false;
+try { chestRcvVisible = localStorage.getItem("chestRcvVisible") === "1"; } catch (ign) {}
+function setChestRcvToggle(on) {
+  chestRcvVisible = !!on;
+  try { localStorage.setItem("chestRcvVisible", on ? "1" : "0"); } catch (ign) {}
+  renderLogFromBuffer();
+}
 
 // chest_broadcast_debug / mic_broadcast_debug 這兩個 event type 純粹是
 // RobotEventReceiver.java 度收集「未知 payload」用的診斷 event (見
@@ -93,23 +107,272 @@ const MAX_LOG_LINES = 200;
 // 前端不顯示, RobotEventReceiver.java 那邊的收集機制完全沒有改。
 const SILENCED_LOG_TYPES = ["accel", "chest_broadcast_debug", "mic_broadcast_debug"];
 
+// 解釋型 event 對應嘅來源 chest cmd：顯示喺 type 前面，方便同 raw frame 對照。
+// 升級類 event 橫跨多個 cmd，所以用範圍／斜線表示。
+const LOG_TYPE_CMD = {
+  robot_uuid: "0x37",
+  battery: "0x80",
+  alpha2_pir_state: "0x93",
+  chest_mute_key: "0x91",
+  chest_fw: "0x33",
+  battery_fw: "0x39",
+  sonar_obstacle: "0x81",
+  chest_upgrade_progress: "0x30–0x32",
+  chest_upgrade_done: "0x30–0x32",
+  servo_upgrade_progress: "0x10/0x11",
+  servo_upgrade_done: "0x10/0x11/0x86",
+  servo_upgrade_result: "0x86"
+};
+
+// Event type 顯示名（跟 uiLang 切中／英）；未知 type 就 fallback 原字串。
+const LOG_TYPE_LABELS = {
+  accel: { zh: "加速度", en: "Accelerometer" },
+  action_stop: { zh: "動作停止", en: "Action stopped" },
+  actions_pack: { zh: "動作包", en: "Actions pack" },
+  alpha2_pir_state: { zh: "PIR 感應", en: "PIR sensor" },
+  apk: { zh: "APK 下載", en: "APK download" },
+  asr_partial: { zh: "語音辨識中", en: "ASR partial" },
+  asr_result: { zh: "語音辨識結果", en: "ASR result" },
+  authorize: { zh: "授權", en: "Authorize" },
+  battery: { zh: "電池", en: "Battery" },
+  battery_fw: { zh: "電池固件", en: "Battery firmware" },
+  bt_connection: { zh: "藍牙連線", en: "Bluetooth connection" },
+  chest_broadcast_debug: { zh: "胸板 broadcast 診斷", en: "Chest broadcast debug" },
+  chest_fw: { zh: "胸板固件", en: "Chest firmware" },
+  chest_mute_key: { zh: "胸板 mute 鍵", en: "Chest mute key" },
+  chest_rcv: { zh: "胸板原始回報", en: "Chest raw frame" },
+  chest_upgrade_done: { zh: "胸板升級完成", en: "Chest upgrade done" },
+  chest_upgrade_progress: { zh: "胸板升級進度", en: "Chest upgrade progress" },
+  connection: { zh: "WebSocket 連線", en: "WebSocket connection" },
+  fall_recovery: { zh: "跌倒恢復", en: "Fall recovery" },
+  gamepad_axis: { zh: "手柄搖桿", en: "Gamepad axis" },
+  gamepad_bt: { zh: "手柄藍牙", en: "Gamepad Bluetooth" },
+  gamepad_key: { zh: "手柄按鍵", en: "Gamepad key" },
+  gamepad_state: { zh: "手柄狀態", en: "Gamepad state" },
+  gamepad_touch: { zh: "手柄觸控", en: "Gamepad touch" },
+  gesture: { zh: "手勢", en: "Gesture" },
+  grammar_error: { zh: "語法錯誤", en: "Grammar error" },
+  grammar_init: { zh: "語法初始化", en: "Grammar init" },
+  grammar_result: { zh: "語法結果", en: "Grammar result" },
+  head_key: { zh: "頭板按鍵", en: "Head key" },
+  head_key_native: { zh: "頭板原生按鍵", en: "Head native key" },
+  head_rcv: { zh: "頭板原始回報", en: "Head raw frame" },
+  mic_broadcast_debug: { zh: "MIC broadcast 診斷", en: "MIC broadcast debug" },
+  mic_state: { zh: "MIC 狀態", en: "MIC state" },
+  net_connect: { zh: "網絡連線", en: "Network connect" },
+  offline_mode: { zh: "離線模式", en: "Offline mode" },
+  qr_code: { zh: "QR Code", en: "QR Code" },
+  raw: { zh: "原始訊息", en: "Raw message" },
+  robot_interrupted: { zh: "機械人被打斷", en: "Robot interrupted" },
+  robot_uuid: { zh: "機械人 UUID", en: "Robot UUID" },
+  semantic_match: { zh: "語意配對", en: "Semantic match" },
+  servo_upgrade_done: { zh: "舵機升級完成", en: "Servo upgrade done" },
+  servo_upgrade_progress: { zh: "舵機升級進度", en: "Servo upgrade progress" },
+  servo_upgrade_result: { zh: "舵機升級結果", en: "Servo upgrade result" },
+  sonar_obstacle: { zh: "聲納障礙", en: "Sonar obstacle" },
+  tts_end: { zh: "TTS 完成", en: "TTS end" },
+  volume_changed: { zh: "音量改變", en: "Volume changed" },
+  vosk_download: { zh: "Vosk 下載", en: "Vosk download" },
+  vosk_state: { zh: "Vosk 狀態", en: "Vosk state" },
+  wakeup: { zh: "喚醒", en: "Wakeup" },
+  wifi_result: { zh: "WiFi 結果", en: "WiFi result" },
+  xiaozhi_activation: { zh: "小智啟用", en: "Xiaozhi activation" },
+  xiaozhi_alert: { zh: "小智警示", en: "Xiaozhi alert" },
+  xiaozhi_custom: { zh: "小智自訂", en: "Xiaozhi custom" },
+  xiaozhi_llm: { zh: "小智 LLM", en: "Xiaozhi LLM" },
+  xiaozhi_mcp: { zh: "小智 MCP", en: "Xiaozhi MCP" },
+  xiaozhi_mic_state: { zh: "小智 MIC 狀態", en: "Xiaozhi mic state" },
+  xiaozhi_state: { zh: "小智狀態", en: "Xiaozhi state" },
+  xiaozhi_stt: { zh: "小智 STT", en: "Xiaozhi STT" },
+  xiaozhi_system: { zh: "小智系統", en: "Xiaozhi system" },
+  xiaozhi_tts: { zh: "小智 TTS", en: "Xiaozhi TTS" }
+};
+
+/** 取目前語言嘅 event type 顯示名；未知 type 回原字串。 */
+function logTypeLabel(type) {
+  const e = LOG_TYPE_LABELS[type];
+  if (!e) return type;
+  const en = (typeof uiLang !== "undefined" && uiLang === "en");
+  return en ? (e.en || e.zh) : (e.zh || e.en);
+}
+
+// 已知 chest cmd 嘅人話解釋（跟 uiLang 切中／英）；raw chest_rcv 顯示時直接取代 "chest_rcv"。
+const CHEST_CMD_NAMES = {
+  0x01: { zh: "開始／電源初始化", en: "Start / power init" },
+  0x02: { zh: "停止", en: "Stop" },
+  0x03: { zh: "舵機群組指令", en: "Servo group command" },
+  0x04: { zh: "設定 ACK · 聲納 subcmd 0x0A", en: "Setting ACK · sonar subcmd 0x0A" },
+  0x05: { zh: "單舵機角度", en: "Single servo angle" },
+  0x06: { zh: "讀舵機角度（舊）", en: "Read servo angle (legacy)" },
+  0x07: { zh: "暫停", en: "Pause" },
+  0x09: { zh: "停止", en: "Stop" },
+  0x0A: { zh: "改舵機 ID", en: "Change servo ID" },
+  0x0C: { zh: "寫舵機 trim", en: "Write servo trim" },
+  0x0D: { zh: "讀舵機", en: "Read servo" },
+  0x0E: { zh: "讀舵機版本", en: "Read servo version" },
+  0x10: { zh: "舵機升級開始", en: "Servo upgrade start" },
+  0x11: { zh: "舵機升級資料", en: "Servo upgrade data" },
+  0x14: { zh: "WiFi 狀態", en: "WiFi status" },
+  0x15: { zh: "動作", en: "Action" },
+  0x16: { zh: "藍牙狀態", en: "Bluetooth status" },
+  0x17: { zh: "讀舵機實際角度", en: "Read actual servo angle" },
+  0x19: { zh: "馬達電源", en: "Motor power" },
+  0x1A: { zh: "儲存鬧鐘", en: "Save alarm" },
+  0x1B: { zh: "結束鬧鐘", en: "End alarm" },
+  0x1C: { zh: "調校時間", en: "Set time" },
+  0x1D: { zh: "讀取時間", en: "Read time" },
+  0x1E: { zh: "讀取鬧鐘", en: "Read alarm" },
+  0x21: { zh: "讀舵機硬件", en: "Read servo hardware" },
+  0x30: { zh: "胸板升級開始", en: "Chest upgrade start" },
+  0x31: { zh: "胸板升級分頁", en: "Chest upgrade page" },
+  0x32: { zh: "胸板升級完成", en: "Chest upgrade end" },
+  0x33: { zh: "胸板固件版本", en: "Chest firmware version" },
+  0x34: { zh: "全部舵機角度", en: "All servo angles" },
+  0x35: { zh: "充電播放設定", en: "Charge-play setting" },
+  0x36: { zh: "寫 UUID", en: "Write UUID" },
+  0x37: { zh: "讀 UUID", en: "Read UUID" },
+  0x38: { zh: "蹲下", en: "Squat" },
+  0x39: { zh: "電池固件版本", en: "Battery firmware version" },
+  0x40: { zh: "省電模式", en: "Power save" },
+  0x44: { zh: "mute LED", en: "Mute LED" },
+  0x48: { zh: "PIR 開關（未實測）", en: "PIR switch (unverified)" },
+  0x80: { zh: "電量", en: "Battery level" },
+  0x81: { zh: "聲納障礙", en: "Sonar obstacle" },
+  0x82: { zh: "角度回報", en: "Angle report" },
+  0x83: { zh: "關機通知", en: "Shutdown notice" },
+  0x86: { zh: "舵機升級結果", en: "Servo upgrade result" },
+  0x87: { zh: "鬧鐘通知", en: "Alarm notice" },
+  0x89: { zh: "觸摸板", en: "Touch board" },
+  0x8A: { zh: "DC 狀態", en: "DC state" },
+  0x8B: { zh: "聲納距離", en: "Sonar distance" },
+  0x8D: { zh: "過熱警示", en: "Overheat warning" },
+  0x91: { zh: "mute 鍵", en: "Mute key" },
+  0x92: { zh: "過熱通知（舊常數 -110）", en: "Overheat notice (legacy -110)" },
+  0x93: { zh: "PIR", en: "PIR" },
+  0x96: { zh: "姿態轉換", en: "Pose transition" },
+  0x97: { zh: "跌倒", en: "Fall down" }
+};
+
+/** 取目前語言嘅 cmd 解釋；缺 en 就 fallback zh。 */
+function chestCmdName(cmd) {
+  const e = CHEST_CMD_NAMES[cmd];
+  if (!e) return null;
+  const en = (typeof uiLang !== "undefined" && uiLang === "en");
+  return en ? (e.en || e.zh) : (e.zh || e.en);
+}
+
+function formatCmd(cmd) {
+  return "0x" + (cmd < 16 ? "0" : "") + cmd.toString(16).toUpperCase();
+}
+
+/** 由 raw wire hex 抽 cmd（長式 cmd 喺 index 5，短式喺 index 3）。 */
+function chestCmdFromHex(hex) {
+  const parts = String(hex || "").trim().split(/\s+/);
+  if (parts.length < 6) return null;
+  const b = [];
+  for (let i = 0; i < parts.length; i++) {
+    const v = parseInt(parts[i], 16);
+    if (isNaN(v)) return null;
+    b.push(v);
+  }
+  for (let i = 0; i + 5 < b.length; i++) {
+    if (b[i] === 0xF8 && b[i + 1] === 0x8F) {
+      if (b[i + 4] === 0 && (b[i + 3] === 0x05 || b[i + 3] === 0x00)) {
+        return b[i + 5];
+      }
+      return b[i + 3];
+    }
+  }
+  return null;
+}
+
+/** Event Log 顯示用 label：解釋型 event 加來源 cmd；raw chest frame 直接顯示 cmd＋解釋。 */
+function logLabel(msg) {
+  if (msg.type === "chest_rcv" && msg.data && msg.data.hex) {
+    const c = chestCmdFromHex(msg.data.hex);
+    if (c != null) {
+      return formatCmd(c) + " " + (chestCmdName(c) || t("log_unknown_cmd"));
+    }
+    return t("log_unknown_frame");
+  }
+  let cmd = LOG_TYPE_CMD[msg.type] || null;
+  // battery 有機會係 Android fallback，唔好扮係 0x80。
+  if (msg.type === "battery" && msg.data && msg.data.source === "android") cmd = null;
+  return (cmd ? cmd + " " : "") + logTypeLabel(msg.type);
+}
+
+/** chest_rcv 直接顯示 raw hex（括號），其他 event 照舊 JSON。 */
+function logDataText(msg) {
+  if (msg.type === "chest_rcv" && msg.data && msg.data.hex) {
+    const hex = String(msg.data.hex);
+    return hex.charAt(0) === "(" ? hex : "(" + hex + ")";
+  }
+  return typeof msg.data === "object" ? JSON.stringify(msg.data) : msg.data;
+}
+
+/** 用 msg 重畫一條 log line；語言切換時重用，不會重跑 appendLog 的 side effects。 */
+function renderLogLine(line, msg) {
+  const dataStr = logDataText(msg);
+  line.innerHTML = "<span class=\"log-time\">[" + escapeHtml(msg.time) + "]</span> <b>" + escapeHtml(logLabel(msg)) + "</b> " + escapeHtml(dataStr);
+}
+
+/** 建一條 log line DOM。 */
+function createLogLine(msg) {
+  const line = document.createElement("div");
+  const safeType = /^[A-Za-z0-9_-]+$/.test(msg.type || "") ? msg.type : "raw";
+  line.className = "log-line log-type-" + safeType;
+  line._logMsg = msg;
+  renderLogLine(line, msg);
+  return line;
+}
+
+/** 即時 append 一條 line，保持 DOM 最多 MAX_LOG_LINES 行。 */
+function appendLogLine(msg) {
+  const log = document.getElementById("eventLog");
+  if (!log) return;
+  log.appendChild(createLogLine(msg));
+  while (log.childElementCount > MAX_LOG_LINES) {
+    log.removeChild(log.firstChild);
+  }
+  if (document.getElementById("autoScroll").checked) {
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
+/** 由 logBuffer 重畫成個 Event Log（跟 chestRcvVisible 過濾 chest_rcv）。 */
+function renderLogFromBuffer() {
+  const log = document.getElementById("eventLog");
+  if (!log) return;
+  log.innerHTML = "";
+  const visible = [];
+  for (let i = 0; i < logBuffer.length; i++) {
+    const m = logBuffer[i];
+    if (m.type === "chest_rcv" && !chestRcvVisible) continue;
+    visible.push(m);
+  }
+  const start = Math.max(0, visible.length - MAX_LOG_LINES);
+  for (let i = start; i < visible.length; i++) {
+    log.appendChild(createLogLine(visible[i]));
+  }
+  const auto = document.getElementById("autoScroll");
+  if (auto && auto.checked) log.scrollTop = log.scrollHeight;
+}
+
+/** 語言切換：用 buffer 重畫 Event Log，令 event type／cmd 解釋跟新語言。 */
+function relabelEventLog() {
+  renderLogFromBuffer();
+}
+
 function appendLog(msg) {
   if (SILENCED_LOG_TYPES.indexOf(msg.type) === -1) {
-    const log = document.getElementById("eventLog");
-    const line = document.createElement("div");
-    // type 白名單入 className（server 控字串）；time/data 照 escapeHtml。
-    const safeType = /^[A-Za-z0-9_-]+$/.test(msg.type || "") ? msg.type : "raw";
-    line.className = "log-line log-type-" + safeType;
-    const dataStr = typeof msg.data === "object" ? JSON.stringify(msg.data) : msg.data;
-    line.innerHTML = "<span class=\"log-time\">[" + escapeHtml(msg.time) + "]</span> <b>" + escapeHtml(msg.type) + "</b> " + escapeHtml(dataStr);
-    log.appendChild(line);
-    // Cap the number of DOM nodes kept around for any other, lower-frequency event
-    // type too, as a safety net against unbounded growth over a long session.
-    while (log.childElementCount > MAX_LOG_LINES) {
-      log.removeChild(log.firstChild);
+    // 所有 event（包括 toggle 關住時嘅 chest_rcv）都入 buffer；
+    // 開返 toggle 時可以補顯示，關 toggle 時再重畫走晒 chest_rcv。
+    logBuffer.push(msg);
+    while (logBuffer.length > MAX_LOG_BUFFER) {
+      logBuffer.shift();
     }
-    if (document.getElementById("autoScroll").checked) {
-      log.scrollTop = log.scrollHeight;
+    if (msg.type !== "chest_rcv" || chestRcvVisible) {
+      appendLogLine(msg);
     }
   }
 
@@ -143,6 +406,9 @@ function appendLog(msg) {
       ? (d.scale != null && d.scale > 0 ? Math.round(d.level * 100 / d.scale) : d.level)
       : null;
     if (el) el.textContent = (pct != null ? pct + "%" : "—") + (d.charging ? " " + t("battery_charging") : "");
+    if (typeof renderOverheat === "function") {
+      renderOverheat(d.tempBeyond != null ? d.tempBeyond : 0);
+    }
   }
   if (msg.type === "asr_result" && msg.data) {
     // 對話界面：辨識結果顯示做 user 氣泡 (經 cleanChatText 過濾，JSON 碎片不出現在對話流)。
@@ -249,6 +515,7 @@ function appendLog(msg) {
 }
 
 function clearLog() {
+  logBuffer.length = 0;
   document.getElementById("eventLog").innerHTML = "";
 }
 
@@ -327,6 +594,8 @@ window.addEventListener("DOMContentLoaded", function () {
   if (typeof syncPirUi === "function") syncPirUi();
   if (typeof syncAccelToggle === "function") syncAccelToggle();
   if (typeof fallInit === "function") fallInit();
+  const chestRcvToggle = document.getElementById("chestRcvToggle");
+  if (chestRcvToggle) chestRcvToggle.checked = chestRcvVisible;
   connectWs();
   musicInit();
   if (typeof radioInit === "function") radioInit();

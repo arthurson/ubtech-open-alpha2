@@ -453,6 +453,12 @@ public final class ChestQuery {
         return MainActivity.toHex(payload, trim);
     }
 
+    /** 版本 query 成功後 publish 一條解釋 event（Event Log 用 0x33/0x39 對應版本）。 */
+    private void publishFwVersion(String type, String version) {
+        if (version == null || version.isEmpty()) return;
+        EventBus.get().publish(type, "{\"version\":\"" + MainActivity.jsonSafe(version) + "\"}");
+    }
+
     /**
      * 同步阻塞查詢胸口 MCU 真實韌體版本。
      * 必須在非主 thread 調用 (HttpServer worker thread)，否則 waitForInitComplete 會立刻返回。
@@ -486,6 +492,7 @@ public final class ChestQuery {
                     if (ok2 && chestVersionRaw != null) {
                         String v = parseVersionFrame(chestVersionRaw, chestVersionLen);
                         Log.i(TAG, "chest version (raw fallback) raw=" + MainActivity.toHex(chestVersionRaw,chestVersionLen) + " parsed=" + v);
+                        publishFwVersion("chest_fw", v);
                         return v;
                     }
                 }
@@ -514,6 +521,7 @@ public final class ChestQuery {
                         if (ok2 && chestVersionRaw != null) {
                             String v2 = parseVersionFrame(chestVersionRaw, chestVersionLen);
                             Log.i(TAG, "chest version (timeout raw fallback) raw=" + MainActivity.toHex(chestVersionRaw,chestVersionLen) + " parsed=" + v2);
+                            publishFwVersion("chest_fw", v2);
                             return v2;
                         }
                     }
@@ -530,6 +538,7 @@ public final class ChestQuery {
             }
             String v = parseVersionFrame(chestVersionRaw, chestVersionLen);
             Log.i(TAG, "chest version raw=" + MainActivity.toHex(chestVersionRaw, chestVersionLen) + " parsed=" + v);
+            publishFwVersion("chest_fw", v);
             return v;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -580,6 +589,7 @@ public final class ChestQuery {
             String v = parseBatteryVersion(batteryVerPayload, batteryVerPayload.length);
             Log.i(TAG, "battery version raw=" + MainActivity.toHex(batteryVerPayload, batteryVerPayload.length)
                     + " parsed=" + v + " (poke " + pokes + ")");
+            publishFwVersion("battery_fw", v);
             return v;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

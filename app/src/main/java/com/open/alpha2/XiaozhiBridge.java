@@ -524,6 +524,7 @@ public final class XiaozhiBridge {
                 setChestMuteLed(false);
                 return true;
             }
+            if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
             if (!xiaozhiActivationInFlight.compareAndSet(false, true)) return false;
             xiaozhiActivationStatus.set(XiaozhiActivationStatus.checking());
             launchActivationFlow();
@@ -624,6 +625,9 @@ public final class XiaozhiBridge {
                 return xiaozhiConfig.ttsConfigSet(query);
 
             case "connect": {
+                if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) {
+                    return HttpServer.ApiResponse.error("low battery power lock");
+                }
                 if (xiaozhiClient.isOpen()) {
                     return HttpServer.ApiResponse.error("already connected - call xiaozhi/disconnect first");
                 }

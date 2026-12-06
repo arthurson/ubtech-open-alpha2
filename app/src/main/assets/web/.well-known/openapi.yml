@@ -8065,6 +8065,9 @@ paths:
                       type: boolean
                     status:
                       type: string
+                    tempBeyond:
+                      type: integer
+                      description: 胸板 0x8D 過熱警示 level（0=正常；>0=過熱；30 秒無新 frame 自動回落 0）
                     source:
                       type: string
                       description: chest（胸板 0x80）／android（fallback）／unavailable／unknown

@@ -22,7 +22,7 @@ public final class RobotWire {
     public static final String ALPHA_WIFI_RESULT = "com.ubt.alpha2.wifiresult";
 
     // -- Chest microcontroller serial command bytes ---------------------------
-    /** 官方開機 START（cmd 0x01）：狀態查詢＋電源初始化，回 0x8A(DC 狀態)/0x8D。
+    /** 官方開機 START（cmd 0x01）：狀態查詢＋電源初始化，回 0x8A(DC 狀態)。
      *  官方 Alpha2Services 開機 ChestStartThread 等串口連上後第一條就發佢。 */
     public static final byte CHEST_CMD_START = 1;
     public static final byte CHES_CMD_MOTORANGLE = 5;

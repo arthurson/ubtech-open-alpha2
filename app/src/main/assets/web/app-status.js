@@ -17,6 +17,27 @@ function switchTab(tabId) {
 // UUID 直顯見 app-accel.js requestUuid()，胸板固件見下面 refreshChestFw()。
 // （WiFi 顯示已移除；wifi/status API 照喺度。）
 
+/** 胸板 0x8D 過熱警示：0=正常、>0=過熱、null=未知。 */
+function renderOverheat(level) {
+  const el = document.getElementById("overheatOut");
+  if (!el) return;
+  if (level == null) {
+    el.textContent = "-";
+    el.classList.remove("device-warn");
+    el.removeAttribute("title");
+    return;
+  }
+  if (level > 0) {
+    el.textContent = "⚠️ " + t("overheat_warning");
+    el.classList.add("device-warn");
+    el.title = "level " + level;
+  } else {
+    el.textContent = t("overheat_normal");
+    el.classList.remove("device-warn");
+    el.removeAttribute("title");
+  }
+}
+
 function refreshDeviceInfo() {
   return Alpha2Api.batteryStatus().then(function (battery) {
     // 胸板 0x80 未到之前 level=-1（Android BatteryManager 喺 Alpha2 係
@@ -28,6 +49,7 @@ function refreshDeviceInfo() {
     document.getElementById("batteryOut").textContent = battery.ok
       ? ((pct != null ? pct + "%" : "—") + (battery.charging ? " " + t("battery_charging") : ""))
       : t("status_read_failed");
+    renderOverheat(battery.ok ? (battery.tempBeyond != null ? battery.tempBeyond : 0) : null);
 
     return Alpha2Api.btStatus();
   }).then(function (bt) {

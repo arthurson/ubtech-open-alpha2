@@ -447,6 +447,48 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         if (objectTrackCenter != null) {
             try { objectTrackCenter.setFallMonitor(fallRecoveryCenter); } catch (Throwable ignored) {}
         }
+        // 低電量兩級鎖嘅「停晒」動作（DeviceStatus 偵測電量，呢度負責停各個 Center）。
+        // 全部 null-guard＋各自 try/catch；喺 DeviceStatus 嘅 worker 線程跑，唔係 main thread。
+        deviceStatus.setLowBatteryHooks(new DeviceStatus.LowBatteryHooks() {
+            @Override public void onMotionLock() {
+                // ≤10%：停追蹤／行路 follower／行路／policy（舵機層已被 MotionLock 擋住，呢度停埋上層迴圈）。
+                if (faceTrackCenter != null) { try { faceTrackCenter.stop(); } catch (Throwable ignored) {} }
+                if (colorTrackCenter != null) { try { colorTrackCenter.stop(); } catch (Throwable ignored) {} }
+                if (objectTrackCenter != null) { try { objectTrackCenter.stop(); } catch (Throwable ignored) {} }
+                if (walkCenter != null) { try { walkCenter.stopNow(); } catch (Throwable ignored) {} }
+                if (policyCenter != null) { try { policyCenter.stopResponse(); } catch (Throwable ignored) {} }
+            }
+
+            @Override public void onFullLockLedOff() {
+                // <5%：熄晒 LED（頭／眼／嘴＋胸口 mute 燈 cmd 68）；之後 LED 閘會擋住所有新 LED 指令。
+                try { com.ubtechinc.alpha.hardware.DirectLedController.setOff(); } catch (Throwable ignored) {}
+                try {
+                    byte[] frame = {(byte) 0xF8, (byte) 0x8F, 0x08, 0x00, 0x00, (byte) 68, 0, (byte) ((8 + 68) & 0xFF), (byte) 0xED};
+                    com.ubtechinc.alpha.hardware.HardwareDirectManager.get(MainActivity.this).chest().sendRaw(frame);
+                } catch (Throwable ignored) {}
+            }
+
+            @Override public void onFullLockStop() {
+                // <5%：TTS／音樂／鈴聲／speaker／mic／小智／鏡頭全停。
+                if (ttsCenter != null) { try { ttsCenter.stop(); } catch (Throwable ignored) {} }
+                if (xiaozhiBridge != null) {
+                    try { if (xiaozhiBridge.isConnected()) xiaozhiBridge.toggleConnection(); } catch (Throwable ignored) {}
+                    try { xiaozhiBridge.stopSpeechPlayback(); } catch (Throwable ignored) {}
+                }
+                if (audioCenter != null) {
+                    try { audioCenter.stopLocalMusicPlayback(); } catch (Throwable ignored) {}
+                    try { audioCenter.stopRadioPlayback(); } catch (Throwable ignored) {}
+                }
+                try { musicController.stop(); } catch (Throwable ignored) {}
+                if (ringtoneCenter != null) { try { ringtoneCenter.stopRingtonePlayback(); } catch (Throwable ignored) {} }
+                try { audioPlaybackController.stop(); } catch (Throwable ignored) {}
+                try { ubxPlayer.stopVoice(); } catch (Throwable ignored) {}
+                if (vosk != null) { try { vosk.stopListening(); } catch (Throwable ignored) {} }
+                try { audioController.stopIfIdle(); } catch (Throwable ignored) {}
+                if (videoCenter != null) { try { videoCenter.stopIfRecording(); } catch (Throwable ignored) {} }
+                try { cameraController.stopIfIdle(); } catch (Throwable ignored) {}
+            }
+        });
         // dispatcher 包全部上面 controller (+speechCenter 做 Host；sensorState
         // 繼續經 this——TTS／sonar 全部轉交給對應 center；servo/sonar 直調
         // sonarCenter)。
@@ -881,17 +923,20 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                 Log.w(TAG, "onChestPower failed", t);
             }
         }
-        // 週期 telemetry 靜音 - 0x80 battery、0x8B(-117, ~1Hz) 同 0x8D(-115, 5s
-        // heartbeat) 不再 publish chest_rcv 上 WebSocket (Event Log 刷屏, 見
-        // logcat 定量: 5 分鐘 361 幀幾乎全部是這兩種)。0x80 已經轉做 DeviceStatus
-        // 嘅 battery 事件（只喺值變時 publish），唔使每 6 秒洗版。其他 cmd (UUID
-        // 回覆 0x37、PIR 0x93 等) 照舊發布; -109 PIR 採集/轉發邏輯在下面完全不動。
-        // logcat 的 DirectSerialPort RX hex 照樣保留, 要看 raw 幀去那裡看。
-        boolean periodicTelemetry = plen >= 1
-                && (payload[0] == (byte) 0x80 || payload[0] == (byte) 0x8B || payload[0] == (byte) 0x8D);
-        if (!periodicTelemetry) {
-            EventBus.get().publish("chest_rcv", "{\"hex\":\"" + toHex(frame, frame.length) + "\"}");
+        // CHES_SEND_TEMPBEYOND (cmd 0x8D) = 胸板 ~5s 一幀過熱警示：
+        //   F8 8F 08 00 00 8D | <level> | SUM ED（實測 level=2）
+        // 只喺熱嗰陣出；DeviceStatus 收到後 30 秒無新 frame 會自動回落正常。
+        if (plen >= 2 && payload[0] == (byte) 0x8D && deviceStatus != null) {
+            try {
+                deviceStatus.onChestTempBeyond(payload[1] & 0xFF);
+            } catch (Throwable t) {
+                Log.w(TAG, "onChestTempBeyond failed", t);
+            }
         }
+        // 全部 chest_rcv 照 publish；前端 Event Log 有「胸板原始回報」toggle：
+        // 開 = 連 0x80/0x8B/0x8D 都顯示，關 = 全部 chest_rcv 唔顯示（其他 event 照舊）。
+        // logcat 的 DirectSerialPort RX hex 照樣保留（0x8B/0x8D 有 counter 靜音）。
+        EventBus.get().publish("chest_rcv", "{\"hex\":\"" + toHex(frame, frame.length) + "\"}");
         handleChestObstacleFrame(payload, plen);
         // pure-direct: 心口 mute 鍵 (-111/0x91) 與 PIR (-109/0x93) 直接從串口幀來。
         // 舊路徑（CHEST_ACTION broadcast 由 alpha2services 轉發）已隨 APK 移除而消失，

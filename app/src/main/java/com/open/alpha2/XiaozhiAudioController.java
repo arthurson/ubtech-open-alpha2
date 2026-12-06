@@ -142,6 +142,7 @@ public class XiaozhiAudioController {
      *  thread) until capture has either started or failed - mirrors AudioController's
      *  start(long) contract. */
     public StartResult startCapture(EncodedFrameSink sink, long timeoutMs) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         if (audioRecord != null) {
             return StartResult.ok();
         }
@@ -355,6 +356,7 @@ public class XiaozhiAudioController {
      *  thread (must NOT be the main thread) until playback has either started or
      *  failed. */
     public StartResult startPlayback(long timeoutMs) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         if (audioTrack != null) {
             return StartResult.ok();
         }

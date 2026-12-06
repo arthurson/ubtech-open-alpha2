@@ -105,6 +105,7 @@ public class AudioController {
      * the main thread) until recording has either started or failed.
      */
     public StartResult start(long timeoutMs) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         // recording 已經 false、但 audioRecord 還未 null 的窗口（release 要等
         // readLoop() blocking read 完成）：若只見 audioRecord != null 就當成功，
         // 但實際上沒有開新一輪 readLoop()；舊 readLoop() 好快發現 recording==false 自行結束、

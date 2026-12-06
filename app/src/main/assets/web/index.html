@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Open Alpha2</title>
-<link rel="stylesheet" href="style.css?v=20261204c">
+<link rel="stylesheet" href="style.css?v=20261206a">
 </head>
 <body>
 
@@ -81,6 +81,10 @@
         <div class="device-tile">
           <div class="device-label" data-i18n="device_battery">🔋 電池</div>
           <div id="batteryOut" class="device-value">-</div>
+        </div>
+        <div class="device-tile">
+          <div class="device-label" data-i18n="device_overheat">🌡️ 過熱警示</div>
+          <div id="overheatOut" class="device-value">-</div>
         </div>
         <div class="device-tile">
           <div class="device-label" data-i18n="device_bluetooth">🔷 藍牙</div>
@@ -1650,6 +1654,12 @@
           <span class="toggle-track"></span>
         </span>
       </label>
+      <label class="switch-label"><span data-i18n="chest_rcv_toggle_label">胸板原始回報 (chest_rcv)</span>
+        <span class="toggle-switch">
+          <input type="checkbox" id="chestRcvToggle" onchange="setChestRcvToggle(this.checked)">
+          <span class="toggle-track"></span>
+        </span>
+      </label>
     </div>
     <pre id="eventLog" class="event-log"></pre>
   </section>
@@ -1662,9 +1672,9 @@
        3. 中間檔案之間沒有排序依賴（function hoisting），保持原 section 順序方便對照。
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完先到那個 inline script。 -->
-<script src="app-core.js?v=20261130b"></script>
+<script src="app-core.js?v=20261206c"></script>
 <script src="api-client.js?v=20261130a"></script>
-<script src="app-status.js?v=20261204a"></script>
+<script src="app-status.js?v=20261206a"></script>
 <script src="app-actions.js?v=20261117a"></script>
 <script src="app-speech.js?v=20261117a"></script>
 <script src="app-vosk.js?v=20261001a"></script>
@@ -1685,7 +1695,7 @@
 <script src="app-apk.js?v=20261001a"></script>
 <script src="app-policy.js?v=20261106a"></script>
 <script src="app-fall.js?v=20261117a"></script>
-<script src="app-log.js?v=20261204a"></script>
+<script src="app-log.js?v=20261206l"></script>
 
 <!-- ============================================================
      Sample: 4角度傾側控制頭/眼 LED

@@ -1247,6 +1247,7 @@ public final class AudioCenter {
      *  隨機動作循環喺 onPrepared（真正 start() 之後）先啟動，而唔係 prepareAsync() 一發出就做：
      *  播唔到嘅檔案（損壞）唔應該先郁咗動作，「動作」要同「真係有歌聲」同步。 */
     public synchronized void playLocalMusicFile(java.io.File file) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
         localMusicPaused = false; // 新歌：上首 pause 嘅旗即清，循環照起
         discoPauseHold = false; // 新歌：上首 pause 嘅 hold 即清，幀到即推
         stopLocalMusicPlaybackLocked();
@@ -1313,12 +1314,14 @@ public final class AudioCenter {
      * 返回 true = prepareAsync 已發出；false = URL 空或 MediaPlayer 起唔到。
      */
     public synchronized boolean playYouTubeStream(String url, String title, String videoId) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
         return playYouTubeStream(url, title, videoId, 0);
     }
 
     /** @param durationSeconds resolve 時攞到嘅歌長（秒，0＝未知），用嚟校正 FFmpeg player 偏短嘅 getDuration()。 */
     public synchronized boolean playYouTubeStream(String url, String title, String videoId,
             int durationSeconds) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
         lastMusicError = null;
         lastMusicErrorVideoId = null;
         localMusicPaused = false;
@@ -1477,6 +1480,7 @@ public final class AudioCenter {
      *  一首歌那麼短, 不應該只因為「剛轉了台」就動一次, 和「播放時要看起來
      *  生動」這個原意不搭。 */
     public synchronized void playRadioStream(org.json.JSONObject station) {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
         stopRadioPlaybackLocked();
         // 共用播放器：播電台時停掉本地音樂，避免兩路同時出聲；動作配樂亦停
         stopLocalMusicPlaybackLocked();
@@ -1992,6 +1996,7 @@ public final class AudioCenter {
     /** GamepadCenter 共用：本地音樂隨機一首。無歌回 null，有歌即播並回檔名。
      *  任意線程可調（內已 synchronized）。 */
     public synchronized String playRandomLocalMusic() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
         java.util.List<java.io.File> files = listLocalMusicFiles();
         if (files.isEmpty()) return null;
         java.io.File f = files.get(new java.util.Random().nextInt(files.size()));
@@ -2002,6 +2007,7 @@ public final class AudioCenter {
     /** 語音 FUNCTION 共用：本地音樂播第一首（檔名排序首個）。無歌回 null，
      *  有歌即播並回檔名。任意線程可調（內已 synchronized）。 */
     public synchronized String playFirstLocalMusic() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
         java.util.List<java.io.File> files = listLocalMusicFiles();
         if (files.isEmpty()) return null;
         java.io.File first = files.get(0);
@@ -2012,6 +2018,7 @@ public final class AudioCenter {
     /** 語音 FUNCTION 共用：下一首（按檔名排序，循環；無 current 當第一首）。
      *  無歌回 null，有歌即播並回檔名。 */
     public synchronized String playNextLocalMusic() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
         java.util.List<java.io.File> files = listLocalMusicFiles();
         if (files.isEmpty()) return null;
         int idx = indexOfCurrentTrackLocked(files);
@@ -2023,6 +2030,7 @@ public final class AudioCenter {
 
     /** 語音 FUNCTION 共用：上一首（按檔名排序，循環；無 current 當最尾一首）。 */
     public synchronized String playPrevLocalMusic() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
         java.util.List<java.io.File> files = listLocalMusicFiles();
         if (files.isEmpty()) return null;
         int idx = indexOfCurrentTrackLocked(files);
@@ -2165,6 +2173,7 @@ public final class AudioCenter {
     /** GamepadCenter／手柄映射共用：有載入即繼續（同 localMusicResume 同語義，
      *  無 track 即 false）。任意線程可調。 */
     public synchronized boolean resumeLocalMusicNow() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
         if (!isMusicPlayerReadyLocked(currentMusicPlayer)) return false;
         try {
             currentMusicPlayer.start();

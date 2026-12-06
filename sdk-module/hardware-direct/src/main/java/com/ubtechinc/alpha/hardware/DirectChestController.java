@@ -45,6 +45,7 @@ public final class DirectChestController {
     /** 單舵機：用本 package 的 DeveloperPacketData 打包，保持與原廠完全一致 */
     public boolean setSingleServo(byte id, int angle, short time) {
         if (id < 1 || id > 22) return false;
+        if (MotionLock.refusesTx()) return false; // 低電量運動鎖
         // 舵機已關：唔發 TX（見 ServoEnableMask）。
         if (!ServoEnableMask.isEnabled(id)) return false;
         // 角度單位同 servo/one 一致（0-255；MCP schema 同 spec 上限）：唔鉗位直接
@@ -85,6 +86,7 @@ public final class DirectChestController {
 
     private boolean sendAllServos(int[] angles, short time, byte cmd) {
         if (angles == null || (angles.length != 20 && angles.length != 22)) return false;
+        if (MotionLock.refusesTx()) return false; // 低電量運動鎖
         time = clampTime(time);
         if (!ServoEnableMask.allCoreEnabled()) {
             // 1-20 有舵機關咗：cmd3/52 全幀會連關咗嗰粒一齊寫，所以改為逐粒 cmd05，
@@ -115,7 +117,8 @@ public final class DirectChestController {
     }
 
     /** 官方開機 START（cmd 0x01，無 payload）：狀態查詢＋電源初始化。官方
-     *  ChestStartThread 喺胸板串口連上後第一條發佢（回覆 0x8A DC 狀態/0x8D 心跳）。 */
+     *  ChestStartThread 喺胸板串口連上後第一條發佢（回覆 0x01 ACK 同 0x8A DC
+     *  狀態；0x8D 係獨立嘅週期過熱 telemetry，唔係 START 回覆）。 */
     public boolean sendStart() {
         return port.send(RobotWire.CHEST_CMD_START, null);
     }
@@ -287,6 +290,17 @@ public final class DirectChestController {
     /** 原始幀透傳（debug/serial/send、set_uuid、version fallback 用）。pure-direct 下取代 robot.chest_sendRawData。 */
     public boolean sendRaw(byte[] rawFrame) {
         if (rawFrame == null || rawFrame.length == 0) return false;
+        // 低電量運動鎖：只擋運動幀（F8 8F LEN ID INDEX CMD；cmd = 3 / 5 / 52），LED／查詢照發。
+        if (rawFrame.length > 5 && rawFrame[5] == (byte) 68 && MotionLock.isFull()) {
+            return false; // 胸口 mute 燈（cmd 68）：極低電量鎖
+        }
+        if (rawFrame.length > 5 && MotionLock.refusesTx()) {
+            byte cmd = rawFrame[5];
+            if (cmd == RobotWire.CHEST_CMD_SENDMOTOR || cmd == RobotWire.CHES_CMD_MOTORANGLE
+                    || cmd == RobotWire.CHEST_SET_ALL_ANGLE) {
+                return false;
+            }
+        }
         return port.sendRaw(rawFrame);
     }
 }
