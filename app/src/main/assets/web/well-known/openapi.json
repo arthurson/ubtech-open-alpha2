@@ -14726,8 +14726,8 @@
         "tags": [
           "core"
         ],
-        "summary": "關機 (⚠ 試驗性，命令未經真機證實)",
-        "description": "預設經頭板串口發 cmd 0x16 (HEAD_SHUTDOWN，無 payload)。target／cmd／param 可覆寫，方便真機試唔同組合。成功時機器可能斷電，面板同 API 會一齊斷線。ok 只代表幀已寫入串口。",
+        "summary": "關機（原廠 1.1.7.3 handshake：胸板 0x02＋頭板 0x16；Android 斷電需系統權限）",
+        "description": "預設跟原廠 AlphaMainSeviceImpl.processPowerOff()：送胸板 cmd 0x02 (CHEST_CMD_STOP，firmware 當「APP power off」) → 頭板 cmd 0x16 (HEAD_SHUTDOWN) → 500ms 後反射 IPowerManager.shutdown(false,true)。普通 sideload App 冇 system/priv-app 權限，最後一步會 SecurityException，所以 ok 只保證兩條 handshake 幀已寫入串口，唔保證真係斷電。有 target／cmd／param 任何一個 override 時，改行舊單幀試驗路徑，方便真機試唔同組合。",
         "parameters": [
           {
             "name": "target",
@@ -14737,10 +14737,9 @@
               "enum": [
                 "head",
                 "chest"
-              ],
-              "default": "head"
+              ]
             },
-            "description": "發去頭板定胸板"
+            "description": "單幀試驗路徑：發去頭板定胸板（有 override 時才用，預設 head）"
           },
           {
             "name": "cmd",
@@ -14748,10 +14747,9 @@
             "schema": {
               "type": "integer",
               "minimum": 0,
-              "maximum": 255,
-              "default": 22
+              "maximum": 255
             },
-            "description": "命令 byte (預設 22 = 0x16 HEAD_SHUTDOWN)"
+            "description": "單幀試驗路徑的命令 byte（有 override 時才用，預設 22 = 0x16 HEAD_SHUTDOWN）"
           },
           {
             "name": "param",
@@ -14760,7 +14758,7 @@
               "type": "string",
               "default": ""
             },
-            "description": "十六進位 payload，偶數長度，最多 16 byte (預設空)"
+            "description": "單幀試驗路徑的十六進位 payload，偶數長度，最多 16 byte（預設空）"
           },
           {
             "$ref": "#/components/parameters/PanelToken"
@@ -14778,7 +14776,7 @@
             }
           },
           "200": {
-            "description": "實際發出嘅命令",
+            "description": "實際發出嘅命令（預設 handshake 會回 chestOk／headOk／headCmd）",
             "content": {
               "application/json": {
                 "schema": {
@@ -14794,14 +14792,32 @@
                           "example": "API_ERROR_SUCCEED"
                         },
                         "target": {
-                          "type": "string"
+                          "type": "string",
+                          "example": "chest+head"
                         },
                         "cmd": {
-                          "type": "integer"
+                          "type": "integer",
+                          "example": 2
                         },
                         "param": {
                           "type": "string",
                           "description": "十六進位 payload"
+                        },
+                        "headCmd": {
+                          "type": "integer",
+                          "description": "預設 handshake 的頭板命令（22 = 0x16 HEAD_SHUTDOWN）；單幀試驗路徑不出現"
+                        },
+                        "chestOk": {
+                          "type": "boolean",
+                          "description": "胸板 handshake 幀是否已寫入串口"
+                        },
+                        "headOk": {
+                          "type": "boolean",
+                          "description": "頭板 handshake 幀是否已寫入串口"
+                        },
+                        "shutdownScheduled": {
+                          "type": "boolean",
+                          "description": "是否成功排程一個新的 Android shutdown 嘗試；已經有嘗試進行中時為 false"
                         }
                       }
                     }

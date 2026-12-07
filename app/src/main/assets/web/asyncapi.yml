@@ -70,6 +70,7 @@ components:
               - chest_fw
               - chest_mute_key
               - chest_rcv
+              - chest_shutdown
               - chest_upgrade_done
               - chest_upgrade_progress
               - fall_recovery
@@ -146,6 +147,11 @@ components:
           payload:
             type: chest_rcv
             data: { hex: "f8 8f 08 00 00 8d 02 97 ed" }
+        - name: chest_shutdown
+          summary: 胸板 0x83 關機通知；App 開始原廠 shutdown handshake（胸板 0x02＋頭板 0x16）
+          payload:
+            type: chest_shutdown
+            data: {}
         - name: head_rcv
           summary: 頭板原始幀（只原樣 publish，不解析）
           payload:

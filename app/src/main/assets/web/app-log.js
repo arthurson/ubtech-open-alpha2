@@ -114,6 +114,7 @@ const LOG_TYPE_CMD = {
   battery: "0x80",
   alpha2_pir_state: "0x93",
   chest_mute_key: "0x91",
+  chest_shutdown: "0x83",
   chest_fw: "0x33",
   battery_fw: "0x39",
   sonar_obstacle: "0x81",
@@ -141,6 +142,7 @@ const LOG_TYPE_LABELS = {
   chest_fw: { zh: "胸板固件", en: "Chest firmware" },
   chest_mute_key: { zh: "胸板 mute 鍵", en: "Chest mute key" },
   chest_rcv: { zh: "胸板原始回報", en: "Chest raw frame" },
+  chest_shutdown: { zh: "胸板關機通知", en: "Chest shutdown notice" },
   chest_upgrade_done: { zh: "胸板升級完成", en: "Chest upgrade done" },
   chest_upgrade_progress: { zh: "胸板升級進度", en: "Chest upgrade progress" },
   connection: { zh: "WebSocket 連線", en: "WebSocket connection" },
@@ -199,7 +201,7 @@ function logTypeLabel(type) {
 // 已知 chest cmd 的人話解釋（跟 uiLang 切中／英）；raw chest_rcv 顯示時直接取代 "chest_rcv"。
 const CHEST_CMD_NAMES = {
   0x01: { zh: "開機握手", en: "Boot handshake" },
-  0x02: { zh: "停止", en: "Stop" },
+  0x02: { zh: "APP 關機（停止）", en: "APP power off (stop)" },
   0x03: { zh: "動作播放", en: "Play action" },
   0x04: { zh: "聲納開關", en: "Sonar switch" },
   0x05: { zh: "單舵機角度", en: "Single servo angle" },

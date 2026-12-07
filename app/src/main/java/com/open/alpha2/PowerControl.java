@@ -1,32 +1,48 @@
 package com.open.alpha2;
 
 import android.content.Context;
+import android.os.IBinder;
 import android.util.Log;
 
 import com.ubtechinc.alpha.hardware.HardwareDirectManager;
+import com.ubtechinc.alpha.hardware.RobotWire;
 
+import java.lang.reflect.Method;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 省電模式／關機（面板 Status tab 兩個掣）。經胸板／頭板串口發命令，不用 Android
  * broadcast（舊 misc/power_save 就係發 broadcast 俾已不存在嘅 alpha2services，假活，已移除）。
  *
- * <p>⚠ 兩個命令都未經真機證實（repo 只有 RobotWire.CHEST_POWER_SAVE=0x40 同頭板
- * 0x16 HEAD_SHUTDOWN 嘅名字，冇 payload 記錄），所以：
- * <ul>
- * <li>power_save：胸板 0x40，payload [on?1:0]（按 PIR／mute LED 慣例估）。</li>
- * <li>power_off：預設頭板 0x16 無 payload；reboot：預設頭板 0x21 無 payload
- *     （Android 層 reboot 冇 REBOOT 權限，實機驗證永遠 SecurityException，所以走串口）。
- *     兩者 target／cmd／param 都可由 query 覆寫，方便真機試唔同組合而唔使重 build APK。</li>
- * </ul>
- * 回應帶返實際發出嘅 target／cmd／param；ok 只代表「幀已寫入串口」，唔代表機器真係進咗
- * 省電或者斷電。
+ * <p>關機跟原廠 Alpha2Services 1.1.7.3 嘅 {@code processPowerOff()}：
+ * <ol>
+ * <li>胸板 cmd 0x02（{@code CHEST_CMD_STOP}，firmware 實際當係「APP power off」；
+ *     V142 會坐低＋放舵機＋切頭部電源，V352 只回 ACK／log）；</li>
+ * <li>頭板 cmd 0x16（{@code HEAD_SHUTDOWN}），同原廠一樣兩條命令前後腳送；</li>
+ * <li>等 500ms 俾 MCU 收 frame，再反射 {@code IPowerManager.shutdown(false, true)}。</li>
+ * </ol>
+ * 最後一步同原廠一樣要系統／priv-app 權限；普通 sideload App 會 SecurityException，
+ * 所以 API 的 {@code ok} 只保證 handshake 兩幀已寫入串口，唔保證真係斷電。
+ *
+ * <p>0x83（胸板通知 Android 關機）亦走同一套 handshake，見
+ * {@link #sendShutdownFramesAfter(Context, long)}；額外嘅 2 秒延時留俾告別 TTS。
+ *
+ * <p>省電模式（胸板 0x40）仍然未經真機證實：payload 按 PIR／mute LED 慣例估
+ * {@code [on?1:0]}。
  */
 final class PowerControl {
     private static final String TAG = "PowerControl";
-    private static final int POWER_OFF_DEFAULT_CMD = 0x16;   // HEAD_SHUTDOWN（頭部關機）
-    private static final int REBOOT_DEFAULT_CMD = 0x21;      // HEADER_SYSTEM_REBOOT（頭部重開機）
+    /** 單幀試驗路徑的預設值（有 target／cmd／param override 時才用）。 */
+    private static final int POWER_OFF_DEFAULT_CMD = RobotWire.HEAD_SHUTDOWN;       // 頭部關機
+    private static final int REBOOT_DEFAULT_CMD = RobotWire.HEADER_SYSTEM_REBOOT;  // 頭部重開機
     private static final int PARAM_MAX_BYTES = 16;
+    private static final long ANDROID_SHUTDOWN_DELAY_MS = 500L;
+
+    /** 原廠 processPowerOff() 只行一次；0x83 可能重複上報，靠這個鎖擋（唔重播 TTS）。 */
+    private static final AtomicBoolean shutdownStarted = new AtomicBoolean(false);
+    /** Android shutdown 反射進行中；失敗會解鎖，容許面板再試。 */
+    private static final AtomicBoolean androidShutdownAttempting = new AtomicBoolean(false);
 
     private PowerControl() {}
 
@@ -37,13 +53,109 @@ final class PowerControl {
         return result(sent, "chest", 0x40, new byte[]{(byte) (on ? 1 : 0)});
     }
 
+    /**
+     * 關機。預設（冇 override）跟原廠 handshake：胸板 0x02 → 頭板 0x16 →
+     * 500ms 後嘗試 Android shutdown。有 target／cmd／param 任何一個就保留舊單幀
+     * 試驗路徑，方便真機試唔同組合。
+     */
     static HttpServer.ApiResponse powerOffResponse(Context ctx, Map<String, String> query) {
-        return experimentalSend(ctx, query, "power_off", POWER_OFF_DEFAULT_CMD);
+        if (query.containsKey("target") || query.containsKey("cmd") || query.containsKey("param")) {
+            return experimentalSend(ctx, query, "power_off", POWER_OFF_DEFAULT_CMD);
+        }
+        boolean first = beginShutdown();
+        // 同原廠一樣先停動作／播放，免得動作播放同胸板「坐低／放舵機」打架。
+        MainActivity.prepareForShutdown(false);
+        HardwareDirectManager hw = HardwareDirectManager.get(ctx);
+        boolean chest = hw.chest().send(RobotWire.CHEST_CMD_STOP, null);
+        boolean head = hw.head().send(RobotWire.HEAD_SHUTDOWN, null);
+        Log.i(TAG, "power_off handshake chest 0x02=" + chest + " head 0x16=" + head
+                + " first=" + first);
+        // 每次按都再排一次 Android shutdown；反射失敗會解鎖，容許重試。
+        boolean scheduled = scheduleAndroidShutdown(ANDROID_SHUTDOWN_DELAY_MS);
+        return resultBoth(chest && head, chest, head, scheduled);
     }
 
     /** 重開機：預設頭板 0x21（HEADER_SYSTEM_REBOOT）。Android 層 reboot 冇 REBOOT 權限，唔可行。 */
     static HttpServer.ApiResponse rebootResponse(Context ctx, Map<String, String> query) {
         return experimentalSend(ctx, query, "reboot", REBOOT_DEFAULT_CMD);
+    }
+
+    /**
+     * 0x83（胸板通知 Android 關機）用：原廠流程係先停動作／播告別 TTS，
+     * 等 {@code preDelayMs}（原廠 2000ms），再送胸板 0x02＋頭板 0x16，
+     * 再等 500ms 先嘗試 Android shutdown。呼叫方要先 {@link #beginShutdown()}。
+     */
+    static void sendShutdownFramesAfter(Context ctx, long preDelayMs) {
+        final Context app = ctx.getApplicationContext();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Thread.sleep(Math.max(0L, preDelayMs));
+                    HardwareDirectManager hw = HardwareDirectManager.get(app);
+                    boolean chest = hw.chest().send(RobotWire.CHEST_CMD_STOP, null);
+                    boolean head = hw.head().send(RobotWire.HEAD_SHUTDOWN, null);
+                    Log.i(TAG, "shutdown notify: chest 0x02=" + chest + " head 0x16=" + head);
+                    scheduleAndroidShutdown(ANDROID_SHUTDOWN_DELAY_MS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    Log.w(TAG, "shutdown handshake interrupted");
+                } catch (Throwable t) {
+                    Log.w(TAG, "shutdown handshake failed", t);
+                }
+            }
+        }, "power-off-handshake").start();
+    }
+
+    /** 回 false 代表程序內已經有人開始關機（0x83 重複上報／面板重複按）。 */
+    static boolean beginShutdown() {
+        return shutdownStarted.compareAndSet(false, true);
+    }
+
+    private static boolean scheduleAndroidShutdown(long delayMs) {
+        if (!androidShutdownAttempting.compareAndSet(false, true)) return false;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Thread.sleep(Math.max(0L, delayMs));
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    androidShutdownAttempting.set(false);
+                    return;
+                }
+                try {
+                    shutdownAndroid();
+                } finally {
+                    // 成功就斷電，程序即將消失；失敗就解鎖俾面板再試。
+                    androidShutdownAttempting.set(false);
+                }
+            }
+        }, "power-off-android").start();
+        return true;
+    }
+
+    /**
+     * 原廠 AlphaMainSeviceImpl.shutdownAndroid() 同一招：反射
+     * {@code IPowerManager.shutdown(false, true)}。普通 sideload（非 system／priv-app）
+     * 會 SecurityException，這裡只 log，不 crash，亦不假裝成功。
+     *
+     * @return true 代表反射 invoke 成功（唔代表硬件一定即刻斷電）。
+     */
+    static boolean shutdownAndroid() {
+        try {
+            Class<?> serviceManager = Class.forName("android.os.ServiceManager");
+            Method getService = serviceManager.getMethod("getService", String.class);
+            Object powerBinder = getService.invoke(null, Context.POWER_SERVICE);
+            Class<?> stub = Class.forName("android.os.IPowerManager$Stub");
+            Method asInterface = stub.getMethod("asInterface", IBinder.class);
+            Object powerManager = asInterface.invoke(null, powerBinder);
+            Method shutdown = powerManager.getClass().getMethod("shutdown", boolean.class, boolean.class);
+            shutdown.invoke(powerManager, false, true);
+            Log.i(TAG, "shutdownAndroid: IPowerManager.shutdown(false,true) invoked");
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "shutdownAndroid unavailable (normal app lacks system REBOOT/SHUTDOWN permission): " + t);
+            return false;
+        }
     }
 
     private static HttpServer.ApiResponse experimentalSend(Context ctx, Map<String, String> query,
@@ -66,6 +178,20 @@ final class PowerControl {
                 + ",\"target\":\"" + target + "\""
                 + ",\"cmd\":" + cmd
                 + ",\"param\":\"" + toHex(param) + "\"}");
+    }
+
+    /** 原廠 handshake 的回應：一次過交代胸板 0x02、頭板 0x16 同 Android shutdown 排程。 */
+    private static HttpServer.ApiResponse resultBoth(boolean ok, boolean chest, boolean head,
+                                                     boolean shutdownScheduled) {
+        return HttpServer.ApiResponse.ok("{\"ok\":" + ok
+                + ",\"code\":\"" + MainActivity.directCode(ok) + "\""
+                + ",\"target\":\"chest+head\""
+                + ",\"cmd\":" + (RobotWire.CHEST_CMD_STOP & 0xFF)
+                + ",\"param\":\"\""
+                + ",\"chestOk\":" + chest
+                + ",\"headOk\":" + head
+                + ",\"headCmd\":" + (RobotWire.HEAD_SHUTDOWN & 0xFF)
+                + ",\"shutdownScheduled\":" + shutdownScheduled + "}");
     }
 
     /** "" → 空；"0a1B" → {0x0A,0x1B}。奇數長度／非十六進位／超過 16 byte 即 400。 */

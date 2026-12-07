@@ -610,7 +610,7 @@ const Alpha2Api = (function() {
   function miscPowerOff(params) {
     if (params && params.target != null) assertEnum(params.target, ['head', 'chest'], 'target');
     if (params && params.cmd != null) assertRange(Number(params.cmd), 0, 255, 'cmd');
-    // 關機 (⚠ 試驗性，命令未經真機證實)
+    // 關機（原廠 1.1.7.3 handshake：胸板 0x02＋頭板 0x16；Android 斷電需系統權限）
     return api('misc/power_off', params);
   }
 

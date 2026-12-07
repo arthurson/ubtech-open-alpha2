@@ -179,7 +179,8 @@ function refreshChestFw() {
 
 
 // ---------------- 電源：省電模式／關機 ----------------
-// 命令未經真機證實（見 PowerControl.java）；回應帶實際發出嘅 target／cmd／param，原樣顯示俾使用者對照。
+// 關機跟原廠 1.1.7.3 processPowerOff()：胸板 0x02＋頭板 0x16，再嘗試 Android shutdown；
+// 省電模式（胸板 0x40）仍未經真機證實。回應帶實際發出嘅 target／cmd／param，原樣顯示俾使用者對照。
 function powerSetBusy(busy) {
   ["powerSaveOnBtn", "powerSaveOffBtn", "powerRebootBtn", "powerOffBtn"].forEach(function (id) {
     const el = document.getElementById(id);
@@ -190,12 +191,16 @@ function powerSetBusy(busy) {
 function powerShowResult(json) {
   const hint = document.getElementById("powerStatusHint");
   if (!hint) return;
+  const both = !!(json && json.headCmd != null);
   const p = {
     target: json && json.target != null ? json.target : "?",
     cmd: json && json.cmd != null ? Number(json.cmd).toString(16).toUpperCase() : "?",
-    param: json && json.param != null ? json.param : ""
+    param: json && json.param != null ? json.param : "",
+    headCmd: both ? Number(json.headCmd).toString(16).toUpperCase() : ""
   };
-  hint.textContent = json && json.ok ? t("power_sent", p) : t("power_send_fail", p);
+  hint.textContent = json && json.ok
+    ? t(both ? "power_sent_both" : "power_sent", p)
+    : t("power_send_fail", p);
 }
 
 async function powerSend(call) {

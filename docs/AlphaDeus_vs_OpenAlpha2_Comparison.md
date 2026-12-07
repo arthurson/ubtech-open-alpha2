@@ -25,7 +25,7 @@ These are **not two versions of the same project**. They solve the same problem 
 | Source code | Not included; binary APK + opaque `patcher.exe` | Full Gradle project, GPL-3.0, CI, tests, OpenAPI |
 | Best for | Keeping the original UBTECH voice/behavior stack, Lynx recovery, simple local revival | Safe long-term use, API automation, Blockly, Xiaozhi AI, 2-mic/4.4 support |
 
-**Bottom line:** Open Alpha2 is substantially more complete, more maintainable, and safer to install. Alpha Deus Revival remains useful only when you specifically need the original UBTECH service stack, system-level features such as shutdown/reboot, or Lynx support, and you accept the risks of rooting and patching the system.
+**Bottom line:** Open Alpha2 is substantially more complete, more maintainable, and safer to install. Alpha Deus Revival remains useful only when you specifically need the original UBTECH service stack, **guaranteed system-level power-off/reboot** (Open Alpha2 now sends the original chest 0x02 + head 0x16 handshake and handles 0x83, but a sideloaded app still cannot force the Android power cut), or Lynx support, and you accept the risks of rooting and patching the system.
 
 ---
 
@@ -152,7 +152,7 @@ These are **not two versions of the same project**. They solve the same problem 
 | Turn / strafe | ✅ voice commands | ❓ not listed | |
 | Emergency stop | ✅ | ✅ | |
 | Sleep / wake | ✅ | ❓ not listed | |
-| Reboot / shutdown | ✅ system UID and REBOOT permission | ❌ no API; manifest declares REBOOT but it is privileged and unusable | Alpha Deus advantage |
+| Reboot / shutdown | ✅ system UID and REBOOT permission | ⚠ API + original handshake (chest 0x02 + head 0x16, handles 0x83); actual power cut/reboot still needs system/priv-app | Alpha Deus can guarantee a real power cut |
 | Servo sliders | ✅ | ✅ 22 axes grouped by head/arm/leg/extra | |
 | Live angle read-back | ❓ | ✅ `servo/back-angle-all`, single-servo reads | |
 | Trim / offset calibration | ❓ | ✅ backup/restore and factory-style calibration | |
@@ -356,7 +356,7 @@ These are **not two versions of the same project**. They solve the same problem 
 
 - **Memory Manager**: SQL database of learned phrases and responses, editable from the web console.
 - **Virtual Input**: inject fake voice commands for testing or noisy environments.
-- **Sleep/wake and system shutdown/reboot**: possible because the app has system UID and REBOOT permission.
+- **Sleep/wake and real system shutdown/reboot**: possible because the app has system UID and REBOOT permission.
 - **Original UBTECH voice/behavior stack**: iflytek/Nuance/XMPP components and the original action engine remain present.
 - **Lynx compatibility hints**: PDF caveats and a Lynx `services.jar` recovery image.
 - **Bundled offline resources**: Vosk model, about 286 `.ubx` files, and Google TTS installed in one pass.
@@ -373,6 +373,7 @@ These are **not two versions of the same project**. They solve the same problem 
 - **Complete music pipeline**: local music, radio, EQ, spectrum.
 - **Complete servo pipeline**: 22 axes, read-back, trim, ID change, firmware, calibration.
 - **Panel token**: opt-in authentication with constant-time comparison and log redaction.
+- **Original-compatible shutdown handshake**: handles chest 0x83, stops playback/announces, then sends chest 0x02 + head 0x16; `/api/misc/power_off` follows the same sequence (the actual power cut still needs system privilege).
 - **Auditable, buildable, testable source**.
 
 ---
@@ -390,7 +391,7 @@ These are **not two versions of the same project**. They solve the same problem 
 ### Choose Alpha Deus Revival if you want
 
 - The original UBTECH voice/behavior stack and Memory Manager.
-- Sleep/wake, shutdown/reboot, and Virtual Input.
+- Sleep/wake, real system shutdown/reboot, and Virtual Input.
 - Lynx support, or you already have the installer and accept the modification risk.
 - A simpler local revival package rather than a full development platform.
 - You are willing to accept bootloop, signature-bypass, system-UID, and no-source risks.

@@ -335,7 +335,7 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | Byte（十進位） | Hex | 常數名 | 用途 | 狀態 |
 |---:|---:|---|---|---|
 | 1 | `0x01` | `CHEST_CMD_START` | 開始 | ✅ 已用——`sendStart()` 無 payload：開機握手第一條（`ActionDirect` 開機企姿後約 2.2 秒送），回 `0x01` ACK ＋ `0x8A` DC 狀態 |
-| 2 | `0x02` | `CHEST_CMD_STOP` | 停止 | 未用過（源碼無 call site） |
+| 2 | `0x02` | `CHEST_CMD_STOP` | 停止（SDK 名）；firmware 實際語意＝「APP power off」 | ✅ 已用（原廠 1.1.7.3 同本 App 關機 handshake）——`processPowerOff()` 喺 Android 斷電前送 `sendCommand((byte) 2, null, 0)`。V142 firmware 收到會叫機械人坐低（`"Sit down."`）、放鬆舵機、切頭部電源，再 log `APP Power off ok.`；V352 只回 ACK／log。**唔係普通「停止播放」** |
 | 3 | `0x03` | `CHEST_CMD_SENDMOTOR` | 送馬達指令 | ✅ 已用——動作播放幀（.ubx／跳舞，`playAllServos()`）固定 cmd 3，payload `[20 軸 angle byte][time BE16]`；5-mic 嘅 `setAllServos()` 亦用 cmd 3（2-mic 用 `0x34`）；22 軸時 21／22 另各補一發 `0x05`；有舵機被關閉時改為逐粒 `0x05` |
 | 4 | `0x04` | `CHEST_CMD_SETTING` | 聲納開關 | ✅ **已確認（真機）＝聲納開關（含門檻）**——`configureSonar(cm)` payload `[0x0A, cm]`（sub-cmd `0x0A`，cm 鉗 0–255，API 限 0–100；`0`＝關）。`/api/servo/sonar`、`/api/direct/sonar/config`、toggle、MCP `set_sonar_threshold` 共用；ACK 為 `04 00` |
 | 5 | `0x05` | `CHES_CMD_MOTORANGLE` | 單一伺服角度 | ✅ 已用——`setSingleServo(id, angle, time)`，payload `[id][angle BE16][time BE16]`；angle 鉗 0–255、time 鉗 20–32767；舵機被關閉或低電量運動鎖時不發 |
@@ -369,13 +369,13 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 55 | `0x37` | `CHEST_READ_SID_EEPROM` | 讀 EEPROM（**機械人 UUID**） | ✅ 已用——`readSidEeprom()` 無 payload，raw 幀 `f8 8f 07 00 00 37 3e ed`；回覆 cmd `0x37`，payload＝`[flag 00][SN ASCII][00 padding]`（`/api/misc/request_uuid`；舊「讀伺服 ID EEPROM」說法不符源碼） |
 | 56 | `0x38` | `CHEST_SQUAT` | 蹲下 | 未用過（源碼無 call site） |
 | 57 | `0x39` | `CHEST_POWER_INFO` | 電池資訊／版本（V352 POWER_INFO） | ✅ 已用——`readBatteryVersion()` payload `[3]`；回覆 payload `[57,00,03,"V1.5"]`（`/api/battery/version`） |
-| 64 | `0x40` | `CHEST_POWER_SAVE` | 省電模式 | 未用過（`RobotWire.CHEST_POWER_SAVE` 只有常數，無 call site） |
+| 64 | `0x40` | `CHEST_POWER_SAVE` | 省電模式 | ⚠ 已用（未經真機證實）——`PowerControl.powerSaveResponse()` 經 `/api/misc/power_save` 送 `sendPowerSave(on)`，payload 暫按單 byte 慣例 `[on?1:0]` |
 | 68 | `0x44` | *(沒有對應常數名)* | 胸口 mute LED 開／熄 | ✅ 已用——胸口 mute LED `[1]`亮／`[0]`熄，raw 幀 `f8 8f 08 00 00 44 <d> <sum> ed`；**單發一次**（舊 openapi 註解「連發三次」已過期）。用處：`/api/led/mute/set`、小智連線狀態（`XiaozhiBridge`）、電量 <5% 全鎖時熄燈 |
 | 72 | `0x48` | *(沒有對應常數名)* | 被動式紅外線開關 | ✅ **已確認（真機）＝被動式紅外線（PIR）開關**——`setPirEnabled(on)` payload `[1]`開／`[0]`關。開機時 `SonarCenter` 預設送一次關（最多重試 10 秒）；`/api/pir/set`、MCP `set_pir_enabled`、手柄映射共用。觸發事件見 `0x93` |
 | -128 | `0x80` | `CHEST_SEND_POWER` | 電量回報（接收方向） | ✅ 已用——解析 `[80][01][電量%][充電flag]` → `DeviceStatus.onChestPower`（胸板每 ~6.2 秒主動上報） |
 | -127 | `0x81` | `CHES_SEND_OBSTACLE` | 障礙物／聲納（接收方向） | ⚠ 源碼仍處理（`SonarCenter.handleChestObstacleFrame`：`payload[1]≠0`＝觸發，發 `sonar_obstacle` 事件＋紫燈），但註解稱本機實測未收過；保留俾其他機身／韌體 |
 | -126 | `0x82` | `CHES_SEND_ANGLEINFO` | 角度回報（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
-| -125 | `0x83` | `CHES_SEND_SHUTDWON` | 關機通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
+| -125 | `0x83` | `CHES_SEND_SHUTDWON` | 胸板通知 Android 關機（接收方向） | ✅ 已用（原廠 1.1.7.3 同本 App）——收到後行 `processPowerOff(true)`：停動作／播 `robotManualShutDown` TTS、2 秒後送胸板 0x02＋頭板 0x16、再 500ms 反射 `IPowerManager.shutdown(false,true)`。⚠ 頭板同值 `0x83` 係 `HEADER_FALL_DERECTION`（跌倒方向），唔好混淆 |
 | -122 | `0x86` | *(沒有對應常數名)* | 舵機韌體升級結果（接收方向） | ✅ 已用——`ServoUpgrade` 認領，payload `[status][id]`（`status 0`＝成功）；WS 事件 `servo_upgrade_result` |
 | -121 | `0x87` | `CHES_SEND_ALARM` | 鬧鐘通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
 | -119 | `0x89` | `CHEST_TOUCH_BOARD` | 觸摸板（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
@@ -417,6 +417,22 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 
 **全部收到嘅胸幀都會原樣 publish 成 `chest_rcv`（頭幀 `head_rcv`）WS 事件**；下表狀態欄嘅「未用過」係指源碼冇為該 cmd 做專用解析或發送。`debug/serial/send` 可透傳任意 raw 幀，所以「未用過」唔等於發唔到。
 
+**關機 handshake（原廠 1.1.7.3 `AlphaMainSeviceImpl.processPowerOff()`）**：
+
+```text
+0x83 胸板 → App      胸板通知「我要斷電」
+        App 停動作／播 robotManualShutDown TTS
+        等 2000ms
+0x02  App → 胸板      CHEST_CMD_STOP，firmware 當「APP power off」
+0x16  App → 頭板      HEAD_SHUTDOWN
+        等 500ms
+        App 反射 IPowerManager.shutdown(false, true)
+```
+
+- `0x02` 喺 `StaticValue` 叫 `CHEST_CMD_STOP`，但 V142 firmware 收到會 `"Sit down."`＋servo release＋切頭部電源＋log `APP Power off ok.`；V352 只回 ACK／log。所以佢嘅真正語意係「Android 要關機，你做收尾」，唔係普通停止。
+- `0x83` 只喺胸板有意義；頭板同值 `0x83` 係跌倒方向。
+- 最後一步同原廠一樣要 system／priv-app 權限。普通 sideload App 會 `SecurityException`，所以本 App 只保證 `0x02`／`0x16` 兩幀送到，Android 有冇真的斷電要睇實機權限。
+
 **頭部 MCU（head，經 `Alpha2Intent.ALPHA_SERIAL_HEADER_SERVER` bind）**：
 
 | Byte（十進位） | Hex | 常數名 | 用途 | 狀態 |
@@ -430,7 +446,7 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 7 | `0x07` | `HEAD_CONTINUE_CMD` | 繼續 | 未用過（源碼無 call site） |
 | 8 | `0x08` | `STOP_CMD` | 停止 LED | ✅ 已用（**僅 2-mic**）——停燈：payload `[1]`＝耳、`[0]`＝眼 |
 | 21 | `0x15` | `HEAD_ACTION` | 頭部動作 | 未用過（源碼無 call site） |
-| 22 | `0x16` | `HEAD_SHUTDOWN` | 頭部關機 | 未用過（源碼無 call site） |
+| 22 | `0x16` | `HEAD_SHUTDOWN` | 頭部關機 | ✅ 已用（原廠 1.1.7.3 同本 App 關機 handshake）——`processPowerOff()` 送完胸板 0x02 後即刻送 `sendCommand((byte) 22, null, 0)`；同胸板 `0x16`（藍牙狀態）同值但屬不同 MCU |
 | 25 | `0x19` | `SOUND_CONTROL`／`HEADER_SEND_AMP` | 聲音控制／音量放大 | 未用過（源碼無 call site） |
 | 32 | `0x20` | `HEAD_BLUETOOTH_OPEN` | 開藍牙 | ✅ 已用（**僅 2-mic**）——`init2Mic()` 第二條，payload `[1]`（源碼常數名 `HEAD_CMD_READY_2MIC`，官方 `HeadStartThread` 同款） |
 | 39 | `0x27` | `HEAD_CONTROL_BYPASS`／`HEADER_SEND_NOISE` | 頭部降噪開關 | ✅ 已用——`setNoiseReduction(open)` payload `[open ? 0 : 1]`（`0`＝開降噪，同直覺相反）；開機預設送 `[0]`；降噪開關 API 共用 |
@@ -438,11 +454,11 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 49 | `0x31` | `HEAD_CMD_UPDATE_PAGE` | 更新分頁 | 未用過（頭部無升級實現） |
 | 50 | `0x32` | `HEAD_CMD_UPDATE_END` | 更新結束 | 未用過（頭部無升級實現） |
 | 51 | `0x33` | `HEADER_READ_VERSION` | 讀取版本 | 未用過（`RobotWire.HEADER_READ_VERSION` 只有常數，無 call site） |
-| 33 | `0x21` | `HEADER_SYSTEM_REBOOT` | 頭部重開機 | 未用過 |
+| 33 | `0x21` | `HEADER_SYSTEM_REBOOT` | 頭部重開機 | ⚠ 已用（試驗性）——`PowerControl.rebootResponse()` 經 `/api/misc/reboot` 預設送頭板 0x21（無 payload）；真機未證實，Android 層 reboot 仍冇 REBOOT 權限 |
 | -128 | `0x80` | `HEADER_SEND_OBSTACLE` | 障礙物（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
 | -127 | `0x81` | `HEADER_SEND_KEY` | 按鍵（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
 | -126 | `0x82` | `HEADER_SOUND_DIRECTION` | 聲源方向（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
-| -125 | `0x83` | `HEADER_FALL_DERECTION` | 跌倒方向（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
+| -125 | `0x83` | `HEADER_FALL_DERECTION` | 跌倒方向（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析）。⚠ 同數值嘅胸板 `0x83` 係關機通知，兩者不同義 |
 | -124 | `0x84` | `HEADER_HIGHT_TEMP` | 過熱（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
 | -106 | `0x96` | `HEADER_SEND_TRANSFORM` | 姿態轉換（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
 

@@ -25,6 +25,11 @@ public final class RobotWire {
     /** 官方開機 START（cmd 0x01）：狀態查詢＋電源初始化，回 0x8A(DC 狀態)。
      *  官方 Alpha2Services 開機 ChestStartThread 等串口連上後第一條就發它。 */
     public static final byte CHEST_CMD_START = 1;
+    /** 官方關機 handshake 的胸板命令（cmd 0x02）。SDK 名 CHEST_CMD_STOP，
+     *  但 firmware 實際當係「APP power off」：V142 會叫機械人坐低、放鬆舵機、
+     *  切頭部電源再 log "APP Power off ok."；V352 只回 ACK／log。
+     *  1.1.7.3 AlphaMainSeviceImpl.processPowerOff() 喺 Android 斷電前送它。 */
+    public static final byte CHEST_CMD_STOP = 2;
     public static final byte CHES_CMD_MOTORANGLE = 5;
     public static final byte CHEST_CMD_SETTING = 4;
     public static final byte CHES_CMD_START_UPDATE = 48;
@@ -63,6 +68,10 @@ public final class RobotWire {
     public static final int CHEST_EVENT_MOTOR_UPGRADE = 134;
     public static final byte CHEST_READ_SID_EEPROM = 55;
     public static final byte CHEST_POWER_SAVE = 64;
+    /** 胸板主動通知 Android「我要斷電」的上行 cmd 0x83（CHES_SEND_SHUTDWON）。
+     *  原廠 processPowerOff(true)：停動作、播告別 TTS、延時送胸板 0x02＋頭板 0x16，
+     *  最後反射 IPowerManager.shutdown(false,true)。 */
+    public static final byte CHES_SEND_SHUTDOWN = (byte) 0x83;
 
     // -- 頭部微控制器序列指令位元組 ----------------------------
     /** 2-mic 耳燈（DeveloperEarLedData，9-byte payload）。5-mic 已失效。 */
@@ -77,4 +86,8 @@ public final class RobotWire {
     public static final byte HEAD_CMD_READY_2MIC = 0x20;
     public static final byte HEAD_CONTROL_BYPASS = 39;
     public static final byte HEADER_READ_VERSION = 51;
+    /** 頭部關機 cmd 0x16：官方 processPowerOff() 送完胸板 0x02 後即刻送它。 */
+    public static final byte HEAD_SHUTDOWN = 22;
+    /** 頭部重開機 cmd 0x21（HEADER_SYSTEM_REBOOT，無 payload）。 */
+    public static final byte HEADER_SYSTEM_REBOOT = 33;
 }
