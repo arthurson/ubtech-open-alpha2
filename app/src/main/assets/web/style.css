@@ -23,9 +23,9 @@ body {
   color: var(--text);
   font-family: -apple-system, "Segoe UI", Roboto, "Noto Sans CJK TC", sans-serif;
   line-height: 1.5;
-  /* Flex column with fixed header/tab-bar and one scrolling <main> below, so
-     scrolling never moves the tab bar and switching tabs never inherits a
-     stale scroll position from the tab you left. */
+  /* 彈性欄位版面：固定的標題／分頁列，下方是一個可捲動的 <main>，因此捲動
+     永遠不會移動分頁列，切換分頁也永遠不會繼承你離開的那個分頁的過期捲動位
+     置。 */
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -142,8 +142,8 @@ main {
   display: flex;
 }
 
-/* event-log-card now lives inside <main> like every other .card, so it needs
-   no width/margin overrides of its own. */
+/* event-log-card 現在像其他每個 .card 一樣位於 <main> 內，因此不需要自己
+   的寬度／邊距覆寫。 */
 
 .card {
   background: var(--card-bg);
@@ -233,9 +233,9 @@ label {
   margin: 4px 0 0 0;
 }
 
-/* Inline monospace readout for advanced-tab raw API results (e.g. isActioning,
-   serial number, English-understand text) - same idea as .device-value but sized
-   for sitting inline in a .row rather than in the device-info grid. */
+/* 進階分頁原始 API 結果（例如 isActioning、序號、English-understand 文字）
+   的行內等寬顯示——與 .device-value 概念相同，但尺寸調整為適合放在 .row
+   內，而不是裝置資訊格線中。 */
 .mono-out {
   font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
   font-size: 13px;
@@ -261,17 +261,17 @@ pre {
 }
 
 /* 小智 (XiaoZhi) AI 對話氣泡 - user/assistant 左右對齊分開, system 行 (連接狀態/
-   MCP 工具調用/錯誤) 用淡色置中, 好似其他聊天介面這麼易分辨邊句是哪個講。 */
+   MCP 工具調用/錯誤) 用淡色置中, 好像其他聊天介面這麼易分辨哪句是哪個講。 */
 .xiaozhi-msg { padding: 6px 10px; border-radius: 12px; margin: 3px 0; max-width: 78%; }
-/* 小智 (assistant) 靠左主題色底；用戶 (user) 靠右中性底 — 顏色同排位雙重區分。
-   用 display:table 縮窄闊度兼保持獨立 block，不用 width:fit-content（舊 WebView，如 Android 5.1，不支援，會撐滿成行分不到左右）。 */
+/* 小智 (assistant) 靠左主題色底；用戶 (user) 靠右中性底 — 顏色與排位雙重區分。
+   用 display:table 縮窄闊度兼保持獨立 block，不用 width:fit-content（舊 WebView，如 Android 5.1，不支援，會撐滿整行分不到左右）。 */
 .xiaozhi-msg-user { background: var(--accent); color: #fff; margin-left: auto; margin-right: 0;
   text-align: right; display: table; }
 .xiaozhi-msg-assistant { background: var(--card-bg); border: 1px solid var(--border); margin-right: auto;
   margin-left: 0; text-align: left; display: table; }
 .xiaozhi-msg-system { color: var(--muted); font-size: 0.85em; text-align: center; max-width: 100%; margin-left: auto; margin-right: auto; display: block; }
 
-/* 每句同時掛 ".log-line"（見 xiaozhiAppendChatLine），.log-line 排後面會冚 margin:auto；用 .xiaozhi-msg.xiaozhi-msg-user 複合 selector (specificity 高) 重宣告 margin，不用 !important。 */
+/* 每句同時掛 ".log-line"（見 xiaozhiAppendChatLine），.log-line 排後面會蓋 margin:auto；用 .xiaozhi-msg.xiaozhi-msg-user 複合 selector (specificity 高) 重宣告 margin，不用 !important。 */
 .xiaozhi-msg.xiaozhi-msg-user { margin-left: auto; margin-right: 0; }
 .xiaozhi-msg.xiaozhi-msg-assistant { margin-right: auto; margin-left: 0; }
 
@@ -322,7 +322,7 @@ pre {
   border-color: var(--accent);
 }
 
-/* Vosk 模型按鍵：一次僅一粒有效——有效那顆藍色 (active)，其餘灰色；
+/* Vosk 模型按鍵：一次僅一個有效——有效那顆藍色 (active)，其餘灰色；
    正在切換那顆閃爍，鎖住當時按不到（disabled）。 */
 .vosk-model-btn {
   background: var(--track);
@@ -350,9 +350,9 @@ pre {
   opacity: 1; /* 有效那顆鎖住當時都保持藍色，不要灰埋 */
 }
 
-/* Action sub-tabs (basic/dance/story/yoga/others): each button carries its own
-   --sub-tab-color custom property set inline in JS, so every category gets a
-   distinct theme colour instead of the shared --accent blue. */
+/* 動作子分頁（basic/dance/story/yoga/others）：每個按鈕都帶有在 JS 中以
+   內嵌方式設定的 --sub-tab-color 自訂屬性，使每個類別都有獨特的主題色，
+   而不是共用的 --accent 藍色。 */
 .sub-tab-bar {
   display: flex;
   flex-wrap: wrap;
@@ -380,8 +380,8 @@ pre {
 }
 
 /* Second-level sub-category tabs (e.g. 移動類/手勢類/... within 基本) - visually one
-   step smaller/lighter than the main category tabs above them. Only populated when
-   the active main category has sub-categories from action_classification.json. */
+   比其上方的主類別分頁小一級、淡一級。只有在
+   目前使用中的主類別於 action_classification.json 中有子分類時才會填入。 */
 .sub-sub-tab-bar {
   margin-top: -4px;
 }
@@ -425,13 +425,13 @@ pre {
   padding: 4px 10px;
   font-size: 12px;
   cursor: pointer;
-  /* 成粒上分類色、白字（JS 經 --chip-color 逐粒落：有子分類跟子分類 tab 同色，
-     無就跟大分類主色；無色即白底預設字，同以前一樣） */
+  /* 成粒上分類色、白字（JS 經 --chip-color 逐粒落：有子分類跟子分類 tab 與色，
+     無就跟大分類主色；無色即白底預設字，與以前一樣） */
 }
 .chip[style*="--chip-color"] { color: #fff; }
 .chip:hover { filter: brightness(0.92); }
 
-/* ---------------- Servo: grouped-by-limb sliders ---------------- */
+/* ---------------- 舵機：依肢體分組的滑桿 ---------------- */
 
 .servo-group {
   border-top: 1px solid var(--border);
@@ -525,7 +525,7 @@ input[type="range"] {
   margin-top: 0;
 }
 
-/* 逐粒試燈：頭左右直排＋眼左右圈（方形粒，淨睇位） */
+/* 逐粒試燈：頭左右直排＋眼左右圈（方形粒，只看位） */
 .perled-center {
   display: flex;
   justify-content: center;
@@ -565,8 +565,8 @@ input[type="range"] {
   font-size: 12px;
   color: var(--muted);
 }
-/* 音量鍵三角掣（夾喺左右頭燈中間）：v+ 上三角，v- 倒三角，入面無字。
- * 純 CSS 畫（border 砌），唔用字元。著＝黃，熄＝灰。 */
+/* 音量鍵三角按鈕（夾在左右頭燈中間）：v+ 上三角，v- 倒三角，裡面無字。
+ * 純 CSS 畫（border 砌），不用字元。著＝黃，關＝灰。 */
 .perled-pad-col {
   display: flex;
   flex-direction: column;
@@ -596,7 +596,7 @@ input[type="range"] {
   border-bottom: none;
   border-top: 19px solid #9aa0a6;
 }
-/* 熄（灰）嗰陣加黑邊：三角本身就係 border 砌，用 drop-shadow 沿形包黑邊。 */
+/* 關（灰）的時候加黑邊：三角本身就是 border 砌，用 drop-shadow 沿形包黑邊。 */
 .pad-tri:not(.on) {
   filter: drop-shadow(1px 0 0 #222) drop-shadow(-1px 0 0 #222) drop-shadow(0 1px 0 #222) drop-shadow(0 -1px 0 #222);
 }
@@ -611,7 +611,7 @@ input[type="range"] {
 .pad-tri:hover {
   background: none;
 }
-/* 咀顯示燈：眼圈中下方，倒半圓（碗形），撳即 toggle（同咀掣一樣）。 */
+/* 嘴顯示燈：眼圈中下方，倒半圓（碗形），按即 toggle（與嘴按鈕一樣）。 */
 .perled-mouth-wrap {
   display: flex;
   flex-direction: column;
@@ -663,8 +663,8 @@ input[type="range"] {
 .perled-dot:active {
   outline: none;
 }
-/* 全域 button:hover 係 accent 藍（0-1-1贏過 .perled-dot 0-1-0），
- * 手指撳落去會黐住變藍——呢度撳返住：熄＝深灰，著＝inline 色（inline 永遠贏）。 */
+/* 全域 button:hover 是 accent 藍（0-1-1贏過 .perled-dot 0-1-0），
+ * 手指按落去會黐住變藍——這裡按回住：關＝深灰，著＝inline 色（inline 永遠贏）。 */
 .perled-dot:hover {
   background: #9aa0a6;
 }
@@ -678,8 +678,8 @@ input[type="range"] {
   border-style: dashed;
 }
 
-/* 系統燈／咀燈 toggle 掣：淨開／熄兩態（熄灰／mute 咀著紅；pad 三角掣另行 pad-tri）。
- * hover 鎖死同色——全域 button:hover 係藍，唔鎖會一掂變藍。 */
+/* 系統燈／嘴燈 toggle 按鈕：只開／關兩態（關灰／mute 嘴著紅；pad 三角按鈕另行 pad-tri）。
+ * hover 鎖死與色——全域 button:hover 是藍，不鎖會一碰變藍。 */
 .sys-toggle-off { background: #9aa0a6; color: #fff; }
 .sys-toggle-on-red { background: #ff3b3b; color: #fff; }
 .sys-toggle-off:hover { background: #9aa0a6; }
@@ -708,14 +708,14 @@ input[type="range"] {
   box-shadow: 0 0 0 2px var(--accent);
 }
 
-/* EQ preset 選擇掣：跟電台快搜同一隻方鍵（secondary），選中藍、無選中灰 */
+/* EQ preset 選擇按鈕：跟電台快搜同一隻方鍵（secondary），選中藍、無選中灰 */
 button.eq-preset-sq.selected {
   background: #2563eb;
   color: #fff;
 }
 
-/* EQ curve 直拖：canvas touch-action 關捲動（指拖唔會扯走成頁），cursor 提示可拖；
-   頻率背景白色（睇 curve 清楚啲），圓角跟返個框 */
+/* EQ curve 直拖：canvas touch-action 關捲動（指拖不會扯走整頁），cursor 提示可拖；
+   頻率背景白色（看 curve 清楚些），圓角跟回個框 */
 #musicEqCurve {
   touch-action: none;
   cursor: grab;
@@ -731,7 +731,7 @@ button.eq-preset-sq.selected {
   border-radius: 6px;
 }
 
-/* EQ bands 一個物件：有框、上 curve 下推桿、推桿列唔換行、窄 mon 橫滑，唔會散開走位 */
+/* EQ bands 一個物件：有框、上 curve 下推桿、推桿列不換行、窄 mon 橫滑，不會散開走位 */
 .eq-bands-box {
   display: none;
   margin-top: 6px;
@@ -804,7 +804,7 @@ button.eq-preset-sq.selected {
 .log-type-chest_rcv { color: #ea580c; }
 .log-type-connection { color: #16a34a; font-weight: 600; }
 
-/* ---------------- Camera: live webcam-style viewer ---------------- */
+/* ---------------- 相機：網路攝影機風格的檢視器 ---------------- */
 
 .camera-viewport {
   position: relative;
@@ -818,23 +818,22 @@ button.eq-preset-sq.selected {
   align-items: center;
   justify-content: center;
   cursor: zoom-in;
-  outline: none; /* replace default focus ring with our own - see :focus-visible below */
-  /* Suppresses the long-press "Save Image / Copy / Open in new tab" context menu on
-     iOS Safari specifically (-webkit-touch-callout is Apple's own non-standard
-     property for this - the oncontextmenu=false handlers on the viewport/img cover
-     Android/desktop browsers, but iOS Safari's long-press callout menu is a separate
-     code path that ignores contextmenu prevention). Also disables text/image selection
-     so a long-press or drag anywhere in the viewport (talk FAB, crosshair pad, the
-     video image itself) is interpreted purely as this panel's own controls, never as
-     "select this text" or "start dragging this image". */
+  outline: none; /* 以我們自己的焦點框取代預設焦點框——見下方 :focus-visible */
+  /* 專門在 iOS Safari 上抑制長按的「儲存圖片／拷貝／在新分頁開啟」右鍵選單
+     （-webkit-touch-callout 是 Apple 針對此用途的非標準屬性——視口／img 上
+     的 oncontextmenu=false 處理器涵蓋 Android／桌面瀏覽器，但 iOS Safari
+     的長按提示選單是另一條會忽略 contextmenu 阻止的程式路徑）。同時停用文
+     字／圖片選取，使視口中任何地方（說話 FAB、十字準線面板、影片圖像本身）
+     的長按或拖曳，都純粹被解讀為此面板自己的控制，而絕不是「選取這段文字」
+     或「開始拖曳這張圖片」。 */
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
 
-/* Focus ring only shown for keyboard focus (Tab / click-then-visible-need), signaling
-   that arrow keys / space will now control the robot's head/mic - not shown on every
-   mouse click (double-click still toggles fullscreen via cursor: zoom-in above). */
+/* 焦點框只在鍵盤焦點時顯示（Tab／先點擊才可見），表示方向鍵／空白鍵現在
+   會控制機器人的頭部／麥克風——不會在每次滑鼠點擊時顯示（雙擊仍透過上方的
+   cursor: zoom-in 切換全螢幕）。 */
 .camera-viewport:focus-visible {
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.6);
 }
@@ -1034,9 +1033,8 @@ button.eq-preset-sq.selected {
   .camera-zoom-overlay input[type="range"] { width: 84px; flex-basis: 84px; }
 }
 
-/* Fullscreen mode (double-click / double-tap toggles this). Reuses the
-   Fullscreen API on the viewport element itself, so the browser chrome
-   supplies the "press Esc to exit" affordance for free. */
+/* 全螢幕模式（雙擊／雙點觸控切換）。重用視口元素本身的 Fullscreen API，
+   因此瀏覽器介面免費提供「按 Esc 離開」的提示。 */
 .camera-viewport:fullscreen,
 .camera-viewport:-webkit-full-screen {
   max-width: none;
@@ -1049,9 +1047,9 @@ button.eq-preset-sq.selected {
   object-fit: contain;
 }
 
-/* Head-aim joystick: a small fixed pad in the viewport's bottom-left corner, not a
-   full-viewport drag layer - dragging within the pad's own radius maps to servo 19
-   (pan) / 20 (tilt), instead of the whole camera image being a giant touchpad. */
+/* 頭部瞄準搖桿：位於視口左下角的小型固定面板，而不是全視口的拖曳層——在面
+   板自身半徑內拖曳會對應到舵機 19（水平轉動）／20（俯仰），而不是讓整張
+   相機畫面變成巨大的觸控板。 */
 .crosshair-pad {
   position: absolute;
   left: 12px;
@@ -1085,16 +1083,15 @@ button.eq-preset-sq.selected {
   background: rgba(250, 204, 21, 0.7);
 }
 
-/* Mic/talk FABs: float in the viewport's bottom-right corner, semi-transparent so they
-   don't obscure the camera feed. Mirrors the head-aim pad's bottom-left placement.
-   Both default to grey/"off"; #micListenFab turns green while listening (toggle), and
-   #talkFab turns red only while actively transmitting (press-and-hold, mirrors a
-   physical walkie-talkie's "call" button rather than being a toggle). */
+/* 麥克風／說話 FAB：浮動在視口右下角，半透明以免遮住相機畫面。對應頭部瞄
+   準面板的左下角位置。兩者預設皆為灰色／「關閉」；#micListenFab 在聆聽時
+   變綠（切換），talkFab 只有在實際傳送時變紅（按住說話，對應實體對講機的
+   「呼叫」按鈕，而不是切換）。 */
 .fab-row {
   position: absolute;
   right: 12px;
   bottom: 12px;
-  display: none; /* hidden by default — matches .crosshair-pad pattern；.active 顯示。 */
+  display: none; /* 預設隱藏——與 .crosshair-pad 模式一致；.active 時顯示。 */
   gap: 10px;
   z-index: 7;
 }
@@ -1105,7 +1102,7 @@ button.eq-preset-sq.selected {
   height: 52px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(90, 95, 105, 0.55); /* grey = off, for both fabs by default */
+  background: rgba(90, 95, 105, 0.55); /* 灰 = 關閉，兩個 FAB 預設皆如此 */
   color: white;
   font-size: 22px;
   display: flex;
@@ -1115,14 +1112,13 @@ button.eq-preset-sq.selected {
   backdrop-filter: blur(2px);
   transition: background 0.15s ease, transform 0.1s ease;
   padding: 0;
-  touch-action: none; /* talkFab uses press-and-hold; avoid the browser turning that
-                          into a scroll/long-press-menu gesture on touch devices */
+  touch-action: none; /* talkFab 採用按住說話；避免瀏覽器在觸控裝置上把它變成捲動／長按選單手勢 */
 }
 .fab-btn:hover { background: rgba(90, 95, 105, 0.75); }
 .fab-btn:active { transform: scale(0.94); }
 
 #micListenFab.listening {
-  background: rgba(22, 163, 74, 0.8); /* green = actively listening */
+  background: rgba(22, 163, 74, 0.8); /* 綠 = 正在聆聽 */
   border-color: rgba(255, 255, 255, 0.4);
 }
 
@@ -1140,7 +1136,7 @@ button.eq-preset-sq.selected {
 }
 .face-track-box.on { display: block; }
 
-/* 顏色追蹤框：同人臉框同一套定位邏輯，橙框區分（兩邊互斥，唔會齊出），不攔 pointer */
+/* 顏色追蹤框：與人臉框同一套定位邏輯，橙框區分（兩邊互斥，不會齊出），不攔 pointer */
 .color-track-box {
   position: absolute;
   border: 2px solid rgba(249, 115, 22, 0.9);
@@ -1152,10 +1148,10 @@ button.eq-preset-sq.selected {
 }
 .color-track-box.on { display: block; }
 
-/* 追蹤選項列左邊嘅上下文區（選色點／提示文字） */
+/* 追蹤選項列左邊的上下文區（選色點／提示文字） */
 .track-ctx { display: flex; gap: 8px; align-items: center; }
 
-/* 物件追蹤框：青框（同人臉綠／顏色橙區分；三者互斥），不攔 pointer */
+/* 物件追蹤框：青框（與人臉綠／顏色橙區分；三者互斥），不攔 pointer */
 .object-track-box {
   position: absolute;
   border: 2px solid rgba(56, 189, 248, 0.95);
@@ -1167,7 +1163,7 @@ button.eq-preset-sq.selected {
 }
 .object-track-box.on { display: block; }
 .object-track-box.lost { border-style: dashed; opacity: 0.6; }
-/* 拖框揀目標時嘅虛線框 */
+/* 拖框選目標時的虛線框 */
 .object-track-sel {
   position: absolute;
   border: 2px dashed rgba(255, 255, 255, 0.95);
@@ -1177,7 +1173,7 @@ button.eq-preset-sq.selected {
   z-index: 9;
 }
 .object-track-sel.on { display: block; }
-/* 物件追蹤中：畫面可拖框揀目標（十字游標，禁止觸控捲動） */
+/* 物件追蹤中：畫面可拖框選目標（十字游標，禁止觸控捲動） */
 .camera-viewport.object-selecting { cursor: crosshair; touch-action: none; }
 
 .camera-kbd-hint {
@@ -1192,22 +1188,22 @@ button.eq-preset-sq.selected {
   opacity: 0;
   transition: opacity 0.15s ease;
 }
-/* Only shown once the viewport actually has keyboard focus - otherwise it's just
-   clutter over the video feed for anyone not currently using the keyboard controls. */
+/* 只有在視口實際取得鍵盤焦點時才顯示——否則對沒在使用鍵盤控制的人來說，它
+   只是影片畫面上的雜訊。 */
 .camera-viewport:focus .camera-kbd-hint,
 .camera-viewport:focus-within .camera-kbd-hint {
   opacity: 1;
 }
 
-/* ---------------- Camera: photo / record FABs ---------------- */
+/* ---------------- 相機：拍照／錄影 FAB ---------------- */
 
 #recordFab.recording {
   background: rgba(220, 38, 38, 0.85) !important;
   animation: talk-pulse 1s ease-in-out infinite;
 }
 
-/* Snapshot/recording result list under the camera viewport - each entry is a small
-   thumbnail-or-icon card with a download link, newest first. */
+/* 相機視口下方的快照／錄影結果清單——每個項目是帶下載連結的小縮圖或圖示卡
+   片，最新的在前。 */
 .capture-list {
   display: flex;
   flex-wrap: wrap;
@@ -1242,6 +1238,92 @@ button.eq-preset-sq.selected {
 }
 .capture-item a:hover { text-decoration: underline; }
 
+/* 相簿 card：縮圖格＋大圖檢視（app-camera.js「相簿」） */
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.album-tile {
+  position: relative;
+  padding: 0;
+  height: 90px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0b0d11;
+  cursor: pointer;
+}
+.album-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.album-tile.loading::after {
+  content: "…";
+  position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  font-size: 18px;
+}
+.album-tile:hover { border-color: var(--accent); }
+.album-viewer {
+  position: fixed;
+  top: 0; right: 0; bottom: 0; left: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.88);
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+}
+.album-viewer-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+.album-viewer-body img {
+  max-width: 100%;
+  max-height: 75vh;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #0b0d11;
+}
+.album-viewer-meta { color: #cbd5e1; font-size: 12px; text-align: center; word-break: break-all; }
+.album-viewer-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.album-viewer-btn {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.album-viewer-btn:hover { border-color: var(--accent); }
+.album-viewer-del { color: #fca5a5; }
+.album-viewer-nav {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 56px;
+  font-size: 30px;
+  line-height: 1;
+  color: #f8fafc;
+  background: rgba(30, 41, 59, 0.7);
+  border: 1px solid #334155;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
 .photo-9-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -1263,7 +1345,7 @@ button.eq-preset-sq.selected {
 .photo-9-btn:active { transform: translateY(1px); }
 .photo-9-btn small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 2px; }
 
-/* ---------------- Media volume slider ---------------- */
+/* ---------------- 媒體音量滑桿 ---------------- */
 
 .volume-row {
   gap: 10px;
@@ -1285,11 +1367,11 @@ button.eq-preset-sq.selected {
   text-align: right;
 }
 
-/* ---------------- Accelerometer: toggle + live readout + chart ---------------- */
+/* ---------------- 加速度計：開關＋即時顯示＋圖表 ---------------- */
 
-/* Real slider-style toggle switch (not a checkbox tick) - hides the native checkbox
-   and draws a pill track + sliding knob instead. Reused anywhere a plain on/off
-   control is wanted without a checkbox's tick mark. */
+/* 真正的滑桿式開關（而非核取方塊打勾）——隱藏原生核取方塊，改畫膠囊軌道＋
+   滑動旋鈕。在任何只需要普通開／關控制、而不想要核取方塊勾號的地方重複使
+   用。 */
 .toggle-switch {
   position: relative;
   display: inline-block;
@@ -1410,7 +1492,7 @@ button.eq-preset-sq.selected {
   background: #9ca3af;
 }
 
-/* ---------------- Music tab: track list, drag-drop import ---------------- */
+/* ---------------- 音樂分頁：曲目清單、拖放匯入 ---------------- */
 
 .music-drop-zone {
   display: flex;
@@ -1472,6 +1554,37 @@ button.eq-preset-sq.selected {
   flex: 0 0 auto;
   font-size: 11px;
   color: var(--muted);
+}
+/* 本地音樂改名：第二行（大小＋✏️）同改名模式（輸入框＋儲存／取消） */
+.music-track-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.music-track-actions { display: inline-flex; gap: 6px; }
+/* 改名模式：橫跨整條清單（清單係 3 欄 grid，唔放寬輸入框同掣會被擠窄／遮住） */
+.music-track-row.renaming,
+.music-track-row.deleting { grid-column: 1 / -1; }
+.music-track-row.deleting { border-color: rgba(220, 38, 38, 0.6); background: rgba(220, 38, 38, 0.06); }
+.music-delete-question { font-size: 13px; color: var(--text); word-break: break-all; }
+.music-rename-btn {
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.music-rename-btn.icon {
+  padding: 0 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.music-rename-btn.icon:hover { border-color: var(--border); color: var(--text); }
+.music-rename-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 13px;
 }
 
 /* YouTube Music 搜尋結果（music tab） */
@@ -1691,8 +1804,8 @@ button.eq-preset-sq.selected {
 }
 .yt-suggest-item:hover, .yt-suggest-item.active { background: #eef2ff; }
 
-/* 工具列：我的最愛／縮圖開關／歌詞開關。同其他位置一樣用平常方型掣，
-   唔用圓角 chip；white-space:nowrap 令中英文標籤都唔會斷半行。 */
+/* 工具列：我的最愛／縮圖開關／歌詞開關。與其他位置一樣用平常方型按鈕，
+   不用圓角 chip；white-space:nowrap 令中英文標籤都不會斷半行。 */
 .yt-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1703,7 +1816,7 @@ button.eq-preset-sq.selected {
 .yt-toolbar button {
   white-space: nowrap;
 }
-/* 設定入面嘅唯讀值（語言跟 Android、地區跟 IP） */
+/* 設定裡面的唯讀值（語言跟 Android、地區跟 IP） */
 .yt-readonly {
   padding: 5px 7px;
   font-size: 12px;
@@ -1713,7 +1826,7 @@ button.eq-preset-sq.selected {
   border-radius: 6px;
   min-height: 18px;
 }
-/* 已下載：整行左邊一條綠線，下載掣變「已下載」標籤 */
+/* 已下載：整行左邊一條綠線，下載按鈕變「已下載」標籤 */
 .yt-row.yt-downloaded { box-shadow: inset 3px 0 0 #86efac; }
 
 /* 無縮圖：list 行少一欄 */
@@ -1773,7 +1886,7 @@ button.eq-preset-sq.selected {
   gap: 10px;
 }
 
-/* UUID card QR code */
+/* UUID 卡片 QR 碼 */
 .uuid-qr {
   display: block;
   margin: 10px auto;
@@ -1798,7 +1911,7 @@ button.eq-preset-sq.selected {
   text-align: center;
 }
 
-/* ---------------- Radio (radio-browser.info) ---------------- */
+/* ---------------- 電台（radio-browser.info）---------------- */
 .radio-list {
   display: flex;
   flex-direction: column;
@@ -1869,10 +1982,9 @@ button.eq-preset-sq.selected {
 .radio-fav-remove { color: var(--muted); }
 .radio-fav-remove:hover { color: #dc2626; border-color: #dc2626; }
 
-/* ---------------- Responsive: phones / narrow viewports ---------------- */
-/* Tab bar scrolls horizontally (nowrap + overflow-x, see .tab-bar above)
-   instead of wrapping to a second row - this section only tightens
-   spacing/touch targets for small screens. */
+/* ---------------- 響應式：手機／窄視口 ---------------- */
+/* 分頁列水平捲動（nowrap＋overflow-x，見上方 .tab-bar），而不是換到第二
+   列——這一節只會為小螢幕收緊間距／觸控目標。 */
 @media (max-width: 640px) {
   .tab-bar {
     padding: 0 8px;
@@ -1960,8 +2072,8 @@ button.eq-preset-sq.selected {
 
 /* ---------------- Gamepad visual (hardwaretester-style live pad) ----------------
    純 CSS 手柄示意：十字／ABXY／肩鍵／雙搖桿，.lit 即亮燈（亮燈經 app-gamepad.js
-   WS 回聲＋A 端物理鍵 WS）。圖上掣可直接撳（pointerdown 經 gamepad/key down/up
-   注入，同物理掣同一條；搖桿拖曳經 gamepad/axis，見 gamepadBindDiagrams）。 */
+   WS 回聲＋A 端物理鍵 WS）。圖上按鈕可直接按（pointerdown 經 gamepad/key down/up
+   注入，與物理按鈕同一條；搖桿拖曳經 gamepad/axis，見 gamepadBindDiagrams）。 */
 .gp-pad {
   background: #ffffff;
   border: 1px solid var(--border);
@@ -1970,7 +2082,7 @@ button.eq-preset-sq.selected {
   color: var(--text);
   user-select: none;
   max-width: 560px;
-  position: relative; /* 圖內 ✕ 退出掣定位用 */
+  position: relative; /* 圖內 ✕ 退出按鈕定位用 */
 }
 .gp-shoulders {
   display: flex;
@@ -2078,8 +2190,8 @@ button.eq-preset-sq.selected {
   box-shadow: 0 0 8px rgba(59, 125, 255, 0.8);
 }
 
-/* 映射表行跟手亮：成行轉色（長按一直著），唔使大海撈針。
-   有映射成行藍底白字，無映射成行綠底白字（同兩張圖一致）。 */
+/* 映射表行跟手亮：成行轉色（長按一直著），不必大海撈針。
+   有映射整行藍底白字，無映射整行綠底白字（與兩張圖一致）。 */
 .gprow-lit {
   background: var(--accent);
   border-radius: 8px;
@@ -2093,7 +2205,7 @@ button.eq-preset-sq.selected {
 }
 .gprow-free span:first-child { color: #ffffff; }
 
-/* One-key multi-action rows: outer key block + indented sub-rows. */
+/* 單鍵多動作列：外層按鍵區塊＋縮排的子列。 */
 .gp-keyrow {
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -2111,7 +2223,7 @@ button.eq-preset-sq.selected {
 
 /* ---------------- Keyboard visual (full live keyboard) ----------------
    JS 生成全鍵盤（見 app-gamepad.js gamepadBuildKeyboardDiagram），.lit 亮燈，
-   驅動同手柄圖（WS 回聲）。圖上鍵可直接撳（pointerdown 經 gamepad/key side=kb
+   驅動與手柄圖（WS 回聲）。圖上鍵可直接按（pointerdown 經 gamepad/key side=kb
    注入，見 gamepadBindDiagrams）。寬鍵用 flex-grow 拉闊。 */
 .kb-board {
   background: #ffffff;
@@ -2120,7 +2232,7 @@ button.eq-preset-sq.selected {
   padding: 10px;
   user-select: none;
   max-width: 720px;
-  position: relative; /* 圖內 ✕ 退出掣定位用 */
+  position: relative; /* 圖內 ✕ 退出按鈕定位用 */
 }
 .kb-row {
   display: flex;
@@ -2149,7 +2261,7 @@ button.eq-preset-sq.selected {
 .kb-key.wide { flex-grow: 2.2; }
 .kb-key.wider { flex-grow: 3.2; }
 .kb-key.space { flex-grow: 8; }
-/* 空位格（導航箭嘴上行兩側）：同鍵一樣闊，箭嘴先對正中列。 */
+/* 空位格（導航箭嘴上行兩側）：與鍵一樣闊，箭嘴先對正中列。 */
 .kb-gap { flex: 1 1 0; min-width: 4px; }
 .kb-key.lit {
   background: var(--accent);
@@ -2157,7 +2269,7 @@ button.eq-preset-sq.selected {
   color: #ffffff;
   box-shadow: 0 0 8px rgba(59, 125, 255, 0.8);
 }
-/* 未映射的鍵撳落係綠色（有映射先係上面藍色），一眼分到有無嘢做。 */
+/* 未映射的鍵按落是綠色（有映射才是上面藍色），一眼分到有無事可做。 */
 .kb-key.lit-free {
   background: var(--ok);
   border-color: #ffffff;
@@ -2177,20 +2289,20 @@ button.eq-preset-sq.selected {
   flex-wrap: wrap;
 }
 .kb-zone-main { flex: 5 1 340px; min-width: 0; }
-/* 導航行 3 鍵闊、數字區行 4 鍵闊：3:4 先至每粒鍵同闊（1:1 時數字鍵偏細）。 */
+/* 導航行 3 鍵闊、數字區行 4 鍵闊：3:4 才每個鍵與闊（1:1 時數字鍵偏細）。 */
 .kb-zone-nav { flex: 3 1 0; min-width: 0; }
 .kb-zone-num { flex: 4 1 0; min-width: 0; }
-/* 右欄：媒體列置頂，導航＋數字區並排喺下（同闊對齊）。 */
+/* 右欄：媒體列置頂，導航＋數字區並排在下（與闊對齊）。 */
 .kb-zone-right { flex: 4 1 260px; min-width: 0; display: flex; flex-direction: column; }
 .kb-zones-sub { display: flex; gap: 10px; flex-wrap: wrap; }
 
-/* ---------------- Gamepad fullscreen（淨張圖，唔包其他） ----------------
-   全屏對象係張圖本身（#gpPadDiagram／#kbBoardDiagram，見 gamepadToggleFullscreen）：
-   貼滿上下左右（100vw×100dvh、無圓角無邊），唔碌。
-   做法跟相機手柄 canvas（cameraPadLayout 按 W/H 比例排）：全屏下所有大細用
-   vmin／dvh 比例單位，版面自己就返任何屏幕（直／橫），唔靠 JS transform 硬縮。
+/* ---------------- Gamepad fullscreen（只張圖，不包其他） ----------------
+   全屏對象是張圖本身（#gpPadDiagram／#kbBoardDiagram，見 gamepadToggleFullscreen）：
+   貼滿上下左右（100vw×100dvh、無圓角無邊），不碌。
+   做法跟相機手柄 canvas（cameraPadLayout 按 W/H 比例排）：全屏下所有大小用
+   vmin／dvh 比例單位，版面自己就回任何屏幕（直／橫），不靠 JS transform 硬縮。
    Native Fullscreen API 有即用，無（舊 WebView／iOS）即跌落 .gp-fs-fallback
-   （fixed 蓋版，一樣貼滿）。圖內右上角 ✕ 掣全屏先現身（手機無 Esc 照出到）。 */
+   （fixed 蓋版，一樣貼滿）。圖內右上角 ✕ 按鈕全屏先現身（手機無 Esc 照出到）。 */
 .gp-pad:fullscreen, .gp-pad:-webkit-full-screen,
 .kb-board:fullscreen, .kb-board:-webkit-full-screen,
 .gp-pad.gp-fs-fallback, .kb-board.gp-fs-fallback {
@@ -2202,7 +2314,7 @@ button.eq-preset-sq.selected {
   border: 0;
   border-radius: 0;
   box-sizing: border-box;
-  overflow: hidden; /* 版面保证唔超，唔使碌 */
+  overflow: hidden; /* 版面保證不超，不必碌 */
 }
 /* 舊機 fallback：fixed 蓋版（body 加 .gp-fs-open 鎖底層捲動）。 */
 .gp-pad.gp-fs-fallback, .kb-board.gp-fs-fallback {
@@ -2211,7 +2323,7 @@ button.eq-preset-sq.selected {
   z-index: 9999;
 }
 body.gp-fs-open { overflow: hidden; }
-/* 圖內 ✕ 退出掣：平時收起，全屏／fallback 先現身。 */
+/* 圖內 ✕ 退出按鈕：平時收起，全屏／fallback 先現身。 */
 .gp-fs-exit { display: none; }
 .gp-pad:fullscreen .gp-fs-exit, .gp-pad:-webkit-full-screen .gp-fs-exit,
 .kb-board:fullscreen .gp-fs-exit, .kb-board:-webkit-full-screen .gp-fs-exit,
@@ -2230,7 +2342,7 @@ body.gp-fs-open { overflow: hidden; }
   opacity: 0.85;
 }
 /* 全屏手柄圖：flex 直排撐滿高——肩鍵頂、主區撐開置中、搖桿底。
-   十字／ABXY 格仔用 vmin（跟短邊），直／橫一律唔超闊唔超高；
+   十字／ABXY 格仔用 vmin（跟短邊），直／橫一律不超闊不超高；
    搖桿／菇同理（nub 點位跟實際尺寸計，見 gamepadMoveNubOne）。 */
 .gp-pad:fullscreen, .gp-pad:-webkit-full-screen, .gp-pad.gp-fs-fallback {
   display: flex;
@@ -2311,9 +2423,9 @@ body.gp-fs-open { overflow: hidden; }
   width: min(42px, 10vmin);
   height: min(42px, 10vmin);
 }
-/* 全屏鍵盤圖：撐滿成版高，唔留白唔超版。
+/* 全屏鍵盤圖：撐滿成版高，不留白不超版。
    層層 flex 直排傳落去（board→zones→各區→row），每列 row flex:1 平分該區高度，
-   鍵 stretch 跟行高——數學上保證啱啱填滿，唔使碌（直／橫／旋轉一律）。
+   鍵 stretch 跟行高——數學上保證對對填滿，不必碌（直／橫／旋轉一律）。
    右欄媒體列固定細粒，其餘先平分。 */
 .kb-board:fullscreen, .kb-board:-webkit-full-screen, .kb-board.gp-fs-fallback {
   display: flex;
@@ -2354,8 +2466,8 @@ body.gp-fs-open { overflow: hidden; }
   min-height: 0;
   min-width: 0;
 }
-/* 全屏主鍵盤加大：主區 7：右欄 4（正常 5:4 主區偏細，每粒鍵細過數字區）；
-   7:4 時主區 14 鍵一行同右欄 8 鍵一行，鍵闊啱啱睇齊。 */
+/* 全屏主鍵盤加大：主區 7：右欄 4（正常 5:4 主區偏細，每個鍵細過數字區）；
+   7:4 時主區 14 鍵一行與右欄 8 鍵一行，鍵闊對對看齊。 */
 .kb-board:fullscreen .kb-zone-main, .kb-board:-webkit-full-screen .kb-zone-main,
 .kb-board.gp-fs-fallback .kb-zone-main {
   flex: 7 1 0;
@@ -2366,7 +2478,7 @@ body.gp-fs-open { overflow: hidden; }
 }
 /* 打直（portrait）全屏：7:4 並排只限橫向——直向夾硬並排會將主區壓扁變形。
    直向恢復原有疊版（basis 340/260 + wrap：主區一行置上、右欄一行置下，
-   各自撐滿闊度），同一直以嚟嘅直向版面一樣。 */
+   各自撐滿闊度），同一直以來的直向版面一樣。 */
 @media (orientation: portrait) {
   .kb-board:fullscreen .kb-zone-main, .kb-board:-webkit-full-screen .kb-zone-main,
   .kb-board.gp-fs-fallback .kb-zone-main {
@@ -2391,15 +2503,15 @@ body.gp-fs-open { overflow: hidden; }
   padding: 0;
   min-height: 0;
   height: auto;
-  /* 只鎖 basis：鍵闊平分唔跟字長，但保留 .wide／.wider／.space 嘅 grow
+  /* 只鎖 basis：鍵闊平分不跟字長，但保留 .wide／.wider／.space 的 grow
      （用 flex shorthand 會連 grow 都蓋成 1，space／tab／shift／enter 會縮細）。 */
   flex-basis: 0;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-/* 右欄媒體列唔參與垂直平分：固定 32px 高；
-   但闊度要同正常模式一樣 7 粒等闊平分（flex:none 會塌返內容闊、靠左擠埋＝走位）。 */
+/* 右欄媒體列不參與垂直平分：固定 32px 高；
+   但闊度要與正常模式一樣 7 個等闊平分（flex:none 會塌回內容闊、靠左擠埋＝走位）。 */
 .kb-board:fullscreen .kb-zone-right > .kb-row,
 .kb-board:-webkit-full-screen .kb-zone-right > .kb-row,
 .kb-board.gp-fs-fallback .kb-zone-right > .kb-row {
@@ -2413,12 +2525,12 @@ body.gp-fs-open { overflow: hidden; }
   min-width: 0;
 }
 
-/* 相機頁手柄視圖：22 粒 pad 鍵畫喺 viewport 內 canvas（圖形掣，非 HTML）。
-   收埋預設 display:none，開視圖經 inline style 出；touch-action:none 免撳住變捲頁。 */
+/* 相機頁手柄視圖：22 個 pad 鍵畫在 viewport 內 canvas（圖形按鈕，非 HTML）。
+   收埋預設 display:none，開視圖經 inline style 出；touch-action:none 免按住變捲頁。 */
 .camera-pad-canvas {
   position: absolute; inset: 0; width: 100%; height: 100%;
   z-index: 7; touch-action: none; user-select: none; -webkit-user-select: none;
-  -webkit-touch-callout: none; /* 長按唔彈 callout＋唔震（JS 另有 touchstart 非被動攔截） */
+  -webkit-touch-callout: none; /* 長按不彈 callout＋不震（JS 另有 touchstart 非被動攔截） */
 }
 
 /* TTS 音高／語速 slider 行：label 固定闊度，slider 撐滿，讀數靠右 */
@@ -2454,14 +2566,14 @@ body.gp-fs-open { overflow: hidden; }
 .servo-sw.on:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .servo-sw:disabled { opacity: .6; cursor: wait; }
 
-/* ---------------- Desktop (>=900px): tabs in a left sidebar ----------------
-   Body becomes a 2-column grid: nav spans the full height on the left,
-   error banner + <main> stack on the right. Below 900px nothing changes
-   (horizontal scrolling tab bar as before). */
+/* ---------------- 桌面（>=900px）：分頁改放左側邊欄 ----------------
+   body 變成兩欄格線：導覽列在左側橫跨整個高度，
+   錯誤橫幅＋<main> 堆疊在右側。低於 900px 時沒有任何改變
+   （與先前一樣為水平捲動的分頁列）。 */
 .side-brand { display: none; }
 
 @media (min-width: 900px) {
-  /* blockly.html shares this stylesheet and has its own layout -> leave it alone */
+  /* blockly.html 共用此樣式表且有自己的版面 -> 不要動它 */
   body:not(.blockly-body) {
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr);
@@ -2522,36 +2634,36 @@ body.gp-fs-open { overflow: hidden; }
   .tab-btn-link { display: block; margin-top: auto; }
 }
 
-/* ---------------- Desktop (>=900px): WebSocket event log on the right ----------------
-   <main> = [ .main-pane (all tabs, scrolls on its own) | .event-log-card (right column) ].
-   Below 900px .main-pane is just a flex column, i.e. the old stacked layout. */
+/* ---------------- WebSocket 事件日誌：貼底 dock（同其他卡片一致） ----------------
+   <section.card.event-log-card> 仍然係 <main> 內最後一張 .card：同其他卡片同闊、同邊距、同圓角／
+   邊框／底色／內距，唔再用 position:fixed 貼視窗邊。改用 position:sticky; bottom 貼住 <main> 可視區底部
+   （<main> 本身係捲動區，所以闊度自動對齊其他卡片，連桌面側邊欄、捲動條都唔使特別處理）。
+   預設縮到最細（只有標題列）；按標題列加 .open 放大，再按縮返。放大時 dock 係在 flow 內，
+   捲到底就唔會蓋住任何卡片。舊 WebView 唔支援 sticky 時，退化成 <main> 底部一張普通卡片。 */
 .main-pane { display: flex; flex-direction: column; gap: 14px; }
 
-@media (min-width: 900px) {
-  body:not(.blockly-body) > main {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 340px;
-    grid-template-rows: minmax(0, 1fr);
-    gap: 16px;
-    overflow: hidden;
-  }
-  main > .main-pane {
-    grid-column: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding-right: 4px;
-  }
-  main > .event-log-card {
-    grid-column: 2;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  main > .event-log-card > .row { flex: 0 0 auto; margin-bottom: 10px; }
-  main > .event-log-card > .event-log {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: none;
-    margin: 0;
-  }
+body.has-log-dock main { padding-bottom: 10px; }
+.event-log-card {
+  position: -webkit-sticky;
+  position: sticky;
+  bottom: 0; /* sticky 偏移由 <main> 內距內緣起計，所以 bottom:0 ＋ main 下內距 10px ＝ 離底 10px（貼住同自然位置一致） */
+  z-index: 5;
+  flex: 0 0 auto;
+  /* 第二層：用頁面底色填滿 dock 同視窗底之間嗰 10px，唔俾底下卡片露出一條邊。 */
+  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.14), 0 14px 0 0 var(--bg);
 }
+.event-log-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.event-log-head h2 { margin: 0; flex: 1 1 auto; }
+.event-log-head .hint { margin: 0; }
+.event-log-chevron { flex: 0 0 auto; font-size: 14px; color: var(--muted); transition: transform 0.15s; }
+.event-log-card.open .event-log-chevron { transform: rotate(180deg); }
+.event-log-body { display: none; margin-top: 12px; }
+.event-log-card.open .event-log-body { display: block; }
+.event-log-card .event-log { height: 36vh; max-height: none; margin: 0; }

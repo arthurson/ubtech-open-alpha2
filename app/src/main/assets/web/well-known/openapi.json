@@ -1250,7 +1250,7 @@
         "tags": [
           "direct"
         ],
-        "summary": "胸板聲納配置直發 (subCmd=10)",
+        "summary": "胸板聲納配置直發 (cmd 0x04, subCmd=10 / 0x0A)",
         "parameters": [
           {
             "name": "distance",
@@ -5916,7 +5916,7 @@
         "tags": [
           "servo"
         ],
-        "summary": "設定聲納觸發距離閾值 (chest_configureSonar, cmd 4 sub 10)",
+        "summary": "設定聲納觸發距離閾值 (chest cmd 4 / 0x04 sub 10 / 0x0A，真機已確認；0＝關)",
         "parameters": [
           {
             "name": "distance",
@@ -6090,7 +6090,7 @@
         "tags": [
           "sensor"
         ],
-        "summary": "開關 PIR 人體感應器 (chest cmd 72)",
+        "summary": "開關 PIR 人體感應器 (chest cmd 72 / 0x48，真機已確認)",
         "parameters": [
           {
             "name": "on",
@@ -6841,7 +6841,7 @@
             "schema": {
               "type": "boolean"
             },
-            "description": "開/熄 (chest cmd 68，連發三次防甩幀)"
+            "description": "開/熄 (chest cmd 68 / 0x44，單發一次)"
           },
           {
             "$ref": "#/components/parameters/PanelToken"
@@ -7387,6 +7387,240 @@
           }
         },
         "operationId": "cameraTakePhotoSave_get"
+      }
+    },
+    "/api/camera/photos": {
+      "get": {
+        "tags": [
+          "camera"
+        ],
+        "summary": "列出相簿相片 (/sdcard/DCIM/Alpha2)",
+        "description": "只列資料夾直接底下嘅 .jpg，按修改時間新→舊；用 limit／offset 分頁。縮圖同原圖要逐張用 /api/camera/photo 攞。",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 24
+            },
+            "description": "每頁張數"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "由第幾張開始 (0 起)"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "相片清單",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "description": "相簿總張數"
+                        },
+                        "offset": {
+                          "type": "integer"
+                        },
+                        "photos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "integer",
+                                "description": "位元組"
+                              },
+                              "mtime": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "修改時間 (epoch ms)"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "cameraPhotos_get"
+      }
+    },
+    "/api/camera/photo": {
+      "get": {
+        "tags": [
+          "camera"
+        ],
+        "summary": "讀取相簿內一張相片 (base64 JPEG，可要縮圖)",
+        "description": "檔名要完全相同（唔做模糊比對），只會讀相簿資料夾直接底下嘅 .jpg。thumb=true 時機端先縮細再回傳 (長邊約 240px)，適合列表預覽。",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "現有檔名（含副檔名，要完全相同）"
+          },
+          {
+            "name": "thumb",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "true＝縮圖 (長邊約 240px)；false＝原圖"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "相片內容（ok:false 時帶 error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "description": "原檔位元組"
+                        },
+                        "mtime": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "thumb": {
+                          "type": "boolean"
+                        },
+                        "jpegBase64": {
+                          "type": "string",
+                          "format": "byte"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "cameraPhoto_get"
+      }
+    },
+    "/api/camera/photo_delete": {
+      "get": {
+        "tags": [
+          "camera"
+        ],
+        "summary": "刪除相簿內一張相片",
+        "description": "永久刪除（冇得復原）。檔名要完全相同（唔做模糊比對）；只會刪相簿資料夾直接底下嘅 .jpg。",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "現有檔名（含副檔名，要完全相同）"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "已刪除（ok:false 時帶 error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "deleted": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "cameraPhotoDelete_get"
       }
     },
     "/api/camera/shutter_sound": {
@@ -10880,6 +11114,137 @@
         "operationId": "audioLocalMusicPlay_get"
       }
     },
+    "/api/audio/local_music/rename": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "本地音樂檔改名",
+        "description": "只改歌名，副檔名自動保留（帶咗副檔名則必須同原本一樣）；下載檔尾嘅 [videoId] 標記會自動保留； 已存在同名檔、正在播放嗰首都會拒絕（ok:false）。",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "現有檔名（含副檔名，要完全相同）"
+          },
+          {
+            "name": "new_name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "新檔名（可只打歌名，唔使打副檔名）"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "已改名（ok:false 時帶 error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "oldName": {
+                          "type": "string"
+                        },
+                        "unchanged": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioLocalMusicRename_get"
+      }
+    },
+    "/api/audio/local_music/delete": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "刪除本地音樂檔",
+        "description": "永久刪除（冇得復原）。檔名要完全相同（唔做模糊比對）；只會刪音樂資料夾直接底下嘅音訊檔； 正在播放嗰首會拒絕（ok:false），要先停。",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "現有檔名（含副檔名，要完全相同）"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "已刪除（ok:false 時帶 error）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "deleted": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "audioLocalMusicDelete_get"
+      }
+    },
     "/api/audio/local_music/stop": {
       "get": {
         "tags": [
@@ -14285,6 +14650,261 @@
           }
         },
         "operationId": "gamepadInputSet_get"
+      }
+    },
+    "/api/misc/power_save": {
+      "get": {
+        "tags": [
+          "core"
+        ],
+        "summary": "省電模式 (胸板 cmd 0x40，⚠ 未經真機證實)",
+        "description": "經胸板串口發 cmd 0x40，payload 暫按單 byte 慣例 [1]=進入／[0]=離開（repo 只有 RobotWire.CHEST_POWER_SAVE 常數，冇 payload 記錄）。ok 只代表幀已寫入串口，唔保證機器真係進咗省電。",
+        "parameters": [
+          {
+            "name": "on",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "true＝進入省電；false＝離開"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "實際發出嘅命令",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "example": "API_ERROR_SUCCEED"
+                        },
+                        "target": {
+                          "type": "string"
+                        },
+                        "cmd": {
+                          "type": "integer"
+                        },
+                        "param": {
+                          "type": "string",
+                          "description": "十六進位 payload"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "miscPowerSave_get"
+      }
+    },
+    "/api/misc/power_off": {
+      "get": {
+        "tags": [
+          "core"
+        ],
+        "summary": "關機 (⚠ 試驗性，命令未經真機證實)",
+        "description": "預設經頭板串口發 cmd 0x16 (HEAD_SHUTDOWN，無 payload)。target／cmd／param 可覆寫，方便真機試唔同組合。成功時機器可能斷電，面板同 API 會一齊斷線。ok 只代表幀已寫入串口。",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "head",
+                "chest"
+              ],
+              "default": "head"
+            },
+            "description": "發去頭板定胸板"
+          },
+          {
+            "name": "cmd",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "default": 22
+            },
+            "description": "命令 byte (預設 22 = 0x16 HEAD_SHUTDOWN)"
+          },
+          {
+            "name": "param",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "description": "十六進位 payload，偶數長度，最多 16 byte (預設空)"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "實際發出嘅命令",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "example": "API_ERROR_SUCCEED"
+                        },
+                        "target": {
+                          "type": "string"
+                        },
+                        "cmd": {
+                          "type": "integer"
+                        },
+                        "param": {
+                          "type": "string",
+                          "description": "十六進位 payload"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "miscPowerOff_get"
+      }
+    },
+    "/api/misc/reboot": {
+      "get": {
+        "tags": [
+          "core"
+        ],
+        "summary": "重開機 (⚠ 試驗性，命令未經真機證實)",
+        "description": "Android 層 reboot 冇 REBOOT 權限，唔可行；預設經頭板串口發 cmd 0x21 (HEADER_SYSTEM_REBOOT，無 payload)。target／cmd／param 可覆寫，方便真機試唔同組合。成功時面板同 API 會一齊斷線，等機器重開。ok 只代表幀已寫入串口。",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "head",
+                "chest"
+              ],
+              "default": "head"
+            },
+            "description": "發去頭板定胸板"
+          },
+          {
+            "name": "cmd",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "default": 33
+            },
+            "description": "命令 byte (預設 33 = 0x21 HEADER_SYSTEM_REBOOT)"
+          },
+          {
+            "name": "param",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "description": "十六進位 payload，偶數長度，最多 16 byte (預設空)"
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "實際發出嘅命令",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "example": "API_ERROR_SUCCEED"
+                        },
+                        "target": {
+                          "type": "string"
+                        },
+                        "cmd": {
+                          "type": "integer"
+                        },
+                        "param": {
+                          "type": "string",
+                          "description": "十六進位 payload"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "miscReboot_get"
       }
     },
     "/api/misc/request_uuid": {

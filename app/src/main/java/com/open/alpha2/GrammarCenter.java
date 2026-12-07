@@ -107,7 +107,7 @@ public final class GrammarCenter {
      *  一致。由 RobotEventReceiver 的 tts_hint_wakeup case 叫。
      *
      *  用即開即走的 plain thread
-     *  (同 speech/offline_auto_switch toggle 那個 probeThread 同一 pattern)。
+     *  (與 speech/offline_auto_switch toggle 那個 probeThread 同一 pattern)。
      *  一定要背景 thread (hasRealInternet() 會 block；Main thread 會彈
      *  NetworkOnMainThreadException)。只在 auto-switch 開著先做。 */
     public void triggerWakeupProbe() {
@@ -134,7 +134,7 @@ public final class GrammarCenter {
     public HttpServer.ApiResponse offlineAutoSwitch(Map<String, String> query) {
         // 自動跟網路切換開關。沒有 on 參數 = 查詢現狀;
         // 有 on=true/false = 設定 (寫入 SharedPreferences, 重啟 App 都記得),
-        // 設定完即刻按目前網絡狀態套用一次。
+        // 設定完立即按目前網絡狀態套用一次。
         Boolean onOpt = ApiValidator.optionalBooleanObject(query, "on");
         if (onOpt != null) {
             boolean on = onOpt.booleanValue();
@@ -164,7 +164,7 @@ public final class GrammarCenter {
     }
     /** onServerCallBack() 收到的 raw 字串, 在「語法識別」(grammar,
      *  logcat type:1) 路徑底下是一個未解析的本地文法 JSON, 例如
-     *  {"text":"你的爸爸是谁啊","rc":4}, 而不是純文字 (純文字是「聽寫識別」
+     *  {"text":"你的爸爸是誰啊","rc":4}, 而不是純文字 (純文字是「聽寫識別」
      *  dictation, type:0, 那條路徑才有的格式)。這個 method 判斷輸入是否這種
      *  JSON 格式, 是的話就抽出 text field, 不是 (或 parse 失敗/text field
      *  不存在) 就原封不動退回原字串, 使 type:0 路徑和 "Local_Result:..." 路徑
@@ -291,7 +291,7 @@ public final class GrammarCenter {
 
     /** 最近一次探測結果 - 開機預設樂觀當有網, 第一次 probe 之後就會校正。 */
     private volatile boolean lastProbeOnline = true;
-    // 探測入口得兩個：speech/offline_auto_switch toggle 即時 probe 同下面 triggerWakeupProbe()。
+    // 探測入口得兩個：speech/offline_auto_switch toggle 即時 probe 與下面 triggerWakeupProbe()。
     // (注意：probe 一定要背景 thread，Main thread 會彈 NetworkOnMainThreadException。)
     /** 自動切換的入口 - 網路狀態變化或 App 啟動 (speech_ready 之後) 都會執行。
      *
@@ -358,7 +358,7 @@ public final class GrammarCenter {
                         + ",\"reason\":\"" + MainActivity.jsonSafe(reason) + "\"}");
     }
     /** 初始化 (構建) 本地文法。結果是 async - grammar_init event/callback 收貨,
-     *  errorCode==0 先算數 (lastGrammarBuildOk)。
+     *  errorCode==0 才算數 (lastGrammarBuildOk)。
      *  防重入鎖: 構建進行中再叫這個 method 會直接略過 - firmware
      *  每次都 destroyASR 重建, 疊 build 會打壞剛建好的辨識 session。 */
     private UbxErrorCode.API_ERROR_CODE doInitGrammar(final String bnf) {
@@ -396,7 +396,7 @@ public final class GrammarCenter {
                     }
                 });
         if (initCode != UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED) {
-            // 即時失敗（例如 stub NOT_INIT）不會有 callback 來清 flag，這裡即刻清，
+            // 即時失敗（例如 stub NOT_INIT）不會有 callback 來清 flag，這裡立即清，
             // 否則下次會誤判 "already in flight"。
             grammarInitInFlight = false;
         }
@@ -410,7 +410,7 @@ public final class GrammarCenter {
                     @Override
                     public void onSpeechGrammarResult(int type, String result) {
                         // type: firmware SpeechManager d.a(int,String) 那邊
-                        // "语法识别成功:<result> type:<n>" 的同一個 int -
+                        // "語法識別成功:<result> type:<n>" 的同一個 int -
                         // type=1 是辨識文字結果 (本地文法 JSON {"text":..,"rc":..}),
                         // 其他 type 是 focus/state 類訊號, 原樣轉發給前端查看。
                         String text = extractGrammarResultText(result);

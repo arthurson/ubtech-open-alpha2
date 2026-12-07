@@ -15,7 +15,7 @@ import com.ubtechinc.alpha.hardware.HeadKeyPoller;
  * 0x5e 總停（停歌）/0x5f 無東西，見下面 onGestureCode。
  * 擁有關係：
  * - MainActivity 只留：接線（onCreate 建構＋start、onDestroy shutdown()）
- *   同 Host 實現（0x5e 總停鍵轉交 SpeechCenter，TTS orchestration 已搬）。
+ *   與 Host 實現（0x5e 總停鍵轉交 SpeechCenter，TTS orchestration 已搬）。
  * - Pad 燈本身早已在 LedCenter；提示音在 RingtoneCenter；動作/音樂/電台
  *   經傳入的同一個 ActionDirect/AudioCenter。
  */
@@ -66,18 +66,18 @@ public final class GestureCenter {
     private Runnable volumeRepeater;
     private AudioManager audioManager;
     private static final long VOLUME_REPEAT_INTERVAL_MS = 300;
-    // 連發世代＋上限：release（0x5b/0x5d）係停連發嘅唯一開關——跌咗（native
-    // state stuck 冇報放手／舊 instance 殘留鏈／stop 同 run 緊撞期），條鏈
+    // 連發世代＋上限：release（0x5b/0x5d）是停連發的唯一開關——跌了（native
+    // state stuck 沒有報放手／舊 instance 殘留鏈／stop 與 run 中撞期），條鏈
     // 就會無限跑，要 reboot 先停。世代：每次 start/stop 即+1，舊 runnable
-    // 對唔上即收工；上限：300ms 一格，20格＝6秒封頂（正常 hold 鬆手早過
-    // 6秒，無感；㩒足6秒唔放，停一停再撳過就得）。兩樣都係main thread
+    // 對不上即收工；上限：300ms 一格，20格＝6秒封頂（正常 hold 鬆手早過
+    // 6秒，無感；按足6秒不放，停一停再按過就得）。兩樣都是main thread
     // 專用（start/stop/run 全經 mainHandler 排）。
     private int volumeRepeatGen = 0;
     private static final int VOLUME_REPEAT_MAX_TICKS = 20;
-    // 每格音量 tick 聲：系統 Effect_Tick.ogg（硬件音量掣同一粒聲），經 SoundPool
-    //播（低延遲，唔使為咗 80ms 嘅 blip 開成個 MediaPlayer）。跟 STREAM_MUSIC
-    // 即時音量比例播——較細聲嗰陣 tick 細聲，靜音嗰陣唔響，同系統行為一致。
-    // FLAG_PLAY_SOUND 只係 tick 未 load 好之前嘅後備（第一下可能趕唔切）。
+    // 每格音量 tick 聲：系統 Effect_Tick.ogg（硬件音量按鈕同一個聲），經 SoundPool
+    //播（低延遲，不必為了 80ms 的 blip 開整個 MediaPlayer）。跟 STREAM_MUSIC
+    // 即時音量比例播——較小聲的時候 tick 小聲，靜音的時候不響，與系統行為一致。
+    // FLAG_PLAY_SOUND 只是 tick 未 load 好之前的後備（第一下可能趕不切）。
     private android.media.SoundPool tickPool;
     private int tickSoundId = 0;
     private static final String TICK_PATH = "/system/media/audio/ui/Effect_Tick.ogg";
@@ -89,13 +89,13 @@ public final class GestureCenter {
     // HeadKeyPoller 直讀 /dev/input/event0。
     public void start() {
         // HeadKeyPoller 經 Listener 直連，不經 EventBus "gesture" 事件。
-        // head_key/head_key_native 照旧转送 EventBus，供 WebSocket log 备查。
+        // head_key/head_key_native 照舊轉送 EventBus，供 WebSocket log 備查。
         headKeyPoller.setListener(new HeadKeyPoller.Listener() {
             @Override public void onGesture(int eventCode) {
-                // 0x5a-0x5d（音量＋燈）經回調線程直行——全部落手都係
-                // volatile 寫／post 去單線程／binder call，線程安全，唔使經
-                // main 排隊等塞車；0x5e 總停重（動作＋TTS＋播歌），留喺 main。
-                // 0x5f 淨熄燈，直行。
+                // 0x5a-0x5d（音量＋燈）經回調線程直行——全部落手都是
+                // volatile 寫／post 去單線程／binder call，線程安全，不必經
+                // main 排隊等塞車；0x5e 總停重（動作＋TTS＋播歌），留在 main。
+                // 0x5f 只關燈，直行。
                 if (eventCode == 0x5e) mainHandler.post(() -> onGestureCode(eventCode));
                 else onGestureCode(eventCode);
             }
@@ -107,24 +107,24 @@ public final class GestureCenter {
         ensureTickLoaded();
     }
     /**
-     * Reacts to the head touch-pad "gestures" broadcast via {@code come.ubt.alpha2.gesture}.
+     * 回應透過 {@code come.ubt.alpha2.gesture} 廣播的頭部觸控板「手勢」。
      *
-     * These are NOT documented in the SDK (docs/sensors-and-events.md only lists the raw
-     * `come.ubt.alpha2.gesture` action/extra name, not what values it carries) - the values
-     * below were captured from a real robot's WebSocket event log:
+     * 這些在 SDK 中「沒有」文件說明（docs/sensors-and-events.md 只列出原始的
+     * `come.ubt.alpha2.gesture` action／extra 名稱，並未說明它帶有什麼值）——以下
+     * 的值是從真實機器人的 WebSocket 事件日誌中擷取的：
      *
      *   "-" pad pressed  -> 23041 (0x5a01)      "-" pad released -> 23297 (0x5b01)
      *   "+" pad pressed  -> 23553 (0x5c01)      "+" pad released -> 23809 (0x5d01)
      *   both pressed     -> 24065 (0x5e01, high byte 94 decimal)   both released -> 24321 (0x5f01)
      *
-     * Every value's low byte is 0x01; the high byte (0x5a-0x5f, 90-95) is a distinct,
-     * sequential event code for each of the 6 press/release combinations - i.e. this
-     * extra carries a compound (eventCode << 8 | 0x01) value here, not the plain
-     * "direction" the field name suggests. Mapped to: "-"/"+" press-and-hold repeats
+     * 每個值的低位元組都是 0x01；高位元組（0x5a-0x5f，90-95）是 6 種按下／放開
+     * 組合各自獨立、依序排列的事件碼——也就是說，這個
+     * extra 在此帶的是複合值（eventCode << 8 | 0x01），而非欄位名稱
+     * 所暗示的單純「方向」。對應為：「-」／「+」按住即重複
      * volume down/up every VOLUME_REPEAT_INTERVAL_MS until release; pressing both (high
-     * byte 94, decimal) triggers a full stop-everything (action/speech/local music/
+     * 位元組 94，十進位）會觸發完整的全部停止（動作／語音／本地音樂／
      * radio - see stopAllViaPads()/onGestureCode()'s 0x5e case), matching the
-     * XiaoZhi panel's "⏹ 全部停止" button; releasing both does nothing extra.
+     * 小智面板的「⏹ 全部停止」按鈕；同時放開兩者則不做額外動作。
      */
     private void onGestureCode(int code) {
         switch (code) {
@@ -136,7 +136,7 @@ public final class GestureCenter {
                 stepVolume(false);
                 startVolumeRepeat(false);
                 break;
-            case 0x5b: // "-" released
+            case 0x5b: // 「-」已放開
                 ledCenter.setPadMinusHeld(false);
                 stopVolumeRepeat();
                 ledCenter.padLedUpdate();
@@ -147,7 +147,7 @@ public final class GestureCenter {
                 stepVolume(true);
                 startVolumeRepeat(true);
                 break;
-            case 0x5d: // "+" released
+            case 0x5d: // 「+」已放開
                 ledCenter.setPadPlusHeld(false);
                 stopVolumeRepeat();
                 ledCenter.padLedUpdate();
@@ -160,13 +160,13 @@ public final class GestureCenter {
                        // 狀態，實測未見過，自己不會亂開火；雙擊窗已刪，見上。）
                 stopAllViaPads();
                 break;
-            case 0x5f: // both released: nothing further to do
+            case 0x5f: // 兩者皆已放開：無需再做任何事
                 ledCenter.setPadMinusHeld(false);
                 ledCenter.setPadPlusHeld(false);
                 ledCenter.padLedUpdate();
                 break;
             default:
-                // Unknown gesture code - not one of the 6 confirmed above; ignore.
+                // 未知的手勢碼——不屬於上述 6 個已確認的值；忽略。
                 break;
         }
     }
@@ -175,16 +175,16 @@ public final class GestureCenter {
         ledCenter.setPadMinusHeld(true);
         ledCenter.setPadPlusHeld(true);
         ledCenter.padLedUpdate();
-        stopVolumeRepeat(); // in case one pad was already held down
-        ringtoneCenter.playStopCue(); // distinct "stop" cue - must track STREAM_MUSIC volume
-        // pure-direct：一键全停（动作截停+蹲下站起回位，含拍头双 pad 触发），
-        // 与 HTTP action/stop 同语义。
+        stopVolumeRepeat(); // 以防其中一個觸控板已被按住
+        ringtoneCenter.playStopCue(); // 獨特的「停止」提示音——必須跟隨 STREAM_MUSIC 音量
+        // pure-direct：一鍵全停（動作截停+蹲下站起回位，含拍頭雙 pad 觸發），
+        // 與 HTTP action/stop 與語義。
         actionDirect.stopActionWithRecovery();
         host.stopAllSpeech();
         audioCenter.stopLocalMusicPlayback();
         audioCenter.stopRadioPlayback();
-        // 冇 0x5f 到就要靠呢個 failsafe 熄燈；但期間有新撳掣（世代郁咗）就
-        // 收手——人哋㩒住緊嗰粒唔熄得（epoch 見 LedCenter）。
+        // 沒有 0x5f 到就要靠這個 failsafe 關燈；但期間有新按下按鈕（世代動了）就
+        // 收手——人們按正在住那個不關得（epoch 見 LedCenter）。
         final int epoch = ledCenter.getPadHeldEpoch();
         mainHandler.postDelayed(new Runnable() {
             @Override public void run() {
@@ -207,7 +207,7 @@ public final class GestureCenter {
         }
     }
 
-    /** SoundPool 預載（start() 做一次；load 係非同步，頭幾下趕唔切就靜）。 */
+    /** SoundPool 預載（start() 做一次；load 是非同步，頭幾下趕不切就靜）。 */
     private void ensureTickLoaded() {
         if (tickPool != null) return;
         try {
@@ -234,7 +234,7 @@ public final class GestureCenter {
         return tickPool != null && tickSoundId != 0;
     }
 
-    /** 跟即時音量比例 tick 一聲；未 load 好／靜音就唔出聲（唔抛）。 */
+    /** 跟即時音量比例 tick 一聲；未 load 好／靜音就不出聲（不抛）。 */
     private void playTick() {
         try {
             if (!tickReady() || audioManager == null) return;
@@ -247,19 +247,19 @@ public final class GestureCenter {
         }
     }
     /**
-     * Starts (or restarts) a repeating volume step every VOLUME_REPEAT_INTERVAL_MS,
-     * simulating press-and-hold behaviour on top of AudioManager's single-step API.
+     * 啟動（或重新啟動）每隔 VOLUME_REPEAT_INTERVAL_MS 重複一次的音量步進，
+     * 在 AudioManager 的單步 API 之上模擬按住不放的行為。
      *
      * click 模型：第一格由 stepVolume() 即行（見 0x5a/0x5c），
-     * 這裡僅排之後的 repeat（release 8ms 後就到，多數即刻停；留下是為了
+     * 這裡僅排之後的 repeat（release 8ms 後就到，多數立即停；留下是為了
      * 萬一有 firmware 真是報 hold）。
      *
-     * FLAG_PLAY_SOUND 只係 tick 未 load 好之前嘅後備（見 stepVolume）；頂格／底格
-     * 嗰陣 Android 自己靜默（行唔郁就唔響），唔使另外處理。
+     * FLAG_PLAY_SOUND 只是 tick 未 load 好之前的後備（見 stepVolume）；頂格／底格
+     * 的時候 Android 自己靜默（行不動就不響），不必另外處理。
      */
     private void startVolumeRepeat(boolean up) {
         stopVolumeRepeat(); // 先停舊鏈（世代+1 殺舊 runnable＋清場）
-        final int gen = volumeRepeatGen; // 領養新世代（唔再+1，唔係每次 start 跳兩級）
+        final int gen = volumeRepeatGen; // 領養新世代（不再+1，不是每次 start 跳兩級）
         final int[] ticks = new int[1];
         volumeRepeater = new Runnable() {
             @Override
@@ -273,14 +273,14 @@ public final class GestureCenter {
                     playTick();
                     ledCenter.showVolumeMeter();
                 }
-                if (gen != volumeRepeatGen) return; // 做緊嗰陣 stop 嚟過：唔續排
+                if (gen != volumeRepeatGen) return; // 正在做的時候 stop 來過：不續排
                 mainHandler.postDelayed(this, VOLUME_REPEAT_INTERVAL_MS);
             }
         };
         mainHandler.postDelayed(volumeRepeater, VOLUME_REPEAT_INTERVAL_MS);
     }
     private void stopVolumeRepeat() {
-        volumeRepeatGen++; // 先閂世代：排緊／行緊嘅舊 runnable 下次驗即停
+        volumeRepeatGen++; // 先關世代：正在排／正在行的舊 runnable 下次驗即停
         if (volumeRepeater != null) {
             mainHandler.removeCallbacks(volumeRepeater);
             volumeRepeater = null;

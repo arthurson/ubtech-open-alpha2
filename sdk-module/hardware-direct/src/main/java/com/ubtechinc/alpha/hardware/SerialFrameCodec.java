@@ -7,16 +7,16 @@ import java.util.Arrays;
  * 真實線格式（2026-09-06 官方 PC 動作編輯器 logcat 實測，651 個 CHEST 幀逐條驗過）：
  * <pre>
  *   F8 8F LEN SRC DST CMD PARAM... SUM ED
- *   SRC=05 DST=00（官方 App 發出的胸命令一律此頭；MCU 回覆同頭；
+ *   SRC=05 DST=00（官方 App 發出的胸命令一律此頭；MCU 回覆與頭；
  *   MCU 主動事件如 0x80/0x91 用 00 00 頭）
  *   LEN = 7 + PARAM字節數，總幀長 = LEN+1
  *   SUM = (LEN + SRC + DST + CMD + ΣPARAM) &amp; 0xFF
  * </pre>
  * 證據：官方單舵機 {@code f8 8f 0c 05 00 05 03 00 7b 00 64 f8 ed}
- * （12+5+0+5+3+0+123+0+100=248=0xF8 ✓，唔計 SRC 會得 0xF3 ✗）；
+ * （12+5+0+5+3+0+123+0+100=248=0xF8 ✓，不計 SRC 會得 0xF3 ✗）；
  * 讀回覆 {@code f8 8f 09 05 00 05 00 03 16 ed}（9+5+0+5+0+3=22=0x16 ✓）；
- * 舊 00 00 頭 MCU 照食（set_uuid／version fallback／mute 鍵實證），
- * 但為同官方逐 byte 一致，發送一律用 05 00；舊 00 00 幀計法
+ * 舊 00 00 頭 MCU 照吃（set_uuid／version fallback／mute 鍵實證），
+ * 但為與官方逐 byte 一致，發送一律用 05 00；舊 00 00 幀計法
  * （SRC+DST=0，SUM 不變）自然兼容。
  */
 public final class SerialFrameCodec {
@@ -59,8 +59,8 @@ public final class SerialFrameCodec {
      * F8 8F LEN ID INDEX CMD PARAM SUM ED，LEN=7+plen，
      * SUM=(LEN+ID+INDEX+CMD+ΣPARAM)&0xFF。官方請求一律 ID=1＋INDEX 1..127 滾動
      * （getUnusedIndex；0 永不用），回覆按 (id,cmd,index) 配對。
-     * servo/LED 等 LAP 流量繼續用 encode() (05 00)，唔好混用——之前升級誤用
-     * 05 00（ID=5 INDEX=0）行咗 LAP parser，MCU 回乜都當成功，先有假 success。
+     * servo/LED 等 LAP 流量繼續用 encode() (05 00)，不要混用——之前升級誤用
+     * 05 00（ID=5 INDEX=0）行了 LAP parser，MCU 回什麼都當成功，先有假 success。
      */
     public static byte[] encodeUpgrade(byte id, byte index, byte cmd, byte[] param) {
         return encodeWith(id, index, cmd, param);
@@ -68,8 +68,8 @@ public final class SerialFrameCodec {
 
     private static byte[] encodeWith(byte id, byte index, byte cmd, byte[] param) {
         int plen = param == null ? 0 : param.length;
-        // LEN 係單 byte（LEN=7+plen，總幀長=LEN+1）：plen>248 會 wrap 整壞解碼，
-        // 快啲掟錯好過送隻壞幀落 MCU。
+        // LEN 是單 byte（LEN=7+plen，總幀長=LEN+1）：plen>248 會 wrap 整壞解碼，
+        // 快些掟錯好過送隻壞幀落 MCU。
         if (plen > 248) throw new IllegalArgumentException("param too long: " + plen + " (max 248)");
         int len = 7 + plen; // LEN = 7 + PARAM字節數（總幀長 = LEN+1）
         byte[] frame = new byte[3 + 2 + 1 + plen + 1 + 1]; // F8 8F LEN ID INDEX CMD PARAM SUM ED
@@ -96,8 +96,8 @@ public final class SerialFrameCodec {
      * 05 00（LAP：官方 App／MCU 回覆）或 00 00（MCU 主動事件／舊手寫幀）
      * 或 01 NN（升級協議：ID=1＋INDEX 回聲，見 ChestUpgrade））；
      * 長式對不上時回退認舊短式（F8 8F LEN CMD ... SUM ED），保證都能解。
-     * 注意：只加咗 ID==1 呢格（INDEX 任意，靠尾 ED＋checksum 把關；cmd==0x01
-     * 嘅短式幀本系統唔存在，誤判風險同舊版同級）。
+     * 注意：只加了 ID==1 這格（INDEX 任意，靠尾 ED＋checksum 把關；cmd==0x01
+     * 的短式幀本系統不存在，誤判風險與舊版同級）。
      */
     public static DecodeResult tryDecode(byte[] buf, int offset, int available) {
         if (available < 5) return null;
@@ -125,12 +125,12 @@ public final class SerialFrameCodec {
             byte[] frame = Arrays.copyOfRange(buf, start, start+total);
             return new DecodeResult(frame, (start - offset) + total);
         }
-        // 短式回退（長式頭對唔上先到呢度；LEN 封頂 250，偽 LEN=255 唔好等到天荒地老）
+        // 短式回退（長式頭對不上先到這裡；LEN 封頂 250，偽 LEN=255 不要等到天荒地老）
         int total = 2 + 1 + len + 1 + 1; // head(2) + len + payload(len) + checksum + tail
         if (len > 250) return new DecodeResult(null, (start - offset) + 1);
         if (start + total > offset + available) return null;
-        // 夠 bytes 但尾錯 = 壞幀，同 checksum 錯一樣跳 1（之前回 null 會等齊更多
-        // 數據先郁，壞幀塞住 buffer 愈積愈多）。
+        // 夠 bytes 但尾錯 = 壞幀，與 checksum 錯一樣跳 1（之前回 null 會等齊更多
+        // 數據先動，壞幀塞住 buffer 愈積愈多）。
         if (buf[start + total - 1] != FRAME_TAIL) {
             return new DecodeResult(null, (start - offset) + 1);
         }
@@ -149,7 +149,7 @@ public final class SerialFrameCodec {
     }
 
     /** 工具：把 byte[] 列印成 logcat 風格的 hex，如 f8 8f 08 00 00 91 01 9a ed
-     *  2026-09-09：手寫 hex 表（之前逐 byte String.format，TX/RX 熱路徑慳 GC；
+     *  2026-09-09：手寫 hex 表（之前逐 byte String.format，TX/RX 熱路徑省 GC；
      *  行為不變，test 照過）。 */
     private static final char[] HEX_LOWER = "0123456789abcdef".toCharArray();
     public static String toHex(byte[] b) {

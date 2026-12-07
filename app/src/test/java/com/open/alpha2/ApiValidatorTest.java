@@ -6,11 +6,11 @@ import java.util.Map;
 /**
  * ApiValidator 單元測試 (零依賴，不用 JUnit)。
  *
- * 點解唔用 JUnit：本專案離線編譯 (`--offline`)，gradle cache 入面冇 junit，
- * 加 `testImplementation 'junit:...'` 會整斷每個人嘅 offline build。
- * 呢個 file 係純 Java + `main()` runner，經 `scripts/test-apivalidator.py`
- * 用 `javac`/`java` + SDK 嘅 `android.jar` 直接編譯執行 (CI 同本機都得)，
- * `./gradlew assembleDebug` 完全唔受影響 (唔喺 main sourceSet)。
+ * 為何不用 JUnit：本專案離線編譯 (`--offline`)，gradle cache 裡面沒有 junit，
+ * 加 `testImplementation 'junit:...'` 會整斷每個人的 offline build。
+ * 這個 file 是純 Java + `main()` runner，經 `scripts/test-apivalidator.py`
+ * 用 `javac`/`java` + SDK 的 `android.jar` 直接編譯執行 (CI 與本機都得)，
+ * `./gradlew assembleDebug` 完全不受影響 (不在 main sourceSet)。
  *
  * 執行：`python scripts/test-apivalidator.py`
  */
@@ -112,7 +112,7 @@ public final class ApiValidatorTest {
         eq(Double.valueOf(2.5d), Double.valueOf(ApiValidator.requireDouble(q("k", "2.5"), "k")), "requireDouble.ok");
         eq(Double.valueOf(3.0d), Double.valueOf(ApiValidator.optionalDouble(q(), "k", 3.0d)), "optionalDouble.missing");
 
-        // ── Nullable ──
+        // ── 可為空值 ──
         eq(null, ApiValidator.optionalInteger(q(), "k"), "optionalInteger.missing");
         eq(null, ApiValidator.optionalInteger(q("k", ""), "k"), "optionalInteger.empty");
         eq(Integer.valueOf(4), ApiValidator.optionalInteger(q("k", "4"), "k"), "optionalInteger.present");
@@ -135,7 +135,7 @@ public final class ApiValidatorTest {
         eq(null, ApiValidator.optionalEnumNullable(q(), "k", ab), "optionalEnumNullable.missing");
         eq("b", ApiValidator.optionalEnumNullable(q("k", "b"), "k", ab), "optionalEnumNullable.present");
 
-        // ── Boolean ──
+        // ── 布林值 ──
         eq(true, ApiValidator.requireBoolean(q("k", "true"), "k"), "requireBoolean.true");
         eq(true, ApiValidator.requireBoolean(q("k", "1"), "k"), "requireBoolean.one");
         eq(false, ApiValidator.requireBoolean(q("k", "FALSE"), "k"), "requireBoolean.falseUpper");
@@ -159,8 +159,8 @@ public final class ApiValidatorTest {
         throwsIllegal(new Runnable() { public void run() { ApiValidator.requireMouthSpeed(q("speed", "1001")); } }, "mouthSpeed.high");
         throwsIllegal(new Runnable() { public void run() { ApiValidator.requireMouthSpeed(q("speed", "99")); } }, "mouthSpeed.low");
         // P0 行為：speech/tts 只准 android (唯一會出聲)；nuance/iflytek 已經永久
-        // 唔再用 (機身無 alpha2services, binder 已死)，2026-09 由「照收但回
-        // NOT_INIT」改做徹底唔准 (invalid-parameter)。
+        // 不再用 (機身無 alpha2services, binder 已死)，2026-09 由「照收但回
+        // NOT_INIT」改做徹底不准 (invalid-parameter)。
         eq("android", ApiValidator.requireSpeechEngine(q()), "speechEngine.defaultAndroid");
         throwsIllegal(new Runnable() { public void run() { ApiValidator.requireSpeechEngine(q("engine", "iflytek")); } }, "speechEngine.iflytekGone");
         throwsIllegal(new Runnable() { public void run() { ApiValidator.requireSpeechEngine(q("engine", "nuance")); } }, "speechEngine.nuanceGone");
@@ -191,7 +191,7 @@ public final class ApiValidatorTest {
         throwsIllegal(new Runnable() { public void run() { ApiValidator.requireBootVoiceMode(q("mode", "bad")); } }, "bootVoice.bad");
         throwsIllegal(new Runnable() { public void run() { ApiValidator.requireBootVoiceMode(q()); } }, "bootVoice.missing");
 
-        // ── ubx speed ──
+        // ── ubx 速度 ──
         eq(1.0f, ApiValidator.requireUbxSpeed(q("value", "1")), "ubxSpeed.one");
         eq(0.67f, ApiValidator.requireUbxSpeed(q("value", "0.67")), "ubxSpeed.067");
         eq(1.3f, ApiValidator.requireUbxSpeed(q("value", "1.3")), "ubxSpeed.slider");
@@ -213,7 +213,7 @@ public final class ApiValidatorTest {
         throwsIllegal(new Runnable() { public void run() { ApiValidator.optionalTtsProsody(q("rate", "NaN"), "rate"); } }, "ttsProsody.nan");
         throwsIllegal(new Runnable() { public void run() { ApiValidator.optionalTtsProsody(q("pitch", "fast"), "pitch"); } }, "ttsProsody.text");
 
-        // ── uuid / volume / angles ──
+        // ── uuid／音量／角度 ──
         eq("ABC123", ApiValidator.requireUuidValue(q("value", "ABC123")), "uuid.ok");
         throwsIllegal(new Runnable() { public void run() { ApiValidator.requireUuidValue(q("value", "01234567890123456789012345678901")); } }, "uuid.tooLong");
         throwsIllegal(new Runnable() { public void run() { ApiValidator.requireUuidValue(q("value", "ABC\u00e4")); } }, "uuid.nonAscii");
@@ -255,8 +255,8 @@ public final class ApiValidatorTest {
         throwsIllegal(new Runnable() { public void run() { ApiValidator.optionalTrims20or22(q("trims", "1001,,,,,,,,,,,,,,,,,,,,,")); } }, "trims.high");
         throwsIllegal(new Runnable() { public void run() { ApiValidator.optionalTrims20or22(q("trims", "-1001,,,,,,,,,,,,,,,,,,,,,")); } }, "trims.low");
 
-        // ── 舵機校準 clamp（同 app-core.js SERVO_CALIBRATION 一字不差；
-        // 手柄 jog／搖桿／觸控板共用，頂限位唔會再頂過龍）──
+        // ── 舵機校準 clamp（與 app-core.js SERVO_CALIBRATION 一字不差；
+        // 手柄 jog／搖桿／觸控板共用，頂限位不會再頂過龍）──
         eq(5, ApiValidator.servoCalMin(1), "cal.min1");
         eq(235, ApiValidator.servoCalMax(1), "cal.max1");
         eq(65, ApiValidator.servoCalHome(8), "cal.home8");

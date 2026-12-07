@@ -2,7 +2,7 @@ package com.open.alpha2;
 
 import java.io.File;
 
-/** JVM 測試用 AudioCenter：記錄 YouTubeMusicController 做過嘅呼叫。 */
+/** JVM 測試用 AudioCenter：記錄 YouTubeMusicController 做過的呼叫。 */
 public final class AudioCenter {
     static final File LOCAL_MUSIC_DIR =
             new File(System.getProperty("yt.test.musicdir", "/tmp/yt-test-music"));
@@ -13,10 +13,10 @@ public final class AudioCenter {
     public volatile String lastPlayVideoId;
     public volatile int lastPlayDurationSeconds;
     public volatile boolean playResult = true;
-    /** 逐次 play 嘅結果（用完就回到 playResult）；測試「本機播放失敗→退回串流」。 */
+    /** 逐次 play 的結果（用完就回到 playResult）；測試「本機播放失敗→退回串流」。 */
     public volatile boolean[] playResultSequence;
     private int playSeqIdx;
-    /** play 進行中（check 之後、return 之前）嘅 hook，用嚟模擬「並發嘅另一個請求」。 */
+    /** play 進行中（check 之後、return 之前）的 hook，用來模擬「並發的另一個請求」。 */
     public volatile Runnable duringPlay;
 
     public synchronized boolean playYouTubeStream(String url, String title, String videoId) {
@@ -41,7 +41,7 @@ public final class AudioCenter {
         return HttpServer.ApiResponse.ok("{\"ok\":true}");
     }
 
-    /** localMusicStatus() 回傳嘅 JSON（測試 mcpStatus 用；預設「冇歌」）。 */
+    /** localMusicStatus() 回傳的 JSON（測試 mcpStatus 用；預設「沒有歌」）。 */
     public volatile String statusJson = "{\"ok\":true,\"hasTrack\":false,\"playing\":false,"
             + "\"positionMs\":0,\"durationMs\":0,\"name\":null,\"source\":null,\"videoId\":null,"
             + "\"lastError\":null,\"lastErrorVideoId\":null,\"stopSeq\":0}";

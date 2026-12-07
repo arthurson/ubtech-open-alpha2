@@ -6,17 +6,17 @@ import android.content.Intent;
 import android.util.Log;
 
 /**
- * Launches {@link MainActivity} automatically when the device finishes booting, so the
- * control panel's HttpServer is already up and reachable at http://&lt;robot-ip&gt;:8888/
- * without anyone touching the robot's screen/launcher.
+ * 裝置開機完成時自動啟動 {@link MainActivity}，使控制面板的 HttpServer
+ * 在無人碰觸機器人螢幕／啟動器的情況下，就已啟動並可在
+ * http://&lt;robot-ip&gt;:8888/ 連上。
  *
- * Must be a static &lt;receiver&gt; in AndroidManifest.xml (see the comment there) - there
- * is no running process to hold a dynamic registration until this fires at least once.
+ * 必須是 AndroidManifest.xml 中的靜態 &lt;receiver&gt;（見該處的註解）——
+ * 在它至少觸發一次之前，沒有任何執行中的程序可以持有動態註冊。
  *
- * FLAG_ACTIVITY_NEW_TASK is required here: a BroadcastReceiver's Context has no existing
- * task/back-stack to place an Activity into, so starting one without NEW_TASK throws
- * "startActivity() must be called from a Context" on some OS versions and silently
- * fails to actually raise a window on others.
+ * 此處必須使用 FLAG_ACTIVITY_NEW_TASK：BroadcastReceiver 的 Context 沒有
+ * 既有的任務／返回堆疊可放置 Activity，因此在沒有 NEW_TASK 的情況下啟動，
+ * 在某些 OS 版本上會拋出「startActivity() must be called from a Context」，
+ * 而在其他版本上則會無聲地失敗、實際上沒有拉起任何視窗。
  */
 public class BootReceiver extends BroadcastReceiver {
     private static final String TAG = "BootReceiver";
@@ -32,8 +32,8 @@ public class BootReceiver extends BroadcastReceiver {
         try {
             context.startActivity(launch);
         } catch (Exception e) {
-            // Some OEM/launcher configurations restrict starting activities from the
-            // background even at boot; log and give up rather than crash the receiver.
+            // 某些 OEM／啟動器設定即使在開機時也限制從背景啟動 Activity；記錄日誌並
+            // 放棄，而不是讓接收器崩潰。
             Log.e(TAG, "Failed to auto-start MainActivity on boot", e);
         }
     }

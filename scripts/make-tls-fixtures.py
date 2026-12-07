@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-生成 TlsPolicyTest 用嘅測試證書 fixtures (app/src/test/resources/com/open/alpha2/tls/)。
+生成 TlsPolicyTest 用的測試證書 fixtures (app/src/test/resources/com/open/alpha2/tls/)。
 
-fixtures 已 commit，平時唔使跑；只係證書有需要重做先跑（需要 `pip install cryptography`）。
+fixtures 已 commit，平時不必跑；只是證書有需要重做先跑（需要 `pip install cryptography`）。
 內容：
-  ca.pem                測試 CA（只喺測試入面當信任錨，絕不會出現喺正式 bundle）
+  ca.pem                測試 CA（只在測試裡面當信任錨，絕不會出現在正式 bundle）
   server-ok.p12         CA 簽發，SAN = IP:127.0.0.1 / DNS:localhost，有效 100 年
-  server-wrongname.p12  CA 簽發，但 SAN 只有 other.example（hostname 唔符）
+  server-wrongname.p12  CA 簽發，但 SAN 只有 other.example（hostname 不符）
   server-expired.p12    CA 簽發，已過期（2020-01 ~ 2020-02）
-  server-selfsigned.p12 自簽（唔係由測試 CA 簽發）
+  server-selfsigned.p12 自簽（不是由測試 CA 簽發）
 全部 p12 密碼：changeit（3DES/SHA1 PBE，舊／新 JDK 都讀到）。
 """
 import datetime

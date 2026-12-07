@@ -8,7 +8,7 @@
 #include "../utils/logger.h"
 
 //
-// Encoder
+// 編碼器
 //
 
 int CodecOpus::encoderInit(int sampleRate, int numChannels, int application) {
@@ -22,7 +22,7 @@ int CodecOpus::encoderInit(int sampleRate, int numChannels, int application) {
         return size;
     }
 
-    encoderRelease(); // 重複 init 唔好洩漏舊 encoder
+    encoderRelease(); // 重複 init 不要洩漏舊 encoder
     encoder = (OpusEncoder*) malloc((size_t) size);
 
     int ret = opus_encoder_init(encoder, sampleRate, numChannels, application);
@@ -84,7 +84,7 @@ void CodecOpus::encoderRelease() {
 }
 
 //
-// Decoder
+// 解碼器
 //
 
 int CodecOpus::decoderInit(int sampleRate, int numChannels) {
@@ -98,7 +98,7 @@ int CodecOpus::decoderInit(int sampleRate, int numChannels) {
         return size;
     }
 
-    decoderRelease(); // 重複 init 唔好洩漏舊 decoder
+    decoderRelease(); // 重複 init 不要洩漏舊 decoder
     decoder = (OpusDecoder*) malloc((size_t) size);
 
     int ret = opus_decoder_init(decoder, sampleRate, numChannels);
@@ -133,7 +133,7 @@ std::vector<uint8_t> CodecOpus::decode(uint8_t *bytes, int length, int frameSize
         return result;
     }
 
-    // opus_decode 會寫 frameSize * channels 個 sample；固定 1024 喺 stereo／大 frame 會 heap overflow
+    // opus_decode 會寫 frameSize * channels 個 sample；固定 1024 在 stereo／大 frame 會 heap overflow
     const int channels = decoderNumChannels > 0 ? decoderNumChannels : 1;
     std::vector<opus_int16> outBuffer((size_t) frameSize * (size_t) channels);
     opus_int16 *outData = outBuffer.data();

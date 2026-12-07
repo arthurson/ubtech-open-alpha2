@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-Alpha2 ONNX policy 打包／驗證工具（對應 Microduck 嘅 `publish`）。
+Alpha2 ONNX policy 打包／驗證工具（對應 Microduck 的 `publish`）。
 
-  pack           驗證 policy.onnx 符合 Alpha2 契約，寫出一個可 adb push 嘅 policy 目錄：
+  pack           驗證 policy.onnx 符合 Alpha2 契約，寫出一個可 adb push 的 policy 目錄：
                    policy.onnx  manifest.json  selftest.json  [ref.json]
-  make-fixtures  （測試用）生成單元測試用嘅 ONNX 與 onnxruntime 對照向量。
+  make-fixtures  （測試用）生成單元測試用的 ONNX 與 onnxruntime 對照向量。
 
-契約見 docs/onnx-policy.md；obs/action 佈局同 ubtech-alpha2-urdf 嘅 rl/alpha2_env.py 一致：
+契約見 docs/onnx-policy.md；obs/action 佈局與 ubtech-alpha2-urdf 的 rl/alpha2_env.py 一致：
   stand: obs 43 -> action 20；walk: obs 65 -> action 20（殘差，需要 ref.json）。
 
 用法:
@@ -26,15 +26,15 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 RUNNER_SRC = (ROOT / "sdk-module/hardware-direct/src/main/java/com/ubtechinc/alpha/hardware/policy/OnnxMlp.java")
-MIN_PERIOD_MS = 200          # 同 PolicyManifest.MIN_PERIOD_MS 一致（一般真機運行下限；50Hz 實機測試會亂震）
-FAST_MIN_PERIOD_MS = 20      # 同 PolicyManifest.FAST_MIN_PERIOD_MS 一致（chest move 時間下限）
-SELFTEST_TOL = 2e-5          # 同 Microduck parity 容差同級
+MIN_PERIOD_MS = 200          # 與 PolicyManifest.MIN_PERIOD_MS 一致（一般真機運行下限；50Hz 實機測試會亂震）
+FAST_MIN_PERIOD_MS = 20      # 與 PolicyManifest.FAST_MIN_PERIOD_MS 一致（chest move 時間下限）
+SELFTEST_TOL = 2e-5          # 與 Microduck parity 容差同級
 OBS_DIM = {"stand": 43, "walk": 65, "getup": 65, "unified": 68}   # unified：68（舊）或 74（＋加速度計 block [68:71] acc、[71:74] 上一步 acc）
-OBS_DIM_UNIFIED_ACC = 74   # getup：由躺低企返起身（ref 唔循環；obs 尾二格係 [progress, over]）
+OBS_DIM_UNIFIED_ACC = 74   # getup：由躺下站回起身（ref 不循環；obs 尾二格是 [progress, over]）
 
 
 def supported_ops():
-    """由 OnnxMlp.java 嘅 ops 陣列抽出，避免兩邊漂移。"""
+    """由 OnnxMlp.java 的 ops 陣列抽出，避免兩邊漂移。"""
     t = RUNNER_SRC.read_text(encoding="utf-8")
     m = re.search(r"String\[\] ops = \{(.*?)\};", t, re.S)
     if not m:
@@ -129,7 +129,7 @@ def cmd_pack(a):
     if a.obs == "unified":
         man["task"] = task
         man["gait_period_s"] = a.gait_period_s
-        # 預設姿勢 q_default：統一格式一律圍住零位訓練（rl/alpha2_env.py），runtime 用零位而唔係官方開機姿勢；meta 有講就跟 meta。
+        # 預設姿勢 q_default：統一格式一律圍住零位訓練（rl/alpha2_env.py），runtime 用零位而不是官方開機姿勢；meta 有講就跟 meta。
         man["default_pose"] = meta.get("default_pose", "zero")
         if man["default_pose"] not in ("zero", "init"):
             raise SystemExit(f"meta default_pose={man['default_pose']!r}：只可以係 zero 或 init")
@@ -139,13 +139,13 @@ def cmd_pack(a):
         cfg = meta.get("cfg") or {}
         cm = [cfg.get("cmd_vx", meta.get("cmd_vx", 0.05)), cfg.get("cmd_vy", meta.get("cmd_vy", 0.03)), cfg.get("cmd_wz", meta.get("cmd_wz", 0.4))]
         man["cmd_max"] = [float(v) for v in cm]
-        # 統一格式嘅 policy 每步最多可以郁 act_scale rad：速度包絡要夠大，否則 runtime 會削走訓練時冇嘅限制。
+        # 統一格式的 policy 每步最多可以動 act_scale rad：速度包絡要夠大，否則 runtime 會削走訓練時沒有的限制。
         step_s = period * man.get("move_overlap", 1.05) / 1000.0
         need = man["act_scale"] * 180.0 / 3.141592653589793 / step_s * 1.1
         if a.max_speed_dps is None and task in ("stand", "walk", "walk_ref"):
             man["max_speed_dps"] = int(min(300, max(90, -(-need // 10) * 10)))
         if task == "walk_ref" and a.ref and a.max_speed_dps is None:
-            # walk_ref：base ＝ ref，所以每步要郁嘅角度係「ref 喺兩個控制步之間嘅變化 ＋ 殘差」。訓練環境用 63°/步上限，唔夠大嘅包絡會削走官方步行 ref（forward.json 每 200 ms 最多 18°）。
+            # walk_ref：base ＝ ref，所以每步要動的角度是「ref 在兩個控制步之間的變化 ＋ 殘差」。訓練環境用 63°/步上限，不夠大的包絡會削走官方步行 ref（forward.json 每 200 ms 最多 18°）。
             rj = json.load(open(a.ref)); rq = rj.get("q") or []; rdt = rj.get("dt", 0.02)
             if rq and len(rq[0]) == 20 and 0.001 <= rdt <= 1.0:
                 k = max(1, int(round(period / 1000.0 / rdt)))
@@ -165,11 +165,11 @@ def cmd_pack(a):
         side = task.replace("getup_", "") if task else ref.get("getup")
         if side not in ("back", "front"):
             raise SystemExit("getup policy 要講明邊面：--task getup_back|getup_front（或 ref.json 有 getup: back|front）")
-        if task and ref.get("getup") and ref["getup"] != side:   # 躺姿跟 task；ref 可以係任何一個官方起身動作（交叉 ref）
+        if task and ref.get("getup") and ref["getup"] != side:   # 躺姿跟 task；ref 可以是任何一個官方起身動作（交叉 ref）
             print(f"注意: --task {task} 躺喺{side}面，但 ref.json 係 {ref['getup']} 起身動作（{ref.get('source', '?')}）：躺姿跟 task，ref 只係殘差基準。"
                   f"交叉 ref 零殘差重播唔會企起身（見 rl/test_getup.py），要靠 policy 自己學。", file=sys.stderr)
         hold_s = a.hold_s if a.hold_s is not None else (ref["hold"] * dt if "hold" in ref else 3.0)
-        # 官方起身動作嘅關節峰值速度可達 ~250°/s：速度包絡細過 ref 會削走軌跡（起唔到身），所以缺省按 ref 加大（上限 300）。
+        # 官方起身動作的關節峰值速度可達 ~250°/s：速度包絡細過 ref 會削走軌跡（起不到身），所以缺省按 ref 加大（上限 300）。
         peak = max(abs(q[i + 1][j] - q[i][j]) for i in range(len(q) - 1) for j in range(20)) * 180.0 / 3.141592653589793 / dt
         if a.max_speed_dps is None:
             man["max_speed_dps"] = int(min(300, max(90, -(-peak * 1.2 // 10) * 10)))
@@ -262,18 +262,18 @@ def cmd_make_fixtures(a):
     big = np.full(20, 5.0, np.float32)           # 超出 [-1,1]，驗 runtime clip
     const_model("big43.onnx", big)
     (out / "const43.txt").write_text(" ".join(repr(float(v)) for v in B) + "\n")
-    # 3) 唔支援算子
+    # 3) 不支援算子
     save("bad_op.onnx", [helper.make_node("Softmax", ["obs"], ["action"], axis=1)], [], 20, 20)
     # 4) walk 用 65->20 常量（需要 ref）
     save("walkconst65.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["action"], transB=1)],
          [I(np.zeros((20, 65), np.float32), "W"), I(np.zeros(20, np.float32), "B")], 65, 20)
-    # 4b) echo65：action ＝ obs 入面嘅 prev action（obs[20:40]）——測 hot-swap 切換時 prev action 嘅換算
+    # 4b) echo65：action ＝ obs 裡面的 prev action（obs[20:40]）——測 hot-swap 切換時 prev action 的換算
     We = np.zeros((20, 65), np.float32)
     for i in range(20):
         We[i, 20 + i] = 1.0
     save("echo65.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["action"], transB=1)],
          [I(We, "W"), I(np.zeros(20, np.float32), "B")], 65, 20)
-    # 4c) echo63：action[0..1] ＝ obs[63..64]（get-up 嘅 [progress, over]），其餘 0——測 get-up obs 尾二格
+    # 4c) echo63：action[0..1] ＝ obs[63..64]（get-up 的 [progress, over]），其餘 0——測 get-up obs 尾二格
     Wg = np.zeros((20, 65), np.float32)
     Wg[0, 63] = 1.0
     Wg[1, 64] = 1.0
@@ -288,38 +288,38 @@ def cmd_make_fixtures(a):
         onnx.checker.check_model(m)
         onnx.save(m, str(out / name))
 
-    # uni_const：action＝常數 B（唔受 obs 影響），delta＝0.3×B（stand 嘅 SCALE）
+    # uni_const：action＝常數 B（不受 obs 影響），delta＝0.3×B（stand 的 SCALE）
     Bc = (0.5 * np.sin(np.arange(20))).astype(np.float32)
     save2("uni_const.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["action"], transB=1),
                              helper.make_node("Mul", ["action", "S"], ["delta"])],
           [I(np.zeros((20, 68), np.float32), "W"), I(Bc, "B"), I(np.array([0.3], np.float32), "S")])
     (out / "uni_const.txt").write_text(" ".join(repr(float(v)) for v in Bc))
-    # uni_probe：action[0..2]＝速度指令 obs[43:46]，[3..4]＝phase obs[46:48]，[5]＝基準目標−q0 嘅第 0 軸 obs[48]；delta＝0.5×action
+    # uni_probe：action[0..2]＝速度指令 obs[43:46]，[3..4]＝phase obs[46:48]，[5]＝基準目標−q0 的第 0 軸 obs[48]；delta＝0.5×action
     Wp = np.zeros((20, 68), np.float32)
     for k, col in enumerate((43, 44, 45, 46, 47, 48)):
         Wp[k, col] = 1.0
     save2("uni_probe.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["action"], transB=1),
                              helper.make_node("Mul", ["action", "S"], ["delta"])],
           [I(Wp, "W"), I(np.zeros(20, np.float32), "B"), I(np.array([0.5], np.float32), "S")])
-    # uni_qprobe：action＝obs[0:20]（q−q0），delta＝0.5×action——測 obs[0:20] 減嘅係零位定開機姿勢
+    # uni_qprobe：action＝obs[0:20]（q−q0），delta＝0.5×action——測 obs[0:20] 減的是零位定開機姿勢
     Wq = np.zeros((20, 68), np.float32)
     for k in range(20):
         Wq[k, k] = 1.0
     save2("uni_qprobe.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["action"], transB=1),
                               helper.make_node("Mul", ["action", "S"], ["delta"])],
           [I(Wq, "W"), I(np.zeros(20, np.float32), "B"), I(np.array([0.5], np.float32), "S")])
-    # uni_accprobe（obs 74）：action[0:6]＝obs[68:74]（acc、上一步 acc），其餘 0；delta＝0.5×action——測加速度計 block 有冇正確餵俾 policy
+    # uni_accprobe（obs 74）：action[0:6]＝obs[68:74]（acc、上一步 acc），其餘 0；delta＝0.5×action——測加速度計 block 有沒有正確餵給 policy
     Wa = np.zeros((20, 74), np.float32)
     for k in range(6):
         Wa[k, 68 + k] = 1.0
     save2("uni_accprobe.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["action"], transB=1),
                                 helper.make_node("Mul", ["action", "S"], ["delta"])],
           [I(Wa, "W"), I(np.zeros(20, np.float32), "B"), I(np.array([0.5], np.float32), "S")], din=74)
-    # multi_noaction：兩個輸出但冇一個叫 action（要被拒）
+    # multi_noaction：兩個輸出但沒有一個叫 action（要被拒）
     save2("multi_noaction.onnx", [helper.make_node("Gemm", ["obs", "W", "B"], ["a"], transB=1),
                                   helper.make_node("Identity", ["a"], ["b"])],
           [I(np.zeros((20, 43), np.float32), "W"), I(np.zeros(20, np.float32), "B")], outs=("a", "b"), din=43)
-    # 5) 真實 SB3 匯出嘅 walk policy（URDF repo 嘅 walk_forward.onnx，已複製入 test resources）
+    # 5) 真實 SB3 匯出的 walk policy（URDF repo 的 walk_forward.onnx，已複製入 test resources）
     wf = ROOT / "sdk-module/hardware-direct/src/test/resources/policy/walk_forward.onnx"
     shutil.copyfile(wf, out / "walk_forward.onnx")
     dump("walk", wf, 65)

@@ -1,20 +1,20 @@
 package com.ubtechinc.alpha.hardware.policy;
 
 /**
- * Alpha2 policy 嘅輸入／輸出契約（純數學，無 Android 依賴，可單元測試）。
+ * Alpha2 policy 的輸入／輸出契約（純數學，無 Android 依賴，可單元測試）。
  *
- * <p>同 ubtech-alpha2-urdf 嘅 {@code rl/alpha2_env.py} 一致：
+ * <p>與 ubtech-alpha2-urdf 的 {@code rl/alpha2_env.py} 一致：
  * <ul>
  *   <li>關節順序＝servo ID 1..20（即 {@code config/servo_map.yaml} 順序）。</li>
  *   <li>{@code servo_deg = degrees(q) + servo_at_q0}，{@code q = radians(servo_deg - servo_at_q0)}
- *       （所有關節 sign=1，軸方向已喺 URDF axis 內）。</li>
- *   <li>預設姿勢 q0 ＝ {@code radians(q_init_deg)}（＝官方開機企姿，servo＝InitAngle）。</li>
- *   <li>stand obs(43)＝[ q-q0 (20) | 上一個 action (20) | 重力方向（base 座標，企直＝(0,0,-1)）(3) ]。</li>
+ *       （所有關節 sign=1，軸方向已在 URDF axis 內）。</li>
+ *   <li>預設姿勢 q0 ＝ {@code radians(q_init_deg)}（＝官方開機站姿，servo＝InitAngle）。</li>
+ *   <li>stand obs(43)＝[ q-q0 (20) | 上一個 action (20) | 重力方向（base 座標，站直＝(0,0,-1)）(3) ]。</li>
  *   <li>walk obs(65)＝stand obs ＋ [ ref_q-q0 (20) | sin,cos(步態相位) (2) ]。</li>
  *   <li>stand 控制＝{@code q0 + act_scale*clip(a,-1,1)}；walk 殘差控制＝{@code ref_q + act_scale*clip(a,-1,1)}；
  *       再 clamp 入校準範圍。</li>
  * </ul>
- * 常量由 servo_map.yaml 抄入，{@code Alpha2PolicyIoTest} 有一個對 yaml 嘅交叉檢查，改一邊要改另一邊。</p>
+ * 常量由 servo_map.yaml 抄入，{@code Alpha2PolicyIoTest} 有一個對 yaml 的交叉檢查，改一邊要改另一邊。</p>
  */
 public final class Alpha2PolicyIo {
     private Alpha2PolicyIo() { }
@@ -27,13 +27,13 @@ public final class Alpha2PolicyIo {
     static final int[] Q_INIT_DEG = {
             0, -90, 0, 0, 90, 0, 1, -35, -45, 15,
             1, -1, 35, 45, -15, 1, 0, 0, 0, -15};
-    /** servo_map.yaml servo_at_q0（q=0 時嘅 servo 角度），servo ID 1..20。 */
+    /** servo_map.yaml servo_at_q0（q=0 時的 servo 角度），servo ID 1..20。 */
     static final int[] SERVO_AT_Q0 = {
             120, 210, 120, 120, 30, 120, 119, 100, 190, 120,
             119, 121, 140, 50, 120, 119, 120, 120, 120, 135};
 
     /** 預設姿勢 q0（rad）。 */
-    /** 零位姿勢（全部關節 q＝0）：統一格式（ubtech-alpha2-urdf rl/alpha2_env.py）訓練同推論用嘅預設姿勢（manifest default_pose=zero）。 */
+    /** 零位姿勢（全部關節 q＝0）：統一格式（ubtech-alpha2-urdf rl/alpha2_env.py）訓練與推論用的預設姿勢（manifest default_pose=zero）。 */
     public static double[] qZero() { return new double[N]; }
 
     public static double[] qDefault() {
@@ -42,7 +42,7 @@ public final class Alpha2PolicyIo {
         return q;
     }
 
-    /** 預設姿勢嘅 servo 角度（＝官方 InitAngle）。 */
+    /** 預設姿勢的 servo 角度（＝官方 InitAngle）。 */
     public static int[] servoDefault() {
         int[] s = new int[N];
         for (int i = 0; i < N; i++) s[i] = Q_INIT_DEG[i] + SERVO_AT_Q0[i];
@@ -81,7 +81,7 @@ public final class Alpha2PolicyIo {
 
     /**
      * 解析加速度計軸對應，例如 "-y+x+z"（預設，見 {@link #DEFAULT_ACCEL_AXES}）。三個記號依序代表 head 座標系的
-     * x(前)、y(左)、z(上) 分別取自 sensor 嘅邊個軸同正負。回 [±(1..3)]×3。
+     * x(前)、y(左)、z(上) 分別取自 sensor 的哪個軸與正負。回 [±(1..3)]×3。
      */
     public static int[] parseAxes(String s) {
         if (s == null || s.isEmpty()) s = DEFAULT_ACCEL_AXES;
@@ -105,14 +105,14 @@ public final class Alpha2PolicyIo {
 
     /**
      * 由加速度計（Android TYPE_ACCELEROMETER，m/s²，靜止平放時 z≈+9.8＝比力向上）估計
-     * 重力方向喺 base 座標嘅單位向量（企直＝(0,0,-1)）。
+     * 重力方向在 base 座標的單位向量（站直＝(0,0,-1)）。
      *
      * <p>步驟：sensor→head 座標（axes 對應）→ 重力方向 g_head＝-a/|a| → 經頭部關節轉入 base：
      * head_yaw 軸 (0,0,-1)、head_pitch 軸 (0,1,0)（URDF：base→head_yaw_link→head_pitch_link，
      * 兩個 joint 原點無旋轉），即 R_base←head ＝ Rz(-qYaw)·Ry(qPitch)。</p>
      *
-     * <p>注意：URDF 假設 accel_link 軸同頭部座標系對齊，<b>未喺實機驗證</b>；行動中嘅線加速度亦會
-     * 污染 a（模擬入面係理想重力）。回 null＝讀數無效（|a| 不在 [5,15] m/s²，例如撞擊／自由落體）。</p>
+     * <p>注意：URDF 假設 accel_link 軸與頭部座標系對齊，<b>未在實機驗證</b>；行動中的線加速度亦會
+     * 污染 a（模擬裡面是理想重力）。回 null＝讀數無效（|a| 不在 [5,15] m/s²，例如撞擊／自由落體）。</p>
      */
     public static double[] gravityBase(double[] a, int[] axes, double qYaw, double qPitch) {
         if (a == null || a.length < 3) return null;
@@ -134,8 +134,8 @@ public final class Alpha2PolicyIo {
     public static final double G = 9.81;   // m/s²：accelBase 以 g 為單位
 
     /**
-     * 加速度計讀數（原始比力，**唔正規化**）喺 base 座標、以 g 為單位：靜止企直＝(0,0,-1)（同重力方向 {@link #gravityBase} 同符號；
-     * 長度只有靜止先係 1 g，行路時嘅撞擊／搖擺會令長度同方向偏離）。同 {@code rl/alpha2_env.py _sense} 一致：
+     * 加速度計讀數（原始比力，**不正規化**）在 base 座標、以 g 為單位：靜止站直＝(0,0,-1)（與重力方向 {@link #gravityBase} 與符號；
+     * 長度只有靜止才是 1 g，行路時的撞擊／搖擺會令長度與方向偏離）。與 {@code rl/alpha2_env.py _sense} 一致：
      * sensor→head（axes）→ -a/G → 經指令頭角 Rz(-qYaw)·Ry(qPitch)。回 null＝讀數無效（|a| 不在 [5,15] m/s²）。
      */
     public static double[] accelBase(double[] a, int[] axes, double qYaw, double qPitch) {
@@ -154,7 +154,7 @@ public final class Alpha2PolicyIo {
         return new double[] {cy * x1 - sy * y1, sy * x1 + cy * y1, z1};
     }
 
-    /** 軀幹傾角（rad）：重力方向同 (0,0,-1) 嘅夾角。 */
+    /** 軀幹傾角（rad）：重力方向與 (0,0,-1) 的夾角。 */
     public static double tiltRad(double[] g) {
         double c = -g[2];
         if (c > 1) c = 1;
@@ -164,7 +164,7 @@ public final class Alpha2PolicyIo {
 
     public static float[] obsStand(double[] q, float[] prevAct, double[] g) { return obsStand(q, prevAct, g, qDefault()); }
 
-    /** q0＝呢個 policy 訓練用嘅預設姿勢（舊格式＝{@link #qDefault()}；統一格式＝{@link #qZero()}）。 */
+    /** q0＝這個 policy 訓練用的預設姿勢（舊格式＝{@link #qDefault()}；統一格式＝{@link #qZero()}）。 */
     public static float[] obsStand(double[] q, float[] prevAct, double[] g, double[] q0) {
         float[] o = new float[OBS_STAND];
         for (int i = 0; i < N; i++) o[i] = (float) (q[i] - q0[i]);
@@ -175,7 +175,7 @@ public final class Alpha2PolicyIo {
         return o;
     }
 
-    /** phase＜0 表示起步段（sin/cos 為 0，同 alpha2_env.py 一致）。 */
+    /** phase＜0 表示起步段（sin/cos 為 0，與 alpha2_env.py 一致）。 */
     public static float[] obsWalk(double[] q, float[] prevAct, double[] g, double[] refQ, double phase) {
         float[] s = obsStand(q, prevAct, g);
         float[] o = new float[OBS_WALK];
@@ -189,7 +189,7 @@ public final class Alpha2PolicyIo {
 
     /**
      * get-up obs（65）＝stand obs（43）＋ (ref_q − q0)（20）＋ [min(t/T,1), t>=T ? 1 : 0]
-     * （同 ubtech-alpha2-urdf rl/alpha2_env.py 嘅 GetUpEnv._gobs 一致；t＝ref 格位置，T＝ref 總格數）。
+     * （與 ubtech-alpha2-urdf rl/alpha2_env.py 的 GetUpEnv._gobs 一致；t＝ref 格位置，T＝ref 總格數）。
      */
     public static float[] obsGetUp(double[] q, float[] prevAct, double[] g, double[] refQ, double progress, boolean over) {
         float[] s = obsStand(q, prevAct, g);
@@ -204,7 +204,7 @@ public final class Alpha2PolicyIo {
 
     /** 統一 obs 長度（ubtech-alpha2-urdf rl/alpha2_env.py：全部 task 共用）。 */
     public static final int OBS_UNIFIED = 68;
-    public static final int OBS_UNIFIED_ACC = 74;   // ＝統一 obs 68 ＋ [68:71] 加速度計（g，未正規化）＋ [71:74] 上一步嘅加速度計
+    public static final int OBS_UNIFIED_ACC = 74;   // ＝統一 obs 68 ＋ [68:71] 加速度計（g，未正規化）＋ [71:74] 上一步的加速度計
 
     /**
      * 統一 obs（68）：[0:20] q−q0，[20:40] prev action，[40:43] 重力，[43:46] 速度指令 (vx m/s, vy m/s, wz rad/s)，
@@ -227,8 +227,8 @@ public final class Alpha2PolicyIo {
     }
 
     /**
-     * 74 維統一 obs：前 68 維同 {@link #obsUnified(double[], float[], double[], double[], double, double, double[], double[])}，
-     * [68:71]＝acc（g，未正規化，base 座標）、[71:74]＝accPrev（上一個控制步嘅 acc）。
+     * 74 維統一 obs：前 68 維與 {@link #obsUnified(double[], float[], double[], double[], double, double, double[], double[])}，
+     * [68:71]＝acc（g，未正規化，base 座標）、[71:74]＝accPrev（上一個控制步的 acc）。
      */
     public static float[] obsUnified(double[] q, float[] prevAct, double[] g, double[] cmd, double ph0, double ph1, double[] target, double[] q0,
                                      double[] acc, double[] accPrev) {
@@ -242,18 +242,18 @@ public final class Alpha2PolicyIo {
         return o;
     }
 
-    /** 統一格式嘅目標 q：基準 ＋ delta（弧度；policy 嘅第二個輸出，＝SCALE×action）。 */
+    /** 統一格式的目標 q：基準 ＋ delta（弧度；policy 的第二個輸出，＝SCALE×action）。 */
     public static double[] targetQDelta(double[] base, float[] delta) {
         double[] t = new double[N];
         for (int i = 0; i < N; i++) t[i] = base[i] + delta[i];
         return t;
     }
 
-    /** 躺低方向：重力喺機身座標嘅 x 分量主導。GetUpEnv 嘅起始姿勢：back＝(-1,0,0)，front＝(+1,0,0)。 */
+    /** 躺下方向：重力在機身座標的 x 分量主導。GetUpEnv 的起始姿勢：back＝(-1,0,0)，front＝(+1,0,0)。 */
     public static final String LYING_BACK = "back", LYING_FRONT = "front";
-    public static final double LYING_X_MIN = 0.8;      // |g_x| ≥ 0.8（離躺平 ≤ ~37°）先當躺低
+    public static final double LYING_X_MIN = 0.8;      // |g_x| ≥ 0.8（離躺平 ≤ ~37°）先當躺下
 
-    /** @return "back"／"front"（躺低）；否則 ""（企住、側躺或唔明）。 */
+    /** @return "back"／"front"（躺下）；否則 ""（站著、側躺或不明）。 */
     public static String lyingKind(double[] g) {
         if (g == null || g.length < 3) return "";
         if (g[0] <= -LYING_X_MIN) return LYING_BACK;

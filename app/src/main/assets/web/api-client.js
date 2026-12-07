@@ -68,6 +68,11 @@ const Alpha2Api = (function() {
     return api('audio/diagnose', params);
   }
 
+  function audioLocalMusicDelete(params) {
+    // 刪除本地音樂檔
+    return api('audio/local_music/delete', params);
+  }
+
   function audioLocalMusicDiscoGet(params) {
     // 查詢播歌節奏燈開關 (頭 VU 錶眼跟人聲嘴跟大細聲，後端跑)
     return api('audio/local_music/disco/get', params);
@@ -111,6 +116,11 @@ const Alpha2Api = (function() {
   function audioLocalMusicPlay(params) {
     // 播放本地音樂檔
     return api('audio/local_music/play', params);
+  }
+
+  function audioLocalMusicRename(params) {
+    // 本地音樂檔改名
+    return api('audio/local_music/rename', params);
   }
 
   function audioLocalMusicResume(params) {
@@ -276,6 +286,22 @@ const Alpha2Api = (function() {
   function cameraInfo(params) {
     // 查詢當前預覽解像度
     return api('camera/info', params);
+  }
+
+  function cameraPhoto(params) {
+    // 讀取相簿內一張相片 (base64 JPEG，可要縮圖)
+    return api('camera/photo', params);
+  }
+
+  function cameraPhotoDelete(params) {
+    // 刪除相簿內一張相片
+    return api('camera/photo_delete', params);
+  }
+
+  function cameraPhotos(params) {
+    if (params && params.limit != null) assertRange(Number(params.limit), 1, 200, 'limit');
+    // 列出相簿相片 (/sdcard/DCIM/Alpha2)
+    return api('camera/photos', params);
   }
 
   function cameraResolution(params) {
@@ -581,6 +607,25 @@ const Alpha2Api = (function() {
     return api('mic/version', params);
   }
 
+  function miscPowerOff(params) {
+    if (params && params.target != null) assertEnum(params.target, ['head', 'chest'], 'target');
+    if (params && params.cmd != null) assertRange(Number(params.cmd), 0, 255, 'cmd');
+    // 關機 (⚠ 試驗性，命令未經真機證實)
+    return api('misc/power_off', params);
+  }
+
+  function miscPowerSave(params) {
+    // 省電模式 (胸板 cmd 0x40，⚠ 未經真機證實)
+    return api('misc/power_save', params);
+  }
+
+  function miscReboot(params) {
+    if (params && params.target != null) assertEnum(params.target, ['head', 'chest'], 'target');
+    if (params && params.cmd != null) assertRange(Number(params.cmd), 0, 255, 'cmd');
+    // 重開機 (⚠ 試驗性，命令未經真機證實)
+    return api('misc/reboot', params);
+  }
+
   function miscRequestUuid(params) {
     // 請求機械人 UUID (觸發 broadcast, 結果經 WebSocket robot_uuid)
     return api('misc/request_uuid', params);
@@ -635,7 +680,7 @@ const Alpha2Api = (function() {
 
   function directSonarConfig(params) {
     if (params && params.distance != null) assertRange(Number(params.distance), 0, 100, 'distance');
-    // 胸板聲納配置直發 (subCmd=10)
+    // 胸板聲納配置直發 (cmd 0x04, subCmd=10 / 0x0A)
     return directApi('sonar/config', params);
   }
 
@@ -1014,7 +1059,7 @@ const Alpha2Api = (function() {
   }
 
   function pirSet(params) {
-    // 開關 PIR 人體感應器 (chest cmd 72)
+    // 開關 PIR 人體感應器 (chest cmd 72 / 0x48，真機已確認)
     return api('pir/set', params);
   }
 
@@ -1109,7 +1154,7 @@ const Alpha2Api = (function() {
 
   function servoSonar(params) {
     if (params && params.distance != null) assertRange(Number(params.distance), 0, 100, 'distance');
-    // 設定聲納觸發距離閾值 (chest_configureSonar, cmd 4 sub 10)
+    // 設定聲納觸發距離閾值 (chest cmd 4 / 0x04 sub 10 / 0x0A，真機已確認；0＝關)
     return api('servo/sonar', params);
   }
 
@@ -1523,6 +1568,7 @@ const Alpha2Api = (function() {
     apkDownload,
     apkStatus,
     audioDiagnose,
+    audioLocalMusicDelete,
     audioLocalMusicDiscoGet,
     audioLocalMusicDiscoSet,
     audioLocalMusicEqGet,
@@ -1532,6 +1578,7 @@ const Alpha2Api = (function() {
     audioLocalMusicList,
     audioLocalMusicPause,
     audioLocalMusicPlay,
+    audioLocalMusicRename,
     audioLocalMusicResume,
     audioLocalMusicSeek,
     audioLocalMusicSpectrum,
@@ -1563,6 +1610,9 @@ const Alpha2Api = (function() {
     audioYoutubeSuggest,
     cameraFps,
     cameraInfo,
+    cameraPhoto,
+    cameraPhotoDelete,
+    cameraPhotos,
     cameraResolution,
     cameraShutterSound,
     cameraSnapshot,
@@ -1596,6 +1646,9 @@ const Alpha2Api = (function() {
     chestUpgradeStatus,
     chestVersion,
     micVersion,
+    miscPowerOff,
+    miscPowerSave,
+    miscReboot,
     miscRequestUuid,
     miscSetUuid,
     status,

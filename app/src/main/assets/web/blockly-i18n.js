@@ -8,7 +8,7 @@
 //
 // 這裡負責切換的東西分開兩層, 兩層都會跟著切:
 //
-//  1. Blockly 官方內建字串 (標準 block 好似 controls_if/logic_compare/
+//  1. Blockly 官方內建字串 (標準 block 好像 controls_if/logic_compare/
 //     math_arithmetic, 亦包括 workspace 右鍵選單 "刪除 3 個 block"、
 //     undo/redo tooltip 這類) —— 這層由 blockly_msg_zh-hant.js /
 //     blockly_msg_en.js 這兩個官方 message 檔提供, 兩個都已經預先 load 了
@@ -17,13 +17,13 @@
 //     時逐個 key 寫回 Blockly.Msg。
 //
 //  2. 這個 app 自己寫的 custom block (alpha_action_play/alpha_speech_tts/
-//     alpha_servo_one_head 等等, 定義在 blockly-blocks.js) 同埋 toolbox 分類名
+//     alpha_servo_one_head 等等, 定義在 blockly-blocks.js) 以及 toolbox 分類名
 //     (blockly-toolbox.js) —— 這層由 blockly-blocks-i18n-data.js 的
 //     window.ALPHA_BLOCK_I18N 字典 + window.t(key) 提供, block 的 init() 裡面
 //     直接 call t() 拿回顯示字串。但 t() 是「call 的那一刻」計值, 不是
 //     reactive binding, 所以只轉 uiLang 不會令已經建立好的 block 或者已經
 //     build 好的 toolbox object 自動變 —— 要靠底下 rebuildWorkspaceForLocale()
-//     逼 workspace 上面的 block 重新 init(), 同埋重新 call
+//     逼 workspace 上面的 block 重新 init(), 以及重新 call
 //     window.buildAlphaToolbox() 重新產生一份新語言的 toolbox 才算數。
 //
 //  例外 (刻意不跟語言切換, 見 blockly-blocks.js 對應位置的註解):
@@ -83,7 +83,7 @@
     });
   }
 
-  // 套用去整個頁面外框 (header/工具列/側邊面板) 的靜態 UI 文字 —— 同
+  // 套用去整個頁面外框 (header/工具列/側邊面板) 的靜態 UI 文字 —— 與
   // app-core.js 的 applyUiLanguage() 一樣的 [data-i18n] pattern, 兩邊刻意保持
   // 一致寫法, 純粹這裡用 window.ALPHA_BLOCK_I18N/window.t() 做字典, 不是
   // app-core.js 那份獨立 I18N object (這個頁面獨立於 index.html 存在, 不應該
@@ -108,7 +108,7 @@
 
   // toolbox 分類名/範例裡面的文字是 window.buildAlphaToolbox() 在 call 的那一刻
   // 用 t() 計死在 object 裡, 所以要重新 call 一次先拿到新語言的版本, 再靠
-  // updateToolbox() 塞回 workspace (連同官方分類, 例如邏輯/迴圈, 都會一起
+  // updateToolbox() 塞回 workspace (連與官方分類, 例如邏輯/迴圈, 都會一起
   // 跟著新語言重新產生)。
   function refreshToolbox() {
     const workspace = window.__alphaBlocklyWorkspace;
@@ -130,7 +130,7 @@
     applyUiTextLocale();
   // ⚠️ 次序很重要: 動作分類/選項這些 data table 一定要在 workspace/toolbox
   // rebuild *之前* 就更新好, 因為 rebuildWorkspaceForLocale()
-  // (XML roundtrip 令 block 重新 init()) 同 refreshToolbox() 都會即場讀
+  // (XML roundtrip 令 block 重新 init()) 與 refreshToolbox() 都會即場讀
   // window.ALPHA_ACTION_OPTIONS_BY_SUBCATEGORY 等表格來起 dropdown —— 如果
   // 掉轉次序, block/toolbox 就會用回舊語言的選項文字重新起一次, 要再切多
   // 一次才會修正。
@@ -152,13 +152,13 @@
     // 的 EditFabControls/ZoomFabControls), 不是普通 HTML <button>,
     // 不在 applyUiTextLocale() 的 [data-i18n] 掃描範圍之內 (它只會找
     // document.querySelectorAll('[data-i18n]') 那批 DOM 元素) —— 要主動 call
-    // 才會令它們的 <title> tooltip 文字跟著轉語言。(側欄收起掣是普通 HTML,
-    // 經 data-i18n-attr 自動跟, 唔使經這裡。)
+    // 才會令它們的 <title> tooltip 文字跟著轉語言。(側欄收起按鈕是普通 HTML,
+    // 經 data-i18n-attr 自動跟, 不必經這裡。)
     if (window.AlphaBlockly && window.AlphaBlockly.refreshEditControlsI18n) {
       window.AlphaBlockly.refreshEditControlsI18n();
     }
     // #wsStatusText 有 data-i18n, applyUiTextLocale() 會將它重設做長字
-    // ("WebSocket: 未連接")。手機版要短字 + 保留目前連線狀態, 所以叫返
+    // ("WebSocket: 未連接")。手機版要短字 + 保留目前連線狀態, 所以叫回
     // blockly-page.js 重新按 520px 界線寫一次。
     if (window.refreshBlocklyWsStatus) window.refreshBlocklyWsStatus();
     // 語言切換會令工具列按鈕文字長度改變, 橫捲提示要重新量度; 平板版
@@ -171,9 +171,9 @@
 
   // 起 workspace 之前就要選好語言 (Blockly.inject 的時候就會讀取 Blockly.Msg
   // 建立 toolbox flyout), 所以在 DOMContentLoaded 一早套用回 localStorage
-  // 選擇的語言, 不用等用家自己按一次才對。頁面外框文字 (data-i18n) 要等
+  // 選擇的語言, 不用等使用者自己按一次才對。頁面外框文字 (data-i18n) 要等
   // DOMContentLoaded 先套用得 (查詢中的 DOM 元素要 parse 了才存在), 但
-  // Blockly.Msg 這層沒有這個限制, 可以即刻套用 (Blockly.inject 起 workspace
+  // Blockly.Msg 這層沒有這個限制, 可以立即套用 (Blockly.inject 起 workspace
   // 的時候才會讀用, 而那個亦是在 DOMContentLoaded callback 裡面先 call)。
   applyBlocklyMsgTable(uiLang);
   document.addEventListener('DOMContentLoaded', function () {

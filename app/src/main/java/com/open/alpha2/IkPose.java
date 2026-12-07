@@ -4,24 +4,24 @@ package com.open.alpha2;
  * IK 動作位姿（蹲下／蹲式／左右一字馬／前後一字馬二合一；大笑／踢腿／
  * 側弓步／半蹲／屈臂前伸／跪姿前傾）——Java 版。
  *
- * <p>同 {@code app/src/main/assets/web/app-ik.js} 一字不差咁移植：同一組
+ * <p>與 {@code app/src/main/assets/web/app-ik.js} 一字不差這樣移植：同一組
  * URDF 連桿參數、校準 offset、ankle 補償、damped least-squares 解，
- * 連 multi-start 同 clamp 次序都照跟。新增動作直接用 ubx-player.html
- * 已計好嘅路徑／關鍵幀，帶符號動作負數行鏡像。Web IK 卡同手柄／鍵盤映射
- * 共用同一套結果，所以兩邊做同一個百分比，落到舵機嘅 20 軸位姿應該一樣。</p>
+ * 連 multi-start 與 clamp 次序都照跟。新增動作直接用 ubx-player.html
+ * 已計好的路徑／關鍵幀，帶符號動作負數行鏡像。Web IK 卡與手柄／鍵盤映射
+ * 共用同一套結果，所以兩邊做同一個百分比，落到舵機的 20 軸位姿應該一樣。</p>
  *
- * <p>0% base 係官方開機 robotStandup 企姿（{@link #BOOT_POSE}），唔再跟
- * 舵機格／現時位姿走：pct 0 回開機企姿，100 到已測試嘅最終 pose。
+ * <p>0% base 是官方開機 robotStandup 站姿（{@link #BOOT_POSE}），不再跟
+ * 舵機格／現時位姿走：pct 0 回開機站姿，100 到已測試的最終 pose。
  * 前後一字馬用 {@link #computeFb(int, int[])}／
  * {@link #computeSigned(String, int, int[], int[])}：
- * 負＝左前、正＝右前、0＝企姿。所有動作互斥，但一律由同一個 base 計，
- * 所以中途轉動作唔會越做越歪。</p>
+ * 負＝左前、正＝右前、0＝站姿。所有動作互斥，但一律由同一個 base 計，
+ * 所以中途轉動作不會越做越歪。</p>
  *
- * <p>每個動作只控制相關舵機：蹲下只郁腳 7-16；蹲式／左右一字馬郁腳
- * 7-16 加肩 roll 2/5；左前／右前一字馬郁腳 7-16 加肩 pitch 1/4（雙臂
- * 前後擺）；大笑／踢腿郁 1-16；側弓步／半蹲／屈臂前伸／跪姿前傾用官方
+ * <p>每個動作只控制相關舵機：蹲下只動腳 7-16；蹲式／左右一字馬動腳
+ * 7-16 加肩 roll 2/5；左前／右前一字馬動腳 7-16 加肩 pitch 1/4（雙臂
+ * 前後擺）；大笑／踢腿動 1-16；側弓步／半蹲／屈臂前伸／跪姿前傾用官方
  * 單關鍵幀 20 軸 pose。{@link #compute(String, int, int[], int[])} 會用
- * 目前實際值保留該動作唔控制嘅軸。</p>
+ * 目前實際值保留該動作不控制的軸。</p>
  */
 public final class IkPose {
 
@@ -30,7 +30,7 @@ public final class IkPose {
     private static final double D2R = Math.PI / 180.0;
     private static final double SPLIT_MAX_DEG = 80.0;
 
-    // 左右腳連桿（同 app-ik.js IK_LEG_CHAINS）：servo 1-22、joint origin、
+    // 左右腳連桿（與 app-ik.js IK_LEG_CHAINS）：servo 1-22、joint origin、
     // 旋轉軸、校準 offset。index 跟 servo id - 1。
     private static final int[] R_SERVO = {7, 8, 9, 10, 11};
     private static final double[][] R_ORIGIN = {
@@ -60,7 +60,7 @@ public final class IkPose {
     private static final int[] L_OFFSET = {-121, -140, -50, -120, -119};
     private static final double[] L_SOLE_OFF = {0.000213, 0.016948, -0.027969};
 
-    // ankle 補償用嘅有效 offset（同 IK_OFF）。
+    // ankle 補償用的有效 offset（與 IK_OFF）。
     private static final int OFF_8 = -100;
     private static final int OFF_9 = -190;
     private static final int OFF_10 = -120;
@@ -88,8 +88,8 @@ public final class IkPose {
     private static final int[] SQUAT_SEED_L = {214, 200};
 
     /**
-     * 官方「蹲下」最終 20 軸 pose（實機已測）。IK 只會用 7-16 號腳嘅值；
-     * 3/6 號肘部值唔屬於蹲下動作，會保持目前值。
+     * 官方「蹲下」最終 20 軸 pose（實機已測）。IK 只會用 7-16 號腳的值；
+     * 3/6 號肘部值不屬於蹲下動作，會保持目前值。
      */
     private static final int[] SQUAT_POSE = {
             120, 205, 150, 120, 35, 90, 120, 26, 40, 205,
@@ -98,9 +98,9 @@ public final class IkPose {
 
     /**
      * 官方「蹲式」（action 1509004868066 最深格）20 軸 pose：
-     * 深蹲、雙臂左右張開、腳掌貼地（同 app-ik.js IK_YSQUAT_POSE）。
-     * 肩 roll 2/5 目標係 180／60（同左右一字馬 140／100 唔同）。
-     * IK 只會用 2/5（肩 roll）同 7-16（腳）嘅值，其他軸保持目前值。
+     * 深蹲、雙臂左右張開、腳掌貼地（與 app-ik.js IK_YSQUAT_POSE）。
+     * 肩 roll 2/5 目標是 180／60（與左右一字馬 140／100 不同）。
+     * IK 只會用 2/5（肩 roll）與 7-16（腳）的值，其他軸保持目前值。
      */
     private static final int[] YSQUAT_POSE = {
             120, YSQUAT_ARM_R, 120, 120, YSQUAT_ARM_L, 120, 145, 29, 55, 187,
@@ -108,10 +108,10 @@ public final class IkPose {
     };
 
     /**
-     * 開機 robotStandup 20 軸企姿（raw 0-255；同
-     * {@code ActionDirect.OFFICIAL_BOOT_STANDUP_POSE} 同 app-ik.js
+     * 開機 robotStandup 20 軸站姿（raw 0-255；與
+     * {@code ActionDirect.OFFICIAL_BOOT_STANDUP_POSE} 與 app-ik.js
      * {@code IK_BOOT_POSE} 一致）。#19 官方原文 250 已改為 120（app 安全範圍）；
-     * 如果將來 base 有超出範圍嘅值，{@link #clampPose} 會按 base 本身放寬，唔會再擴大。
+     * 如果將來 base 有超出範圍的值，{@link #clampPose} 會按 base 本身放寬，不會再擴大。
      */
     public static final int[] BOOT_POSE = {
             120, 205, 120, 120, 35, 120, 120, 63, 145, 135,
@@ -119,9 +119,9 @@ public final class IkPose {
     };
 
     /**
-     * 官方「大笑」（1487230160190）16 軸 × 25 點路徑表（同 app-ik.js
-     * {@code IK_LAUGH_TABLE}）。由 ubx-player.html 嘅手／腳末端 IK 取樣，
-     * 中間點線性內插；app 直接內嵌結果，唔使搬全身 FK／IK 過嚟。
+     * 官方「大笑」（1487230160190）16 軸 × 25 點路徑表（與 app-ik.js
+     * {@code IK_LAUGH_TABLE}）。由 ubx-player.html 的手／腳末端 IK 取樣，
+     * 中間點線性內插；app 直接內嵌結果，不必搬全身 FK／IK 過來。
      */
     private static final int[][] LAUGH_TABLE = {
             {114, 205, 119, 116, 38, 114, 120, 65, 145, 135, 120, 120, 175, 95, 105, 120},
@@ -151,7 +151,7 @@ public final class IkPose {
             {0, 190, 137, 239, 47, 105, 128, 157, 138, 183, 125, 111, 79, 103, 56, 114}
     };
 
-    /** 官方「左踢式」／「右踢式」頭 4 格（同 app-ik.js IK_KICK_L／R_POSE）。 */
+    /** 官方「左踢式」／「右踢式」頭 4 格（與 app-ik.js IK_KICK_L／R_POSE）。 */
     private static final int[][] KICK_L_POSE = {
             {120, 205, 120, 120, 35, 115, 120, 65, 145, 135, 120, 120, 175, 95, 105, 120},
             {121, 179, 120, 119, 72, 115, 129, 54, 131, 137, 143, 127, 173, 80, 117, 133},
@@ -167,7 +167,7 @@ public final class IkPose {
     private static final double[] KICK_L_CUM = kickCum(KICK_L_POSE);
     private static final double[] KICK_R_CUM = kickCum(KICK_R_POSE);
 
-    /** 官方單關鍵幀姿勢（同 ubx-player.html「姿勢」slider 工廠）。 */
+    /** 官方單關鍵幀姿勢（與 ubx-player.html「姿勢」slider 工廠）。 */
     private static final int[] SIRIUS_POSE = {
             129, 98, 170, 123, 128, 120, 171, 92, 178, 129,
             172, 125, 206, 197, 37, 128, 120, 120, 110, 113
@@ -186,12 +186,12 @@ public final class IkPose {
             0, 4, 5, 6, 1, 2, 3, 12, 13, 14, 15, 16, 7, 8, 9, 10, 11, 18, 17, 19, 20
     };
 
-    /** 開機企姿副本（IK 0% base；避免 caller 改到常數）。 */
+    /** 開機站姿副本（IK 0% base；避免 caller 改到常數）。 */
     public static int[] bootPose() {
         return BOOT_POSE.clone();
     }
 
-    /** 按 16 軸角度變化量做路徑長度參數化（同 app-ik.js ikKickPrep）。 */
+    /** 按 16 軸角度變化量做路徑長度參數化（與 app-ik.js ikKickPrep）。 */
     private static double[] kickCum(int[][] frames) {
         double[] c = new double[frames.length];
         double total = 0;
@@ -209,7 +209,7 @@ public final class IkPose {
 
     /**
      * 帶符號 IK 動作：slider -100…+100；負＝鏡像／左踢，正＝原姿勢／右踢。
-     * {@code fb} 係舊二合一 alias，唔在此列（由呼叫方先處理）。
+     * {@code fb} 是舊二合一 alias，不在此列（由呼叫方先處理）。
      */
     public static boolean isSignedKind(String kind) {
         String k = normalizeKind(kind);
@@ -218,7 +218,7 @@ public final class IkPose {
     }
 
     /**
-     * 二合一動作（Gamepad／Web IK 卡共用語義，-100…+100，0＝企姿）：
+     * 二合一動作（Gamepad／Web IK 卡共用語義，-100…+100，0＝站姿）：
      * fb（負＝fsplit 左前、正＝fsplit2 右前）、squatlean（負＝laugh 大笑、正＝squat 蹲下）、
      * squatsplit（負＝ysquat 蹲式、正＝lr 左右一字馬）。
      */
@@ -238,7 +238,7 @@ public final class IkPose {
         return "fsplit2";
     }
 
-    /** 二合一目標位姿；唔控制嘅軸用 {@code current}（可為 null）。 */
+    /** 二合一目標位姿；不控制的軸用 {@code current}（可為 null）。 */
     public static int[] computeCombo(String kind, int signedPct, int[] base, int[] current) {
         int p = Math.max(-100, Math.min(100, signedPct));
         int[] pose = p < 0 ? compute(comboNeg(kind), -p, base)
@@ -364,7 +364,7 @@ public final class IkPose {
         return Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
     }
 
-    /** API 19 安全版 Double.isFinite（Android 舊 API 冇呢個 method）。 */
+    /** API 19 安全版 Double.isFinite（Android 舊 API 沒有這個 method）。 */
     private static boolean finite(double v) {
         return !Double.isNaN(v) && !Double.isInfinite(v);
     }
@@ -414,8 +414,8 @@ public final class IkPose {
     }
 
     /**
-     * Damped least-squares IK core（同 app-ik.js ikSolveCore）。
-     * anklePitch 唔係 NaN 即做蹲下嘅 ankle 補償（prep）。
+     * Damped least-squares IK core（與 app-ik.js ikSolveCore）。
+     * anklePitch 不是 NaN 即做蹲下的 ankle 補償（prep）。
      */
     private static Result solveCore(double[] a0, double[] target, boolean right,
                                     int[] servos, int iters,
@@ -501,7 +501,7 @@ public final class IkPose {
         return sole(aa, right);
     }
 
-    /** IK solve + multi-start（同 ikSolveChain）；只將關節 servo round 成整數。 */
+    /** IK solve + multi-start（與 ikSolveChain）；只將關節 servo round 成整數。 */
     private static double[] solveChain(double[] start, double[] target, boolean right,
                                        int[] servos, int iters,
                                        double anklePitch, boolean prep) {
@@ -569,8 +569,8 @@ public final class IkPose {
     }
 
     /**
-     * 左前／右前一字馬最終 pose（同 ubx-player.html 嘅 ikFSplitCapture／
-     * ikFSplit2Capture）。fsplit＝左腳前、右腳後；fsplit2 係鏡像。
+     * 左前／右前一字馬最終 pose（與 ubx-player.html 的 ikFSplitCapture／
+     * ikFSplit2Capture）。fsplit＝左腳前、右腳後；fsplit2 是鏡像。
      */
     private static FbEnd fsplitEnd(double[] base, String kind) {
         boolean rightFwd = isFSplit2(kind);
@@ -611,8 +611,8 @@ public final class IkPose {
             if (!finite(v)) v = ApiValidator.servoCalHome(i + 1);
             int lo = ApiValidator.servoCalMin(i + 1);
             int hi = ApiValidator.servoCalMax(i + 1);
-            // base 可能有超出 app 手動安全範圍嘅值（例如將來改 boot pose）。
-            // 只放寬到 base 本身，唔會再擴大（同 app-ik.js ikClampPose）。
+            // base 可能有超出 app 手動安全範圍的值（例如將來改 boot pose）。
+            // 只放寬到 base 本身，不會再擴大（與 app-ik.js ikClampPose）。
             if (base != null && i < base.length) {
                 if (base[i] < lo) lo = base[i];
                 if (base[i] > hi) hi = base[i];
@@ -640,10 +640,10 @@ public final class IkPose {
         return out;
     }
 
-    // ---- IK 動作（同 app-ik.js 嘅 ikPose* 函數） ----
+    // ---- IK 動作（與 app-ik.js 的 ikPose* 函數） ----
 
     /**
-     * 呢個 IK 動作會唔會控制 index（0-based）嗰粒舵機？
+     * 這個 IK 動作會不會控制 index（0-based）那個舵機？
      * 腳 7-16（index 6-15）全部動作都會控制；蹲式／左右一字馬
      * 另外控制 2/5（index 1/4）肩 roll；前後一字馬（fsplit／fsplit2／fb
      * 二合一）另外控制 1/4（index 0/3）肩 pitch 前後擺。大笑／踢腿控制
@@ -694,12 +694,12 @@ public final class IkPose {
         double p = pct / 100.0;
         double[] out = base.clone();
         double d = splitMaxD(base) * p;
-        out[6] = base[6] + d;    // #7  right hip roll
-        out[10] = base[10] + d;  // #11 right ankle roll
-        out[11] = base[11] - d;  // #12 left hip roll
-        out[15] = base[15] - d;  // #16 left ankle roll
-        out[1] = base[1] + (SPLIT_ARM_R - base[1]) * p; // #2 right shoulder roll
-        out[4] = base[4] + (SPLIT_ARM_L - base[4]) * p; // #5 left shoulder roll
+        out[6] = base[6] + d;    // #7  右髖橫滾
+        out[10] = base[10] + d;  // #11 右踝橫滾
+        out[11] = base[11] - d;  // #12 左髖橫滾
+        out[15] = base[15] - d;  // #16 左踝橫滾
+        out[1] = base[1] + (SPLIT_ARM_R - base[1]) * p; // #2 右肩橫滾
+        out[4] = base[4] + (SPLIT_ARM_L - base[4]) * p; // #5 左肩橫滾
         return clampPose(out, intOf(base));
     }
 
@@ -709,17 +709,17 @@ public final class IkPose {
         boolean rightFwd = isFSplit2(kind);
         int arm1 = rightFwd ? FSPLIT2_ARM_1 : FSPLIT_ARM_1;
         int arm4 = rightFwd ? FSPLIT2_ARM_4 : FSPLIT_ARM_4;
-        out[0] = Math.round(base[0] + (arm1 - base[0]) * p); // #1 right shoulder pitch
-        out[3] = Math.round(base[3] + (arm4 - base[3]) * p); // #4 left shoulder pitch
-        out[7] = Math.round(base[7] + (end.s8 - base[7]) * p);   // #8  right hip pitch
-        out[8] = Math.round(base[8] + (end.s9 - base[8]) * p);   // #9  right knee
-        out[12] = Math.round(base[12] + (end.s13 - base[12]) * p); // #13 left hip pitch
-        out[13] = Math.round(base[13] + (end.s14 - base[13]) * p); // #14 left knee
+        out[0] = Math.round(base[0] + (arm1 - base[0]) * p); // #1 右肩俯仰
+        out[3] = Math.round(base[3] + (arm4 - base[3]) * p); // #4 左肩俯仰
+        out[7] = Math.round(base[7] + (end.s8 - base[7]) * p);   // #8  右髖俯仰
+        out[8] = Math.round(base[8] + (end.s9 - base[8]) * p);   // #9  右膝
+        out[12] = Math.round(base[12] + (end.s13 - base[12]) * p); // #13 左髖俯仰
+        out[13] = Math.round(base[13] + (end.s14 - base[13]) * p); // #14 左膝
         double r10 = squatAnkle(out, true, end.pitchR);
         double l15 = squatAnkle(out, false, end.pitchL);
         int[] rg10 = rangeOf(10), rg15 = rangeOf(15);
-        out[9] = Math.round(Math.max(rg10[0], Math.min(rg10[1], r10)));  // #10 right ankle pitch
-        out[14] = Math.round(Math.max(rg15[0], Math.min(rg15[1], l15))); // #15 left ankle pitch
+        out[9] = Math.round(Math.max(rg10[0], Math.min(rg10[1], r10)));  // #10 右踝俯仰
+        out[14] = Math.round(Math.max(rg15[0], Math.min(rg15[1], l15))); // #15 左踝俯仰
         return clampPose(out, intOf(base));
     }
 
@@ -728,9 +728,9 @@ public final class IkPose {
      *
      * @param kind "squat"／"ysquat"／"lr"／"fsplit"／"fsplit2"／
      *             "laugh"／"kick"／"sirius"／"hulu"／"hamlet"
-     *             （"fb" 係 fsplit 嘅相容別名；負百分比請用
+     *             （"fb" 是 fsplit 的相容別名；負百分比請用
      *             {@link #computeSigned}；其他一律回 base）
-     * @param pct  0–100（0＝base；帶符號動作嘅正方向）
+     * @param pct  0–100（0＝base；帶符號動作的正方向）
      * @param base 20 軸 base pose（1–20 號舵機）
      */
     public static int[] compute(String kind, int pct, int[] base) {
@@ -746,18 +746,18 @@ public final class IkPose {
         }
         if ("laugh".equals(kind)) return poseLaugh(b, p);
         if ("kick".equals(kind)) return poseKick(b, p, false);
-        if ("sirius".equals(kind)) return poseFixed(b, p, SIRIUS_POSE, true);  // 正向＝原本嘅鏡像（同 app-ik.js 對調）
+        if ("sirius".equals(kind)) return poseFixed(b, p, SIRIUS_POSE, true);  // 正向＝原本的鏡像（與 app-ik.js 對調）
         if ("hulu".equals(kind)) return poseFixed(b, p, HULU_POSE, false);
-        if ("hamlet".equals(kind)) return poseFixed(b, p, HAMLET_POSE, true);  // 正向＝原本嘅鏡像（同 app-ik.js 對調）
+        if ("hamlet".equals(kind)) return poseFixed(b, p, HAMLET_POSE, true);  // 正向＝原本的鏡像（與 app-ik.js 對調）
         return clampPose(b, base);
     }
 
     /**
-     * 同 {@link #compute(String, int, int[])} 一樣，但 IK 動作唔控制嘅軸
-     * 用 {@code current} 目前實際值，唔會拉返 base。用嚟做緊 IK 時保留
+     * 與 {@link #compute(String, int, int[])} 一樣，但 IK 動作不控制的軸
+     * 用 {@code current} 目前實際值，不會拉回 base。用來正在做 IK 時保留
      * 頭／手／肩 pitch／肘等無關舵機。
      *
-     * @param current 20 軸目前值（可為 null；null 即同 3-arg 版一樣）
+     * @param current 20 軸目前值（可為 null；null 即與 3-arg 版一樣）
      */
     public static int[] compute(String kind, int pct, int[] base, int[] current) {
         int[] pose = compute(kind, pct, base);
@@ -770,8 +770,8 @@ public final class IkPose {
 
     /**
      * 前後一字馬二合一目標位姿：{@code signedPct} -100…+100，
-     * 負＝左前（fsplit）、正＝右前（fsplit2）、0＝base（開機企姿）。
-     * Gamepad 映射 {@code ik:fb±} 同 Web IK 卡二合一 slider 共用同一語義。
+     * 負＝左前（fsplit）、正＝右前（fsplit2）、0＝base（開機站姿）。
+     * Gamepad 映射 {@code ik:fb±} 與 Web IK 卡二合一 slider 共用同一語義。
      */
     public static int[] computeFb(int signedPct, int[] base) {
         int p = Math.max(-100, Math.min(100, signedPct));
@@ -780,7 +780,7 @@ public final class IkPose {
         return compute("fsplit", 0, base);
     }
 
-    /** 同 {@link #computeFb(int, int[])} 一樣，但唔控制嘅軸用目前實際值。 */
+    /** 與 {@link #computeFb(int, int[])} 一樣，但不控制的軸用目前實際值。 */
     public static int[] computeFb(int signedPct, int[] base, int[] current) {
         int[] pose = computeFb(signedPct, base);
         if (current == null) return pose;
@@ -803,7 +803,7 @@ public final class IkPose {
     }
 
     /**
-     * Gamepad／IK 過渡用：{@code kind} 係 {@code fb} 或帶符號動作
+     * Gamepad／IK 過渡用：{@code kind} 是 {@code fb} 或帶符號動作
      * （kick／sirius／hulu／hamlet）時 {@code pct} 用 -100…+100
      * （負＝鏡像／左踢）；其他動作照舊 0…100。
      */

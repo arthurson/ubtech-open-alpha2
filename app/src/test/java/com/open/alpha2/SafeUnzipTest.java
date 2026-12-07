@@ -10,7 +10,7 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * SafeUnzip 單元測試 (零依賴，不用 JUnit)：zip-slip、entry 數量／單檔／總量上限、
- * 真正嘅壓縮炸彈、被跳過 entry 都計大小、可用空間保護、取消、半截檔清理。
+ * 真正的壓縮炸彈、被跳過 entry 都計大小、可用空間保護、取消、半截檔清理。
  */
 public final class SafeUnzipTest {
     private static int passed = 0;
@@ -76,7 +76,7 @@ public final class SafeUnzipTest {
         @Override public long usableBytes(File dir) { return Long.MAX_VALUE / 2; }
     };
 
-    /** 回傳 IOException 訊息；冇拋＝null。 */
+    /** 回傳 IOException 訊息；沒有拋＝null。 */
     private static String fail(File zip, File dest, SafeUnzip.Limits l, SafeUnzip.Cancel c, SafeUnzip.Space s) {
         try { SafeUnzip.extract(zip, dest, l, c, s); return null; }
         catch (IOException e) { return String.valueOf(e.getMessage()); }
@@ -96,7 +96,7 @@ public final class SafeUnzipTest {
                 "normal zip: files, nested dirs and empty file present");
         check(Arrays.equals(b, Files.readAllBytes(new File(out, "actions/sub/deep/b.bin").toPath())), "normal zip: content intact");
 
-        // 2. zip-slip：逃出目標目錄嘅 entry 被跳過，其餘照解
+        // 2. zip-slip：逃出目標目錄的 entry 被跳過，其餘照解
         w = tmpDir(); out = new File(w, "out"); out.mkdirs();
         z = makeZip(w, new E("../evil1.txt", a), new E("a/../../evil2.txt", a), new E("ok.txt", a));
         check(fail(z, out, roomy, null, PLENTY) == null, "zip-slip entries do not abort extraction");
@@ -119,14 +119,14 @@ public final class SafeUnzipTest {
         check(m != null && m.contains("entry too large"), "per-entry limit enforced: " + m);
         check(!new File(out, "big.bin").exists(), "per-entry limit: partial file deleted");
 
-        // 5. 總量上限（多個小於單檔上限嘅檔案）
+        // 5. 總量上限（多個小於單檔上限的檔案）
         w = tmpDir(); out = new File(w, "out"); out.mkdirs();
         z = makeZip(w, new E("a.bin", 400000L), new E("b.bin", 400000L), new E("c.bin", 400000L));
         m = fail(z, out, new SafeUnzip.Limits(100, 1 * MB, 50 * MB, 1 * MB), null, PLENTY);
         check(m != null && m.contains("too large when extracted"), "total size limit enforced: " + m);
         check(dirBytes(out) <= 1 * MB, "total limit: disk usage stays within the limit (" + dirBytes(out) + ")");
 
-        // 6. 真正嘅壓縮炸彈：100MB 零值壓到好細，總量上限 10MB 要即刻擋住
+        // 6. 真正的壓縮炸彈：100MB 零值壓到很小，總量上限 10MB 要立即擋住
         w = tmpDir(); out = new File(w, "out"); out.mkdirs();
         z = makeZip(w, new E("bomb.bin", 100 * MB));
         check(z.length() < 1 * MB, "fixture is a real bomb: 100 MB of zeros compresses to " + z.length() + " bytes");
@@ -136,13 +136,13 @@ public final class SafeUnzipTest {
         check(dirBytes(out) <= 10 * MB, "bomb: nothing near 100 MB reached the disk (" + dirBytes(out) + ")");
         check(System.currentTimeMillis() - t0 < 5000, "bomb stopped quickly");
 
-        // 7. 被跳過（zip-slip）嘅 entry 解壓出嚟嘅 byte 都計入上限
+        // 7. 被跳過（zip-slip）的 entry 解壓出來的 byte 都計入上限
         w = tmpDir(); out = new File(w, "out"); out.mkdirs();
         z = makeZip(w, new E("../skipped.bin", 5 * MB));
         m = fail(z, out, new SafeUnzip.Limits(100, 1 * MB, 50 * MB, 1 * MB), null, PLENTY);
         check(m != null && m.contains("too large when extracted"), "skipped entries count towards the total: " + m);
 
-        // 8. 可用空間：開始前唔夠
+        // 8. 可用空間：開始前不夠
         w = tmpDir(); out = new File(w, "out"); out.mkdirs();
         z = makeZip(w, new E("a.txt", a));
         SafeUnzip.Space tiny = new SafeUnzip.Space() { @Override public long usableBytes(File d) { return 10 * MB; } };
@@ -161,7 +161,7 @@ public final class SafeUnzipTest {
         check(m != null && m.contains("not enough free space"), "stops when free space drops below the reserve: " + m);
         check(!new File(out, "grow.bin").exists(), "free-space stop: partial file deleted");
 
-        // 10. 取消：訊息必須係 "cancelled"（controller 靠佢分辨取消同錯誤），半截檔被刪
+        // 10. 取消：訊息必須是 "cancelled"（controller 靠它分辨取消與錯誤），半截檔被刪
         w = tmpDir(); out = new File(w, "out"); out.mkdirs();
         z = makeZip(w, new E("c.bin", 6 * MB));
         final int[] polls = {0};
@@ -170,7 +170,7 @@ public final class SafeUnzipTest {
         check("cancelled".equals(m), "cancel surfaces as exactly 'cancelled': " + m);
         check(!new File(out, "c.bin").exists(), "cancel: partial file deleted");
 
-        // 11. 空 zip／只有目錄：唔拋
+        // 11. 空 zip／只有目錄：不拋
         w = tmpDir(); out = new File(w, "out"); out.mkdirs();
         check(fail(makeZip(w, new E("d1/", (byte[]) null), new E("d1/d2/", (byte[]) null)), out, roomy, null, PLENTY) == null
                 && new File(out, "d1/d2").isDirectory(), "directory-only zip extracts");
@@ -180,7 +180,7 @@ public final class SafeUnzipTest {
                 && SafeUnzip.ACTIONS.maxEntryBytes >= 2 * MB * 20, "production ACTIONS limits leave >= 5x headroom over the real pack");
         check(SafeUnzip.VOSK.maxTotalBytes >= 300 * MB, "production VOSK limits are generous enough for real models");
 
-        for (File d : TMP) deleteTree(d); // 含 100MB 炸彈 fixture，唔好留喺 CI 機器
+        for (File d : TMP) deleteTree(d); // 含 100MB 炸彈 fixture，不要留在 CI 機器
         System.out.println("SafeUnzipTest: passed=" + passed + " failed=" + failed);
         System.exit(failed == 0 ? 0 : 1);
     }

@@ -27,7 +27,7 @@ import javax.net.ssl.SSLSocketFactory;
 /**
  * BundledCaSsl／SecureDownload 單元測試 (零依賴，不用 JUnit)。
  * 用 JDK 內置 HttpsServer＋測試證書 (src/test/resources/com/open/alpha2/tls/，scripts/make-tls-fixtures.py 生成)
- * 做真 TLS 握手：錯憑證／過期／hostname 唔符／自簽都必須失敗，redirect 白名單逐項驗證。
+ * 做真 TLS 握手：錯憑證／過期／hostname 不符／自簽都必須失敗，redirect 白名單逐項驗證。
  */
 public final class TlsPolicyTest {
     private static int passed = 0;
@@ -91,7 +91,7 @@ public final class TlsPolicyTest {
         return bo.toString("UTF-8");
     }
 
-    /** 直接用 BundledCaSsl.applyWith 做一次 HTTPS GET（只測 TLS 驗證，唔經 SecureDownload）。 */
+    /** 直接用 BundledCaSsl.applyWith 做一次 HTTPS GET（只測 TLS 驗證，不經 SecureDownload）。 */
     private static String tlsGet(String url, SSLSocketFactory f) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
@@ -155,11 +155,11 @@ public final class TlsPolicyTest {
             check(t instanceof SSLException && hasCause(t, CertificateExpiredException.class),
                     "expired cert is rejected (CertificateExpiredException in cause chain): " + t);
 
-            // 正式配置（系統 CA ∪ 內建 Mozilla bundle）唔信測試 CA：中間人換證會失敗
+            // 正式配置（系統 CA ∪ 內建 Mozilla bundle）不信測試 CA：中間人換證會失敗
             t = tlsFailure(okUrl, BundledCaSsl.socketFactory());
             check(t instanceof SSLException, "production trust set rejects a cert from an unknown CA: " + t);
 
-            // 唔係 HTTPS 一律拒絕，唔會靜默降級
+            // 不是 HTTPS 一律拒絕，不會靜默降級
             boolean httpRejected = false;
             try { BundledCaSsl.apply((HttpURLConnection) new URL("http://127.0.0.1:1/").openConnection()); }
             catch (IOException e) { httpRejected = true; }
@@ -223,10 +223,10 @@ public final class TlsPolicyTest {
             m = openFailure(base + "/loop", testCa, p);
             check(m != null && m.contains("too many redirects"), "redirect loop stops after " + SecureDownload.MAX_REDIRECTS + " hops: " + m);
             check(finalHits.get() == 0, "rejected redirects never reached the target (finalHits=" + finalHits.get() + ")");
-            // 第一跳就唔喺白名單：連都唔連
+            // 第一跳就不在白名單：連都不連
             m = openFailure("https://127.0.0.1:" + p + "/", testCa, p + 1);
             check(m != null && m.contains("port not allowed"), "initial URL on a disallowed port rejected: " + m);
-            // TLS 層失敗要傳出去（唔係被吞咗）
+            // TLS 層失敗要傳出去（不是被吞了）
             m = openFailure("https://127.0.0.1:" + self.getAddress().getPort() + "/", testCa, self.getAddress().getPort());
             check(m != null, "open: TLS verification failure surfaces as IOException: " + m);
         } finally {

@@ -9,19 +9,20 @@ import android.util.Log;
 import com.ubtechinc.alpha.hardware.RobotWire;
 
 /**
- * Receives every documented Alpha2 sensor/event broadcast (see docs/sensors-and-events.md
- * and docs/capabilities.md in the Alpha2OpenSdk repo) and forwards a JSON-ish line to the
- * shared {@link EventBus}, which both the WebSocket log and any local listeners consume.
+ * 接收每一個有文件記載的 Alpha2 感測器／事件廣播（見 Alpha2OpenSdk 儲存
+ * 庫中的 docs/sensors-and-events.md 與 docs/capabilities.md），並將一行
+ * 類 JSON 轉送到共用的 {@link EventBus}，WebSocket 日誌與任何本地監聽者
+ * 都從那裡取用。
  *
- * Registered dynamically from MainActivity.onCreate().
+ * 由 MainActivity.onCreate() 動態註冊。
  *
- * IMPORTANT lesson from a real device: docs/capabilities.md documents
- * "getstureDirection" as a String extra, but on real hardware it arrives as an Integer,
- * and Intent.getStringExtra() throws ClassCastException on a type mismatch rather than
- * returning null. That exception was silently swallowing the whole gesture event. Every
- * extra read below now goes through {@link #readAny}, which tries the extra as every
- * primitive Bundle type Android supports and never throws - so a future doc/reality
- * mismatch degrades to an unlabeled raw value instead of dropping the event.
+ * 來自真實裝置的重要教訓：docs/capabilities.md 將「getstureDirection」記
+ * 載為 String 額外值，但在真實硬體上它以 Integer 到達，而
+ * Intent.getStringExtra() 在型別不符時會拋出 ClassCastException，而不是
+ * 回傳 null。那個例外曾悄悄吞掉整個手勢事件。下方每個額外值的讀取現在都
+ * 經由 {@link #readAny}，它會把額外值當作 Android 支援的每一種原始
+ * Bundle 型別來嘗試，且絕不拋出例外——所以將來文件與現實不符時，只會退化
+ * 為沒有標籤的原始值，而不是丟失該事件。
  */
 public class RobotEventReceiver extends BroadcastReceiver {
     private static final String TAG = "RobotEventReceiver";
@@ -40,7 +41,7 @@ public class RobotEventReceiver extends BroadcastReceiver {
                 case "com.ubtechinc.key": {
                     // 這個 action 在這個韌體版本實際上是死 code, 永遠不會觸發, 只是保留做向後
                     // 相容 (以防其他韌體/舊機用回這個 action)。
-                    // Extra "key" is a Byte, not an int - see gotchas-and-naming.md.
+                    // 額外值「key」是 Byte，不是 int——見 gotchas-and-naming.md。
                     Object key = readAny(intent, "key");
                     EventBus.get().publish("head_key", "{\"keyId\":" + jsonValue(key) + "}");
                     break;
@@ -54,8 +55,8 @@ public class RobotEventReceiver extends BroadcastReceiver {
                     break;
                 }
                 case "come.ubt.alpha2.gesture": {
-                    // Documented as String; observed as Integer on real hardware - see
-                    // class javadoc. readAny() handles either without throwing.
+                    // 文件記載為 String；在真實硬體上觀察到是 Integer——見類別 javadoc。
+                    // readAny() 兩種都能處理而不會拋出例外。
                     Object direction = readAny(intent, "getstureDirection");
                     EventBus.get().publish("gesture", "{\"direction\":" + jsonValue(direction) + "}");
                     break;
@@ -103,8 +104,8 @@ public class RobotEventReceiver extends BroadcastReceiver {
                     break;
                 }
                 case RobotWire.ALPHA_WIFI_RESULT: {
-                    // Payload shape isn't pinned down in docs; forward every extra name
-                    // present so nothing is silently dropped.
+                    // 文件中未釘死 payload 的格式；因此轉送所有出現的額外值名稱，使任何內容
+                    // 都不會被悄悄丟棄。
                     EventBus.get().publish("wifi_result", bundleToJson(intent.getExtras()));
                     break;
                 }
@@ -141,7 +142,7 @@ public class RobotEventReceiver extends BroadcastReceiver {
                     // f8 8f 08 00 00 91 00 99 ed。
                     //
                     // 不假設 -111 在固定 index，掃描整個陣列；已知樣本 (cmd -115/-111/-109/-128
-                    // checksum 分別 0x97/0x9a,0x99/0x9c/0x8c) 不會同 0x91 撞值，不會誤觸發。
+                    // checksum 分別 0x97/0x9a,0x99/0x9c/0x8c) 不會與 0x91 撞值，不會誤觸發。
                     Object rawValue = readAny(intent, "value");
                     if (rawValue instanceof byte[]) {
                         byte[] arr = (byte[]) rawValue;
@@ -150,7 +151,7 @@ public class RobotEventReceiver extends BroadcastReceiver {
                         // raw wire frame 實測是 f8 8f 08 00 00 91 01 9a ed /
                         // f8 8f 08 00 00 91 00 99 ed, 和 PIR (-109) 一樣 cmd 後面
                         // 那個 byte 就是 sub-value。MainActivity 那邊用這個旗標做
-                        // mute LED toggle (cmd=68 [01]=亮/[00]=熄, 真機掃描確認)。
+                        // mute LED toggle (cmd=68 [01]=亮/[00]=關, 真機掃描確認)。
                         // 找到 -111 的 index, 如果不是最後一個 byte 就取下一個 byte
                         // 做 pressed 判斷; 只有 cmd 沒 param 的話保守當 pressed。
                         for (int i = 0; i < arr.length; i++) {
@@ -257,19 +258,18 @@ public class RobotEventReceiver extends BroadcastReceiver {
     }
 
     /**
-     * Reads a Bundle extra without knowing its real type ahead of time. Tries the common
-     * primitive wrapper types Android's Bundle supports for a single extra key, in an
-     * order that costs nothing on a miss (Bundle.get() itself never throws - it's the
-     * *typed* getters like getStringExtra() that throw ClassCastException on a mismatch).
-     * Falls back to Bundle.get() (returns Object, works for any type) if a caller needs
-     * something outside that set.
+     * 在事先不知道其真實型別的情況下讀取 Bundle 額外值。依在未命中時不花任何
+     * 成本的順序，嘗試 Android 的 Bundle 對單一額外鍵所支援的常見原始包裝型
+     * 別（Bundle.get() 本身絕不會拋出例外——是 getStringExtra() 這類「有型別
+     * 的」getter 在不符時才會拋出 ClassCastException）。若呼叫端需要該集合之
+     * 外的東西，則退回 Bundle.get()（回傳 Object，適用任何型別）。
      */
     private static Object readAny(Intent intent, String key) {
         Bundle extras = intent.getExtras();
         if (extras == null) {
             return null;
         }
-        return extras.get(key); // Bundle.get() is untyped and never throws ClassCastException.
+        return extras.get(key); // Bundle.get() 沒有型別，且絕不會拋出 ClassCastException。
     }
 
     /**
@@ -333,7 +333,7 @@ public class RobotEventReceiver extends BroadcastReceiver {
         return 0;
     }
 
-    /** Renders any extra value as a JSON literal: quoted string, bare number/boolean, or null. */
+    /** 將任何額外值轉成 JSON 字面值：帶引號字串、裸數字／布林值，或 null。 */
     private static String jsonValue(Object value) {
         if (value == null) {
             return "null";
@@ -384,8 +384,8 @@ public class RobotEventReceiver extends BroadcastReceiver {
         return "\"" + safe(String.valueOf(value)) + "\"";
     }
 
-    /** Dumps every extra in a Bundle as a flat JSON object of stringified values, for
-     *  broadcasts whose exact payload shape isn't pinned down upstream. */
+    /** 將 Bundle 中的每個額外值傾印成一個扁平的 JSON 物件（值皆轉為字串），用
+     * 於上游並未釘死確切 payload 格式的廣播。 */
     private static String bundleToJson(Bundle extras) {
         if (extras == null) {
             return "{}";

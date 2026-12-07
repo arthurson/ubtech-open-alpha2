@@ -4,23 +4,21 @@
 // <script src="..."> 順序決定 - 詳見 index.html 頭那段 comment。
 
 
-// ---------------- Camera: MJPEG live stream ----------------
+// ---------------- 相機：MJPEG 即時串流 ----------------
 //
-// The server keeps the camera open continuously (CameraController) and pushes preview
-// frames out as multipart/x-mixed-replace MJPEG at GET /stream/camera - a browser
-// <img> tag renders that natively as a live feed with no JS polling loop needed, at
-// whatever frame rate the camera driver actually delivers (real preview frames, not a
-// capture()/release() cycle per frame, so this reaches the driver's native ~30fps
-// instead of being capped by an open/close round trip).
+//伺服器持續開著相機（CameraController），並以 multipart/x-mixed-replace
+//MJPEG 在 GET /stream/camera 推送預覽幀——瀏覽器的 <img> 標籤原生就能將
+//其呈現為即時畫面，不需要 JS 輪詢迴圈，幀率為相機驅動程式實際送出的任何
+//幀率（真正的預覽幀，而不是每幀一次 capture()/release() 週期，因此可達
+//到驅動程式原生約 30fps，而不會被開／關往返所限制）。
 //
-// Reconnection relies solely on the <img>'s onerror event, which the browser does fire
-// when a multipart connection actually breaks (server restarted, camera error, network
-// drop). There is deliberately no separate "stall" timer here: onload only fires once,
-// for the initial connection, and is NOT re-fired per MJPEG part in any mainstream
-// browser - a timer built on "time since last onload" would flag every healthy,
-// still-streaming connection as stalled a few seconds in, and force a reconnect that
-// re-opens the camera each time, capping the effective frame rate right back down to
-// what a full open/close cycle costs.
+//重新連線僅依賴 <img> 的 onerror 事件，瀏覽器在 multipart 連線真的中斷
+//時（伺服器重啟、相機錯誤、網路中斷）確實會觸發它。這裡刻意沒有獨立的
+//「停滯」計時器：onload 只在初始連線時觸發一次，而且在任何主流瀏覽器中
+//都「不會」對每個 MJPEG 部分重新觸發——建立在「自上次 onload 以來的時間」
+//之上的計時器，會把每個健康的、仍在串流的連線在數秒後誤判為停滯，並強制
+//重新連線，而每次重新連線都會重新開啟相機，使有效幀率又掉回完整開／關週
+//期所需的成本。
 
 let cameraLiveRunning = false;
 let fpsPollTimer = null;
@@ -38,20 +36,18 @@ function cameraElements() {
     resolution: document.getElementById("cameraResolution"),
     crosshairPad: document.getElementById("crosshairPad"),
     crosshairMark: document.getElementById("crosshairMark"),
-    // "featureEnabled" is the single master checkbox that now gates both
-    // overlay features together (head-aim joystick pad, mic-listen headphone FAB)
-    // - kept under the name crosshairToggle here since all the existing
-    // crosshair drag-to-aim code below already reads els.crosshairToggle.
+    // 「featureEnabled」是現在同時控制兩個覆蓋層功能（頭部瞄準搖桿面板、麥克
+    // 風聆聽耳機 FAB）的單一主核取方塊——在此仍沿用 crosshairToggle 這個名稱，
+    // 因為下方所有既有的十字準線拖曳瞄準程式碼已在讀取 els.crosshairToggle。
     crosshairToggle: document.getElementById("featureEnabled"),
     fabRow: document.getElementById("fabRow"),
     micListenFab: document.getElementById("micListenFab"),
   };
 }
 
-/** Fired when the resolution dropdown changes. If the stream is already running,
- *  restarts it so the new size actually takes effect (Camera can't resize mid-stream).
- *  If not running, there's nothing to do yet - startCameraLive() reads the dropdown's
- *  current value when the user next opens the camera. */
+/** 解析度下拉選單變更時觸發。若串流已在運行，則重新啟動，使新尺寸確實生效
+ * （Camera 無法在串流中途調整大小）。若未在運行，目前無事可做——使用者下
+ * 次開啟相機時，startCameraLive() 會讀取下拉選單目前的值。 */
 function onResolutionChanged() {
   if (cameraLiveRunning) {
     stopCameraLive();
@@ -59,7 +55,7 @@ function onResolutionChanged() {
   }
 }
 
-// ── Camera Zoom x1-x5 ──
+// ── 相機縮放 x1-x5 ──
 function cameraZoomElements() {
   return {
     slider: document.getElementById("cameraZoom"),
@@ -133,9 +129,9 @@ function toggleCameraLive() {
   }
 }
 
-/** Applies the dropdown's selected "WxH" resolution server-side, then (re)starts the
- *  stream. Camera can't change preview size mid-stream, so this always goes through
- *  stop -> set resolution -> start, even if a stream is already running. */
+/** 在伺服器端套用下拉選單所選的「寬x高」解析度，然後（重新）啟動串流。
+ * Camera 無法在串流中途變更預覽尺寸，因此即使串流已在運行，也一律走 停止
+ * -> 設定解析度 -> 啟動 的流程。 */
 async function startCameraLive() {
   const els = cameraElements();
   const placeholder = els.placeholder, badge = els.badge, btn = els.btn, hint = els.hint;
@@ -161,11 +157,11 @@ function stopCameraLive() {
   const badge = els.badge, btn = els.btn, placeholder = els.placeholder, viewport = els.viewport;
   cameraLiveRunning = false;
   if (mediaRecorder && mediaRecorder.state === "recording") {
-    stopRecording(); // avoid recording against an <img> that's about to be removed
+    stopRecording(); // 避免對即將被移除的 <img> 進行錄影
   }
   const img = viewport ? viewport.querySelector("img") : null;
   if (img) {
-    img.src = ""; // stop the browser holding the multipart connection open
+    img.src = ""; // 讓瀏覽器放開仍開著的 multipart 連線
     img.remove();
   }
   if (btn) btn.textContent = "▶";
@@ -179,7 +175,7 @@ function stopCameraLive() {
   stopFpsPolling();
 }
 
-// ---------------- Camera: FPS badge (top-right) ----------------
+// ---------------- 相機：FPS 徽章（右上角）----------------
 function startFpsPolling() {
   stopFpsPolling();
   updateFpsBadge();
@@ -218,7 +214,7 @@ function updateFpsBadge() {
   });
 }
 
-// ---------------- Camera: enumerate & benchmark all resolutions ----------------
+// ---------------- 相機：列舉並測試所有解析度 ----------------
 async function refreshSupportedSizes() {
   const hint = document.getElementById("supportedSizesHint");
   const sel = document.getElementById("cameraResolution");
@@ -278,6 +274,7 @@ async function capturePhotoAtResolution(w,h,btnEl,isPicture) {
     const url = URL.createObjectURL(blob);
     const filename = res.path ? res.path.split("/").pop() : ("alpha2_" + w + "x" + h + "_" + Date.now() + ".jpg");
     addCaptureItem("photo", url, filename);
+    try { albumRefresh(); } catch(e){}
   } catch (e) {
     showError(t("cam_photo_ctx", { w: w, h: h }), e);
     if (hint) hint.textContent = t("cam_shoot_fail", { w: w, h: h, msg: e.message });
@@ -286,11 +283,11 @@ async function capturePhotoAtResolution(w,h,btnEl,isPicture) {
   }
 }
 
-// ---------------- Camera: photo capture ----------------
+// ---------------- 相機：拍照 ----------------
 //
-// Reuses the existing GET /api/camera/snapshot endpoint (a single JPEG frame,
-// base64-encoded) rather than adding a new server-side "save to file" endpoint -
-// simplest path, and it already starts the camera if it isn't running yet.
+//重用既有的 GET /api/camera/snapshot 端點（單張 JPEG 幀，base64 編碼），
+//而不是新增伺服器端的「存成檔案」端點——這是最簡單的路徑，且若相機尚未運
+//行，它本來就會啟動相機。
 
 function addCaptureItem(kind, url, filename, thumbSrc) {
   const list = document.getElementById("cameraCaptureList");
@@ -328,7 +325,7 @@ function flashCaptureLed() {
   setTimeout(restoreBaseLed, 500);
 }
 
-/** 取回現在「底層」應該長開的 LED 狀態 - 錄影中(紅) > 聽機械人中(綠) > 沒有(熄)。
+/** 取回現在「底層」應該長開的 LED 狀態 - 錄影中(紅) > 聽機械人中(綠) > 沒有(關)。
  *  影相閃燈完之後、或者其他一次性效果完了之後, 用來還原回正確的長開狀態。 */
 function restoreBaseLed() {
   const headBrightness = document.getElementById("headBrightness").value;
@@ -348,15 +345,15 @@ function restoreBaseLed() {
   }
 }
 
-// ---------------- Camera: video recording (client-side) ----------------
+// ---------------- 相機：影片錄製（用戶端）----------------
 //
-// The server's CameraController only ever produces individual JPEG preview frames (see
-// its javadoc: "there is no takePicture()/... cycle any more"), with no MediaRecorder/
-// Surface-based encoder pipeline behind it - adding one server-side would risk the
-// working live-stream path for comparatively little gain. Instead, recording draws the
-// already-live MJPEG <img> onto a hidden <canvas> on a timer and feeds
-// canvas.captureStream() into a standard browser MediaRecorder, producing a WebM file
-// entirely client-side. Requires the live stream to already be running.
+//伺服器的 CameraController 只會產生單張 JPEG 預覽幀（見其 javadoc：
+//「there is no takePicture()/... cycle any more」），背後沒有
+//MediaRecorder／基於 Surface 的編碼器管線——在伺服器端新增一個，會以相對
+//很小的收益危及可運作的即時串流路徑。因此，錄製改為依計時器將已在運行的
+//MJPEG <img> 畫到隱藏的 <canvas> 上，並把 canvas.captureStream() 餵給標
+//準的瀏覽器 MediaRecorder，完全在用戶端產生 WebM 檔案。需要即時串流已在
+//運行。
 
 let mediaRecorder = null;
 let recordChunks = [];
@@ -402,9 +399,9 @@ function startRecording() {
   recordCanvas.height = img.naturalHeight || 480;
   const ctx = recordCanvas.getContext("2d");
 
-  // Redraw the current MJPEG frame onto the canvas ~15 times/sec - the <img> itself
-  // has no "onframe" event, so polling its current bitmap is the only way to get a
-  // stream of frames out of it for captureStream() to encode.
+  // 每秒約 15 次將目前的 MJPEG 幀重畫到 canvas 上——<img> 本身沒有「onframe」
+  // 事件，因此輪詢其目前的點陣圖，是取得供 captureStream() 編碼的幀串流的
+  // 唯一方法。
   recordDrawTimer = setInterval(function () {
     if (recordCanvas.width !== (img.naturalWidth || recordCanvas.width)) {
       recordCanvas.width = img.naturalWidth || recordCanvas.width;
@@ -413,7 +410,7 @@ function startRecording() {
     try {
       ctx.drawImage(img, 0, 0, recordCanvas.width, recordCanvas.height);
     } catch (e) {
-      // Ignore transient draws mid-frame-swap; next tick will succeed.
+      // 忽略幀交換中途的暫時性繪製；下一個 tick 會成功。
     }
   }, 66);
 
@@ -453,7 +450,7 @@ function stopRecording() {
   setRecordingLed(false);
 }
 
-/** 錄影中頭/眼 LED 長開紅燈, 停止錄影就熄返。 */
+/** 錄影中頭/眼 LED 長開紅燈, 停止錄影就關回。 */
 function setRecordingLed(on) {
   if (on) {
     const headBrightness = document.getElementById("headBrightness").value;
@@ -467,11 +464,11 @@ function setRecordingLed(on) {
 }
 
 // ---------------- Camera: 機端錄影 mp4 ----------------
-// 同上面瀏覽器 toggleRecording 唔同：呢個係機器人本機經 MediaRecorder 錄影，
-// 檔存 /sdcard/DCIM/Alpha2（相簿即見），經手柄映射 video_toggle 都撳到。
-// 錄緊嗰陣拍照／改解像度後端會拒（保編碼器），MJPEG 訂閱者會因無新幀超時自斷。
+// 同上面瀏覽器 toggleRecording 不同：這個是機器人本機經 MediaRecorder 錄影，
+// 檔存 /sdcard/DCIM/Alpha2（相簿即見），經手柄映射 video_toggle 都按到。
+// 正在錄的時候拍照／改解像度後端會拒（保編碼器），MJPEG 訂閱者會因無新幀超時自斷。
 let robotVideoRecording = false;
-let robotVideoBusy = false; // robotVideoToggle 重入保護：連撳兩下唔好發兩個 start/stop
+let robotVideoBusy = false; // robotVideoToggle 重入保護：連按兩下不要發兩個 start/stop
 
 function robotVideoSyncFab() {
   const fab = document.getElementById("robotVideoFab");
@@ -516,22 +513,22 @@ async function robotVideoToggle() {
   }
 }
 
-// ---------------- Camera crosshair: drag-to-aim head control (servo 19 pan / 20 tilt) ----
+// ---------------- 相機十字準線：拖曳瞄準頭部控制（舵機 19 水平轉動／20
+//俯仰）----
 //
-// The crosshair mark's position within the viewport maps linearly to the servo 19/20
-// The pad's center = each servo's home position; dragging the knob to the pad's edge
-// in any direction reaches that servo's min or max. Only the drag's *end* (pointerup)
-// sends servo/one - dragging continuously updates the knob's on-screen position for
-// visual feedback, but would flood the AIDL bridge with a servo command on every
-// pointermove tick otherwise. Releasing snaps the knob back to center, matching how a
-// physical self-centering joystick behaves.
+//十字準線標記在視口內的位置，線性對應到舵機 19/20 的角度。搖桿面板的中
+//心 = 各舵機的原位；將旋鈕往任一方向拖到面板邊緣，就會到達該舵機的最小
+//值或最大值。只有拖曳的「結束」（pointerup）會送出 servo/one——拖曳過程
+//中持續更新旋鈕在螢幕上的位置以提供視覺回饋，否則每個 pointermove tick
+//都會以一個舵機指令灌爆 AIDL 橋接。放開時旋鈕彈回中心，對應實體自動回中
+//搖桿的行為。
 
 let crosshairDragging = false;
 let crosshairSetupDone = false;
 // 搖桿自動回中開關（關閉後鬆手保持角度，不回正）
 let joystickAutoReturn = true;
 
-/** axisValue in [-1, 1]: -1 = servo min, 0 = servo home, +1 = servo max. */
+/** axisValue 在 [-1, 1]：-1 = 舵機最小值，0 = 舵機原位，+1 = 舵機最大值。 */
 function crosshairAxisToAngle(id, axisValue) {
   const cal = SERVO_CALIBRATION[id];
   if (!cal) return null;
@@ -576,9 +573,8 @@ function updateCrosshairVisibility() {
     if (!shouldShow) fpsBadge.classList.remove("on");
     else if (cameraLiveRunning) updateFpsBadge();
   }
-  // Unticking the master checkbox (or stopping the camera) must not leave mic-listen
-  // silently running with its FAB hidden - force it off so the
-  // control state always matches what's actually visible on screen.
+  // 取消勾選主核取方塊（或停止相機）時，不得讓麥克風聆聽在其 FAB 被隱藏的
+  // 情況下悄悄繼續運行——強制將它關閉，使控制狀態永遠與螢幕上實際看到的一致。
   if (!shouldShow) {
     if (micListening) stopMicListen();
   }
@@ -614,12 +610,11 @@ function setupCrosshairIfNeeded() {
   const pad = els.crosshairPad;
   if (!pad) return;
 
-  // Throttles how often a drag actually sends servo/one while the pointer is moving -
-  // pointermove can fire far faster than the AIDL bridge (and the servo hardware
-  // itself) can usefully keep up with. lastSendTime/pendingTimer ensure the most recent
-  // position is never silently dropped: if a move arrives during the cooldown window, a
-  // trailing call is scheduled for right when the cooldown ends, rather than only
-  // sending on the next move event (which may never come if the user holds still).
+  // 節流拖曳在指標移動時實際送出 servo/one 的頻率——pointermove 的觸發速度
+  // 可能遠快於 AIDL 橋接（及舵機硬體本身）所能有效跟上的速度。lastSendTime
+  // ／pendingTimer 確保最新的位置絕不會被悄悄丟棄：若在冷卻視窗內有移動到
+  // 達，就會安排一次尾端呼叫，恰好在冷卻結束時送出，而不是只在下一個移動事
+  // 件時才送出（若使用者按住不動，下一個移動事件可能永遠不會來）。
   const SERVO_LIVE_THROTTLE_MS = 120;
   let lastSendTime = 0;
   let pendingTimer = null;
@@ -627,7 +622,7 @@ function setupCrosshairIfNeeded() {
   function sendServoForAxis(nx, ny) {
     const panAngle = crosshairAxisToAngle(19, nx);
     const tiltAngle = crosshairAxisToAngle(20, ny);
-    // Uses the same move-time setting as the Servo tab (servoTime()).
+    // 使用與舵機分頁相同的移動時間設定（servoTime()）。
     const time = servoTime();
     if (panAngle !== null) Alpha2Api.servoOne( { id: 19, angle: panAngle, time: time });
     if (tiltAngle !== null) Alpha2Api.servoOne( { id: 20, angle: tiltAngle, time: time });
@@ -671,7 +666,7 @@ function setupCrosshairIfNeeded() {
     const { nx, ny } = axisFromEvent(evt);
     setKnobPosition(nx, ny);
     lastSendTime = Date.now();
-    sendServoForAxis(nx, ny); // send immediately on touch-down, not throttled
+    sendServoForAxis(nx, ny); // 觸碰按下時立即送出，不節流
     evt.preventDefault();
   }
 
@@ -693,8 +688,8 @@ function setupCrosshairIfNeeded() {
       pendingTimer = null;
     }
     if (joystickAutoReturn) {
-      setKnobPosition(0, 0); // self-centering, like a physical joystick
-      sendServoForAxis(0, 0); // return the head to home immediately, not throttled
+      setKnobPosition(0, 0); // 自動回中，如同實體搖桿
+      sendServoForAxis(0, 0); // 立即讓頭部回到原位，不節流
     } else {
       // 關閉自動回中：鬆手保持當前角度，僅結束拖拽狀態，不回正
     }
@@ -707,17 +702,14 @@ function setupCrosshairIfNeeded() {
 
   els.crosshairToggle.addEventListener("change", updateCrosshairVisibility);
 
-  // ---- Keyboard control: arrow keys -> servo 19/20 (pan/tilt) ----
+  // ---- 鍵盤控制：方向鍵 -> 舵機 19/20（水平轉動／俯仰）----
   //
-  // Reuses the same axisToAngle/throttle/knob-position plumbing as pointer-drag above,
-  // so keyboard and mouse/touch control feel identical and never fight each other -
-  // holding an arrow key is just another way of "dragging the knob" to that key's edge
-  // of the pad, at whatever axis value ARROW_KEY_AXIS represents.
-  const ARROW_KEY_AXIS = 0.6; // partial deflection, not full min/max, per key press -
-                                // a single key only drives one direction at a time
-                                // (unlike a drag, which can reach any diagonal), so a
-                                // deliberately moderate value avoids the head snapping
-                                // to a hard endstop on every tap.
+  //重用上方指標拖曳相同的 axisToAngle／節流／旋鈕位置管線，使鍵盤與滑鼠／
+  //觸控的手感相同，且彼此永不衝突——按住方向鍵只是另一種把旋鈕「拖」到面板
+  //上該方向邊緣的方式，位置為 ARROW_KEY_AXIS 所代表的任何軸值。
+  const ARROW_KEY_AXIS = 0.6; // 每次按鍵只做部分偏轉，而非完整的最小／最大值——
+                                // 單一按鍵一次只驅動一個方向（不像拖曳可以到達任何對角方向），因此刻意採
+                                // 用適中的值，避免頭部每按一下就撞到硬性終點。
   const heldArrowKeys = new Set();
 
   function arrowKeysToAxis() {
@@ -741,7 +733,7 @@ function setupCrosshairIfNeeded() {
   els.viewport.addEventListener("keydown", function (evt) {
     if (!els.crosshairToggle || !els.crosshairToggle.checked) return;
     if (ARROW_KEYS.indexOf(evt.key) !== -1) {
-      evt.preventDefault(); // stop the page itself from scrolling on arrow keys
+      evt.preventDefault(); // 阻止頁面本身因方向鍵而捲動
       if (!heldArrowKeys.has(evt.key)) {
         heldArrowKeys.add(evt.key);
         applyArrowKeyState();
@@ -757,20 +749,19 @@ function setupCrosshairIfNeeded() {
         // 關閉自動回中時，鬆開最後一鍵保持當前角度，不回正
         // 僅清除 dragging 視覺，保留 knob 位置與 servo 角度
       } else {
-        applyArrowKeyState(); // recompute with this key removed - may now be back to (0,0)
+        applyArrowKeyState(); // 移除這個按鍵後重新計算——現在可能回到 (0,0)
         if (heldArrowKeys.size === 0 && joystickAutoReturn) {
           setKnobPosition(0, 0);
-          sendServoForAxis(0, 0); // snap home immediately, matching pointerup's behavior
+          sendServoForAxis(0, 0); // 立即回到原位，對應 pointerup 的行為
         }
       }
       return;
     }
   });
 
-  // If the viewport loses keyboard focus entirely (Tab away, click elsewhere) while a
-  // key was physically still held down, the corresponding keyup event never reaches
-  // this listener - without this, the head could get stuck "on" until some
-  // other event happened to reset it.
+  // 若視口完全失去鍵盤焦點（Tab 切走、點擊其他地方）而某個按鍵在實體上仍被
+  // 按住，對應的 keyup 事件就永遠到不了這個監聽器——沒有這段處理的話，頭部
+  // 可能一直卡在「開啟」狀態，直到碰巧有其他事件把它重設。
   els.viewport.addEventListener("blur", function () {
     if (heldArrowKeys.size > 0) {
       heldArrowKeys.clear();
@@ -783,29 +774,26 @@ function setupCrosshairIfNeeded() {
 
 }
 
-/** (Re)points the viewport's <img> at a fresh /stream/camera connection. A query-string
- *  cache-buster forces the browser to open a genuinely new multipart connection instead
- *  of reusing a possibly-dead one it still thinks is "loading". */
+/** （重新）將視口的 <img> 指向全新的 /stream/camera 連線。查詢字串的
+ * cache-buster 會強制瀏覽器開啟真正新的 multipart 連線，而不是重用它仍認
+ * 為在「載入中」的、可能已死的連線。 */
 function connectCameraStream() {
   const els = cameraElements();
   const viewport = els.viewport, hint = els.hint;
   let img = viewport.querySelector("img");
   if (!img) {
     img = document.createElement("img");
-    // Prevent the browser's native "Save image" / "Copy image" context menu, which a
-    // long-press (touch) or right-click (desktop) would otherwise show on top of this
-    // <img> - that gesture directly conflicts with drag-to-aim on the crosshair pad. draggable=false
-    // additionally stops a click-and-drag on the image itself from starting an
-    // OS-level "drag this image out" operation, which has the same effect of hijacking
-    // what should have been a joystick-pad drag if the pointer happens to be over the
-    // image (the pad and image overlap the same viewport area).
+    // 阻止瀏覽器原生的「儲存圖片」／「複製圖片」右鍵選單——長按（觸控）或右鍵
+    // （桌面）否則會在這個 <img> 上顯示它——該手勢會直接與十字準線面板上的拖
+    // 曳瞄準衝突。draggable=false 另外阻止在圖片本身上的點擊拖曳啟動作業系統
+    // 層級的「把這張圖片拖出去」操作，若指標剛好在圖片上（面板與圖片重疊於同
+    // 一視口區域），那同樣會劫持本該是搖桿面板拖曳的操作。
     img.oncontextmenu = function () { return false; };
     img.draggable = false;
     img.onload = function () {
-      // Fires once when the connection is first established - just used here to show
-      // the actual resolution in use. Not fired again per MJPEG part in mainstream
-      // browsers, so it is not used as an ongoing liveness signal (see the block
-      // comment above).
+      // 只在連線首次建立時觸發一次——此處僅用來顯示實際使用的解析度。在主流瀏覽
+      // 器中不會對每個 MJPEG 部分再次觸發，因此不作為持續的存活訊號（見上方的
+      // 區塊註解）。
       Alpha2Api.cameraInfo( {}).then(function (resp) {
         if (resp && resp.previewWidth) {
           hint.textContent = t("cam_actual_res", { w: resp.previewWidth, h: resp.previewHeight });
@@ -850,10 +838,10 @@ if (document.readyState === "loading") {
 // 偏移步進驅動頭部 19/20（定案預設：步進 17°、死區 0.10、自動間隔 500/100ms，
 // 追頭＋ROI 預設開）。前端只剩功能鍵行一個開關＋viewport 綠框 overlay，不做任何
 // 影像分析（分析全在機械人端，瀏覽器只畫框）。
-// 注意：播動作（UbxPlayer）時請先停追蹤，兩邊同搶頭部舵機會打架。
+// 注意：播動作（UbxPlayer）時請先停追蹤，兩邊與搶頭部舵機會打架。
 //
 // 卡片已移除（定案收斂），`faceTrackStatusHint` 等設定控件不存在——下面所有
-// getElementById 全部有 null-guard，搵唔到即跳過。
+// getElementById 全部有 null-guard，找不到即跳過。
 
 let faceTrackPollTimer = null;
 let faceTrackRunning = false;
@@ -890,7 +878,7 @@ function faceTrackRenderStatus(json) {
   faceTrackRunning = !!json.running;
   if (toggle && toggle.checked !== faceTrackRunning) toggle.checked = faceTrackRunning;
   faceTrackRenderBox(json);
-  // 行走跟隨以後端 config echo 為準（舊版無呢個欄位即當關）；共用開關由 trackOptionsUpdate 按當前模式畫。
+  // 行走跟隨以後端 config echo 為準（舊版無這個欄位即當關）；共用開關由 trackOptionsUpdate 按當前模式畫。
   faceTrackWalkFollow = !!(json.config && json.config.walkFollow);
   if (json.running) cameraModeEnforce();
   trackOptionsUpdate();
@@ -902,7 +890,7 @@ async function faceTrackRefreshStatus() {
   try {
     const json = await Alpha2Api.faceTrackStatus();
     faceTrackRenderStatus(json);
-    // 開頁時後端已經行緊／其他客戶端（手機、手柄）啟停：按 running 自動開關輪詢，框先會郁、唔會輪詢到永遠。
+    // 開頁時後端已經正在行／其他客戶端（手機、手柄）啟停：按 running 自動開關輪詢，框才會動、不會輪詢到永遠。
     if (json && json.ok) {
       if (json.running && !faceTrackPollTimer) faceTrackStartPolling();
       else if (!json.running && faceTrackPollTimer) faceTrackStopPolling();
@@ -928,7 +916,7 @@ async function faceTrackToggleChanged() {
   const on = toggle ? toggle.checked : false;
   try {
     if (on) {
-      cameraModeBegin(); // 5選1：開追蹤即閂功能鍵／手柄
+      cameraModeBegin(); // 5選1：開追蹤即關功能鍵／手柄
       // 設定卡已移除：空參數即用後端定案預設（步進 17／死區 0.10／自動 500/100ms，追頭＋ROI 開）。
       const json = await Alpha2Api.faceTrackStart({});
       faceTrackRenderStatus(json);
@@ -953,16 +941,16 @@ async function faceTrackToggleChanged() {
 // 偏移步進驅動頭部 19/20（定案預設：紅色 hue 335-25°、步進 17°、死區 0.10、
 // 自動間隔 200/100ms，追頭預設開）。前端只剩功能鍵行一個開關＋viewport 橙框
 // overlay，不做任何影像分析。
-// 互斥：後端 start 一邊即停另一邊，前端兩邊 toggle／輪詢亦要同步熄（見
-// colorTrackSyncOff／faceTrackSyncOff，由成功 start 嗰邊調用）。
-// 注意：播動作（UbxPlayer）時請先停追蹤，兩邊同搶頭部舵機會打架。
+// 互斥：後端 start 一邊即停另一邊，前端兩邊 toggle／輪詢亦要同步關（見
+// colorTrackSyncOff／faceTrackSyncOff，由成功 start 那邊調用）。
+// 注意：播動作（UbxPlayer）時請先停追蹤，兩邊與搶頭部舵機會打架。
 
 let colorTrackPollTimer = null;
 let colorTrackRunning = false;
 
-// 追色選擇：同 LED 七色碼對應（見 app-led.js LED_COLORS 1=紅…7=白），hex 照抄嗰邊；
-// HSV 範圍係相機實物經驗值（唔係 LED 發光色本身，現場光有偏差，框出唔到先放寬 sMin）。
-// 白色靠 sMax 去彩色（後端新加，冇佢白乜都 match）。
+// 追色選擇：與 LED 七色碼對應（見 app-led.js LED_COLORS 1=紅…7=白），hex 照抄那邊；
+// HSV 範圍是相機實物經驗值（不是 LED 發光色本身，現場光有偏差，框出不到先放寬 sMin）。
+// 白色靠 sMax 去彩色（後端新加，沒有它白什麼都 match）。
 const COLOR_TRACK_PRESETS = [
   { code: 1, key: "color_name_red",    hex: "#ff3b3b", hMin: 335, hMax: 25,  sMin: 0.45, sMax: 1.0,  vMin: 0.25, vMax: 1.0 },
   { code: 2, key: "color_name_green",  hex: "#3bff5c", hMin: 85,  hMax: 155, sMin: 0.40, sMax: 1.0,  vMin: 0.25, vMax: 1.0 },
@@ -972,7 +960,7 @@ const COLOR_TRACK_PRESETS = [
   { code: 6, key: "color_name_cyan",   hex: "#3bfff0", hMin: 155, hMax: 195, sMin: 0.40, sMax: 1.0,  vMin: 0.25, vMax: 1.0 },
   { code: 7, key: "color_name_white",  hex: "#ffffff", hMin: 0,   hMax: 360, sMin: 0,    sMax: 0.25, vMin: 0.60, vMax: 1.0 },
 ];
-let colorTrackPreset = 1; // 預設紅（同後端定案預設一致）
+let colorTrackPreset = 1; // 預設紅（與後端定案預設一致）
 let colorTrackWalkFollow = false;
 
 function colorTrackPresetParams(code) {
@@ -1020,9 +1008,9 @@ function colorTrackUpdatePresetVisibility() {
 async function colorTrackPickPreset(code) {
   colorTrackPreset = code;
   colorTrackMarkSelected();
-  if (!colorTrackRunning) return; // 未行緊：記低選擇，下次 start 用
+  if (!colorTrackRunning) return; // 未正在行：記下選擇，下次 start 用
   try {
-    // 行緊：config 即時換色，唔使停 tracking（後端參數 volatile，下幀即用新範圍）。
+    // 正在行：config 即時換色，不必停 tracking（後端參數 volatile，下幀即用新範圍）。
     const json = await Alpha2Api.colorTrackConfig(colorTrackPresetParams(code));
     colorTrackRenderStatus(json);
   } catch (e) {
@@ -1043,7 +1031,7 @@ function colorTrackRenderBox(json) {
   const fx = Number(json.fx), fy = Number(json.fy);
   const fw = Number(json.fw) || 0.25, fh = Number(json.fh) || 0.3;
   if (!(fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)) { box.classList.remove("on"); return; }
-  // 中心＋寬高（歸一化）轉 viewport px；同人臉框一樣按 viewport 全區定位（近似框）。
+  // 中心＋寬高（歸一化）轉 viewport px；與人臉框一樣按 viewport 全區定位（近似框）。
   const w = Math.max(24, fw * rect.width);
   const h = Math.max(24, fh * rect.height);
   const left = rect.left + Math.max(0, Math.min(rect.width - w, fx * rect.width - w / 2));
@@ -1062,7 +1050,7 @@ function colorTrackRenderStatus(json) {
   if (toggle && toggle.checked !== colorTrackRunning) toggle.checked = colorTrackRunning;
   colorTrackRenderBox(json);
   colorTrackUpdatePresetVisibility();
-  // 行走跟隨以後端 config echo 為準（舊版無呢個欄位即當關）；共用開關由 trackOptionsUpdate 按當前模式畫。
+  // 行走跟隨以後端 config echo 為準（舊版無這個欄位即當關）；共用開關由 trackOptionsUpdate 按當前模式畫。
   colorTrackWalkFollow = !!(json.config && json.config.walkFollow);
   if (json.running) cameraModeEnforce();
   trackOptionsUpdate();
@@ -1092,7 +1080,7 @@ function colorTrackStopPolling() {
   if (box) box.classList.remove("on");
 }
 
-// 對面（人臉）成功 start 後調：後端已停顏色，前端同步熄 toggle＋輪詢＋框＋選色列。
+// 對面（人臉）成功 start 後調：後端已停顏色，前端同步關 toggle＋輪詢＋框＋選色列。
 function colorTrackSyncOff() {
   colorTrackRunning = false;
   colorTrackStopPolling();
@@ -1102,7 +1090,7 @@ function colorTrackSyncOff() {
   trackOptionsUpdate();
 }
 
-// 人臉側成功 start 後調（上面 faceTrackToggleChanged 已接）：後端已停人臉，前端同步熄。
+// 人臉側成功 start 後調（上面 faceTrackToggleChanged 已接）：後端已停人臉，前端同步關。
 function faceTrackSyncOff() {
   faceTrackRunning = false;
   faceTrackStopPolling(); // 內已清人臉框 .on
@@ -1116,7 +1104,7 @@ async function colorTrackToggleChanged() {
   const on = toggle ? toggle.checked : false;
   try {
     if (on) {
-      cameraModeBegin(); // 5選1：開追蹤即閂功能鍵／手柄
+      cameraModeBegin(); // 5選1：開追蹤即關功能鍵／手柄
       // 帶當前選色起（預設紅；選色列點過即換 colorTrackPreset，start 即用）。
       const json = await Alpha2Api.colorTrackStart(colorTrackPresetParams(colorTrackPreset));
       colorTrackRenderStatus(json);
@@ -1137,22 +1125,22 @@ async function colorTrackToggleChanged() {
 
 // ---------------- Camera: 純 Java 物件追蹤 ----------------
 //
-// 後端 ObjectTrackCenter（灰階模板匹配 ZSAD，零依賴）：用戶喺預覽畫面拖框（或點一下）
-// 揀任意物件做目標，之後按偏移步進驅動頭部 19/20，可選行走跟隨（共用 WalkFollower）。
-// 開關預設以畫面正中框做目標（將物件對正鏡頭再開）；追蹤中再拖框＝重新揀目標（config 帶 bx/by/bw/bh）。
-// 同人臉／顏色追蹤互斥（後端 CameraApi 層 start 一邊即停另外兩邊，前端用 *SyncOff 對齊 UI）。
+// 後端 ObjectTrackCenter（灰階模板匹配 ZSAD，零依賴）：用戶在預覽畫面拖框（或點一下）
+// 選任意物件做目標，之後按偏移步進驅動頭部 19/20，可選行走跟隨（共用 WalkFollower）。
+// 開關預設以畫面正中框做目標（將物件對正鏡頭再開）；追蹤中再拖框＝重新選目標（config 帶 bx/by/bw/bh）。
+// 與人臉／顏色追蹤互斥（後端 CameraApi 層 start 一邊即停另外兩邊，前端用 *SyncOff 對齊 UI）。
 let objectTrackRunning = false;
 let objectTrackPollTimer = null;
 let objectTrackWalkFollow = false;
 let objectTrackLastStatus = null; // 最近一次 status（提示文字用）
 let objectTrackSel = null; // 拖框中：{ x0, y0, x1, y1 }（viewport 局部 px）
-// 點一下揀點時用嘅預設框大小（同後端預設正中框一致：寬 25%、高 30%）。
+// 點一下選點時用的預設框大小（與後端預設正中框一致：寬 25%、高 30%）。
 const OBJECT_TRACK_TAP_W = 0.25;
 const OBJECT_TRACK_TAP_H = 0.30;
 const OBJECT_TRACK_DRAG_MIN_PX = 12;
 
-// 預覽畫面真正顯示嘅範圍（img 係 object-fit:contain，16:9 串流喺 4:3 viewport 會有黑邊）；
-// 未有 img／未載入就退返成個 viewport。座標：viewport 局部 px。
+// 預覽畫面真正顯示的範圍（img 是 object-fit:contain，16:9 串流在 4:3 viewport 會有黑邊）；
+// 未有 img／未載入就退回整個 viewport。座標：viewport 局部 px。
 function objectTrackContentRect() {
   const viewport = document.getElementById("cameraViewport");
   if (!viewport) return null;
@@ -1186,11 +1174,11 @@ function objectTrackRenderBox(json) {
   box.style.width = w + "px";
   box.style.height = h + "px";
   box.classList.add("on");
-  // 跟丟：框停喺最後位置、變虛線半透明（faces=0）
+  // 跟丟：框停在最後位置、變虛線半透明（faces=0）
   if (json.faces) box.classList.remove("lost"); else box.classList.add("lost");
 }
 
-// 物件追蹤狀態對應嘅提示文字（顯示喺共用追蹤選項列左邊）。
+// 物件追蹤狀態對應的提示文字（顯示在共用追蹤選項列左邊）。
 function objectTrackHintText() {
   const json = objectTrackLastStatus;
   if (json && json.selected && json.lowTexture) return t("object_track_low_texture");
@@ -1233,7 +1221,7 @@ async function objectTrackRefreshStatus() {
 
 function objectTrackStartPolling() {
   objectTrackStopPolling();
-  // 物件會郁，框要跟得上：比顏色／人臉（1.5 s）密，status 係純記憶體讀取。
+  // 物件會動，框要跟得上：比顏色／人臉（1.5 s）密，status 是純記憶體讀取。
   objectTrackPollTimer = setInterval(objectTrackRefreshStatus, 600);
 }
 
@@ -1243,7 +1231,7 @@ function objectTrackStopPolling() {
   if (box) box.classList.remove("on", "lost");
 }
 
-// 另一邊（人臉／顏色）成功 start 後調用：只對齊 UI，唔再發 stop（後端已互斥停咗）。
+// 另一邊（人臉／顏色）成功 start 後調用：只對齊 UI，不再發 stop（後端已互斥停了）。
 function objectTrackSyncOff() {
   objectTrackRunning = false;
   objectTrackStopPolling();
@@ -1258,8 +1246,8 @@ async function objectTrackToggleChanged() {
   const on = toggle ? toggle.checked : false;
   try {
     if (on) {
-      cameraModeBegin(); // 5選1：開追蹤即閂功能鍵／手柄
-      // 空參數＝以畫面正中框做目標；開咗之後拖框／點一下可重新揀。
+      cameraModeBegin(); // 5選1：開追蹤即關功能鍵／手柄
+      // 空參數＝以畫面正中框做目標；開了之後拖框／點一下可重新選。
       const json = await Alpha2Api.objectTrackStart({});
       objectTrackRenderStatus(json);
       if (json && json.ok && json.running) { objectTrackStartPolling(); faceTrackSyncOff(); colorTrackSyncOff(); }
@@ -1278,7 +1266,7 @@ async function objectTrackToggleChanged() {
 }
 
 
-// ── 拖框揀目標（pointer events，掛喺 viewport；只喺物件追蹤行緊、手柄視圖冇開嗰陣先理） ──
+// ── 拖框選目標（pointer events，掛在 viewport；只在物件追蹤正在行、手柄視圖沒有開的時候先理） ──
 const OBJECT_TRACK_IGNORE_SEL =
   "#fabRow, #cameraZoomVertical, #cameraResolutionWrap, #joystickAutoReturnWrap, #crosshairPad, #cameraPadCanvas, select, button, input, label";
 
@@ -1325,7 +1313,7 @@ function objectTrackOnMove(e) {
   const p = objectTrackLocalPoint(e);
   objectTrackSel.x1 = p.x;
   objectTrackSel.y1 = p.y;
-  // 太細嘅拖動當係點擊，唔畫框（免閃一下）
+  // 太細的拖動當是點擊，不畫框（免閃一下）
   if (Math.abs(p.x - objectTrackSel.x0) >= OBJECT_TRACK_DRAG_MIN_PX ||
       Math.abs(p.y - objectTrackSel.y0) >= OBJECT_TRACK_DRAG_MIN_PX) {
     objectTrackSelectDraw();
@@ -1346,7 +1334,7 @@ async function objectTrackOnUp(e) {
   const dragH = Math.abs(s.y1 - s.y0);
   let nx, ny, nw, nh;
   if (dragW < OBJECT_TRACK_DRAG_MIN_PX && dragH < OBJECT_TRACK_DRAG_MIN_PX) {
-    // 點一下＝以該點為中心嘅預設大小框
+    // 點一下＝以該點為中心的預設大小框
     nw = OBJECT_TRACK_TAP_W;
     nh = OBJECT_TRACK_TAP_H;
     nx = (s.x1 - cr.left) / cr.width - nw / 2;
@@ -1357,7 +1345,7 @@ async function objectTrackOnUp(e) {
     nw = dragW / cr.width;
     nh = dragH / cr.height;
   }
-  // 夾返喺畫面入面（框可以拖出黑邊／畫面外）
+  // 夾回在畫面裡面（框可以拖出黑邊／畫面外）
   const x0 = Math.max(0, Math.min(1, nx));
   const y0 = Math.max(0, Math.min(1, ny));
   const x1 = Math.max(0, Math.min(1, nx + nw));
@@ -1385,8 +1373,8 @@ function objectTrackSelectInit() {
 
 // ---------------- 追蹤選項列（共用「行走跟隨」） ----------------
 //
-// 人臉／顏色／物件三個追蹤共用同一粒「行走跟隨」開關，按當前行緊嘅模式送去對應 config
-// （後端三個 Center 共用 WalkFollower，各自一份 walkFollow 狀態；停咗追蹤即復位成 false）。
+// 人臉／顏色／物件三個追蹤共用同一個「行走跟隨」開關，按當前正在行的模式送去對應 config
+// （後端三個 Center 共用 WalkFollower，各自一份 walkFollow 狀態；停了追蹤即復位成 false）。
 function trackActiveMode() {
   if (faceTrackRunning) return "face";
   if (colorTrackRunning) return "color";
@@ -1426,7 +1414,7 @@ async function trackWalkFollowChanged() {
   if (!mode) { if (toggle) toggle.checked = false; return; }
   const cur = mode === "face" ? faceTrackWalkFollow
     : mode === "color" ? colorTrackWalkFollow : objectTrackWalkFollow;
-  // 平地＋清空＋有人睇住先開：開即部機會行，browser confirm 閘一閘（誤掂唔會即刻行）。
+  // 平地＋清空＋有人看住先開：開即部機會行，browser confirm 閘一閘（誤碰不會立即行）。
   if (on && !cur) {
     const ok = window.confirm
       ? window.confirm(t("walk_follow_confirm", { label: t("walk_follow_label") }))
@@ -1445,15 +1433,15 @@ async function trackWalkFollowChanged() {
 
 // ---------------- 相機模式 5選1 ----------------
 //
-// 功能鍵／手柄／人臉追蹤／顏色追蹤／物件追蹤 互斥：同一時間最多開一個（可以全熄）。
-// 開一個即閂晒其餘；追蹤之間後端亦互斥（CameraApi 層 start 一邊即停另外兩邊）。
-// 後端／其他客戶端（手機、手柄）起咗追蹤，status 輪詢到 running 亦會即閂功能鍵／手柄
-// （cameraModeEnforce），開頁時對齊後端狀態都靠呢個。
-let cameraModeQuietUntil = 0; // 呢個時間前唔強制（自己切換中，避免在途輪詢嘅舊 running 打返轉頭）
+// 功能鍵／手柄／人臉追蹤／顏色追蹤／物件追蹤 互斥：同一時間最多開一個（可以全關）。
+// 開一個即全部關其餘；追蹤之間後端亦互斥（CameraApi 層 start 一邊即停另外兩邊）。
+// 後端／其他客戶端（手機、手柄）起了追蹤，status 輪詢到 running 亦會即關功能鍵／手柄
+// （cameraModeEnforce），開頁時對齊後端狀態都靠這個。
+let cameraModeQuietUntil = 0; // 這個時間前不強制（自己切換中，避免在途輪詢的舊 running 打回轉頭）
 
 function cameraModeQuiet(ms) { cameraModeQuietUntil = Date.now() + (ms || 2500); }
 
-// 閂功能鍵＋手柄（各自走返原本嘅開關處理，行為同人手撳一樣）。
+// 關功能鍵＋手柄（各自走回原本的開關處理，行為與人手按一樣）。
 function cameraModeLeaveOverlays() {
   const f = document.getElementById("featureEnabled");
   if (f && f.checked) {
@@ -1467,19 +1455,19 @@ function cameraModeLeaveOverlays() {
   }
 }
 
-// 追蹤要開：先閂功能鍵／手柄。
+// 追蹤要開：先關功能鍵／手柄。
 function cameraModeBegin() {
   cameraModeQuiet();
   cameraModeLeaveOverlays();
 }
 
-// 輪詢／事件見到追蹤行緊：對齊 UI（自己切換中唔做）。
+// 輪詢／事件見到追蹤正在行：對齊 UI（自己切換中不做）。
 function cameraModeEnforce() {
   if (Date.now() < cameraModeQuietUntil) return;
   cameraModeLeaveOverlays();
 }
 
-// 功能鍵／手柄開咗：停晒行緊嘅追蹤（逐個走返各自嘅開關處理＝發 stop，框同輪詢一齊清）。
+// 功能鍵／手柄開了：全部停正在行的追蹤（逐個走回各自的開關處理＝發 stop，框與輪詢一起清）。
 async function cameraModeStopTrackers() {
   cameraModeQuiet();
   const list = [
@@ -1500,3 +1488,258 @@ async function cameraModeStopTrackers() {
 
 
 
+
+// ---------------- 相機：相簿（機端 /sdcard/DCIM/Alpha2） ----------------
+//
+// 後端三個 API：camera/photos（分頁列表）、camera/photo（逐張讀，thumb=true 由機端縮細）、
+// camera/photo_delete。縮圖用 data: URL（細），大圖用 Blob URL（可直接下載）。
+// 縮圖逐張慢慢攞（同時 2 張），唔好一次過壓機器人；cache 以「檔名＋mtime」為 key。
+const ALBUM_PAGE = 24;
+const ALBUM_THUMB_WORKERS = 2;
+const ALBUM_STALE_MS = 10000;
+let albumItems = [];          // [{name,size,mtime}]，新→舊，同後端 offset 對應
+let albumTotal = 0;
+let albumLoading = false;
+let albumLoadedAt = 0;
+let albumGen = 0;             // 每次重新整理 +1，舊一輪嘅縮圖回應直接丟棄
+const albumThumbCache = {};   // key -> data URL
+let albumThumbQueue = [];
+let albumThumbActive = 0;
+let albumViewerIdx = -1;
+let albumViewerUrl = null;    // 目前大圖嘅 Blob URL（換圖／關閉時 revoke）
+let albumViewerSeq = 0;
+
+function albumKey(it) { return it.name + "|" + it.mtime; }
+
+function albumFmtSize(n) {
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+  if (n >= 1024) return Math.round(n / 1024) + " KB";
+  return n + " B";
+}
+
+function albumSetHint(msg) {
+  const el = document.getElementById("albumHint");
+  if (el) el.textContent = msg || "";
+}
+
+function albumRenderCount() {
+  const el = document.getElementById("albumCount");
+  if (el) el.textContent = t("album_count", { n: albumTotal });
+  const more = document.getElementById("albumMoreBtn");
+  if (more) more.style.display = albumItems.length < albumTotal ? "" : "none";
+  if (!albumLoading) albumSetHint(albumTotal === 0 ? t("album_empty") : "");
+}
+
+function albumB64ToBlobUrl(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
+}
+
+function albumMakeTile(it) {
+  const tile = document.createElement("button");
+  tile.type = "button";
+  tile.className = "album-tile loading";
+  tile.title = it.name;
+  tile.setAttribute("data-key", albumKey(it));
+  tile.onclick = function () {
+    const idx = albumItems.findIndex(function (x) { return x.name === it.name; });
+    if (idx >= 0) albumViewerOpen(idx);
+  };
+  const cached = albumThumbCache[albumKey(it)];
+  if (cached) albumFillTile(tile, cached);
+  else albumQueueThumb(it, albumGen);
+  return tile;
+}
+
+function albumFillTile(tile, src) {
+  tile.classList.remove("loading");
+  tile.textContent = "";
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = "";
+  tile.appendChild(img);
+}
+
+function albumQueueThumb(it, gen) {
+  albumThumbQueue.push({ it: it, gen: gen });
+  albumPumpThumbs();
+}
+
+function albumPumpThumbs() {
+  while (albumThumbActive < ALBUM_THUMB_WORKERS && albumThumbQueue.length) {
+    const job = albumThumbQueue.shift();
+    if (job.gen !== albumGen) continue;
+    albumThumbActive++;
+    albumFetchThumb(job).then(function () {
+      albumThumbActive--;
+      albumPumpThumbs();
+    });
+  }
+}
+
+async function albumFetchThumb(job) {
+  const it = job.it;
+  try {
+    const res = await Alpha2Api.cameraPhoto({ name: it.name, thumb: true });
+    if (!res.ok) throw new Error(res.error || "unknown");
+    const src = "data:image/jpeg;base64," + res.jpegBase64;
+    albumThumbCache[albumKey(it)] = src;
+    if (job.gen !== albumGen) return;
+    const grid = document.getElementById("albumGrid");
+    if (!grid) return;
+    const tiles = grid.querySelectorAll(".album-tile");
+    for (let i = 0; i < tiles.length; i++) {
+      if (tiles[i].getAttribute("data-key") === albumKey(it)) { albumFillTile(tiles[i], src); break; }
+    }
+  } catch (e) {
+    // 單張縮圖失敗唔打斷成個相簿（例如剛好被刪咗）；格仔留低「…」
+  }
+}
+
+async function albumLoadPage(reset) {
+  if (albumLoading) return;
+  albumLoading = true;
+  const refreshBtn = document.getElementById("albumRefreshBtn");
+  const moreBtn = document.getElementById("albumMoreBtn");
+  if (refreshBtn) refreshBtn.disabled = true;
+  if (moreBtn) moreBtn.disabled = true;
+  albumSetHint(t("album_loading"));
+  try {
+    if (reset) {
+      albumGen++;
+      albumThumbQueue = [];
+    }
+    const offset = reset ? 0 : albumItems.length;
+    const res = await Alpha2Api.cameraPhotos({ limit: ALBUM_PAGE, offset: offset });
+    if (!res.ok) throw new Error(res.error || "unknown");
+    const grid = document.getElementById("albumGrid");
+    if (reset) {
+      albumItems = [];
+      if (grid) grid.textContent = "";
+    }
+    albumTotal = res.total;
+    const list = res.photos || [];
+    for (let i = 0; i < list.length; i++) {
+      // 分頁之間如果有新相片插隊，同名會重覆；跳過已有嘅
+      if (albumItems.some(function (x) { return x.name === list[i].name; })) continue;
+      albumItems.push(list[i]);
+      if (grid) grid.appendChild(albumMakeTile(list[i]));
+    }
+    albumLoadedAt = Date.now();
+  } catch (e) {
+    showError(t("album_ctx"), e);
+    albumSetHint(t("album_load_fail", { msg: e.message }));
+  } finally {
+    albumLoading = false;
+    if (refreshBtn) refreshBtn.disabled = false;
+    if (moreBtn) moreBtn.disabled = false;
+    albumRenderCount();
+  }
+}
+
+function albumRefresh() { return albumLoadPage(true); }
+function albumLoadMore() { return albumLoadPage(false); }
+
+// 入相機 tab 時順手更新（相片可能由語音／其他頁影咗）；10 秒內唔重複攞。
+function albumEnsureFresh() {
+  if (albumLoading) return;
+  if (Date.now() - albumLoadedAt > ALBUM_STALE_MS) albumRefresh();
+}
+document.addEventListener("click", function (e) {
+  const btn = e.target && e.target.closest ? e.target.closest('.tab-btn[data-tab="tab-camera"]') : null;
+  if (btn) albumEnsureFresh();
+});
+
+// ---- 大圖檢視 ----
+function albumViewerRevoke() {
+  if (albumViewerUrl) { try { URL.revokeObjectURL(albumViewerUrl); } catch (e) {} albumViewerUrl = null; }
+}
+
+async function albumViewerOpen(idx) {
+  if (idx < 0 || idx >= albumItems.length) return;
+  albumViewerIdx = idx;
+  const it = albumItems[idx];
+  const seq = ++albumViewerSeq;
+  const box = document.getElementById("albumViewer");
+  const img = document.getElementById("albumViewerImg");
+  const meta = document.getElementById("albumViewerMeta");
+  const dl = document.getElementById("albumViewerDl");
+  box.style.display = "flex";
+  // 先用縮圖頂住，原圖（可能幾 MB 嘅 base64）攞到再換
+  img.src = albumThumbCache[albumKey(it)] || "";
+  meta.textContent = it.name + " · " + albumFmtSize(it.size) + " · " + new Date(it.mtime).toLocaleString()
+    + " · " + (idx + 1) + "/" + albumItems.length + " · " + t("album_full_loading");
+  dl.removeAttribute("href");
+  albumViewerRevoke();
+  try {
+    const res = await Alpha2Api.cameraPhoto({ name: it.name });
+    if (!res.ok) throw new Error(res.error || "unknown");
+    if (seq !== albumViewerSeq) return;   // 期間已經跳去另一張／關咗
+    albumViewerUrl = albumB64ToBlobUrl(res.jpegBase64);
+    img.src = albumViewerUrl;
+    dl.href = albumViewerUrl;
+    dl.download = it.name;
+    meta.textContent = it.name + " · " + albumFmtSize(it.size) + " · " + new Date(it.mtime).toLocaleString()
+      + " · " + (idx + 1) + "/" + albumItems.length;
+  } catch (e) {
+    if (seq !== albumViewerSeq) return;
+    showError(t("album_ctx"), e);
+    meta.textContent = it.name + " · " + t("album_load_fail", { msg: e.message });
+  }
+}
+
+function albumViewerStep(d) {
+  if (albumViewerIdx < 0 || !albumItems.length) return;
+  const n = albumViewerIdx + d;
+  if (n < 0 || n >= albumItems.length) return;
+  albumViewerOpen(n);
+}
+
+function albumViewerClose() {
+  albumViewerSeq++;
+  albumViewerIdx = -1;
+  albumViewerRevoke();
+  const box = document.getElementById("albumViewer");
+  if (box) box.style.display = "none";
+  const img = document.getElementById("albumViewerImg");
+  if (img) img.removeAttribute("src");
+}
+
+async function albumViewerDelete() {
+  if (albumViewerIdx < 0) return;
+  const it = albumItems[albumViewerIdx];
+  if (!window.confirm(t("album_confirm_delete", { name: it.name }))) return;
+  try {
+    const res = await Alpha2Api.cameraPhotoDelete({ name: it.name });
+    if (!res.ok) throw new Error(res.error || "unknown");
+  } catch (e) {
+    showError(t("album_ctx"), e);
+    albumSetHint(t("album_delete_fail", { msg: e.message }));
+    return;
+  }
+  delete albumThumbCache[albumKey(it)];
+  const grid = document.getElementById("albumGrid");
+  if (grid) {
+    const tiles = grid.querySelectorAll(".album-tile");
+    for (let i = 0; i < tiles.length; i++) {
+      if (tiles[i].getAttribute("data-key") === albumKey(it)) { tiles[i].remove(); break; }
+    }
+  }
+  const idx = albumViewerIdx;
+  albumItems.splice(idx, 1);
+  albumTotal = Math.max(0, albumTotal - 1);
+  albumRenderCount();
+  albumSetHint(t("album_deleted", { name: it.name }));
+  if (!albumItems.length) { albumViewerClose(); return; }
+  albumViewerOpen(Math.min(idx, albumItems.length - 1));   // 刪完跳去下一張（最後一張就上一張）
+}
+
+document.addEventListener("keydown", function (e) {
+  const box = document.getElementById("albumViewer");
+  if (!box || box.style.display === "none") return;
+  if (e.key === "Escape") albumViewerClose();
+  else if (e.key === "ArrowLeft") albumViewerStep(-1);
+  else if (e.key === "ArrowRight") albumViewerStep(1);
+});

@@ -2,14 +2,14 @@
 """
 HeadKeyPoller 單元測試執行器 (零依賴，不用 JUnit/gradle/SDK)。
 
-同 test-serialcodec.py 同一格局（唔經 gradle test task，免得整斷 `--offline`
-build）。分別：HeadKeyPoller/HeadKeyMgr 掂到 android.util.Log +
-android.os.SystemClock——SDK 嘅 android.jar 唔用得（runtime 一 call 就拋
-Stub!），所以呢度臨時生成兩粒 no-op stub 再編譯執行。SystemClock stub
-另提供可寫嘅 SystemClock.now，等測試控制 0x5e/66 嘅 1 秒去重窗。
+與 test-serialcodec.py 同一格局（不經 gradle test task，免得整斷 `--offline`
+build）。分別：HeadKeyPoller/HeadKeyMgr 碰到 android.util.Log +
+android.os.SystemClock——SDK 的 android.jar 不用得（runtime 一 call 就拋
+Stub!），所以這裡臨時生成兩個 no-op stub 再編譯執行。SystemClock stub
+另提供可寫的 SystemClock.now，等測試控制 0x5e/66 的 1 秒去重窗。
 
 流程：生成 stub → javac HeadKeyPoller + HeadKeyMgr + HeadKeyPollerTest
-→ 跑 main() → 非零 exit = 失敗 (啱 CI 用)。
+→ 跑 main() → 非零 exit = 失敗 (適合 CI 用)。
 
 用法: python scripts/test-headkeypoller.py
 """

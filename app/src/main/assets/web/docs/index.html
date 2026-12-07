@@ -30,14 +30,14 @@ pre{white-space:pre-wrap;word-break:break-all;background:#f8fafc;padding:12px;bo
 <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
 <script>
 fetch('/openapi.yml').then(r=>r.text()).then(yaml=>{
-  // try swagger
+  // 試用 swagger
   try{
     if(window.SwaggerUIBundle){
       SwaggerUIBundle({url:'/openapi.yml', dom_id:'#swagger-ui', presets:[SwaggerUIBundle.presets.apis]});
       return;
     }
   }catch(e){ console.error(e); }
-  // fallback
+  // 退回方案
   document.getElementById('fallback').style.display='block';
   document.getElementById('raw').textContent=yaml.slice(0,12000);
 }).catch(e=>{

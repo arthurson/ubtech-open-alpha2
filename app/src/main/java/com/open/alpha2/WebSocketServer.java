@@ -12,20 +12,19 @@ import java.security.MessageDigest;
 import java.util.Map;
 
 /**
- * Hand-rolled RFC 6455 WebSocket server: handshake (Sec-WebSocket-Accept derivation) plus
- * minimal text-frame send/receive. No library - matches the SDK's own zero-third-party-
- * dependency policy. Used only to push a live event log (head-key presses, ASR results,
- * action lifecycle, wakeup, gesture, ...) from {@link EventBus} to the browser control
- * panel; the panel never needs binary frames or fragmentation, so this intentionally
- * doesn't implement the full spec (no ping/pong, no fragmented messages, no extensions).
+ * 手工實作的 RFC 6455 WebSocket 伺服器：握手（Sec-WebSocket-Accept 推導）
+ * 加上極簡的文字幀傳送／接收。不使用函式庫——符合 SDK 自己零第三方相依的
+ * 政策。只用於把即時事件日誌（頭部按鍵、ASR 結果、動作生命週期、喚醒、手
+ * 勢……）從 {@link EventBus} 推送到瀏覽器控制面板；面板從不需要二進位幀或
+ * 分片，因此刻意不實作完整規格（沒有 ping/pong、沒有分片訊息、沒有擴充）。
  */
 public class WebSocketServer {
     private static final String TAG = "WebSocketServer";
     private static final String GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
     // 每個 process 起身派一個新 bootId（APK 重裝／app 重啟即轉）：瀏覽器 tab
-    // 如果係舊 JS（裝機嗰陣開住無 reload），WS 斷線重連嗰陣見到 bootId 唔同
-    // 即 location.reload() 攞新版——以後裝完機唔使人手 F5，見前端 connectWs。
+    // 如果是舊 JS（裝機的時候開住無 reload），WS 斷線重連的時候見到 bootId 不同
+    // 即 location.reload() 取新版——以後裝完機不必人手 F5，見前端 connectWs。
     public static final String BOOT_ID = java.util.UUID.randomUUID().toString();
 
     // 2026-08 新增: 見下面 handleUpgrade() 的 comment - 用來偵測「半開」殭屍
@@ -111,7 +110,7 @@ public class WebSocketServer {
         }
     }
 
-    /** One live WebSocket connection: owns the raw frame I/O for its lifetime. */
+    /** 一條即時的 WebSocket 連線：在其生命週期內負責原始幀 I/O。 */
     private static final class Connection {
         private final Socket socket;
         private final OutputStream out;
@@ -122,9 +121,8 @@ public class WebSocketServer {
             this.out = out;
         }
 
-        /** Reads client frames until close/EOF. The panel never sends meaningful data
-         *  frames back, but we must still parse and discard them (and answer pings)
-         *  to keep the connection and buffers correct. */
+        /** 讀取用戶端幀直到關閉／EOF。面板從不送回有意義的資料幀，但我們仍必須解
+         * 析並丟棄它們（並回應 ping），以保持連線與緩衝區正確。 */
         void readLoop(InputStream in) throws IOException {
             int consecutiveTimeouts = 0;
             while (open) {
@@ -201,7 +199,7 @@ public class WebSocketServer {
                     }
                 }
 
-                // 唔預先 new byte[len]（len 係 frame header 自報，上限 1MB × 多條連線都可以食幾十 MB）；
+                // 不預先 new byte[len]（len 是 frame header 自報，上限 1MB × 多條連線都可以佔用幾十 MB）；
                 // IOUtil.readExactly 隨資料實際到達先增長。提早斷線＝讀到少過 len → 結束。
                 byte[] payload = IOUtil.readExactly(in, (int) len);
                 if (payload.length < len) return;
@@ -212,22 +210,22 @@ public class WebSocketServer {
                 }
 
                 switch (opcode) {
-                    case 0x8: // close
+                    case 0x8: // 關閉
                         open = false;
                         return;
                     case 0x9: // ping -> pong
                         sendFrame((byte) 0x8A, payload);
                         break;
                     default:
-                        // text/binary/continuation（含分片）：呢個 panel 唔會收，直接丟棄。
+                        // text/binary/continuation（含分片）：這個 panel 不會收，直接丟棄。
                         break;
                 }
             }
         }
 
-        /** Reads exactly one byte, throwing IOException on EOF instead of silently
-         *  returning -1 (which, if used directly in a bit-shift expression, becomes
-         *  0xFF and looks like valid data rather than a closed connection). */
+        /** 精確讀取一個位元組，遇到 EOF 時拋出 IOException，而不是悄悄回傳 -1（若
+         * 直接用於位元位移運算式，-1 會變成 0xFF，看起來像有效資料而不是連線已關
+         * 閉）。 */
         private static int readByteOrThrow(InputStream in) throws IOException {
             int b = in.read();
             if (b == -1) {
@@ -240,7 +238,7 @@ public class WebSocketServer {
             if (!open) return;
             try {
                 byte[] payload = text.getBytes(StandardCharsets.UTF_8);
-                sendFrame((byte) 0x81, payload); // FIN + text opcode, unmasked (server->client)
+                sendFrame((byte) 0x81, payload); // FIN＋文字 opcode，未遮罩（伺服器 -> 用戶端）
             } catch (IOException e) {
                 open = false;
             }

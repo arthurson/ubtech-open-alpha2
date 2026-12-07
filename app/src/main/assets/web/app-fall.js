@@ -5,7 +5,7 @@
 
 function fallEl(id) { return document.getElementById(id); }
 
-let fallAxesPrev = "-y+x+z"; // 上一次後端確認嘅 axes；fall/set 失敗時用嚟還原下拉
+let fallAxesPrev = "-y+x+z"; // 上一次後端確認的 axes；fall/set 失敗時用來還原下拉
 
 // 進入頁面時同步：讀取機身實際的開關狀態。
 function fallInit() {
@@ -31,7 +31,7 @@ function fallApplyStatus(res) {
   if (res.axes) fallAxesPrev = res.axes;
 }
 
-// 同步軸映射下拉（以後端實際生效嘅 axes 為準）。如果係經 API 設咗唔喺選項內嘅自訂值，
+// 同步軸映射下拉（以後端實際生效的 axes 為準）。如果是經 API 設了不在選項內的自訂值，
 // 就臨時加一個 option，免得下拉顯示錯值。
 function fallApplyAxes(axes) {
   const sel = fallEl("fallAxes");
@@ -44,8 +44,8 @@ function fallApplyAxes(axes) {
   if (sel.value !== axes) sel.value = axes;
 }
 
-// 切換軸映射：fall/set?axes=…，成功後 fall/reset（要再見到企直 2 秒先重新武裝，
-// 避免軸改咗之後站緊都被誤判為跌倒而即刻郁）。
+// 切換軸映射：fall/set?axes=…，成功後 fall/reset（要再見到站直 2 秒先重新武裝，
+// 避免軸改了之後正在站都被誤判為跌倒而立即動）。
 function fallAxesChange() {
   const sel = fallEl("fallAxes");
   const hint = fallEl("fallHint");

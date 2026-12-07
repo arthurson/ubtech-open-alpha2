@@ -3,7 +3,7 @@ package com.open.alpha2;
 /**
  * JSON 字串轉義 + 極輕量組裝 helper，取代之前散在各處的手寫轉義。
  *
- * 之前 {@link MainActivity#jsonSafe} 同 {@link HttpServer.ApiResponse} 的
+ * 之前 {@link MainActivity#jsonSafe} 與 {@link HttpServer.ApiResponse} 的
  * {@code esc()} 是同一套轉義各自複製一份（comment 寫明「不直接引用免循環」）。
  * 現在單一實現放這裡，兩邊都 delegate 過來，行為不變。
  *

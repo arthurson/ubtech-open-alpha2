@@ -6,13 +6,13 @@
 gradle cache 無 junit，不想整斷 `--offline` build。
 
 流程：找 android.jar (SDK) + javac → 編譯被測類 + Test
-→ 跑 main() → 非零 exit = 失敗 (啱 CI 用)。
+→ 跑 main() → 非零 exit = 失敗 (適合 CI 用)。
 跑十四套：ApiValidatorTest (ApiValidator closure)＋IkPoseTest (IkPose，
 期望值由 app-ik.js 出)＋IkTransitionTest (Gamepad IK 均速過渡數學)＋
 ColorTrackTest (ColorTrackLogic 單檔)＋MusicEqTest (MusicEq 單檔)＋
 DownloadVerifyTest (DownloadVerify 單檔)＋IOUtilTest (IOUtil 單檔)＋PanelTokenTest (PanelToken＋ApiValidator closure)＋TlsPolicyTest (BundledCaSsl／SecureDownload，真 TLS 握手)＋
 SafeUnzipTest (解壓限制)＋AuthThrottleTest (token 猜測節流)；
-其中 ColorTrack／MusicEq／DownloadVerify／IOUtil 連 android.jar 都唔掂。
+其中 ColorTrack／MusicEq／DownloadVerify／IOUtil 連 android.jar 都不碰。
 
 用法: python scripts/test-apivalidator.py
 """
@@ -93,8 +93,8 @@ def main() -> int:
 
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="apivalidator-test-"))
     # ApiValidator → HttpServer → WebSocketServer → EventBus 這條 closure
-    # 僅掂到 android.util/Log + java.*，一齊編即可 (不用整個 app)。
-    # 2026-09 橫切簡化後 HttpServer/EventBus 共用 JsonUtil/IOUtil，一齊編。
+    # 僅碰到 android.util/Log + java.*，一起編即可 (不用整個 app)。
+    # 2026-09 橫切簡化後 HttpServer/EventBus 共用 JsonUtil/IOUtil，一起編。
     files = [
         str(src / "ApiValidator.java"),
         str(src / "JsonUtil.java"),
@@ -127,7 +127,7 @@ def main() -> int:
         print("FAIL")
         return r.returncode
 
-    # 第一套加碼：IkPoseTest（同 ApiValidator 一齊編，期望值由 app-ik.js 出）。
+    # 第一套加碼：IkPoseTest（與 ApiValidator 一起編，期望值由 app-ik.js 出）。
     r = subprocess.run(
         [java, "-cp", str(tmp) + os.pathsep + str(jar), "com.open.alpha2.IkPoseTest"],
         capture_output=True, text=True,
@@ -153,7 +153,7 @@ def main() -> int:
         print("FAIL")
         return r.returncode
 
-    # 第二套：ColorTrackTest (ColorTrackLogic 純 java.*，唔經 android stub)。
+    # 第二套：ColorTrackTest (ColorTrackLogic 純 java.*，不經 android stub)。
     files2 = [
         str(src / "ColorTrackLogic.java"),
         str(src / "ColorTrackPlanner.java"),
@@ -188,7 +188,7 @@ def main() -> int:
             print("FAIL")
             return r.returncode
 
-    # 第三套：MusicEqTest (MusicEq 純 java.*，唔經 android stub)。
+    # 第三套：MusicEqTest (MusicEq 純 java.*，不經 android stub)。
     files3 = [
         str(src / "MusicEq.java"),
         str(testdir / "MusicEqTest.java"),
@@ -211,7 +211,7 @@ def main() -> int:
         print("FAIL")
         return r.returncode
 
-    # 第四套：DownloadVerifyTest (DownloadVerify 純 java.*，唔經 android stub)。
+    # 第四套：DownloadVerifyTest (DownloadVerify 純 java.*，不經 android stub)。
     files4 = [
         str(src / "DownloadVerify.java"),
         str(testdir / "DownloadVerifyTest.java"),
@@ -234,7 +234,7 @@ def main() -> int:
         print("FAIL")
         return r.returncode
 
-    # 第五套：IOUtilTest (IOUtil.readExactly 單檔，純 java.*，唔經 android stub)。
+    # 第五套：IOUtilTest (IOUtil.readExactly 單檔，純 java.*，不經 android stub)。
     files5 = [
         str(src / "IOUtil.java"),
         str(testdir / "IOUtilTest.java"),
@@ -258,7 +258,7 @@ def main() -> int:
         return r.returncode
 
     # 第六套：PanelTokenTest (PanelToken 純 java.*，但要引用 ApiValidator 驗證 token 格式，
-    # 所以同第一套一樣帶 android.jar 編 ApiValidator closure)。
+    # 所以與第一套一樣帶 android.jar 編 ApiValidator closure)。
     files6 = [
         str(src / "ApiValidator.java"),
         str(src / "JsonUtil.java"),
@@ -287,7 +287,7 @@ def main() -> int:
         print("FAIL")
         return r.returncode
 
-    # 第七套：TlsPolicyTest (BundledCaSsl／SecureDownload，純 java.*，唔經 android stub)。
+    # 第七套：TlsPolicyTest (BundledCaSsl／SecureDownload，純 java.*，不經 android stub)。
     # 用 JDK 內置 HttpsServer＋測試證書做真 TLS 握手；classpath 要加 resources
     # (內建 CA bundle ＋ 測試證書 fixtures，見 scripts/make-tls-fixtures.py)。
     files7 = [
@@ -318,7 +318,7 @@ def main() -> int:
         return r.returncode
 
     # 第八、九套：SafeUnzipTest (解壓限制／壓縮炸彈)、AuthThrottleTest (token 猜測節流)，
-    # 兩者都係純 java.*，單檔編譯，唔經 android stub。
+    # 兩者都是純 java.*，單檔編譯，不經 android stub。
     for cls, files in (
         ("SafeUnzipTest", ["SafeUnzip.java"]),
         ("AuthThrottleTest", ["AuthThrottle.java"]),
@@ -342,9 +342,9 @@ def main() -> int:
             return r.returncode
 
     # 第十二至十四套：app/src/e2e 整合測試（見 app/src/e2e/README.md）。
-    # 用最小 android stub（排喺正式 source 前面，唔帶真 android.jar：佢嘅方法一 call 就拋 "Stub!"）
-    # 編譯真正嘅 HttpServer／PanelAuth 等，對真 socket 跑：HttpServer 行為、記憶體洪水（-Xmx64m）、
-    # PanelAuth 預設啟用＋token 節流。每個測試獨立輸出目錄同 JVM，順序執行（HttpServer 固定 port）。
+    # 用最小 android stub（排在正式 source 前面，不帶真 android.jar：它的方法一 call 就拋 "Stub!"）
+    # 編譯真正的 HttpServer／PanelAuth 等，對真 socket 跑：HttpServer 行為、記憶體洪水（-Xmx64m）、
+    # PanelAuth 預設啟用＋token 節流。每個測試獨立輸出目錄與 JVM，順序執行（HttpServer 固定 port）。
     e2e = ROOT / "app" / "src" / "e2e"
     sourcepath = os.pathsep.join([str(e2e / "stubs"), str(ROOT / "app" / "src" / "main" / "java")])
     for cls, jvm_args in (

@@ -22,12 +22,12 @@ import java.util.Map;
  *
  * 模型（見 README／面板手柄分頁）：BT HID 手柄／鍵盤經本頁掃描／配對／連接
  * 到機器人本機 Android，經 MainActivity.dispatchKeyEvent／
- * onGenericMotionEvent 截獲，認得的鍵按該邊映射執行（撳鍵就郁，離線可用）；
+ * onGenericMotionEvent 截獲，認得的鍵按該邊映射執行（按鍵就動，離線可用）；
  * 滑鼠類一律吞。直連手柄／直連鍵盤開關分開（{@code gamepad/input/*}，預設
- * 雙開），熄邊只記唔做（見 {@link #recordOnlyRobotKey(int, boolean, String)}）。
- * 配對≠連接，未連上經 {@code gamepad/connect} 主動連，唔要經
+ * 雙開），關邊只記不做（見 {@link #recordOnlyRobotKey(int, boolean, String)}）。
+ * 配對≠連接，未連上經 {@code gamepad/connect} 主動連，不要經
  * {@code gamepad/unpair} 解除綁定。（B 端瀏覽器遙控已移除；
- * {@code gamepad/key}／{@code gamepad/axis} 後端保留畀脚本直調。）
+ * {@code gamepad/key}／{@code gamepad/axis} 後端保留給腳本直調。）
  *
  * 兩邊映射：pad 22 鍵／kb 105 鍵，同名獨立值（SharedPreferences 持久化）。
  *
@@ -35,9 +35,9 @@ import java.util.Map;
  * pad：up／down／left／right／a／b／x／y／start／select／l1／r1／l2／r2／
  * lx_neg／lx_pos／ly_neg／ly_pos／rx_neg／rx_pos／ry_neg／ry_pos（pad 無 vol 鍵；
  * 手柄音量鍵行系統預設，不經映射）。
- * kb：方向 4 粒＋a-z／0-9／space／enter／tab／backspace／esc／shift／ctrl／alt／
+ * kb：方向 4 個＋a-z／0-9／space／enter／tab／backspace／esc／shift／ctrl／alt／
  * caps／vol_up／vol_down／media_play／media_next／media_prev／media_stop／mute／
- * 標點 11 粒／ins／del／home／end／pgup／pgdn／num_0-9／num_div／num_mul／
+ * 標點 11 個／ins／del／home／end／pgup／pgdn／num_0-9／num_div／num_mul／
  * num_sub／num_add／num_dot／num_enter／print／scroll／pause／menu／f1-f12。
  *
  * 動作值格式：
@@ -52,22 +52,22 @@ import java.util.Map;
  * vosk_toggle／vosk:&lt;id&gt;（Vosk 監聽／切包 toggle，經 VoskApi）／eq:&lt;preset&gt;（EQ toggle，經 AudioCenter）／
  * radio:&lt;uuid或名&gt;（收藏電台直播，經 AudioCenter）／
  * servo&lt;1-22&gt;+／servo&lt;1-22&gt;-（單步 jog，步長 {@link #SERVO_JOG_STEP}，
- * 撳住連走）／ik:squatlean±（蹲仰二合一：− 向 -100＝大笑、+ 向 +100＝蹲下）／
+ * 按住連走）／ik:squatlean±（蹲仰二合一：− 向 -100＝大笑、+ 向 +100＝蹲下）／
  * ik:squatsplit±（蹲劈二合一：− 向 -100＝蹲式、+ 向 +100＝左右一字馬）／
- * ik:fb±（前後一字馬二合一：− 向 -100＝左前、+ 向 +100＝右前、0＝企姿；
+ * ik:fb±（前後一字馬二合一：− 向 -100＝左前、+ 向 +100＝右前、0＝站姿；
  * 舊 ik:fsplit±／ik:fsplit2±／ik:squat±／ik:laugh±／ik:ysquat±／ik:lr± 載入時自動遷移）／
  * ik:kick±／ik:sirius±／ik:hulu±／ik:hamlet±（帶符號動作：− 向 -100＝鏡像／左踢、
- * + 向 +100＝原姿勢；側弓步／屈臂前伸方向同 Web IK 卡一致）
+ * + 向 +100＝原姿勢；側弓步／屈臂前伸方向與 Web IK 卡一致）
  * （IK 動作，經 {@link IkPose}；
- * 同 servo 一樣撳住連走，每步 10%（每格 120ms，同 Web IK 卡一致），
- * 到 0%／100%（帶符號動作係 -100%／+100%）自動停；由非 0% pose 開始時會由實際 pose 均速過渡，
- * 轉動作先均速回 0% 再行新動作，唔會突然跳）／
- * walk:fwd（按住向前行，放手企停；步態＝.ubx，見 {@link WalkCenter}）／walk:back（按住向後行）／walk:fast／walk:slow
- * （行路時加速／減速；搖桿向按偏轉量，掣＝全速；fwd 掛搖桿向＝偏轉量即速度）／
+ * 與 servo 一樣按住連走，每步 10%（每格 120ms，與 Web IK 卡一致），
+ * 到 0%／100%（帶符號動作是 -100%／+100%）自動停；由非 0% pose 開始時會由實際 pose 均速過渡，
+ * 轉動作先均速回 0% 再行新動作，不會突然跳）／
+ * walk:fwd（按住向前行，放手站停；步態＝.ubx，見 {@link WalkCenter}）／walk:back（按住向後行）／walk:fast／walk:slow
+ * （行路時加速／減速；搖桿向按偏轉量，按鈕＝全速；fwd 掛搖桿向＝偏轉量即速度）／
  * action:&lt;fileId或中英文名或xxx.ubx&gt;（經 ActionDirect 搶佔式播放）
  * 一鍵多功能：單鍵值可換行分隔多達 {@link #MAX_ACTIONS_PER_KEY} 個動作，
- * 撳一下一次過順序做晒（servo／IK 段撳住各自連走、放手一次過停；
- * ring／led toggle 逐段獨立計，免同鍵兩段互消）。
+ * 按一下一次性順序全部做（servo／IK 段按住各自連走、放手一次性停；
+ * ring／led toggle 逐段獨立計，免與鍵兩段互消）。
  *
  * 搖桿連續量（gamepad/axis）：rx→20 號頭 yaw，ry→19 號頭 pitch，
  * 死區＋150ms 節流＋增量速度式（不跳變），見 {@link #axisResponse}。
@@ -82,8 +82,8 @@ public final class GamepadCenter {
     /**
      * 手柄邊鍵（22；順序即前端下拉框順序）。
      * up/down/left/right＝十字；a/b/x/y＝按鈕；start/select／l1/r1/l2/r2；
-     * lx_*／ly_*＝左搖桿四向；rx_*／ry_*＝右搖桿四向（搖桿方向配咗就照映射行，
-     * 唔配（none）右桿行返轉頭 legacy，左桿唔郁——同以前一模一樣）。
+     * lx_*／ly_*＝左搖桿四向；rx_*／ry_*＝右搖桿四向（搖桿方向配了就照映射行，
+     * 不配（none）右桿行回轉頭 legacy，左桿不動——與以前一模一樣）。
      */
     public static final String[] PAD_KEYS = {
             "up", "down", "left", "right",
@@ -96,7 +96,7 @@ public final class GamepadCenter {
 
     /**
      * 鍵盤邊鍵（105；順序即前端下拉框順序；顯示名即鍵名，無前綴）。
-     * 方向 4 粒＋a/b/x/y 同手柄邊同名但獨立值（兩邊分開配）；其餘字母數字
+     * 方向 4 個＋a/b/x/y 與手柄邊同名但獨立值（兩邊分開配）；其餘字母數字
      * 原樣小寫＋控制鍵＋標點＋音量＋F1-F12。
      */
     public static final String[] KB_KEYS = {
@@ -128,7 +128,7 @@ public final class GamepadCenter {
         return SIDE_PAD;
     }
 
-    /** 該邊識唔識呢個鍵名。 */
+    /** 該邊識不懂這個鍵名。 */
     public static boolean isKnownKey(String side, String key) {
         if (key == null) return false;
         String[] all = SIDE_KB.equals(normalizeSide(side)) ? KB_KEYS : PAD_KEYS;
@@ -141,7 +141,7 @@ public final class GamepadCenter {
     /** 單步 jog 步長（0-255 servo 單位）＋時間。 */
     public static final int SERVO_JOG_STEP = 8;
     public static final int SERVO_JOG_TIME_MS = 300;
-    /** IK 每步百分比＋每格動作時間（同 Web IK 卡一致：每 120ms 10%）。 */
+    /** IK 每步百分比＋每格動作時間（與 Web IK 卡一致：每 120ms 10%）。 */
     public static final int IK_STEP_PCT = 10;
     public static final int IK_STEP_TIME_MS = 120;
     /** Gamepad IK 過渡 tick 間隔（第一格即送，之後每 120ms 一格）。 */
@@ -161,13 +161,13 @@ public final class GamepadCenter {
     private final AudioManager audioManager;
 
     // axis 增量位姿（19/20），null＝尚未初始化（下次用 pose／128 起步）。
-    // recenterServo() 喺 synchronized 外讀寫，要 volatile 保證可見性
+    // recenterServo() 在 synchronized 外讀寫，要 volatile 保證可見性
     private volatile Integer axisPose19;
     private volatile Integer axisPose20;
 
     private long lastAxisMs = 0;
 
-    // 最後一次按鍵（status 回顯＋除錯用；taken 供面板分清「做咗」定「只記錄」）。
+    // 最後一次按鍵（status 回顯＋除錯用；taken 供面板分清「做了」定「只記錄」）。
     private volatile String lastKey = "";
     private volatile String lastAction = "";
     private volatile String lastSource = "";
@@ -211,17 +211,17 @@ public final class GamepadCenter {
     }
 
     // -- 機身直連輸入開關（分邊） -------------------------------------------------
-    // 兩邊預設都開（撳鍵就郁）；邊嚇親熄邊——熄咗嗰邊直連一律只記唔做。
-    // 刻意唔認舊版單一鍵（gamepad_input_enabled）：實測 install -r 會將 prefs
-    // 打回舊 snapshot，舊 false 陰魂不散；新鍵缺席一律當開，用家熄過的
+    // 兩邊預設都開（按鍵就動）；邊嚇親關邊——關了那邊直連一律只記不做。
+    // 刻意不認舊版單一鍵（gamepad_input_enabled）：實測 install -r 會將 prefs
+    // 打回舊 snapshot，舊 false 陰魂不散；新鍵缺席一律當開，使用者關過的
     // （新鍵在）先尊重。舊鍵現已無任何讀寫，只留註解說明，不留常數。
     private static final String PREFS_KEY_INPUT_PAD = "gamepad_input_pad";
     private static final String PREFS_KEY_INPUT_KB = "gamepad_input_kb";
 
     /**
      * 該邊開關（預設開）。
-     * 刻意唔認舊單一鍵（gamepad_input_enabled）：實測 install -r 會將 prefs 打回舊
-     * snapshot，舊 false 陰魂不散；新鍵缺席一律當開，用家熄過的（新鍵在）先尊重。
+     * 刻意不認舊單一鍵（gamepad_input_enabled）：實測 install -r 會將 prefs 打回舊
+     * snapshot，舊 false 陰魂不散；新鍵缺席一律當開，使用者關過的（新鍵在）先尊重。
      */
     public synchronized boolean isInputEnabled(String side) {
         try {
@@ -248,7 +248,7 @@ public final class GamepadCenter {
     public HttpServer.ApiResponse inputSetResponse(Map<String, String> query) {
         boolean on = ApiValidator.requireBoolean(query, "on");
         String side = query.get("side");
-        // 唔帶 side＝兩邊一齊set（舊前端兼容）。
+        // 不帶 side＝兩邊一起set（舊前端兼容）。
         if (side == null || side.trim().isEmpty()) {
             setInputEnabled(SIDE_PAD, on);
             setInputEnabled(SIDE_KB, on);
@@ -258,9 +258,9 @@ public final class GamepadCenter {
         return inputGetResponse();
     }
 
-    // -- 預設映射（分邊；同名鍵獨立值；user snapshot as factory default，
+    // -- 預設映射（分邊；同名鍵獨立值；以使用者快照作為出廠預設，
     // 烘於 2026-10-18（實機現行：手柄走姿 multi-action＋start=stop；
-    // 鍵盤十字/a/b/x/y 跟手柄自訂）：reset／新裝機回呢套；舊機已存值唔受影響） ------------
+    // 鍵盤十字/a/b/x/y 跟手柄自訂）：reset／新裝機回這套；舊機已存值不受影響） ------------
     public static Map<String, String> defaultPadMapping() {
         Map<String, String> m = new LinkedHashMap<>();
         for (String k : PAD_KEYS) m.put(k, "none");
@@ -351,8 +351,8 @@ public final class GamepadCenter {
     }
 
     /**
-     * 本地音樂／電台／播歌燈效功能鍵（映射動作值，經 AudioCenter；toggle＝播緊停、
-     * 停緊續、無歌播首首；random＝隨機一首；radio_toggle＝停／重播上次電台；
+     * 本地音樂／電台／播歌燈效功能鍵（映射動作值，經 AudioCenter；toggle＝正在播停、
+     * 正在停續、無歌播首首；random＝隨機一首；radio_toggle＝停／重播上次電台；
      * disco_toggle＝節奏燈開關；filler_toggle＝播歌隨機動作開關）。
      */
     public static final String[] MUSIC_ACTIONS = {
@@ -367,10 +367,10 @@ public final class GamepadCenter {
     private static final String[] EYE_PRESETS = {"long", "flash", "chase", "dual", "stop"};
 
     /**
-     * 頭／眼／咀 LED 動作值合法性：{@code head:stop}／{@code eye:stop}／
+     * 頭／眼／嘴 LED 動作值合法性：{@code head:stop}／{@code eye:stop}／
      * {@code mouth:off} 或 {@code head:<preset>:<color>}／
      * {@code eye:<preset>:<color>}／{@code mouth:breathing:<speedMs>}
-     * （color 1-7；eye 無 breathe；咀速 100-1000ms，同 HTTP／spec 一致）。
+     * （color 1-7；eye 無 breathe；嘴速 100-1000ms，與 HTTP／spec 一致）。
      */
     public static boolean isLedAction(String a) {
         if (a == null) return false;
@@ -391,7 +391,7 @@ public final class GamepadCenter {
         }
         boolean head;
         if ("random".equals(preset)) {
-            // head:random／eye:random（咀無）：每次執行即場抽效果＋色（見執行分支）。
+            // head:random／eye:random（嘴無）：每次執行即場抽效果＋色（見執行分支）。
             if (!"head".equals(part) && !"eye".equals(part)) return false;
             return parts.length == 2;
         }
@@ -418,7 +418,7 @@ public final class GamepadCenter {
     }
 
     /** 相機動作合法性：影相＋人臉／顏色追蹤 toggle＋錄影 toggle（開／停已合併，一鍵足夠）。
-     *  face_start／color_start 係舊名，別名保留（讀入即遷移見 loadMapping）。 */
+     *  face_start／color_start 是舊名，別名保留（讀入即遷移見 loadMapping）。 */
     public static boolean isCameraAction(String a) {
         if (a == null) return false;
         String t = a.trim();
@@ -449,7 +449,7 @@ public final class GamepadCenter {
         return false;
     }
 
-    /** EQ preset toggle 合法性：eq:&lt;preset&gt;（同 musicEqSet 同一名單）。 */
+    /** EQ preset toggle 合法性：eq:&lt;preset&gt;（與 musicEqSet 同一名單）。 */
     public static boolean isEqAction(String a) {
         if (a == null) return false;
         String t = a.trim();
@@ -468,8 +468,8 @@ public final class GamepadCenter {
     }
 
     /** 鈴聲動作合法性：{@code ring_phone}／{@code ring_stop}／{@code ring_random}／
-     *  {@code ring:<title>}（舊式，全表搵）／{@code ring:phone:<title>}／
-     *  {@code ring:notification:<title>}（分表搵）。 */
+     *  {@code ring:<title>}（舊式，全表找）／{@code ring:phone:<title>}／
+     *  {@code ring:notification:<title>}（分表找）。 */
     public static boolean isRingAction(String a) {
         return ringTitleOf(a) != null
                 || "ring_phone".equals(a != null ? a.trim() : null)
@@ -487,7 +487,7 @@ public final class GamepadCenter {
         return null;
     }
 
-    /** ring 動作拆 title（trim 後；空／有換行／唔係 ring 形即回 null）。 */
+    /** ring 動作拆 title（trim 後；空／有換行／不是 ring 形即回 null）。 */
     public static String ringTitleOf(String a) {
         if (a == null) return null;
         String t = a.trim();
@@ -503,7 +503,7 @@ public final class GamepadCenter {
         }
         title = title.trim();
         if (title.isEmpty() || title.contains("\n") || title.contains("\r")) return null;
-        // 舊式要擋掉固定三個（佢哋唔係 title，上面 isRingAction 另行收）。
+        // 舊式要擋掉固定三個（它們不是 title，上面 isRingAction 另行收）。
         if (title.equals("phone") || title.equals("stop") || title.equals("random")) return null;
         return title;
     }
@@ -517,9 +517,9 @@ public final class GamepadCenter {
     }
 
     /**
-     * 行路動作值：{@code walk:fwd}（按住向前行，放手企停）／{@code walk:back}（按住向後行，
-     * 放手企停；前後同時撳住互相抵消即收步）／{@code walk:fast}／{@code walk:slow}
-     * （行路期間加速／減速；掣＝全速，搖桿向＝按偏轉量 1x→2x；最慢 1x）。
+     * 行路動作值：{@code walk:fwd}（按住向前行，放手站停）／{@code walk:back}（按住向後行，
+     * 放手站停；前後同時按住互相抵消即收步）／{@code walk:fast}／{@code walk:slow}
+     * （行路期間加速／減速；按鈕＝全速，搖桿向＝按偏轉量 1x→2x；最慢 1x）。
      * 步態來自 .ubx（見 {@link WalkCenter}）。
      */
     public static boolean isWalkAction(String a) {
@@ -542,8 +542,8 @@ public final class GamepadCenter {
      * ik:squatlean±／ik:squatsplit±／ik:fb±（二合一）／
      * ik:kick±／ik:sirius±／ik:hulu±／ik:hamlet±／
      * 舊 ik:squat±／ik:ysquat±／ik:lr±／ik:laugh±／ik:fsplit±／ik:fsplit2±／action:&lt;非空&gt;。
-     * servo／IK 步進撳住連走（jogServo／ikStep 通用）。
-     * 單個動作唔可以含換行（一鍵多功能用換行分隔，見 splitMultiAction）。
+     * servo／IK 步進按住連走（jogServo／ikStep 通用）。
+     * 單個動作不可以含換行（一鍵多功能用換行分隔，見 splitMultiAction）。
      */
     public static boolean isValidAction(String action) {
         if (action == null) return false;
@@ -577,8 +577,8 @@ public final class GamepadCenter {
 
     /**
      * 一鍵多功能拆解：換行分隔（"\n"／"\r\n"），逐段 trim＋去空。
-     * 換行係唯一分隔符（ring 標題／電台名可含 ; | , 等，唯獨唔可以含換行，
-     * 見 isRadioFavAction／ringTitleOf，所以唔會誤切）。
+     * 換行是唯一分隔符（ring 標題／電台名可含 ; | , 等，唯獨不可以含換行，
+     * 見 isRadioFavAction／ringTitleOf，所以不會誤切）。
      * 無換行即回單元素；null／全空即回空 list。
      */
     public static java.util.List<String> splitMultiAction(String action) {
@@ -608,7 +608,7 @@ public final class GamepadCenter {
     }
 
     /**
-     * 一鍵多功能合法性：拆後 1..MAX 個，每個都係合法單動作。
+     * 一鍵多功能合法性：拆後 1..MAX 個，每個都是合法單動作。
      * 舊單值照樣合法（拆後 1 個）。
      */
     public static boolean isValidMultiAction(String action) {
@@ -620,7 +620,7 @@ public final class GamepadCenter {
         return true;
     }
 
-    /** 該映射值有無嘢做（任一段非 none 即有；全 none／空即無）。 */
+    /** 該映射值有無事可做（任一段非 none 即有；全 none／空即無）。 */
     public static boolean isMappedValue(String v) {
         java.util.List<String> parts = splitMultiAction(v);
         for (String p : parts) {
@@ -629,7 +629,7 @@ public final class GamepadCenter {
         return false;
     }
 
-    /** 該多值入面全部 servo jog 段（順序，同輸入順序一致）。 */
+    /** 該多值裡面全部 servo jog 段（順序，與輸入順序一致）。 */
     public static java.util.List<String> servoJogParts(String multi) {
         java.util.List<String> out = new java.util.ArrayList<String>();
         for (String p : splitMultiAction(multi)) {
@@ -638,7 +638,7 @@ public final class GamepadCenter {
         return out;
     }
 
-    /** 該多值入面全部 servo 軸號（recenter 用；非法即跳過）。 */
+    /** 該多值裡面全部 servo 軸號（recenter 用；非法即跳過）。 */
     public static java.util.List<Integer> servoIdsOfMulti(String multi) {
         java.util.List<Integer> out = new java.util.ArrayList<Integer>();
         for (String p : splitMultiAction(multi)) {
@@ -670,7 +670,7 @@ public final class GamepadCenter {
      * （帶符號動作：− 向 -100＝鏡像／左踢、+ 向 +100＝原姿勢／右踢）。
      * 舊 {@code ik:fsplit+/-}（左前）／{@code ik:fsplit2+/-}（右前）仍然接受，
      * 載入舊映射時會自動遷移成 {@code ik:fb∓}／{@code ik:fb±}。
-     * 同 servo jog 一樣撳住連走，每步 {@link #IK_STEP_PCT}%（每格 120ms），
+     * 與 servo jog 一樣按住連走，每步 {@link #IK_STEP_PCT}%（每格 120ms），
      * 由實際 pose 均速過渡；轉動作先均速回 0%。
      */
     public static boolean isIkAction(String a) {
@@ -693,8 +693,8 @@ public final class GamepadCenter {
 
     /**
      * ik 動作拆 kind（squatlean／squatsplit／fb／kick／sirius／hulu／hamlet；
-     * squat／ysquat／lr／laugh／fsplit／fsplit2 係舊映射，載入時遷移）；非法回 null。
-     * {@code fb} 保留做二合一帶符號動作，唔再 normalize 做 fsplit。
+     * squat／ysquat／lr／laugh／fsplit／fsplit2 是舊映射，載入時遷移）；非法回 null。
+     * {@code fb} 保留做二合一帶符號動作，不再 normalize 做 fsplit。
      */
     private static String ikKindOf(String a) {
         if (!isIkAction(a)) return null;
@@ -713,7 +713,7 @@ public final class GamepadCenter {
      * 舊左前／右前 IK 映射併入二合一 {@code ik:fb±}：
      * {@code fsplit+}（左前）→ {@code fb-}、{@code fsplit-} → {@code fb+}、
      * {@code fsplit2+}（右前）→ {@code fb+}、{@code fsplit2-} → {@code fb-}。
-     * 保留「向該方向行」嘅語義；其他值原樣回。
+     * 保留「向該方向行」的語義；其他值原樣回。
      */
     private static String migrateIkAction(String a) {
         if (a == null || !a.startsWith("ik:")) return a;
@@ -725,7 +725,7 @@ public final class GamepadCenter {
         if ("fsplit".equals(kind)) return "ik:fb" + (dir == '+' ? "-" : "+");
         if ("fsplit2".equals(kind)) return "ik:fb" + dir;
         // 蹲仰／蹲劈二合一（跟 Web IK 卡）：squat／laugh 併入 squatlean（+＝蹲下、−＝大笑），
-        // lr／ysquat 併入 squatsplit（+＝左右一字馬、−＝蹲式）；保留「向該動作行」嘅語義。
+        // lr／ysquat 併入 squatsplit（+＝左右一字馬、−＝蹲式）；保留「向該動作行」的語義。
         if ("squat".equals(kind)) return "ik:squatlean" + dir;
         if ("laugh".equals(kind)) return "ik:squatlean" + (dir == '+' ? "-" : "+");
         if ("lr".equals(kind)) return "ik:squatsplit" + dir;
@@ -735,14 +735,14 @@ public final class GamepadCenter {
         return a;
     }
 
-    /** 逐段遷移一鍵多功能入面嘅舊 IK 動作（其他段原樣保留）。 */
+    /** 逐段遷移一鍵多功能裡面的舊 IK 動作（其他段原樣保留）。 */
     private static String migrateIkMultiAction(String multi) {
         java.util.List<String> parts = splitMultiAction(multi);
         if (parts.isEmpty()) return multi;
         java.util.List<String> out = new java.util.ArrayList<String>(parts.size());
         for (String p : parts) {
             String m = migrateIkAction(p);
-            if ("none".equals(m) && !"none".equals(p)) continue; // 已移除嘅動作（kneel）掉走
+            if ("none".equals(m) && !"none".equals(p)) continue; // 已移除的動作（kneel）掉走
             out.add(m);
         }
         if (out.isEmpty()) return "none";
@@ -752,7 +752,7 @@ public final class GamepadCenter {
     private static final String PREFS_KEY_MAPPING_KB = "gamepad_kb_mapping_json";
     /**
      * kb 檔版本戳（新預設遷移只做一次：舊檔（遷移前存的 none）升新預設；
-     * 之後任何 save 即打戳，之後用家親手設 none 即真 none，唔會再被遷移食咗。
+     * 之後任何 save 即打戳，之後使用者親手設 none 即真 none，不會再被遷移吞了。
      */
     private static final String PREFS_KEY_KB_MAP_V1 = "gamepad_kb_mapping_v1";
 
@@ -767,10 +767,10 @@ public final class GamepadCenter {
     }
 
     /**
-     * 新預設追溯鍵（F1-F12 鈴聲、0-9 頭眼燈／咀）：舊存檔呢啲位係 none
-     * （當年預設），未遷移過的檔讀嗰陣自動升做新預設；用家自己改過
-     * （非 none）一律保留。打戳後（見 PREFS_KEY_KB_MAP_V1）唔再升——
-     * 用家親手設 none 即真 none。唔成個 reset——唔郁用家配過嘅嘢。
+     * 新預設追溯鍵（F1-F12 鈴聲、0-9 頭眼燈／嘴）：舊存檔這些位是 none
+     * （當年預設），未遷移過的檔讀的時候自動升做新預設；使用者自己改過
+     * （非 none）一律保留。打戳後（見 PREFS_KEY_KB_MAP_V1）不再升——
+     * 使用者親手設 none 即真 none。不整個 reset——不動使用者配過的東西。
      */
     private static final java.util.Set<String> UPGRADED_DEFAULT_KEYS = new java.util.HashSet<String>();
     static {
@@ -778,7 +778,7 @@ public final class GamepadCenter {
         for (int i = 0; i <= 9; i++) UPGRADED_DEFAULT_KEYS.add(String.valueOf(i));
     }
 
-    /** kb 遷移戳（打咗＝之後存過，用家 none 即真 none）。 */
+    /** kb 遷移戳（打了＝之後存過，使用者 none 即真 none）。 */
     private boolean kbMappingMigrated() {
         try {
             return prefs().getBoolean(PREFS_KEY_KB_MAP_V1, false);
@@ -787,13 +787,13 @@ public final class GamepadCenter {
         }
     }
 
-    /** 讀該邊全量映射（存過的覆蓋預設；非法／唔屬呢邊的鍵即掉）。 */
+    /** 讀該邊全量映射（存過的覆蓋預設；非法／不屬這邊的鍵即掉）。 */
     public synchronized Map<String, String> loadMapping(String side) {
         String norm = normalizeSide(side);
         Map<String, String> out = defaultSideMapping(norm);
         try {
             String json = prefs().getString(mappingPrefsKey(norm), null);
-            // kb 首跑：舊混合檔有 kb 屬鍵即搬過嚟做種子（之後行自己檔）。
+            // kb 首跑：舊混合檔有 kb 屬鍵即搬過來做種子（之後行自己檔）。
             if ((json == null || json.isEmpty()) && SIDE_KB.equals(norm)) {
                 json = prefs().getString(PREFS_KEY_MAPPING, null);
             }
@@ -816,7 +816,7 @@ public final class GamepadCenter {
                     // 追蹤 toggle 正名遷移（face_stop／face_start→face_toggle，color 同理；兩邊通用）。
                     if ("face_stop".equals(pv) || "face_start".equals(pv)) pv = "face_toggle";
                     else if ("color_stop".equals(pv) || "color_start".equals(pv)) pv = "color_toggle";
-                    // dual 舊色碼修正（3=藍綠／4=紅綠／5=紅藍先有意義，其餘出嚟都係藍綠，
+                    // dual 舊色碼修正（3=藍綠／4=紅綠／5=紅藍先有意義，其餘出來都是藍綠，
                     // 見 app-led.js DUAL_COLORS；兩邊通用，歸位做 3）。
                     String[] dp = pv.split(":", -1);
                     if (dp.length == 3 && ("head".equals(dp[0]) || "eye".equals(dp[0]))
@@ -831,15 +831,15 @@ public final class GamepadCenter {
                     fixed.add(pv);
                 }
                 if (fixed.isEmpty() && droppedIk) fixed.add("none");
-                // 上限收緊（如 8→3）舊存檔超長唔好成個掉，截斷保留前面。
+                // 上限正在收（如 8→3）舊存檔超長不要整個掉，截斷保留前面。
                 if (fixed.size() > MAX_ACTIONS_PER_KEY) {
                     fixed = fixed.subList(0, MAX_ACTIONS_PER_KEY);
                 }
                 v = joinMultiAction(fixed);
-                // 唔屬呢邊／舊版殘留（kb_* 等）一律掉，自動遷移。
+                // 不屬這邊／舊版殘留（kb_* 等）一律掉，自動遷移。
                 if (isKnownKey(norm, k) && isValidMultiAction(v)) {
-                    // 新預設追溯：呢批鍵當年預設 none，而家有料——存住 none
-                    // 即係用家冇掂過，跟新預設；改過嘅保留。
+                    // 新預設追溯：這批鍵當年預設 none，現在有料——存住 none
+                    // 即是使用者沒有碰過，跟新預設；改過的保留。
                     if (SIDE_KB.equals(norm) && "none".equals(v)
                             && !kbMappingMigrated()
                             && UPGRADED_DEFAULT_KEYS.contains(k)) {
@@ -893,7 +893,7 @@ public final class GamepadCenter {
         return sb.toString();
     }
 
-    /** 頂層逗號切（引號內逗號唔切：ring 標題有逗號唔會再切爛存檔）。 */
+    /** 頂層逗號切（引號內逗號不切：ring 標題有逗號不會再切爛存檔）。 */
     private static java.util.List<String> splitTopLevel(String inner) {
         java.util.List<String> out = new java.util.ArrayList<String>();
         StringBuilder cur = new StringBuilder();
@@ -929,7 +929,7 @@ public final class GamepadCenter {
 
     private static String quote(String s) {
         if (s == null) s = "";
-        // 同 JsonUtil.esc 同族（控字元都轉義），同下面 unquote() 對拆，回環唔爛。
+        // 與 JsonUtil.esc 與族（控字元都轉義），與下面 unquote() 對拆，回環不爛。
         return "\"" + MainActivity.jsonSafe(s) + "\"";
     }
 
@@ -975,8 +975,8 @@ public final class GamepadCenter {
             case KeyEvent.KEYCODE_BUTTON_R2: return "r2";
             case KeyEvent.KEYCODE_VOLUME_UP: return "vol_up";
             case KeyEvent.KEYCODE_VOLUME_DOWN: return "vol_down";
-            // 全鍵盤原樣小寫（a-z／0-9／space…）：撳乜見乜，兩端同一套。
-            // a/b/x/y 同手柄鍵共用（同一行映射）；DPAD_CENTER 當 A 用。
+            // 全鍵盤原樣小寫（a-z／0-9／space…）：按什麼見什麼，兩端同一套。
+            // a/b/x/y 與手柄鍵共用（同一行映射）；DPAD_CENTER 當 A 用。
             case KeyEvent.KEYCODE_A: return "a";
             case KeyEvent.KEYCODE_B: return "b";
             case KeyEvent.KEYCODE_C: return "c";
@@ -1025,7 +1025,7 @@ public final class GamepadCenter {
             case KeyEvent.KEYCODE_ALT_LEFT:
             case KeyEvent.KEYCODE_ALT_RIGHT: return "alt";
             case KeyEvent.KEYCODE_CAPS_LOCK: return "caps";
-            // 媒體鍵（Fn 另一面常見嗰幾個；Home/Back/Menu/Search 故意唔掂，留系統）。
+            // 媒體鍵（Fn 另一面常見那幾個；Home/Back/Menu/Search 故意不碰，留系統）。
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: return "media_play";
             case KeyEvent.KEYCODE_MEDIA_NEXT: return "media_next";
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS: return "media_prev";
@@ -1042,7 +1042,7 @@ public final class GamepadCenter {
             case KeyEvent.KEYCODE_PERIOD: return "period";
             case KeyEvent.KEYCODE_SLASH: return "slash";
             case KeyEvent.KEYCODE_GRAVE: return "grave";
-            // 導航區／數字區／系統鍵（全鍵盤覆蓋；HOME/BACK/SEARCH 故意唔掂，留系統）。
+            // 導航區／數字區／系統鍵（全鍵盤覆蓋；HOME/BACK/SEARCH 故意不碰，留系統）。
             case KeyEvent.KEYCODE_INSERT: return "ins";
             case KeyEvent.KEYCODE_FORWARD_DEL: return "del";
             case KeyEvent.KEYCODE_MOVE_HOME: return "home";
@@ -1103,8 +1103,8 @@ public final class GamepadCenter {
         }
         String action = mappedActionOf(norm, logical);
         boolean taken = executeAction(norm, logical, action, true);
-        // 撳住 servo jog／IK 即排連走（首步上面已行，跟住每 120ms 一步；掣全速；
-        // 一鍵多功能入面有幾多相關段就排幾多條，放手一次過停）。
+        // 按住 servo jog／IK 即排連走（首步上面已行，跟住每 120ms 一步；按鈕全速；
+        // 一鍵多功能裡面有多少相關段就排多少條，放手一次性停）。
         if (taken) startRepeats(norm, logical, action, 1f, true);
         publishKey(logical, true, "robot", action, taken);
         return true;
@@ -1115,10 +1115,10 @@ public final class GamepadCenter {
         applyAxis(lx, ly, rx, ry, source != null ? source : "robot");
     }
 
-    // -- 觸控板轉頭（鍵盤一體觸控板專用；真滑鼠唔經呢度）-----------------------
-    // 每設備記上次位＋累積量：px 級小郁先儲起，夠 150ms 節流窗即按比例郁頭
-    // （dx→20 yaw，dy→頭 pitch，同右搖桿同向；死區 6px，120px 滿偏）。
-    // kb 開關閘（touchpad 係鍵盤設備一部分）；事件 gamepad_touch 上 WS。
+    // -- 觸控板轉頭（鍵盤一體觸控板專用；真滑鼠不經這裡）-----------------------
+    // 每設備記上次位＋累積量：px 級小動先儲起，夠 150ms 節流窗即按比例動頭
+    // （dx→20 yaw，dy→頭 pitch，與右搖桿與向；死區 6px，120px 滿偏）。
+    // kb 開關閘（touchpad 是鍵盤設備一部分）；事件 gamepad_touch 上 WS。
     private final Map<Integer, float[]> touchLastPos = new LinkedHashMap<>();
     private final Map<Integer, float[]> touchPending = new LinkedHashMap<>();
     private long lastTouchMs = 0;
@@ -1127,8 +1127,8 @@ public final class GamepadCenter {
     private static final float TOUCH_FULL_PX = 120f;
 
     /**
-     * @param down true＝落指／新觸點（只記位唔郁）；false＝位移。
-     * @return true＝郁咗頭（taken）。
+     * @param down true＝落指／新觸點（只記位不動）；false＝位移。
+     * @return true＝動了頭（taken）。
      */
     public synchronized boolean handleRobotTouchpad(int deviceId, float x, float y, boolean down) {
         if (down || !touchLastPos.containsKey(deviceId)) {
@@ -1197,8 +1197,8 @@ public final class GamepadCenter {
     }
 
     /**
-     * 唯讀記錄（該邊開關熄咗嗰陣行呢度：記該邊映射動作但 taken:false，
-     * 唔認得的記 unmapped＋raw code；吞唔吞由調用方定）。
+     * 唯讀記錄（該邊開關關了的時候行這裡：記該邊映射動作但 taken:false，
+     * 不認得的記 unmapped＋raw code；吞不吞由調用方定）。
      */
     public void recordOnlyRobotKey(int keyCode, boolean pressed, String side) {
         String norm = normalizeSide(side);
@@ -1229,9 +1229,9 @@ public final class GamepadCenter {
     }
 
     /**
-     * A 端診斷入口：外接手柄送來本中心唔認得的鍵（映射表無此鍵）。
-     * 只記事件（key="unmapped"＋raw code），唔執行、唔吞——調用方繼續交回
-     * super，等用家喺 Event Log 見到個 code 之後自行決定使唔使加映射。
+     * A 端診斷入口：外接手柄送來本中心不認得的鍵（映射表無此鍵）。
+     * 只記事件（key="unmapped"＋raw code），不執行、不吞——調用方繼續交回
+     * super，等使用者在 Event Log 見到個 code 之後自行決定使不必加映射。
      * 回 true 恆（表示「已記錄」，不代表已處理）。
      */
     public boolean handleRobotUnknown(int keyCode, boolean pressed, int source) {
@@ -1264,7 +1264,7 @@ public final class GamepadCenter {
         }
     }
 
-    /** toggle 類映射做咗即推新態（頁面掣即時跟，唔使入版重讀；只在成功嗰陣推）。 */
+    /** toggle 類映射做了即推新態（頁面按鈕即時跟，不必入版重讀；只在成功的時候推）。 */
     private void publishToggleState(String json) {
         try {
             EventBus.get().publish("gamepad_state", json);
@@ -1274,7 +1274,7 @@ public final class GamepadCenter {
     }
 
     private void publishKey(String key, boolean pressed, String source, String action, boolean taken) {
-        // 放開（pressed=false）恆 taken:false——唔入 last，免「最後按鍵」永遠停喺 ↑✗。
+        // 放開（pressed=false）恆 taken:false——不入 last，免「最後按鍵」永遠停在 ↑✗。
         // 事件照推（B 端 hold 邏輯／除錯用），顯示層（gamepadLastText＋WS hook）
         // 亦會跳過放開。
         if (pressed) {
@@ -1285,7 +1285,7 @@ public final class GamepadCenter {
             lastTaken = taken;
             lastAtMs = System.currentTimeMillis();
         }
-        // 放開事件用傳入值（唔用 last：上次撳可能係另一粒鍵，舊寫法會帶錯 source／action）。
+        // 放開事件用傳入值（不用 last：上次按可能是另一個鍵，舊寫法會帶錯 source／action）。
         String es = source != null ? source : lastSource;
         String ea = action != null ? action : lastAction;
         try {
@@ -1299,14 +1299,14 @@ public final class GamepadCenter {
         }
     }
 
-    // toggle 態（逐鍵：side:key→開緊；ring／led 用。關機／stop-all／對應
-    // 全停清掉； natural 播完之類外面郁過要撳兩次先啱返位，認了）。
+    // toggle 態（逐鍵：side:key→正在開；ring／led 用。關機／stop-all／對應
+    // 全停清掉； natural 播完之類外面動過要按兩次先對回位，認了）。
     private final Map<String, Boolean> toggleStates = new LinkedHashMap<>();
 
     /**
      * 一鍵多功能 toggle 態：idx==0 沿用舊 tag（side:key，舊單鍵態保留，
-     * 加第二個動作唔會 reset 第一個）；idx&gt;0 用 side:key#index 獨立計，
-     * 免同一按內兩次 flip 互相打消（兩個 toggle 會一齊開／一齊閂）。
+     * 加第二個動作不會 reset 第一個）；idx&gt;0 用 side:key#index 獨立計，
+     * 免同一按內兩次 flip 互相打消（兩個 toggle 會一起開／一起關）。
      */
     private synchronized boolean toggleFlipMulti(String side, String key, int idx) {
         String tag = (idx <= 0) ? (side + ":" + key) : (side + ":" + key + "#" + idx);
@@ -1321,11 +1321,11 @@ public final class GamepadCenter {
     }
 
     /**
-     * 執行一鍵映射（單／多通用，一次過順序做晒）。
-     * multi 係換行分隔多動作（見 splitMultiAction）；全 none／空即回 true（無嘢做）。
+     * 執行一鍵映射（單／多通用，一次性順序全部做）。
+     * multi 是換行分隔多動作（見 splitMultiAction）；全 none／空即回 true（無事可做）。
      * taken＝全部非 none 段都成功先 true（任一段失敗即 false，等面板打✗；
-     * servo jog 到頂箝住唔郁都當成功，唔打紅，見 executeSingleAction）。
-     * servo 首步喺各段即行，連走由調用方經 startServoRepeats 續行（見下）。
+     * servo jog 到頂箝住不動都當成功，不打紅，見 executeSingleAction）。
+     * servo 首步在各段即行，連走由調用方經 startServoRepeats 續行（見下）。
      */
     private boolean executeAction(String side, String key, String action) {
         return executeAction(side, key, action, false);
@@ -1370,11 +1370,11 @@ public final class GamepadCenter {
         String a = action.trim();
         try {
             if (a.equals("none") || a.isEmpty()) return true;
-            // 全部停止（同頭頂雙 pad／小智全部停止同語義，另加鈴聲＋三燈）：
-            // 動作（＋蹲下站起回位）、TTS、本地音樂、電台、鈴聲、頭／眼／咀燈。
-            // 各路獨立 try（邊路炸唔阻其他路），taken 跟動作主體。
+            // 全部停止（與頭頂雙 pad／小智全部停止與語義，另加鈴聲＋三燈）：
+            // 動作（＋蹲下站起回位）、TTS、本地音樂、電台、鈴聲、頭／眼／嘴燈。
+            // 各路獨立 try（邊路炸不阻其他路），taken 跟動作主體。
             if (a.equals("stop")) {
-                // 明確 stop：唔好俾 120ms 後嘅 keep-walking 兜底續返。
+                // 明確 stop：不要給 120ms 後的 keep-walking 兜底續回。
                 suppressWalkAutoRestart();
                 UbxErrorCode.API_ERROR_CODE code = actionDirect.stopActionWithRecovery();
                 noteActionStarted();
@@ -1401,7 +1401,7 @@ public final class GamepadCenter {
                 } catch (Throwable t) {
                     Log.w(TAG, "stopAll leds failed", t);
                 }
-                // 全停清 toggle 態（ring／led 下次撳由開做起）＋IK 連走狀態。
+                // 全停清 toggle 態（ring／led 下次按由開做起）＋IK 連走狀態。
                 toggleClear();
                 resetIkState();
                 return code == UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED;
@@ -1417,26 +1417,26 @@ public final class GamepadCenter {
             if (isServoJog(a)) {
                 int id = Integer.parseInt(a.substring(5, a.length() - 1));
                 int delta = a.endsWith("+") ? SERVO_JOG_STEP : -SERVO_JOG_STEP;
-                // 手動 jog 郁過舵機：IK 百分比唔再對應現況，下次 IK 由 0% 重計。
+                // 手動 jog 動過舵機：IK 百分比不再對應現況，下次 IK 由 0% 重計。
                 resetIkState();
-                // 到頂唔送幀都當成功（唔打紅✗，同 repeat「唔再頂住限位嗌」同哲學）；
-                // 真送唔出先回 false 打紅。
+                // 到頂不送幀都當成功（不打紅✗，與 repeat「不再頂住限位叫」與哲學）；
+                // 真送不出先回 false 打紅。
                 if (isServoJogAtLimit(id, delta)) return true;
                 return jogServo(id, delta);
             }
-            // 腳部 IK 動作（蹲下／蹲式／左右／左前／右前，± 撳住連走）。
+            // 腳部 IK 動作（蹲下／蹲式／左右／左前／右前，± 按住連走）。
             if (isIkAction(a)) return executeIkAction(a);
-            // 按住行路：fwd／back 即刻起步（taken＝真起到）；fast／slow 只係變速修飾，等 startRepeats 登記。
-            // 相反方向已撳住：唔起步（walkHolds 登記後 applyWalkSpeed 會令佢收步＝互相抵消）。
+            // 按住行路：fwd／back 立即起步（taken＝真起到）；fast／slow 只是變速修飾，等 startRepeats 登記。
+            // 相反方向已按住：不起步（walkHolds 登記後 applyWalkSpeed 會令它收步＝互相抵消）。
             if (isWalkAction(a)) {
                 WalkCenter wc = walkCenter;
                 if (wc == null) return false;
                 if (a.equals("walk:fwd") || a.equals("walk:back")) {
                     boolean back = a.equals("walk:back");
-                    // 用戶明確再撳行路方向：解除 stop／動作嘅自動續行抑制。
+                    // 用戶明確再按行路方向：解除 stop／動作的自動續行抑制。
                     walkAutoRestartSuppressed = false;
                     if (walkHeld(back ? "fwd" : "back")) return true;
-                    // 本機手柄 key-up 可靠 → lease=0，唔靠心跳；網頁／腳本行租約。
+                    // 本機手柄 key-up 可靠 → lease=0，不靠心跳；網頁／腳本行租約。
                     return localWalk
                             ? wc.holdLocal(wc.baseSpeed(), back)
                             : wc.hold(wc.baseSpeed(), back);
@@ -1518,8 +1518,8 @@ public final class GamepadCenter {
                 }
                 return false;
             }
-            // 系統鈴聲 toggle（逐鍵：撳一下播，再撳一下停；ring_stop 直停＋清態；
-            // ring_random 唔 toggle：每次撳都播首新嘅）。
+            // 系統鈴聲 toggle（逐鍵：按一下播，再按一下停；ring_stop 直停＋清態；
+            // ring_random 不 toggle：每次按都播首新的）。
             if (isRingAction(a)) {
                 if (ringtoneCenter == null) return false;
                 try {
@@ -1535,7 +1535,7 @@ public final class GamepadCenter {
                         if ("ring_phone".equals(a)) {
                             return ringtoneCenter.playDefaultPhoneRingtoneNow();
                         }
-                        // ring:phone:／ring:notification: 分表搵，舊式 ring: 全表搵。
+                        // ring:phone:／ring:notification: 分表找，舊式 ring: 全表找。
                         return ringtoneCenter.playRingtoneNow(ringTypeOf(a), ringTitleOf(a));
                     }
                     ringtoneCenter.stopRingtonePlayback();
@@ -1545,7 +1545,7 @@ public final class GamepadCenter {
                     return false;
                 }
             }
-            // 三燈全熄（同 stop-all 入面嗰套）＋清 led toggle 態。
+            // 三燈全關（與 stop-all 裡面那套）＋清 led toggle 態。
             if ("led_off".equals(a)) {
                 try {
                     allLedsOff();
@@ -1556,17 +1556,17 @@ public final class GamepadCenter {
                     return false;
                 }
             }
-            // 相機：影相直行；人臉／顏色追蹤讀真態 toggle（開緊即停，停緊即開，
-            // 兩邊互斥由 CameraApi 保證）；錄影 toggle（錄緊即停，閒置即錄）。
+            // 相機：影相直行；人臉／顏色追蹤讀真態 toggle（正在開即停，正在停即開，
+            // 兩邊互斥由 CameraApi 保證）；錄影 toggle（正在錄即停，閒置即錄）。
             if (isCameraAction(a)) {
                 if (cameraApi == null) return false;
                 try {
                     java.util.Map<String, String> empty = new java.util.HashMap<>();
                     HttpServer.ApiResponse resp;
                     if ("camera_photo".equals(a)) {
-                        // takePicture 前後幾秒等（AE 收斂＋AF），main thread 經映射撳鍵會
-                        // ANR 死（同 vosk switch 一例，見 traces）：放背景做，回 true＝已接受。
-                        // 成品落 DCIM，失敗 Log＋唔炸調用方。
+                        // takePicture 前後幾秒等（AE 收斂＋AF），main thread 經映射按鍵會
+                        // ANR 死（與 vosk switch 一例，見 traces）：放背景做，回 true＝已接受。
+                        // 成品落 DCIM，失敗 Log＋不炸調用方。
                         new Thread(new Runnable() {
                             @Override public void run() {
                                 try {
@@ -1583,7 +1583,7 @@ public final class GamepadCenter {
                         resp = cameraApi.isFaceTrackRunning()
                                 ? cameraApi.faceTrackStop() : cameraApi.faceTrackStart(empty);
                         // 讀真態推（開人臉即停顏色，CameraApi 保證互斥；HTTP 相機頁經
-                        // gamepad_state 即跟，唔使等輪詢）。
+                        // gamepad_state 即跟，不必等輪詢）。
                         publishToggleState("{\"domain\":\"facetrack\",\"running\":"
                                 + cameraApi.isFaceTrackRunning() + "}");
                         publishToggleState("{\"domain\":\"colortrack\",\"running\":"
@@ -1605,7 +1605,7 @@ public final class GamepadCenter {
                     return false;
                 }
             }
-            // 傳感器 toggle（讀真態翻轉；taken 照實；做咗即推新態畀頁面掣跟）。
+            // 傳感器 toggle（讀真態翻轉；taken 照實；做了即推新態給頁面按鈕跟）。
             if (isSensorAction(a)) {
                 try {
                     if ("sonar_toggle".equals(a)) {
@@ -1628,9 +1628,9 @@ public final class GamepadCenter {
                     }
                     if ("accel_toggle".equals(a)) {
                         if (deviceStatus == null) return false;
-                        // toggleAccelerometer 主線程係 post 非同步翻（等 latch 即自塞死，
-                        // 見 DeviceStatus）：即時讀返係舊態，HTTP 掣永遠慢一拍——推預測態
-                        //（同翻轉一對一；硬件唔在 ok=false 唔推）。
+                        // toggleAccelerometer 主線程是 post 非同步翻（等 latch 即自塞死，
+                        // 見 DeviceStatus）：即時讀回是舊態，HTTP 按鈕永遠慢一拍——推預測態
+                        //（與翻轉一對一；硬件不在 ok=false 不推）。
                         boolean target = !deviceStatus.isAccelerometerEnabled();
                         boolean ok = deviceStatus.toggleAccelerometer();
                         if (ok) {
@@ -1663,7 +1663,7 @@ public final class GamepadCenter {
                 }
                 return false;
             }
-            // EQ preset toggle（已係該 preset 即返 normal；taken 照實）。
+            // EQ preset toggle（已是該 preset 即回 normal；taken 照實）。
             if (isEqAction(a)) {
                 try {
                     if (audioCenter == null) return false;
@@ -1673,7 +1673,7 @@ public final class GamepadCenter {
                     return false;
                 }
             }
-            // 收藏電台（按 uuid／名搵；taken 照實）。
+            // 收藏電台（按 uuid／名找；taken 照實）。
             if (isRadioFavAction(a)) {
                 try {
                     if (audioCenter == null) return false;
@@ -1683,8 +1683,8 @@ public final class GamepadCenter {
                     return false;
                 }
             }
-            // 頭／眼／咀 LED toggle（逐鍵：撳一下著效果，再撳一下熄嗰部位；
-            // stop/off 值直行唔 flip；random 都唔 flip：每次撳都即抽新嘅）。
+            // 頭／眼／嘴 LED toggle（逐鍵：按一下著效果，再按一下關那部位；
+            // stop/off 值直行不 flip；random 都不 flip：每次按都即抽新的）。
             if (isLedAction(a)) {
                 if (ledCenter == null) return false;
                 try {
@@ -1692,9 +1692,9 @@ public final class GamepadCenter {
                     String which = parts[0];
                     String preset = parts[1];
                     String effColor = null;
-                    // random 唔經 toggle（每次撳都即抽新嘅，唔會撳多下熄燈）。
+                    // random 不經 toggle（每次按都即抽新的，不會按多下關燈）。
                     boolean noFlip = "random".equals(preset);
-                    // random：每次撳即場抽（效果去 stop，dual 色跟 3/4/5；唔經 flip）。
+                    // random：每次按即場抽（效果去 stop，dual 色跟 3/4/5；不經 flip）。
                     if ("random".equals(preset)) {
                         String[] pool = "head".equals(which) ? HEAD_PRESETS : EYE_PRESETS;
                         java.util.List<String> opts = new java.util.ArrayList<String>();
@@ -1727,7 +1727,7 @@ public final class GamepadCenter {
                     java.util.Map<String, String> q = new java.util.HashMap<>();
                     HttpServer.ApiResponse resp;
                     if ("mouth".equals(which)) {
-                        // 咀只有 breathing＋off 兩式（見 isLedAction）。
+                        // 嘴只有 breathing＋off 兩式（見 isLedAction）。
                         q.put("preset", "off".equals(preset) ? "off" : "breathing");
                         if (!"off".equals(preset)) q.put("speed", parts[2].trim());
                         resp = ledCenter.ledMouthSet(q);
@@ -1750,12 +1750,12 @@ public final class GamepadCenter {
             if (a.startsWith("action:")) {
                 String name = a.substring(7).trim();
                 if (name.isEmpty()) return false;
-                // 動作檔接管全身位姿：IK 百分比唔再有效。
+                // 動作檔接管全身位姿：IK 百分比不再有效。
                 resetIkState();
-                // 動作接管全身位姿：唔好俾 keep-walking 兜底喺動作播完後續行，
-                // 要用戶放手再撳先恢復（同 README「動作搶佔行路」一致）。
+                // 動作接管全身位姿：不要給 keep-walking 兜底在動作播完後續行，
+                // 要用戶放手再按先恢復（與 README「動作搶佔行路」一致）。
                 suppressWalkAutoRestart();
-                // 真返回值：缺文件／胸口唔通即 false，面板 taken 照實顯示。
+                // 真返回值：缺文件／胸口難道即 false，面板 taken 照實顯示。
                 boolean ok = actionDirect.playActionDirect(name)
                         == UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED;
                 if (ok) noteActionStarted();
@@ -1768,7 +1768,7 @@ public final class GamepadCenter {
         return false;
     }
 
-    /** 三燈全熄（頭／眼 stop preset，咀 off；各路獨立吞錯）。 */
+    /** 三燈全關（頭／眼 stop preset，嘴 off；各路獨立吞錯）。 */
     private void allLedsOff() {
         if (ledCenter == null) return;
         try {
@@ -1796,34 +1796,34 @@ public final class GamepadCenter {
         }
     }
 
-    // -- 舵機長按連走（撳住郁、放手停；0-255 clamp，唔會超）--------------------
-    // 按下首步由 executeAction 即行，呢度排之後每 120ms 一步；放手 cancel。
+    // -- 舵機長按連走（按住動、放手停；0-255 clamp，不會超）--------------------
+    // 按下首步由 executeAction 即行，這裡排之後每 120ms 一步；放手 cancel。
     // key＝side:key，兩邊同名鍵各行各（各停各）。
     private final java.util.concurrent.ScheduledExecutorService servoRepeatPool =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
     private final Map<String, java.util.concurrent.ScheduledFuture<?>> servoRepeaters =
             new LinkedHashMap<>();
-    // 連走偏轉量（tag→0..1；掣 1.0 全速，搖桿跟手指；repeat tick 即時讀，見下）。
+    // 連走偏轉量（tag→0..1；按鈕 1.0 全速，搖桿跟手指；repeat tick 即時讀，見下）。
     private final Map<String, Float> repeatDefl = new LinkedHashMap<>();
     private static final long SERVO_REPEAT_MS = 120;
-    // 連走封頂 40 格（約 5 秒）：放開事件丟失（斷網／USB 跌）都唔會無限走，
-    // 同 GestureCenter 音量連發 20 格封頂同例。
+    // 連走封頂 40 格（約 5 秒）：放開事件丟失（斷網／USB 跌）都不會無限走，
+    // 與 GestureCenter 音量連發 20 格封頂與例。
     private static final int SERVO_REPEAT_MAX_TICKS = 40;
 
-    // IK 連走：+/− 掣共用同一個「當前動作＋百分比」狀態；轉動作即由 0% 重計
-    // （同 IK 卡四條 slider 互斥一樣）。撳住每 120ms 行 10%，到 0／100 自己停；
-    // fb（前後一字馬二合一）用 -100…+100，0＝企姿。每步都由實際 pose
-    // 均速過渡，唔會由 boot pose 突然跳去目標。
+    // IK 連走：+/− 按鈕共用同一個「當前動作＋百分比」狀態；轉動作即由 0% 重計
+    // （與 IK 卡四條 slider 互斥一樣）。按住每 120ms 行 10%，到 0／100 自己停；
+    // fb（前後一字馬二合一）用 -100…+100，0＝站姿。每步都由實際 pose
+    // 均速過渡，不會由 boot pose 突然跳去目標。
     private final Map<String, java.util.concurrent.ScheduledFuture<?>> ikRepeaters =
             new LinkedHashMap<>();
     private volatile String ikActiveKind = null;
-    /** 當前動作百分比；fb（二合一）係 -100…+100，其他動作 0…100。 */
+    /** 當前動作百分比；fb（二合一）是 -100…+100，其他動作 0…100。 */
     private volatile int ikActivePct = 0;
-    // 上次成功送出嘅 20 軸 IK 位姿：其他路（web servo／動作／手勢）郁過即對唔上，
-    // 下次 IK 會由實際 pose 均速過渡，唔會用舊百分比突然跳去目標。
+    // 上次成功送出的 20 軸 IK 位姿：其他路（web servo／動作／手勢）動過即對不上，
+    // 下次 IK 會由實際 pose 均速過渡，不會用舊百分比突然跳去目標。
     private int[] ikLastPose = null;
-    // 進行中嘅均速過渡。thenKind 非 null＝phase 1 回舊動作 0%，
-    // 完成後等 120ms 才開始 thenKind 嘅新目標。
+    // 進行中的均速過渡。thenKind 非 null＝phase 1 回舊動作 0%，
+    // 完成後等 120ms 才開始 thenKind 的新目標。
     private IkTrans ikTrans = null;
     private java.util.concurrent.ScheduledFuture<?> ikTransFuture = null;
 
@@ -1853,8 +1853,8 @@ public final class GamepadCenter {
     }
 
     /**
-     * 一鍵多功能連走：多值入面每個 servo 段各排一條 repeat（tag＝side:key／side:key#index，
-     * 首段沿用舊 tag 兼容單鍵；放手經 stopServoRepeat 一次過停晒）。
+     * 一鍵多功能連走：多值裡面每個 servo 段各排一條 repeat（tag＝side:key／side:key#index，
+     * 首段沿用舊 tag 兼容單鍵；放手經 stopServoRepeat 一次性全部停）。
      */
     private synchronized void startServoRepeats(String side, String key, String multi, float defl) {
         stopServoRepeat(side, key);
@@ -1873,7 +1873,7 @@ public final class GamepadCenter {
         }
     }
 
-    /** 單條 repeat（tag 已定；tick 讀自己 tag 嘅偏轉量）。 */
+    /** 單條 repeat（tag 已定；tick 讀自己 tag 的偏轉量）。 */
     private synchronized void startServoRepeatTag(final String tag, final int id,
             final int baseDelta, float defl) {
         try {
@@ -1890,7 +1890,7 @@ public final class GamepadCenter {
                             // 偏轉跟速：步長按當刻偏轉量縮放（半推慢行，推盡全速 8°）。
                             int step = Math.max(1, Math.round(SERVO_JOG_STEP * repeatDeflOfTag(tag)));
                             int delta = baseDelta > 0 ? step : -step;
-                            // 到頂／送唔出連續 3 次即自己停（唔再頂住限位嗌）。
+                            // 到頂／送不出連續 3 次即自己停（不再頂住限位叫）。
                             if (jogServo(id, delta)) {
                                 stillFails[0] = 0;
                             } else if (++stillFails[0] >= 3) {
@@ -1910,7 +1910,7 @@ public final class GamepadCenter {
         return fd == null ? 1f : fd;
     }
 
-    /** 搖桿偏轉跟速（連走緊先有用；無排緊即 no-op，唔留垃圾；servo／IK 一齊跟）。 */
+    /** 搖桿偏轉跟速（連正在走時才有用；無正在排即 no-op，不留垃圾；servo／IK 一起跟）。 */
     private synchronized void updateRepeatDefl(String side, String key, float defl) {
         String base = side + ":" + key;
         float v = Math.max(0f, Math.min(1f, defl));
@@ -1929,7 +1929,7 @@ public final class GamepadCenter {
         for (String tag : new java.util.ArrayList<String>(walkHolds.keySet())) {
             if (tag.equals(base) || tag.startsWith(base + "#")) {
                 repeatDefl.put(tag, v);
-                // 網頁 on-screen 搖桿每 ~200ms 送 axis；呢個就係佢嘅心跳。
+                // 網頁 on-screen 搖桿每 ~200ms 送 axis；這個就是它的心跳。
                 walkSeen.put(tag, seenAt);
                 walkChanged = true;
             }
@@ -1937,7 +1937,7 @@ public final class GamepadCenter {
         if (walkChanged) applyWalkSpeed();
     }
 
-    /** 停該鍵全部連走（含多功能 #index 條）；回 true＝之前真有排緊。 */
+    /** 停該鍵全部連走（含多功能 #index 條）；回 true＝之前真有正在排。 */
     private synchronized boolean stopServoRepeat(String side, String key) {
         try {
             String base = side + ":" + key;
@@ -1975,32 +1975,32 @@ public final class GamepadCenter {
     }
 
     // -- 按住行路（walk:fwd／back／fast／slow）------------------------------------
-    // 登記「邊粒鍵／搖桿向喺度撳住咩」；放手（stopRepeats）移除，冇 fwd／back 撳住即收步；
-    // fwd 同 back 同時撳住＝互相抵消即收步，放開其中一個就跟返仲撳住嗰個方向重新起步。
-    // 速度：fwd／back 掣＝預設速度；掛搖桿向＝偏轉量 1.0x→2.0x（幾何，半偏≈1.41x）；
-    // fast／slow ＝ ×(1+t)／×(1−0.5t)（t＝掣 1、搖桿向由閾值至滿偏 0→1；下限 1x）。
-    // 本機撳住（robotHeld）用 lease=0，key-up 即停，唔靠心跳續租；網頁／腳本
-    // （無可靠 key-up）每 120ms 續租約，但 15 秒內冇再收到 down／心跳就自動放手。
+    // 登記「哪粒鍵／搖桿向在這裡按住什麼」；放手（stopRepeats）移除，沒有 fwd／back 按住即收步；
+    // fwd 與 back 同時按住＝互相抵消即收步，放開其中一個就跟返還按住那個方向重新起步。
+    // 速度：fwd／back 按鈕＝預設速度；掛搖桿向＝偏轉量 1.0x→2.0x（幾何，半偏≈1.41x）；
+    // fast／slow ＝ ×(1+t)／×(1−0.5t)（t＝按鈕 1、搖桿向由閾值至滿偏 0→1；下限 1x）。
+    // 本機按住（robotHeld）用 lease=0，key-up 即停，不靠心跳續租；網頁／腳本
+    // （無可靠 key-up）每 120ms 續租約，但 15 秒內沒有再收到 down／心跳就自動放手。
     // 網頁 on-screen 手柄要按住行路時每 3 秒補一次 down（見 app-gamepad.js），
-    // 後端會 reset 呢個 15 秒計時，所以長按唔會行幾步就停。
+    // 後端會 reset 這個 15 秒計時，所以長按不會行幾步就停。
     private static final long WALK_UNATTENDED_LEASE_MS = 15000;
     private final Map<String, String> walkHolds = new LinkedHashMap<>();
     private final Map<String, Boolean> walkAnalog = new LinkedHashMap<>();
-    /** 呢個 hold 係咪本機直連手柄（lease=0；false＝網頁／腳本）。 */
+    /** 這個 hold 是否本機直連手柄（lease=0；false＝網頁／腳本）。 */
     private final Map<String, Boolean> walkLocal = new LinkedHashMap<>();
-    /** 網頁／腳本 hold 最後一次收到 down／心跳嘅時間（elapsedRealtime）。 */
+    /** 網頁／腳本 hold 最後一次收到 down／心跳的時間（elapsedRealtime）。 */
     private final Map<String, Long> walkSeen = new LinkedHashMap<>();
-    /** 每次登記遞增；舊 beat tick 唔可以 drop 同名嘅新登記（heartbeat 會重新登記）。 */
+    /** 每次登記遞增；舊 beat tick 不可以 drop 同名的新登記（heartbeat 會重新登記）。 */
     private final Map<String, Long> walkSeq = new LinkedHashMap<>();
     private long walkSeqCounter;
     private final Map<String, java.util.concurrent.ScheduledFuture<?>> walkBeats =
             new LinkedHashMap<>();
     private volatile WalkCenter walkCenter;
-    /** 前後同按互相抵消而收咗步（放開其中一個後要跟返仲撳住嗰個方向重新起步）。 */
+    /** 前後與按互相抵消而收了步（放開其中一個後要跟返還按住那個方向重新起步）。 */
     private boolean walkCancelled;
     /**
-     * 明確 stop／播動作搶佔咗行路：撳住嘅 walk hold 唔好即刻自動續返，
-     * 要放手再撳（或重新起步）才恢復。防止 keep-walking 兜底令 stop 失效。
+     * 明確 stop／播動作搶佔了行路：按住的 walk hold 不要立即自動續回，
+     * 要放手再按（或重新起步）才恢復。防止 keep-walking 兜底令 stop 失效。
      */
     private volatile boolean walkAutoRestartSuppressed;
 
@@ -2021,10 +2021,10 @@ public final class GamepadCenter {
 
     private synchronized void startWalkHolds(final String side, String key, String multi,
             float defl, final boolean robotHeld) {
-        // 重新登記（長按重複 down／網頁心跳 down）唔可以經 stopWalkHolds()：
-        // 嗰度會喺移除舊 tag 同加新 tag 之間叫 afterWalkChange()，見到暫時冇
-        // fwd 就 release()，跟住補返 tag 又唔會重新起步——結果就係長按行幾步
-        // 就停。呢度先靜靜移除同名舊 tag，加晒新 tag 之後才 sync 一次。
+        // 重新登記（長按重複 down／網頁心跳 down）不可以經 stopWalkHolds()：
+        // 那裡會在移除舊 tag 與加新 tag 之間叫 afterWalkChange()，見到暫時沒有
+        // fwd 就 release()，跟住補回 tag 又不會重新起步——結果就是長按行幾步
+        // 就停。這裡先靜靜移除同名舊 tag，全部加新 tag 之後才 sync 一次。
         java.util.List<String> oldTags = new java.util.ArrayList<String>();
         boolean hadDirTag = false;
         String base = side + ":" + key;
@@ -2059,15 +2059,15 @@ public final class GamepadCenter {
             try {
                 walkBeats.put(tag, servoRepeatPool.scheduleAtFixedRate(new Runnable() {
                     @Override public void run() {
-                        // scheduleAtFixedRate 一拋 exception 就會成條 task 取消；
-                        // 呢個 tick 係長按行路嘅命脈，任何 Throwable 都吞咗再等下一 tick。
+                        // scheduleAtFixedRate 一拋 exception 就會整條 task 取消；
+                        // 這個 tick 是長按行路的命脈，任何 Throwable 都吞了再等下一 tick。
                         try {
                             WalkCenter wc = walkCenter;
                             if (wc == null) return;
                             boolean lost;
                             if (robotHeld) {
-                                // 藍牙斷線：key-up 永遠唔會嚟。連續 3 tick（~360ms）都
-                                // 搵唔到實體輸入才放手，避免 InputDevice 列表瞬變誤殺。
+                                // 藍牙斷線：key-up 永遠不會來。連續 3 tick（~360ms）都
+                                // 找不到實體輸入才放手，避免 InputDevice 列表瞬變誤殺。
                                 if (hasPhysicalInput()) {
                                     noInput[0] = 0;
                                     lost = false;
@@ -2083,7 +2083,7 @@ public final class GamepadCenter {
                             if (lost) {
                                 synchronized (GamepadCenter.this) {
                                     // 同名 tag 可能已經被新一次 down／心跳重新登記；舊 tick
-                                    // 唔可以 drop 新登記。
+                                    // 不可以 drop 新登記。
                                     Long cur = walkSeq.get(tag);
                                     if (cur == null || cur.longValue() != seq) return;
                                     Log.i(TAG, "walk hold dropped (lost key-up): " + tag);
@@ -2102,14 +2102,14 @@ public final class GamepadCenter {
                 Log.w(TAG, "startWalkHolds schedule failed", t);
             }
         }
-        // 新撳嘅方向鍵（唔係長按重複 down／心跳）解除 stop／動作嘅自動續行抑制。
+        // 新按的方向鍵（不是長按重複 down／心跳）解除 stop／動作的自動續行抑制。
         if (hasDirTag && oldTags.isEmpty()) walkAutoRestartSuppressed = false;
-        // 只有 fast／slow 修飾鍵：唔好 release 行緊嘅路（可能係面板 walk/start 起嘅）。
+        // 只有 fast／slow 修飾鍵：不要 release 正在行的路（可能是面板 walk/start 起的）。
         if (hasDirTag || hadDirTag) afterWalkChange();
         else applyWalkSpeed();
     }
 
-    /** 放手：移除該鍵全部 walk 登記；冇 fwd／back 撳住即收步。回 true＝之前真有登記。 */
+    /** 放手：移除該鍵全部 walk 登記；沒有 fwd／back 按住即收步。回 true＝之前真有登記。 */
     private synchronized boolean stopWalkHolds(String side, String key) {
         String base = side + ":" + key;
         java.util.List<String> tags = new java.util.ArrayList<String>();
@@ -2121,7 +2121,7 @@ public final class GamepadCenter {
         return !tags.isEmpty();
     }
 
-    /** 網頁 on-screen 手柄按住行路時補心跳：只 reset 15 秒計時，唔重播動作。 */
+    /** 網頁 on-screen 手柄按住行路時補心跳：只 reset 15 秒計時，不重播動作。 */
     private synchronized boolean renewWalkHold(String side, String key) {
         String base = side + ":" + key;
         long now = android.os.SystemClock.elapsedRealtime();
@@ -2158,7 +2158,7 @@ public final class GamepadCenter {
         }
     }
 
-    /** 該方向（"fwd"／"back"）而家有冇鍵撳住（已登記）。 */
+    /** 該方向（"fwd"／"back"）現在有沒有鍵按住（已登記）。 */
     private synchronized boolean walkHeld(String dir) {
         for (String k : walkHolds.values()) if (dir.equals(k)) return true;
         return false;
@@ -2169,13 +2169,13 @@ public final class GamepadCenter {
         boolean b = walkHeld("back");
         WalkCenter wc = walkCenter;
         if (wc == null) return;
-        if (f == b) {            // 冇方向撳住，或前後互相抵消
+        if (f == b) {            // 沒有方向按住，或前後互相抵消
             walkCancelled = f;
             wc.release();
             return;
         }
-        // 只剩一個方向：若係因抵消而收咗步，就按該方向重新起步；否則更新速度，
-        // 兼夾確保路真係行緊（心跳／租約／其他播放搶佔過之後，仍然撳住就續返）。
+        // 只剩一個方向：若是因抵消而收了步，就按該方向重新起步；否則更新速度，
+        // 兼夾確保路真是正在行（心跳／租約／其他播放搶佔過之後，仍然按住就續回）。
         if (walkCancelled) {
             walkCancelled = false;
             if (!walkAutoRestartSuppressed) startOrHold(wc, b);
@@ -2185,22 +2185,22 @@ public final class GamepadCenter {
         }
     }
 
-    /** stop／播動作搶佔行路：撳住嘅 hold 暫時唔自動續行（放手再撳即恢復）。 */
+    /** stop／播動作搶佔行路：按住的 hold 暫時不自動續行（放手再按即恢復）。 */
     private synchronized void suppressWalkAutoRestart() {
         walkAutoRestartSuppressed = true;
     }
 
     /**
-     * 方向 hold 嘅 120ms tick：行緊就更新速度＋續租約；停咗而唔係有動作播緊
-     * （例如租約過期、Walker 線程意外完結）就重新起步。呢度係「撳住就 keep 住行」
-     * 嘅兜底，唔靠單次 keydown 成功。
+     * 方向 hold 的 120ms tick：正在行就更新速度＋續租約；停了而不是有動作正在播
+     * （例如租約過期、Walker 線程意外完結）就重新起步。這裡是「按住就 keep 住行」
+     * 的兜底，不靠單次 keydown 成功。
      */
     private synchronized void maintainWalk() {
         WalkCenter wc = walkCenter;
         if (wc == null) return;
         boolean f = walkHeld("fwd");
         boolean b = walkHeld("back");
-        if (f == b) return;      // 冇方向／前後抵消由 afterWalkChange 處理
+        if (f == b) return;      // 沒有方向／前後抵消由 afterWalkChange 處理
         if (walkCancelled) {
             walkCancelled = false;
             if (!walkAutoRestartSuppressed) startOrHold(wc, b);
@@ -2211,24 +2211,24 @@ public final class GamepadCenter {
             wc.beat();
             return;
         }
-        // 有普通動作／其他播放：讓路（並記住係被搶佔，唔好播完即刻續行）。
+        // 有普通動作／其他播放：讓路（並記住是被搶佔，不要播完立即續行）。
         if (wc.isOtherPlaying()) {
             walkAutoRestartSuppressed = true;
             return;
         }
-        // stop／動作搶佔過：等用戶放手再撳（新方向 down 會清旗）。
+        // stop／動作搶佔過：等用戶放手再按（新方向 down 會清旗）。
         if (walkAutoRestartSuppressed) return;
         startOrHold(wc, b);
     }
 
-    /** 按呢個方向嘅來源揀 holdLocal（本機）定 hold（網頁／腳本租約）。 */
+    /** 按這個方向的來源選 holdLocal（本機）定 hold（網頁／腳本租約）。 */
     private void startOrHold(WalkCenter wc, boolean back) {
         float sp = computeWalkSpeed();
         if (walkDirIsLocal(back)) wc.holdLocal(sp, back);
         else wc.hold(sp, back);
     }
 
-    /** 該方向有冇本機直連手柄 hold（同方向網頁 hold 同時存在時以本機為準）。 */
+    /** 該方向有沒有本機直連手柄 hold（與方向網頁 hold 同時存在時以本機為準）。 */
     private synchronized boolean walkDirIsLocal(boolean back) {
         String dir = back ? "back" : "fwd";
         for (Map.Entry<String, String> e : walkHolds.entrySet()) {
@@ -2240,7 +2240,7 @@ public final class GamepadCenter {
         return false;
     }
 
-    /** 按而家撳住嘅 fwd／back／fast／slow 計出目標速度（未夾範圍；WalkCenter 會 clamp）。 */
+    /** 按現在按住的 fwd／back／fast／slow 計出目標速度（未夾範圍；WalkCenter 會 clamp）。 */
     private synchronized float computeWalkSpeed() {
         WalkCenter wc = walkCenter;
         float base = wc != null ? wc.baseSpeed() : WalkCenter.DEFAULT_SPEED;
@@ -2261,7 +2261,7 @@ public final class GamepadCenter {
         return base * mul;
     }
 
-    /** 按而家撳住嘅 fwd／back／fast／slow 重算速度並推落行緊嘅路；前後同按即收步。 */
+    /** 按現在按住的 fwd／back／fast／slow 重算速度並推落正在行的路；前後與按即收步。 */
     private synchronized void applyWalkSpeed() {
         WalkCenter wc = walkCenter;
         if (wc == null) return;
@@ -2275,33 +2275,33 @@ public final class GamepadCenter {
         if (f || b) wc.setSpeed(computeWalkSpeed());
     }
 
-    /** 有冇實體手柄／鍵盤接住（藍牙斷線兜底）。 */
+    /** 有沒有實體手柄／鍵盤接住（藍牙斷線兜底）。 */
     private boolean hasPhysicalInput() {
         try {
             for (int id : android.view.InputDevice.getDeviceIds()) {
                 android.view.InputDevice d = android.view.InputDevice.getDevice(id);
                 if (d == null || d.isVirtual()) continue;
                 int src = d.getSources();
-                // DPAD-only 遙控（部分平價 BT 手柄）唔會報 GAMEPAD／JOYSTICK／
-                // KEYBOARD，淨係 SOURCE_DPAD；漏咗就會當斷線，行幾步就放手。
+                // DPAD-only 遙控（部分平價 BT 手柄）不會報 GAMEPAD／JOYSTICK／
+                // KEYBOARD，只是 SOURCE_DPAD；漏了就會當斷線，行幾步就放手。
                 int mask = android.view.InputDevice.SOURCE_GAMEPAD
                         | android.view.InputDevice.SOURCE_JOYSTICK
                         | android.view.InputDevice.SOURCE_KEYBOARD
                         | android.view.InputDevice.SOURCE_DPAD;
                 if ((src & mask) != 0) return true;
-                // source 報 0 但實際收鍵嘅裝置：用 keyboardType 做後備。
+                // source 報 0 但實際收鍵的裝置：用 keyboardType 做後備。
                 if (d.getKeyboardType() != android.view.InputDevice.KEYBOARD_TYPE_NONE) {
                     return true;
                 }
             }
             return false;
         } catch (Throwable t) {
-            return true; // 查唔到就唔好誤殺
+            return true; // 查不到就不要誤殺
         }
     }
 
-    // -- IK 按住連走（同 servo jog 一樣：首步即行，之後每 120ms 一步）------
-    /** 該多值入面有無 ik 段。 */
+    // -- IK 按住連走（與 servo jog 一樣：首步即行，之後每 120ms 一步）------
+    /** 該多值裡面有無 ik 段。 */
     private static boolean hasIkParts(String multi) {
         for (String p : splitMultiAction(multi)) {
             if (isIkAction(p)) return true;
@@ -2321,7 +2321,7 @@ public final class GamepadCenter {
         startRepeats(side, key, multi, defl, false);
     }
 
-    /** 停該鍵所有 repeat（servo jog＋IK）；回 true＝之前真有排緊。 */
+    /** 停該鍵所有 repeat（servo jog＋IK）；回 true＝之前真有正在排。 */
     private synchronized boolean stopRepeats(String side, String key) {
         boolean servo = stopServoRepeat(side, key);
         boolean ik = stopIkRepeat(side, key);
@@ -2329,7 +2329,7 @@ public final class GamepadCenter {
         return servo || ik || walk;
     }
 
-    /** 多值入面每個 ik 段各排一條連走（tag＝side:key／side:key#index）。 */
+    /** 多值裡面每個 ik 段各排一條連走（tag＝side:key／side:key#index）。 */
     private synchronized void startIkRepeats(String side, String key, String multi, float defl) {
         stopIkRepeat(side, key);
         java.util.List<String> parts = splitMultiAction(multi);
@@ -2344,7 +2344,7 @@ public final class GamepadCenter {
         }
     }
 
-    /** 單條 IK 連走；到 0%／100%（帶符號動作係 -100%／+100%）或連續 3 次送唔出即自己停。 */
+    /** 單條 IK 連走；到 0%／100%（帶符號動作是 -100%／+100%）或連續 3 次送不出即自己停。 */
     private synchronized void startIkRepeatTag(final String tag, final String kind,
             final int sign, float defl) {
         try {
@@ -2374,7 +2374,7 @@ public final class GamepadCenter {
         }
     }
 
-    /** 停該鍵全部 IK 連走（含多功能 #index 條）；回 true＝之前真有排緊。 */
+    /** 停該鍵全部 IK 連走（含多功能 #index 條）；回 true＝之前真有正在排。 */
     private synchronized boolean stopIkRepeat(String side, String key) {
         try {
             String base = side + ":" + key;
@@ -2411,7 +2411,7 @@ public final class GamepadCenter {
     }
 
     /** 命令位姿逐軸讀（poseBoxed 逐粒 known，比全量 pose() 可靠得多；
-     *  servo/one 郁過即有數，唔使等全量發送）。無即 null。 */
+     *  servo/one 動過即有數，不必等全量發送）。無即 null。 */
     private Integer commandedAngle(int id) {
         try {
             Integer[] boxed = ubxPlayer.poseBoxed();
@@ -2421,8 +2421,8 @@ public final class GamepadCenter {
         return null;
     }
 
-    /** jog 起步位＋箝位目標（同 jogServo 同一套算法，抽出嚟等到頂檢查共用；
-     *  回 null＝id 非法，唔會發生，調用方已驗）。
+    /** jog 起步位＋箝位目標（與 jogServo 同一套算法，抽出來等到頂檢查共用；
+     *  回 null＝id 非法，不會發生，調用方已驗）。
      */
     private synchronized int[] jogPlan(int id, int delta) {
         int base = ApiValidator.servoCalHome(id);
@@ -2438,8 +2438,8 @@ public final class GamepadCenter {
         return new int[]{base, target};
     }
 
-    /** 該 jog 方向係咪已經到頂（箝完等於起步位）——到頂係正常行程盡頭，
-     *  唔係失敗，調用方應該當成功（唔打紅✗），等連走自己停。
+    /** 該 jog 方向是否已經到頂（箝完等於起步位）——到頂是正常行程盡頭，
+     *  不是失敗，調用方應該當成功（不打紅✗），等連走自己停。
      */
     private synchronized boolean isServoJogAtLimit(int id, int delta) {
         int[] plan = jogPlan(id, delta);
@@ -2448,8 +2448,8 @@ public final class GamepadCenter {
 
     /**
      * 單軸 jog：以目前命令位姿為基（未知則校準原點起），校準 clamp（見
-     * ApiValidator，同 servo tab slider 同一套，唔會頂過機械限位）；
-     * 已到頂（target==base）即唔送幀回 false，等連走自己停。
+     * ApiValidator，與 servo tab slider 同一套，不會頂過機械限位）；
+     * 已到頂（target==base）即不送幀回 false，等連走自己停。
      */
     private synchronized boolean jogServo(int id, int delta) {
         int[] plan = jogPlan(id, delta);
@@ -2478,7 +2478,7 @@ public final class GamepadCenter {
                 int v = pose[i];
                 if (v < 0) v = 0;
                 if (v > 255) v = 255;
-                pose[i] = v; // 記落 ikLastPose 嘅值要同實際送出嘅一致
+                pose[i] = v; // 記落 ikLastPose 的值要與實際送出的一致
                 csv.append(v);
             }
             java.util.Map<String, String> q = new java.util.HashMap<String, String>();
@@ -2502,17 +2502,17 @@ public final class GamepadCenter {
     }
 
     /**
-     * IK 行一步：0% base 固定係官方開機 robotStandup 企姿（同 Web IK 卡
+     * IK 行一步：0% base 固定是官方開機 robotStandup 站姿（與 Web IK 卡
      * {@code IK_BOOT_POSE} 一致）。+/− 共用一個當前動作百分比；轉動作即由
-     * 0% 重計（同 IK 卡 slider 互斥），所以按新動作嘅 − 會先回開機企姿。
+     * 0% 重計（與 IK 卡 slider 互斥），所以按新動作的 − 會先回開機站姿。
      * 帶符號動作（{@code fb}／{@code squatlean}／{@code squatsplit}／{@code kick}／
-     * {@code sirius}／{@code hulu}／{@code hamlet}）唔同：pct 係 -100…+100，− 向 -100
-     * （左前／鏡像／左踢）、+ 向 +100（右前／原姿勢／右踢）、0＝企姿，
+     * {@code sirius}／{@code hulu}／{@code hamlet}）不同：pct 是 -100…+100，− 向 -100
+     * （左前／鏡像／左踢）、+ 向 +100（右前／原姿勢／右踢）、0＝站姿，
      * 中途過 0 會直接連續過渡。
      *
-     * <p>唔會再由 boot pose 直接跳去目標：任何一步都係由目前實際 pose
-     * 以每格 120ms 均速過渡（同 slider 一樣）；轉動作先將舊動作控制嘅軸
-     * 均速回 0%，新動作唔控制嘅軸（例如蹲式→蹲下嘅 2/5）凍結喺切換一刻。
+     * <p>不會再由 boot pose 直接跳去目標：任何一步都是由目前實際 pose
+     * 以每格 120ms 均速過渡（與 slider 一樣）；轉動作先將舊動作控制的軸
+     * 均速回 0%，新動作不控制的軸（例如蹲式→蹲下的 2/5）凍結在切換一刻。
      */
     private synchronized boolean executeIkStep(String kind, int sign, int stepPct) {
         if (kind == null || sign == 0) return false;
@@ -2529,16 +2529,16 @@ public final class GamepadCenter {
             String finalKind = ikTrans.thenKind != null ? ikTrans.thenKind : ikTrans.toKind;
             int finalPct = ikTrans.thenKind != null ? ikTrans.thenPct : ikTrans.toPct;
             if (kind.equals(finalKind) && target == finalPct) {
-                // 同一個目標：按住連走嘅重複 tick 唔好打斷過渡。
+                // 同一個目標：按住連走的重複 tick 不要打斷過渡。
                 return true;
             }
-            // 切換回 0% 途中按 −：取消之後嘅新動作移動，只完成回企姿。
+            // 切換回 0% 途中按 −：取消之後的新動作移動，只完成回站姿。
             if (kind.equals(finalKind) && sign < 0 && finalPct > 0
                     && ikTrans.thenKind != null) {
                 ikTrans.thenPct = 0;
                 return true;
             }
-            // 反向／轉動作：由目前實際 pose 重新均速過渡，唔會跳。
+            // 反向／轉動作：由目前實際 pose 重新均速過渡，不會跳。
             stopIkTrans();
             retargeted = true;
         }
@@ -2548,15 +2548,15 @@ public final class GamepadCenter {
         boolean switched = ikActiveKind != null && !kind.equals(ikActiveKind);
 
         int[] actual = currentPose20();
-        // 由實際 pose 做過渡基準；過渡期間其他路郁過相關軸就中止。
+        // 由實際 pose 做過渡基準；過渡期間其他路動過相關軸就中止。
         ikLastPose = actual.clone();
         int[] hold = actual.clone();
 
         if (switched) {
             String oldKind = ikActiveKind;
             int[] returnPose = IkPose.computeSigned(oldKind, 0, IkPose.bootPose(), hold);
-            // 新動作唔控制嘅軸（例如蹲式→蹲下嘅 2/5）凍結喺切換一刻；
-            // 舊動作唔控制嘅軸亦保持實際值，交由新動作自己行。
+            // 新動作不控制的軸（例如蹲式→蹲下的 2/5）凍結在切換一刻；
+            // 舊動作不控制的軸亦保持實際值，交由新動作自己行。
             for (int i = 0; i < 20; i++) {
                 if (!IkPose.affects(kind, i) || !IkPose.affects(oldKind, i)) {
                     returnPose[i] = hold[i];
@@ -2570,7 +2570,7 @@ public final class GamepadCenter {
             Log.i(TAG, "IK trans " + oldKind + " -> " + kind + " " + target
                     + "% (return " + returnSteps + " steps)");
             if (IkTransition.maxPoseDelta(actual, returnPose) <= 0) {
-                // 已經喺舊動作 0%：直接開始新動作。
+                // 已經在舊動作 0%：直接開始新動作。
                 startIkPhase(kind, target, returnPose, hold);
             }
         } else {
@@ -2578,8 +2578,8 @@ public final class GamepadCenter {
             for (int i = 0; i < 20; i++) {
                 if (!IkPose.affects(kind, i)) toPose[i] = hold[i];
             }
-            // 同一個動作到頂／到底，而且實際 pose 已經等於目標：唔送，
-            // 等 repeat 自己停（同 servo jog 到限位）。
+            // 同一個動作到頂／到底，而且實際 pose 已經等於目標：不送，
+            // 等 repeat 自己停（與 servo jog 到限位）。
             if (poseWasCurrent && target == basePct
                     && IkTransition.maxPoseDelta(actual, toPose) <= 0) {
                 return false;
@@ -2588,7 +2588,7 @@ public final class GamepadCenter {
                     ? IkTransition.pctSteps(ikActivePct, target, IK_STEP_PCT)
                     : IkTransition.manualSteps(actual, toPose, kind, target, hold);
             ikActiveKind = kind;
-            // 保留起始百分比，令按住連走嘅重複 tick 計到同一個目標；
+            // 保留起始百分比，令按住連走的重複 tick 計到同一個目標；
             // 過渡完成才更新做 target。
             ikTrans = new IkTrans(actual, toPose, hold, kind, target, steps,
                     null, 0);
@@ -2596,7 +2596,7 @@ public final class GamepadCenter {
                     + "% steps=" + steps + (poseWasCurrent ? "" : " manual"));
         }
 
-        boolean sent = ikTransTick(); // 第一格即刻送
+        boolean sent = ikTransTick(); // 第一格立即送
         if (ikTrans != null) ensureIkTransFuture();
         return sent;
     }
@@ -2628,7 +2628,7 @@ public final class GamepadCenter {
             finishIkTrans(tr);
             return true;
         }
-        // 其他路（web servo／動作／手勢）郁過相關軸：即刻停，唔好搶。
+        // 其他路（web servo／動作／手勢）動過相關軸：立即停，不要搶。
         if (!ikPoseStillCurrentForTrans(tr)) {
             Log.i(TAG, "IK transition aborted: pose changed elsewhere");
             stopIkTrans();
@@ -2695,8 +2695,8 @@ public final class GamepadCenter {
     }
 
     /**
-     * 讀目前命令位姿 20 軸（未知嘅軸用開機企姿）。用嚟保留 IK 動作
-     * 唔控制嘅舵機，例如頭、手、肩 pitch、肘。
+     * 讀目前命令位姿 20 軸（未知的軸用開機站姿）。用來保留 IK 動作
+     * 不控制的舵機，例如頭、手、肩 pitch、肘。
      */
     private synchronized int[] currentPose20() {
         int[] cur = IkPose.bootPose();
@@ -2714,9 +2714,9 @@ public final class GamepadCenter {
     }
 
     /**
-     * 現時命令位姿嘅該 IK 動作相關軸係咪仍然等於上次送出嘅（未知即 false）。
-     * 只比該動作真正控制嘅軸：頭 19／20（右搖桿）同手／肘同 IK 百分比無關，
-     * 郁過唔應該 reset；蹲式／左右一字馬嘅 2/5 同腳 7-16 都會比。
+     * 現時命令位姿的該 IK 動作相關軸是否仍然等於上次送出的（未知即 false）。
+     * 只比該動作真正控制的軸：頭 19／20（右搖桿）與手／肘與 IK 百分比無關，
+     * 動過不應該 reset；蹲式／左右一字馬的 2/5 與腳 7-16 都會比。
      */
     private synchronized boolean ikPoseStillCurrentFor(String kind) {
         try {
@@ -2733,8 +2733,8 @@ public final class GamepadCenter {
     }
 
     /**
-     * 過渡期間檢查：phase 1 會郁舊動作＋新動作控制嘅軸（新動作唔控制嘅
-     * 軸會凍結），phase 2 只郁新動作控制嘅軸。其他路郁過呢啲軸即中止。
+     * 過渡期間檢查：phase 1 會動舊動作＋新動作控制的軸（新動作不控制的
+     * 軸會凍結），phase 2 只動新動作控制的軸。其他路動過這些軸即中止。
      */
     private synchronized boolean ikPoseStillCurrentForTrans(IkTrans tr) {
         try {
@@ -2759,11 +2759,11 @@ public final class GamepadCenter {
         ikLastPose = null;
     }
 
-    // -- HTTP API（管理 UI＋脚本直調經這裡；A 端物理鍵走上面 handleRobotKey）------
+    // -- HTTP API（管理 UI＋腳本直調經這裡；A 端物理鍵走上面 handleRobotKey）------
 
     public HttpServer.ApiResponse statusResponse() {
         StringBuilder sb = new StringBuilder("{\"ok\":true,");
-        // 藍牙現狀（同 bt/status 一套讀法，這裡內聯免多一次 HTTP）。
+        // 藍牙現狀（與 bt/status 一套讀法，這裡內聯免多一次 HTTP）。
         try {
             BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
             boolean avail = adapter != null;
@@ -2802,8 +2802,8 @@ public final class GamepadCenter {
                     dname = dev.getName() != null ? dev.getName() : "";
                 } catch (Throwable ignored) {
                 }
-                // 機身自帶唔上版：Virtual（框架虛擬鍵盤）、rk29-keypad（頭頂
-                // pad）、C-Media（機身 USB 聲卡自帶音量 HID）——用家只想睇自己
+                // 機身自帶不上版：Virtual（框架虛擬鍵盤）、rk29-keypad（頭頂
+                // pad）、C-Media（機身 USB 聲卡自帶音量 HID）——使用者只想看自己
                 // 接的手柄／鍵盤。
                 if ("Virtual".equals(dname) || dname.contains("rk29-keypad")
                         || dname.startsWith("C-Media")) {
@@ -2874,7 +2874,7 @@ public final class GamepadCenter {
             throw new IllegalArgumentException("missing required parameter: action");
         }
         key = key.trim();
-        // canonical：逐段 trim＋換行重接（前後空格／多餘空行唔存）。
+        // canonical：逐段 trim＋換行重接（前後空格／多餘空行不存）。
         action = joinMultiAction(splitMultiAction(action));
         if (!isKnownKey(side, key)) {
             String[] all = SIDE_KB.equals(side) ? KB_KEYS : PAD_KEYS;
@@ -2902,8 +2902,8 @@ public final class GamepadCenter {
         saveMapping(side, mapping);
         if (SIDE_PAD.equals(side)) {
             invalidatePadCache();
-            // 搖桿沿態一併清：新映射即時生效，唔使等舊回中先重觸發；
-            // 兼治併發流量頂住 wasActive 令沿永遠撞唔正。
+            // 搖桿沿態一併清：新映射即時生效，不必等舊回中先重觸發；
+            // 兼治併發流量頂住 wasActive 令沿永遠撞不正。
             synchronized (this) {
                 stickActive.clear();
             }
@@ -2911,20 +2911,20 @@ public final class GamepadCenter {
         return configGetResponse(query);
     }
 
-    // -- down/up 反轉閘（快 tap 撳一下變長撳專用）------------------------------
-    // 每個 HTTP request 行自己條 thread（newCachedThreadPool）：快 tap 嗰陣
-    // down（行 chest serial，慢）同 up（純 memory stop，快）可以重疊——up 先做完
-    // （無嘢停），down 做完先排 repeat → 之後再無事件，repeat 走足 40 格（~5 秒）。
-    // 解：每鍵記 down 開工同最近 up（單調 nanoTime，唔怕 wall clock 跳）；
-    // down 排完 repeat 即驗——處理期間有 up 到過即刻停返。
-    // tap-tap-hold 唔受影響（第二次 downStart 新過上次 up）；非 servo 掣無 repeat，
-    // 驗都唔使驗。物理直連鍵行 UI 單 thread，本身唔會重疊，唔使經呢度。
+    // -- down/up 反轉閘（快 tap 按一下變長按專用）------------------------------
+    // 每個 HTTP request 行自己條 thread（newCachedThreadPool）：快 tap 的時候
+    // down（行 chest serial，慢）與 up（純 memory stop，快）可以重疊——up 先做完
+    // （無東西停），down 做完才排 repeat → 之後再無事件，repeat 走足 40 格（~5 秒）。
+    // 解：每鍵記 down 開工與最近 up（單調 nanoTime，不怕 wall clock 跳）；
+    // down 排完 repeat 即驗——處理期間有 up 到過立即停回。
+    // tap-tap-hold 不受影響（第二次 downStart 新過上次 up）；非 servo 按鈕無 repeat，
+    // 驗都不必驗。物理直連鍵行 UI 單 thread，本身不會重疊，不必經這裡。
     private final Map<String, Long> keyDownStartNanos = new LinkedHashMap<>();
     private final Map<String, Long> keyLastUpNanos = new LinkedHashMap<>();
-    // 面板／相機頁每次 pointerdown 會帶一個遞增 seq；up 遲到／早到都靠 seq 對返
-    // 同一撳。HTTP 兩個 request 行唔同 thread，up 有機會先過 down（down 卡喺
-    // chest serial）——只靠時間閘會漏停，連走就會行到 100%。seq 係 exact match，
-    // 舊 up 唔會斬新撳。
+    // 面板／相機頁每次 pointerdown 會帶一個遞增 seq；up 遲到／早到都靠 seq 對回
+    // 同一按。HTTP 兩個 request 行不與 thread，up 有機會先過 down（down 卡在
+    // chest serial）——只靠時間閘會漏停，連走就會行到 100%。seq 是 exact match，
+    // 舊 up 不會斬新按。
     private final Map<String, Long> keyDownSeq = new LinkedHashMap<>();
     private final Map<String, Long> keyUpSeq = new LinkedHashMap<>();
 
@@ -2936,13 +2936,13 @@ public final class GamepadCenter {
         keyUpSeq.put(hk, seq);
     }
 
-    /** 同一個 seq 嘅 up 係咪已經到咗（可能早過 down）。 */
+    /** 同一個 seq 的 up 是否已經到了（可能早過 down）。 */
     private synchronized boolean keyUpSeqAlready(String hk, long seq) {
         Long up = keyUpSeq.get(hk);
         return up != null && up.longValue() == seq;
     }
 
-    /** 同一個 seq 嘅 down 係咪已經到咗。 */
+    /** 同一個 seq 的 down 是否已經到了。 */
     private synchronized boolean keySeqMatchesDown(String hk, long seq) {
         Long down = keyDownSeq.get(hk);
         return down != null && down.longValue() == seq;
@@ -2960,7 +2960,7 @@ public final class GamepadCenter {
         keyLastUpNanos.put(hk, System.nanoTime());
     }
 
-    /** 該 down 處理期間有無 up 到過（有即回 true，調用方即停啱啱排嘅 repeat）。 */
+    /** 該 down 處理期間有無 up 到過（有即回 true，調用方即停對對排的 repeat）。 */
     private synchronized boolean keyUpLandedDuring(String hk) {
         Long down = keyDownStartNanos.get(hk);
         Long up = keyLastUpNanos.get(hk);
@@ -2978,7 +2978,7 @@ public final class GamepadCenter {
                 + (extra == null ? "" : "," + extra) + "}";
     }
 
-    /** 該鍵而家有冇任何 repeat／hold 登記（walk／servo／IK）。 */
+    /** 該鍵現在有沒有任何 repeat／hold 登記（walk／servo／IK）。 */
     private synchronized boolean hasRepeatsFor(String side, String key) {
         String base = side + ":" + key;
         for (String tag : walkHolds.keySet()) {
@@ -2993,7 +2993,7 @@ public final class GamepadCenter {
         return false;
     }
 
-    /** gamepad/key：注入按鍵（side 唔帶就按 source 猜：keyboard→kb，其餘 pad）。 */
+    /** gamepad/key：注入按鍵（side 不帶就按 source 猜：keyboard→kb，其餘 pad）。 */
     public HttpServer.ApiResponse keyResponse(Map<String, String> query) {
         String key = ApiValidator.require(query, "key");
         key = key.trim();
@@ -3008,7 +3008,7 @@ public final class GamepadCenter {
         }
         side = normalizeSide(side);
         // 兼容 Android 數字鍵碼直送（部分自研前端會送 19/20/…）：先轉邏輯名。
-        // 唔係該邊已知邏輯鍵先轉——kb 本身有 "0"-"9" 數字鍵，而 Android 鍵碼 7-16 正正係
+        // 不是該邊已知邏輯鍵先轉——kb 本身有 "0"-"9" 數字鍵，而 Android 鍵碼 7-16 正正是
         // KEYCODE_0-9，無條件轉會令 key=7/8/9 變成 0/1/2（觸發錯鍵）。
         if (!isKnownKey(side, key) && key.matches("-?\\d+")) {
             try {
@@ -3023,7 +3023,7 @@ public final class GamepadCenter {
                     + java.util.Arrays.toString(all) + ", got: " + key);
         }
         boolean pressed = ApiValidator.optionalBoolean(query, "pressed", true);
-        // action=down/up 別名（同 pressed 二選一，action 優先）。
+        // action=down/up 別名（與 pressed 二選一，action 優先）。
         String act = query.get("action");
         if (act != null && !act.trim().isEmpty()) {
             String al = act.trim().toLowerCase(java.util.Locale.US);
@@ -3034,17 +3034,17 @@ public final class GamepadCenter {
         String mapped = mappedActionOf(side, key);
         boolean taken = false;
         String hk = side + ":" + key;
-        // 面板／相機頁帶 seq（每次 pointerdown 遞增）；舊前端／脚本冇 seq 就行
-        // 原本時間閘。seq 可以對返同一撳，唔怕 up／down 兩個 HTTP request 邊個先。
+        // 面板／相機頁帶 seq（每次 pointerdown 遞增）；舊前端／腳本沒有 seq 就行
+        // 原本時間閘。seq 可以對回同一按，不怕 up／down 兩個 HTTP request 哪個先。
         long seq = ApiValidator.optionalLong(query, "seq", -1L);
         boolean hasSeq = seq >= 0;
         // 放開：停連走＋不上動作（避免按住連發播兩次），但事件照記、前端燈照跟。
         if (pressed) {
-            // 同一個 seq 嘅第二個 down＝按住心跳（網頁長按行路每 3 秒補一次）
-            // 或重複 down，不是新撳：只續 hold，唔重播動作／唔重新起步。
+            // 同一個 seq 的第二個 down＝按住心跳（網頁長按行路每 3 秒補一次）
+            // 或重複 down，不是新按：只續 hold，不重播動作／不重新起步。
             if (hasSeq && keySeqMatchesDown(hk, seq)) {
                 if (keyUpSeqAlready(hk, seq)) {
-                    // up 已到（心跳遲到）：乜都唔做，避免放手後又行。
+                    // up 已到（心跳遲到）：什麼都不做，避免放手後又行。
                     return HttpServer.ApiResponse.ok(
                             keyOkJson(side, key, true, mapped, false, "\"repeat\":true,\"stale\":true"));
                 }
@@ -3058,8 +3058,8 @@ public final class GamepadCenter {
             if (hasSeq) noteKeyDownSeq(hk, seq);
             taken = executeAction(side, key, mapped);
             if (taken) {
-                // 同一個 seq 嘅 up 已經到咗（up 先過 down）：只做第一格，
-                // 唔好排連走，否則之後冇 up 停就會行到 100%。
+                // 同一個 seq 的 up 已經到了（up 先過 down）：只做第一格，
+                // 不要排連走，否則之後沒有 up 停就會行到 100%。
                 boolean upAlready = hasSeq && keyUpSeqAlready(hk, seq);
                 if (hasSeq && upAlready) {
                     Log.i(TAG, "key " + hk + " " + source + " down seq=" + seq + " "
@@ -3079,7 +3079,7 @@ public final class GamepadCenter {
             noteKeyUp(hk);
             if (hasSeq) {
                 noteKeyUpSeq(hk, seq);
-                // 只停同一個 seq 嘅連走；舊 up 遲到唔好斬新撳。
+                // 只停同一個 seq 的連走；舊 up 遲到不要斬新按。
                 taken = keySeqMatchesDown(hk, seq) ? stopRepeats(side, key) : false;
             } else {
                 taken = stopRepeats(side, key);
@@ -3112,29 +3112,29 @@ public final class GamepadCenter {
         return HttpServer.ApiResponse.ok("{\"ok\":true,\"moved\":" + moved + "}");
     }
 
-    /** 搖桿方向映射觸發閾值（死區 0.15 以上、過半先當撳落去，免誤觸）。 */
+    /** 搖桿方向映射觸發閾值（死區 0.15 以上、過半先當按落去，免誤觸）。 */
     private static final float STICK_MAP_THRESHOLD = 0.5f;
 
-    /** 搖桿方向沿態（dirKey→撳緊；回中即刪，下次再出先重發）。 */
+    /** 搖桿方向沿態（dirKey→正在按；回中即刪，下次再出先重發）。 */
     private final Map<String, Boolean> stickActive = new LinkedHashMap<>();
 
-    // -- 搖桿回中（郁過嘅舵機返動作尾位）----------------------------------------
-    // 回中位＝最後播完嘅動作尾姿（poseBoxed merge；未知軸唔郁，唔係一律 120）。
-    // 世代閘：回中任務排嗰陣記 gen，之後郁過（新沿／legacy 郁）即舊任務作廢。
+    // -- 搖桿回中（動過的舵機回動作尾位）----------------------------------------
+    // 回中位＝最後播完的動作尾姿（poseBoxed merge；未知軸不動，不是一律 120）。
+    // 世代閘：回中任務排的時候記 gen，之後動過（新沿／legacy 動）即舊任務作廢。
     private final Integer[] refPose = new Integer[22];
     private volatile boolean refPrevPlaying = false;
     private final java.util.Set<Integer> legacyTouched = new java.util.LinkedHashSet<>();
     private long axisGen = 0;
-    // 各軸今次最大偏轉（回中速度跟佢：慢去慢返快去快返；返完清）。
+    // 各軸今次最大偏轉（回中速度跟它：慢去慢回快去快回；回完清）。
     private final java.util.Map<String, Float> axisLastDefl = new java.util.LinkedHashMap<>();
 
-    /** pad 映射短緩存（axis 高頻，唔每幀 parse；config/set 即失效）。 */
+    /** pad 映射短緩存（axis 高頻，不每幀 parse；config/set 即失效）。 */
     private Map<String, String> cachedPadMap;
     private long cachedPadMapAt = 0;
 
     private synchronized Map<String, String> padMappingCached() {
         // 單調鐘：部機 wall clock 會跳（NTP／RTC），currentTimeMillis 量間隔
-        // 會死（跳返轉頭即永遠早退，見 axis throttle 誤殺回值）。
+        // 會死（跳回轉頭即永遠早退，見 axis throttle 誤殺回值）。
         long now = android.os.SystemClock.elapsedRealtime();
         if (cachedPadMap == null || now - cachedPadMapAt > 1000) {
             cachedPadMap = loadMapping(SIDE_PAD);
@@ -3154,7 +3154,7 @@ public final class GamepadCenter {
     }
 
     // -- 動作尾位＋回中 helpers ------------------------------------------------
-    /** 動作尾位常駐輕輪詢（250ms 睇 isPlaying 真→假；播完 400ms 後收尾）。 */
+    /** 動作尾位常駐輕輪詢（250ms 看 isPlaying 真→假；播完 400ms 後收尾）。 */
     private void startRefPosePoll() {
         try {
             servoRepeatPool.scheduleAtFixedRate(new Runnable() {
@@ -3187,7 +3187,7 @@ public final class GamepadCenter {
         }
     }
 
-    /** 動作尾姿收尾（播緊即重武裝等下次；只 merge 已知軸）。 */
+    /** 動作尾姿收尾（正在播即重武裝等下次；只 merge 已知軸）。 */
     private void snapshotRefPose() {
         try {
             if (actionDirect != null) {
@@ -3213,7 +3213,7 @@ public final class GamepadCenter {
         }
     }
 
-    /** 手柄播／停動作起手即武裝（短動作唔夠一次 poll 都捉到）。 */
+    /** 手柄播／停動作起手即武裝（短動作不夠一次 poll 都捉到）。 */
     public void noteActionStarted() {
         refPrevPlaying = true;
     }
@@ -3248,8 +3248,8 @@ public final class GamepadCenter {
         }
     }
 
-    /** 某軸回中：該軸配咗嘅 servo 掣返動作尾位（世代閘＋pool 非同步，唔塞掣事件）。
-     *  legacy 19/20 唔經呢度（行下面全中分支，免打孖送）。
+    /** 某軸回中：該軸配了的 servo 按鈕回動作尾位（世代閘＋pool 非同步，不塞按鈕事件）。
+     *  legacy 19/20 不經這裡（行下面全中分支，免打雙送）。
      *  一鍵多功能：該向有多個 servo 段即全部回中。 */
     private void maybeRecenterAxis(String dirKey, Map<String, String> padMap) {
         String axis = axisOfDir(dirKey);
@@ -3293,8 +3293,8 @@ public final class GamepadCenter {
         }
     }
 
-    /** 單軸返尾位（未知即唔郁；clamp；19/20 順手更 axisPose）。
-     *  時間按去程速度折返（step/120ms）：慢去慢返，快去快返。 */
+    /** 單軸回尾位（未知即不動；clamp；19/20 順手更 axisPose）。
+     *  時間按去程速度折回（step/120ms）：慢去慢回，快去快回。 */
     private void recenterServo(int id, int step) {
         if (id < ApiValidator.SERVO_ID_MIN || id > ApiValidator.SERVO_ID_MAX) return;
         Integer target;
@@ -3326,7 +3326,7 @@ public final class GamepadCenter {
         }
     }
 
-    /** 軸偏轉 max 追蹤（郁緊先記；回零唔洗，recenter 嗰陣 consume）。 */
+    /** 軸偏轉 max 追蹤（正在動時才記；回零不洗，recenter 的時候 consume）。 */
     private void updateAxisDefl(String axis, float v) {
         float m = Math.min(1f, Math.abs(v));
         if (m < AXIS_DEADZONE) return;
@@ -3335,8 +3335,8 @@ public final class GamepadCenter {
     }
 
     /**
-     * 單柄向沿處理：出沿（未撳→撳過半）即行映射（servo 值撳住連走），
-     * 回中即停＋記放開事件。回 true＝呢下有嘢做咗（taken）。
+     * 單柄向沿處理：出沿（未按→按過半）即行映射（servo 值按住連走），
+     * 回中即停＋記放開事件。回 true＝這下有東西做了（taken）。
      */
     private boolean handleStickDir(String dirKey, boolean active,
             Map<String, String> padMap, String source, float defl) {
@@ -3358,7 +3358,7 @@ public final class GamepadCenter {
             return taken;
         }
         if (active && wasActive) {
-            // 撳住唔放偏轉變：連走步長即時跟手指（半推即慢，見 repeat tick）。
+            // 按住不放偏轉變：連走步長即時跟手指（半推即慢，見 repeat tick）。
             updateRepeatDefl(SIDE_PAD, dirKey, defl);
             return false;
         }
@@ -3377,10 +3377,10 @@ public final class GamepadCenter {
 
     /**
      * 搖桿落盤（pad 邊；左右柄八向皆可映射）。
-     * - 配咗的方向：出沿行映射（servo 值連走，回中停）；未配：右桿行返轉頭
-     *   legacy（rx→20 yaw，ry→19 pitch），左桿唔郁。
-     * - 成組四向全 none 即同以前一模一樣（legacy 全開）。
-     * 節流內唔出聲唔驅動（沿觸發照即時推 key 事件）。回 true＝有驅動（legacy／映射任一）。
+     * - 配了的方向：出沿行映射（servo 值連走，回中停）；未配：右桿行回轉頭
+     *   legacy（rx→20 yaw，ry→19 pitch），左桿不動。
+     * - 成組四向全 none 即與以前一模一樣（legacy 全開）。
+     * 節流內不出聲不驅動（沿觸發照即時推 key 事件）。回 true＝有驅動（legacy／映射任一）。
      */
     private synchronized boolean applyAxis(float lx, float ly, float rx, float ry, String source) {
         long now = android.os.SystemClock.elapsedRealtime();
@@ -3398,7 +3398,7 @@ public final class GamepadCenter {
         fired |= handleStickDir("rx_pos", rx > STICK_MAP_THRESHOLD, padMap, source, Math.min(1f, Math.abs(rx)));
         fired |= handleStickDir("ry_neg", ry < -STICK_MAP_THRESHOLD, padMap, source, Math.min(1f, Math.abs(ry)));
         fired |= handleStickDir("ry_pos", ry > STICK_MAP_THRESHOLD, padMap, source, Math.min(1f, Math.abs(ry)));
-        // legacy 轉頭：該軸兩向都未配先行（配咗就讓路，等連走／映射做）。
+        // legacy 轉頭：該軸兩向都未配先行（配了就讓路，等連走／映射做）。
         float useRx = rx;
         float useRy = ry;
         if (isMappedDir(padMap, "rx_neg") || isMappedDir(padMap, "rx_pos")) useRx = 0f;
@@ -3410,7 +3410,7 @@ public final class GamepadCenter {
             if (dzRy != 0f) legacyTouched.add(19);
             axisGen++;
         }
-        // legacy 回中：全中＋無沿郁緊＋郁過→返尾位（唔經下面節流，
+        // legacy 回中：全中＋無沿正在動＋動過→回尾位（不經下面節流，
         // release 零位撞節流會 return false 跳過）。
         if (Math.abs(rx) < AXIS_DEADZONE && Math.abs(ry) < AXIS_DEADZONE
                 && stickActive.isEmpty() && !legacyTouched.isEmpty()) {
@@ -3431,7 +3431,7 @@ public final class GamepadCenter {
         }
         if (now - lastAxisMs < AXIS_MIN_INTERVAL_MS) return false;
         lastAxisMs = now;
-        // 沿事件上面已即時推；呢度節流後先推連續量（免高頻 Motion／脚本洗 WS＋Event Log）。
+        // 沿事件上面已即時推；這裡節流後才推連續量（免高頻 Motion／腳本洗 WS＋Event Log）。
         try {
             EventBus.get().publish("gamepad_axis", "{\"lx\":" + lx + ",\"ly\":" + ly
                     + ",\"rx\":" + rx + ",\"ry\":" + ry
@@ -3480,7 +3480,7 @@ public final class GamepadCenter {
     }
 
     // -- BT 掃描／配對（A 端直連 HID 在 HTML 配對用；API 22 classic 足夠，
-    // 使唔到 BLE location 嗰套——嗰個係 API 23+ 先要，呢部 5.1 無此要求）----
+    // 使不到 BLE location 那套——那個是 API 23+ 先要，這部 5.1 無此要求）----
 
     /** 掃到的周邊（address→快照，掃一次清一次；bonded 另經 adapter 讀現狀）。 */
     private final Map<String, String> foundBtName = new LinkedHashMap<>();
@@ -3488,12 +3488,12 @@ public final class GamepadCenter {
     private final Map<String, String> foundBtKind = new LinkedHashMap<>();
 
     /**
-     * HID 判別（掃描列表只留鍵盤／手柄；鼠標一律唔出，電腦／手錶之類唔上版）。
+     * HID 判別（掃描列表只留鍵盤／手柄；鼠標一律不出，電腦／手錶之類不上版）。
      * 主判 BluetoothClass：major 必須 PERIPHERAL(0x500)，minor 認 keyboard
      * (0x40，連鍵鼠一體都當鍵盤留)／joystick+gamepad(0x0C) 位；純 pointing
      * (0x80 無 0x40) 即掉；class 報 0／錯的後備名猜（keyboard/gamepad/joy/
      * pad/controller，避開 DESKTOP、ThinkPad 之類誤中；mouse/trackpad 名
-     * 唔收）。回 null＝唔顯示。
+     * 不收）。回 null＝不顯示。
      */
     private static String hidKind(android.bluetooth.BluetoothDevice dev) {
         String name = "";
@@ -3608,7 +3608,7 @@ public final class GamepadCenter {
                         BluetoothDevice dev =
                                 intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                         if (dev == null || dev.getAddress() == null) return;
-                        // 非 HID（電腦／手錶……）唔入列表。
+                        // 非 HID（電腦／手錶……）不入列表。
                         String kind = hidKind(dev);
                         if (kind == null) return;
                         String addr = dev.getAddress();
@@ -3682,7 +3682,7 @@ public final class GamepadCenter {
         return true;
     }
 
-    /** gamepad/scan：開掃（冪等，掃緊即只回現狀）＋回已掃到＋已綁定兩張表。 */
+    /** gamepad/scan：開掃（冪等，正在掃即只回現狀）＋回已掃到＋已綁定兩張表。 */
     public HttpServer.ApiResponse scanResponse() {
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
         if (adapter == null) return HttpServer.ApiResponse.error("no bluetooth adapter");
@@ -3756,10 +3756,10 @@ public final class GamepadCenter {
         return HttpServer.ApiResponse.ok(sb.toString());
     }
 
-    /** HID 重連用 proxy 緩存（connect 完唔關，留住等系統自己掉線重連都仲識路）。 */
+    /** HID 重連用 proxy 緩存（connect 完不關，留住等系統自己掉線重連都還識路）。 */
     private volatile Object hidHostProxy;
 
-    /** 閂多餘 HID proxy（併發 connect 輸嗰個用；shutdown 嗰套保留原樣）。 */
+    /** 關多餘 HID proxy（併發 connect 輸那個用；shutdown 那套保留原樣）。 */
     private static void closeHidHostProxy(Object proxy) {
         if (!(proxy instanceof android.bluetooth.BluetoothProfile)) return;
         try {
@@ -3772,11 +3772,11 @@ public final class GamepadCenter {
     }
 
     /**
-     * gamepad/connect：對已綁定設備發起 HID 連接（bonded 但 input 列表無佢嗰陣用）。
-     * HID_HOST 係 hidden API（API 22 無公開），經 reflection 行：
-     * getProfileProxy(HID_HOST=4) → proxy.connect(device)。拿唔到／行唔到即回
-     * 明確錯誤（叫用家鍵盤端重按連接鍵或開關一次電源），唔靜默吞。
-     * HTTP worker 線程內同步等 proxy 回調（最多 5 秒），唔阻塞主線程。
+     * gamepad/connect：對已綁定設備發起 HID 連接（bonded 但 input 列表無它的時候用）。
+     * HID_HOST 是 hidden API（API 22 無公開），經 reflection 行：
+     * getProfileProxy(HID_HOST=4) → proxy.connect(device)。拿不到／行不到即回
+     * 明確錯誤（叫使用者鍵盤端重按連接鍵或開關一次電源），不靜默吞。
+     * HTTP worker 線程內同步等 proxy 回調（最多 5 秒），不阻塞主線程。
      */
     public HttpServer.ApiResponse connectResponse(Map<String, String> query) {
         String address = ApiValidator.require(query, "address").trim();
@@ -3805,7 +3805,7 @@ public final class GamepadCenter {
         if (bs != android.bluetooth.BluetoothDevice.BOND_BONDED) {
             return HttpServer.ApiResponse.error("not bonded, pair first (gamepad/pair?address=" + address + ")");
         }
-        // 掃緊會拖住 HID 連接，先停掃。
+        // 正在掃會拖住 HID 連接，先停掃。
         try {
             if (adapter.isDiscovering()) adapter.cancelDiscovery();
         } catch (Throwable ignored) {
@@ -3813,7 +3813,7 @@ public final class GamepadCenter {
         Object proxy = hidHostProxy;
         if (proxy == null) {
             synchronized (this) {
-                // 雙重檢查：排緊隊嗰陣有人拿完即用佢個，唔各自拿（leak listener）。
+                // 雙重檢查：正在排隊的時候有人拿完即用它個，不各自拿（leak listener）。
                 proxy = hidHostProxy;
             }
         }
@@ -3849,7 +3849,7 @@ public final class GamepadCenter {
             proxy = holder[0];
             if (proxy == null) return HttpServer.ApiResponse.error("hid profile unavailable");
             synchronized (this) {
-                // CAS 認領：等緊嗰陣有人拿完即用佢個，自己呢個即閂（唔 leak）。
+                // CAS 認領：正在等的時候有人拿完即用它個，自己這個即關（不 leak）。
                 if (hidHostProxy != null) {
                     closeHidHostProxy(proxy);
                     proxy = hidHostProxy;
@@ -3865,7 +3865,7 @@ public final class GamepadCenter {
             Object r = m.invoke(proxy, dev);
             started = r instanceof Boolean && (Boolean) r;
         } catch (Throwable t) {
-            // proxy 可能已死（藍牙開關過）：掟咗緩存，下次重拿，唔使等 shutdown 先復原；
+            // proxy 可能已死（藍牙開關過）：掟了緩存，下次重拿，不必等 shutdown 先復原；
             // 同時要 closeProfileProxy，否則 profile service 連線一直留住（每次失敗洩漏一條）。
             boolean wasCached = false;
             synchronized (this) {
@@ -3885,8 +3885,8 @@ public final class GamepadCenter {
     }
 
     /**
-     * gamepad/unpair：解除綁定（連緊 HID 先斷線再 removeBond，hidden reflection）。
-     * 未綁定即直接回 bonded:false；行唔到反射即回明確錯誤。
+     * gamepad/unpair：解除綁定（正在連 HID 先斷線再 removeBond，hidden reflection）。
+     * 未綁定即直接回 bonded:false；行不到反射即回明確錯誤。
      */
     public HttpServer.ApiResponse unpairResponse(Map<String, String> query) {
         String address = ApiValidator.require(query, "address").trim();
@@ -3917,8 +3917,8 @@ public final class GamepadCenter {
                     + MainActivity.jsonSafe(dev.getAddress()) + "\"}");
         }
         boolean removed;
-        // 連緊 HID 嗰陣 removeBond 好多時回 false：先經緩存 proxy 斷 HID
-        //（best-effort，冇 proxy 就跳過），等半秒畀斷線落地先解綁。
+        // 正在連 HID 的時候 removeBond 很多時回 false：先經緩存 proxy 斷 HID
+        //（best-effort，沒有 proxy 就跳過），等半秒給斷線落地先解綁。
         try {
             Object proxy = hidHostProxy;
             if (proxy != null) {
@@ -3972,12 +3972,12 @@ public final class GamepadCenter {
                     + MainActivity.jsonSafe(dev.getAddress()) + "\"}");
         }
         if (bs == BluetoothDevice.BOND_BONDING) {
-            // 配對進行中：唔重打 createBond（會回 false 嚇親人），等 bond 事件／重掃確認。
+            // 配對進行中：不重打 createBond（會回 false 嚇親人），等 bond 事件／重掃確認。
             return HttpServer.ApiResponse.ok("{\"ok\":true,\"bonded\":false,\"address\":\""
                     + MainActivity.jsonSafe(dev.getAddress()) + "\"}");
         }
         ensureBtReceiver();
-        // 配對期間停掃（classic 共用同一副天線，掃緊會拖慢／打斷 bonding）。
+        // 配對期間停掃（classic 共用同一副天線，正在掃會拖慢／打斷 bonding）。
         try {
             if (adapter.isDiscovering()) adapter.cancelDiscovery();
         } catch (Throwable ignored) {

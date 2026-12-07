@@ -7,13 +7,13 @@ import android.content.Context;
  * (英文版)／SemanticMatcherEs (西班牙文版)／SemanticMatcherFr (法文版)／
  * SemanticMatcherJa (日文版) 同一套語意配對機制, 專門處理德文。
  *
- * 資料來源: assets/semantic/semantic_de.json (v2 grouped 格式, 同其他語言同一個
- * schema - 見 SemanticMatcherBase.load())。86 ACTION (id/op/slot/actionId 全同
+ * 資料來源: assets/semantic/semantic_de.json (v2 grouped 格式, 與其他語言同一個
+ * schema - 見 SemanticMatcherBase.load())。86 ACTION (id/op/slot/actionId 全與
  * 英文版；每組地道德文 5 問法＋5 答案) ＋200 日常 CHAT (de.daily.001-200，
- * 每組 5 問法＋5 答案：001-040 問候天氣、041-080 飲食、081-120 家庭家居寵物、
+ * 每組 5 問法＋5 答案：001-040 問候天氣、041-080 飲吃、081-120 家庭家居寵物、
  * 121-160 工作學習健康、161-200 休閒旅行日常；動作全 __RANDOM__)。
- * de800（電影／名言／歌詞／潮語各 200）啱意境的已按意配入日常組答案
- * （每組最多加 3 句）；39 句粗口／暴力／陰暗／非德文剔除唔用；
+ * de800（電影／名言／歌詞／潮語各 200）合意境的已按意配入日常組答案
+ * （每組最多加 3 句）；39 句粗口／暴力／陰暗／非德文剔除不用；
  * 剩低 496 句全入下面 fallback，動作全 __RANDOM__（60 池）。
  *
  * 這個 class 只負責「文字 -> 配對結果」, 不負責執行 TTS/動作 - 跟著這個 project
@@ -33,7 +33,7 @@ public class SemanticMatcherDe extends SemanticMatcherBase {
     private static final String TAG = "SemanticMatcherDe";
     private static final String ASSET_PATH = "semantic/semantic_de.json";
 
-    /** 骨架：fallback 空池（內容後加；base.fallback() 空池回 null，唔 crash）。 */
+    /** 骨架：fallback 空池（內容後加；base.fallback() 空池回 null，不 crash）。 */
     private static final String[] FALLBACK_QUESTIONS = {
             "Das Leben ist wie eine Schachtel Pralinen, man weiß nie, was man kriegt.",
             "Möge die Macht mit dir sein.",
@@ -537,8 +537,8 @@ public class SemanticMatcherDe extends SemanticMatcherBase {
         super(context, TAG, ASSET_PATH, FALLBACK_QUESTIONS, randomActions());
     }
 
-    /** fallback 動作全部 __RANDOM__：幾多答句就幾多個位，SemanticCenter
-     *  見到呢個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
+    /** fallback 動作全部 __RANDOM__：多少答句就多少個位，SemanticCenter
+     *  見到這個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
     private static String[] randomActions() {
         String[] a = new String[FALLBACK_QUESTIONS.length];
         for (int i = 0; i < a.length; i++) {

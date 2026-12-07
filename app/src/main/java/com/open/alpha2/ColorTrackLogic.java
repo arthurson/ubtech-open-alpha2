@@ -1,17 +1,17 @@
 package com.open.alpha2;
 
 /**
- * 顏色追蹤純算法（零依賴：只用 java.*，唔掂 android.*／項目類）。
+ * 顏色追蹤純算法（零依賴：只用 java.*，不碰 android.*／項目類）。
  *
- * 點解獨立一檔：{@link ColorTrackCenter} 拖住 CameraController／UbxApi
+ * 為何獨立一檔：{@link ColorTrackCenter} 拖住 CameraController／UbxApi
  *（後者再拖 com.ubtechinc 外部 AAR），`scripts/test-apivalidator.py`
- * 純 javac runner 編唔到咁重嘅 closure；呢檔只用 java.*，ColorTrackTest
- * 直接測，中間唔經任何 stub。Center 側直接調用，唔包多層 wrapper。
+ * 純 javac runner 編不到這麼重的 closure；這檔只用 java.*，ColorTrackTest
+ * 直接測，中間不經任何 stub。Center 側直接調用，不包多層 wrapper。
  */
 public final class ColorTrackLogic {
     private ColorTrackLogic() {}
 
-    /** hue（0-360）；灰階（delta=0）報 0。rgbToHsv 同 matchMask 共用，確保兩條路逐像素一致。 */
+    /** hue（0-360）；灰階（delta=0）報 0。rgbToHsv 與 matchMask 共用，確保兩條路逐像素一致。 */
     private static float hueOf(float rf, float gf, float bf, float max, float delta) {
         float h = 0f;
         if (delta > 0f) {
@@ -52,8 +52,8 @@ public final class ColorTrackLogic {
     }
 
     /**
-     * 逐像素 HSV 閾值（零分配版）：px 係 ARGB int[]（只用 RGB），結果寫入 mask[0..n)，回命中數。
-     * 同 {@link #rgbToHsv}＋{@link #matchHsv} 逐像素一致（單測以隨機像素對照）；
+     * 逐像素 HSV 閾值（零分配版）：px 是 ARGB int[]（只用 RGB），結果寫入 mask[0..n)，回命中數。
+     * 與 {@link #rgbToHsv}＋{@link #matchHsv} 逐像素一致（單測以隨機像素對照）；
      * 取代 Center 之前每像素 new float[3]（160x90 即每幀 14400 次分配）。
      */
     public static int matchMask(int[] px, int n, boolean[] mask,
@@ -81,7 +81,7 @@ public final class ColorTrackLogic {
         public int count;
         public long sumX;
         public long sumY;
-        /** inclusive bbox。 */
+        /** 含邊界的 bbox。 */
         public int x0;
         public int y0;
         public int x1;
@@ -102,18 +102,18 @@ public final class ColorTrackLogic {
     }
 
     /**
-     * 回最大 blob；全部細過 minPixels 即回 null（當掃唔到）。
-     * mask 唔會被改寫（visited 另開，caller 個 mask 可重用）。
+     * 回最大 blob；全部細過 minPixels 即回 null（當掃不到）。
+     * mask 不會被改寫（visited 另開，caller 個 mask 可重用）。
      */
     public static Blob largestBlob(boolean[] mask, int w, int h, int minPixels) {
         return pickBlob(mask, w, h, minPixels, new Scratch(), 0f, 0f, false);
     }
 
     /**
-     * 揀 blob（有連續性）：最大者 best；若 hasPrev 而場內有第二件夠大（count>=best 一半）
-     * 嘅 blob 質心更近上一幀質心（prevFx／prevFy，歸一化 0-1），揀較近者——
-     * 兩件同色物件大細相若時唔會逐幀左右跳。唔夠大嘅細 blob 一律唔搶（免被雜點牽走）。
-     * sc 可重用（detect 線程每幀傳同一個），mask 唔會被改寫。
+     * 選 blob（有連續性）：最大者 best；若 hasPrev 而場內有第二件夠大（count>=best 一半）
+     * 的 blob 質心更近上一幀質心（prevFx／prevFy，歸一化 0-1），選較近者——
+     * 兩件與色物件大小相若時不會逐幀左右跳。不夠大的細 blob 一律不搶（免被雜點牽走）。
+     * sc 可重用（detect 線程每幀傳同一個），mask 不會被改寫。
      */
     public static Blob pickBlob(boolean[] mask, int w, int h, int minPixels, Scratch sc,
             float prevFx, float prevFy, boolean hasPrev) {
@@ -149,7 +149,7 @@ public final class ColorTrackLogic {
                 if (cx > x1) x1 = cx;
                 if (cy < y0) y0 = cy;
                 if (cy > y1) y1 = cy;
-                // 4-鄰接（對角唔連：斜掂一點嘅兩舊色唔當同一舊，少啲誤合併）。
+                // 4-鄰接（對角不連：斜碰一點的兩舊色不當同一舊，少些誤合併）。
                 if (cx > 0) {
                     int n = cur - 1;
                     if (mask[n] && !visited[n]) { visited[n] = true; stack[sp++] = n; }
@@ -187,7 +187,7 @@ public final class ColorTrackLogic {
         Blob pick = best;
         float bestD = dist2(best, w, h, prevFx, prevFy);
         for (Blob b : kept) {
-            if (b.count * 2 < best.count) continue; // 細過最大者一半：唔搶
+            if (b.count * 2 < best.count) continue; // 細過最大者一半：不搶
             float d = dist2(b, w, h, prevFx, prevFy);
             if (d < bestD) {
                 pick = b;
@@ -206,10 +206,10 @@ public final class ColorTrackLogic {
     }
 
     /**
-     * 頭 yaw 偏離 home 嘅量，折算成同 dx 同尺度（1＝半個鏡頭視角）。
+     * 頭 yaw 偏離 home 的量，折算成與 dx 與尺度（1＝半個鏡頭視角）。
      * halfFovDeg＝鏡頭水平半視角（度），並假設 1 舵機單位≈1°；pan 增＝向右＝dx 正
-     *（同 Center 追頭「dx>0 → pan 增」一致）。身體方位＝dx＋headOffset：頭追色後色已被拉返
-     * 畫面中間（dx≈0），淨睇 dx 永遠唔知身體要轉。
+     *（與 Center 追頭「dx>0 → pan 增」一致）。身體方位＝dx＋headOffset：頭追色後色已被拉回
+     * 畫面中間（dx≈0），只看 dx 永遠不知身體要轉。
      */
     public static float headOffset(float pan, int panHome, float halfFovDeg) {
         if (halfFovDeg <= 0f) return 0f;
@@ -218,8 +218,8 @@ public final class ColorTrackLogic {
 
     /**
      * 行路跟決策（純函數，可單測）：回 "left"／"right"／"forward"／"none"。
-     * 偏得多先轉向（對正先好行，唔係越行越偏），置中但細（遠）就行前一步，
-     * 夠大（近）就企定（淨個頭繼續瞄）。
+     * 偏得多先轉向（對正先好行，不是越行越偏），置中但細（遠）就行前一步，
+     * 夠大（近）就站定（只個頭繼續瞄）。
      */
     public static String walkDecision(float dx, float coverage, float turnDb, float closeCoverage) {
         if (Math.abs(dx) > turnDb) return dx < 0 ? "left" : "right";

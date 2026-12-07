@@ -20,14 +20,14 @@ public final class RandomMovePolicyTest {
     }
 
     public static void main(String[] args) {
-        // CHAT：開＝照做（唔抑制），關＝抑制
+        // CHAT：開＝照做（不抑制），關＝抑制
         eq(false, RandomMovePolicy.suppress("CHAT", true), "chat.on");
         eq(true, RandomMovePolicy.suppress("CHAT", false), "chat.off");
-        // 非 CHAT：不論開關都唔抑制（用戶明講要做）
+        // 非 CHAT：不論開關都不抑制（用戶明講要做）
         eq(false, RandomMovePolicy.suppress("ACTION", true), "action.on");
         eq(false, RandomMovePolicy.suppress("ACTION", false), "action.off");
         eq(false, RandomMovePolicy.suppress("FUNCTION", false), "function.off");
-        // 邊界：null／空／大小寫唔同都唔當 CHAT
+        // 邊界：null／空／大小寫不同都不當 CHAT
         eq(false, RandomMovePolicy.suppress(null, false), "null.off");
         eq(false, RandomMovePolicy.suppress("", false), "empty.off");
         eq(false, RandomMovePolicy.suppress("chat", false), "lowercase.off");

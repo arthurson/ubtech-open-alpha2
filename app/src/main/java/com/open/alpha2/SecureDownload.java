@@ -8,11 +8,11 @@ import java.util.Locale;
 import javax.net.ssl.SSLSocketFactory;
 
 /**
- * 固定來源下載嘅連線 helper：嚴格 TLS（BundledCaSsl）＋「手動」跟 redirect，
+ * 固定來源下載的連線 helper：嚴格 TLS（BundledCaSsl）＋「手動」跟 redirect，
  * 每一跳都重新檢查 scheme／port／host 白名單。
  *
- * <p>取代之前各下載器自己寫嘅 trust-all＋{@code setInstanceFollowRedirects(true)}（HttpURLConnection
- * 自動跟隨任何 https 跳轉，亦冇 host 限制）；亦唔再有 {@code catch (Throwable ignore)} 吞 TLS 設定錯誤——
+ * <p>取代之前各下載器自己寫的 trust-all＋{@code setInstanceFollowRedirects(true)}（HttpURLConnection
+ * 自動跟隨任何 https 跳轉，亦沒有 host 限制）；亦不再有 {@code catch (Throwable ignore)} 吞 TLS 設定錯誤——
  * 設定失敗就直接拋 IOException，下載失敗。純 java.*，可 JVM 單元測試（TlsPolicyTest）。</p>
  */
 final class SecureDownload {
@@ -27,7 +27,7 @@ final class SecureDownload {
     private SecureDownload() {
     }
 
-    /** 回傳已經收到 response header 嘅連線（未讀 body）；呼叫方照舊檢查 getResponseCode()。 */
+    /** 回傳已經收到 response header 的連線（未讀 body）；呼叫方照舊檢查 getResponseCode()。 */
     static HttpURLConnection open(String url, String[] allowedHosts, int connectMs, int readMs,
             String userAgent) throws IOException {
         return open(url, allowedHosts, connectMs, readMs, userAgent, null);
@@ -39,7 +39,7 @@ final class SecureDownload {
         return open(url, allowedHosts, connectMs, readMs, userAgent, factory, HTTPS_PORT);
     }
 
-    /** @param port 允許嘅 port（正式固定 443；測試用本地伺服器先會改）。 */
+    /** @param port 允許的 port（正式固定 443；測試用本地伺服器才會改）。 */
     static HttpURLConnection open(String url, String[] allowedHosts, int connectMs, int readMs,
             String userAgent, SSLSocketFactory factory, int port) throws IOException {
         URL cur = new URL(url);
@@ -70,7 +70,7 @@ final class SecureDownload {
         }
     }
 
-    /** 必須 https、port 443（或預設）、冇 userinfo、host 等於白名單項或係其子網域。 */
+    /** 必須 https、port 443（或預設）、沒有 userinfo、host 等於白名單項或是其子網域。 */
     static void checkAllowed(URL u, String[] allowedHosts) throws IOException {
         checkAllowed(u, allowedHosts, HTTPS_PORT);
     }

@@ -318,7 +318,7 @@ mappings:
     exclude: [panel_token]
 
   # -- YouTube Music (免登入 InnerTube)：邏輯全部委托 YouTubeMusicController mcp*()，
-  # 同面板 HTTP endpoint 共用同一批 *Response（校驗／superseded／已下載優先播本機檔）。
+  # 與面板 HTTP endpoint 共用同一批 *Response（校驗／superseded／已下載優先播本機檔）。
   - mcp: self.media.search_youtube_music
     openapi: /api/audio/youtube/search
     method: GET

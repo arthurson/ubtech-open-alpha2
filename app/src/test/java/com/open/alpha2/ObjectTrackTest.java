@@ -3,8 +3,8 @@ package com.open.alpha2;
 /**
  * ObjectTrackLogic 單元測試 (零依賴，不用 JUnit)。
  *
- * 同 ColorTrackTest 一樣經 `scripts/test-apivalidator.py` 用純 javac/java 跑
- *（ObjectTrackLogic 只用 java.*）。合成場景：160x90 偽隨機背景＋一塊有紋理嘅目標貼片。
+ * 與 ColorTrackTest 一樣經 `scripts/test-apivalidator.py` 用純 javac/java 跑
+ *（ObjectTrackLogic 只用 java.*）。合成場景：160x90 偽隨機背景＋一塊有紋理的目標貼片。
  */
 public final class ObjectTrackTest {
     private static int passed = 0;
@@ -32,7 +32,7 @@ public final class ObjectTrackTest {
         return (h ^ (h >>> 16)) & 0xFF;
     }
 
-    /** 背景：低頻起伏＋細噪，唔會同貼片混淆。 */
+    /** 背景：低頻起伏＋細噪，不會與貼片混淆。 */
     private static int bg(int x, int y) {
         int base = 90 + (int) (30 * Math.sin(x / 11.0) + 25 * Math.cos(y / 7.0));
         return clamp(base + (hash(x, y, 1) % 12) - 6);
@@ -51,7 +51,7 @@ public final class ObjectTrackTest {
         return v < 0 ? 0 : (v > 255 ? 255 : v);
     }
 
-    /** 渲染一幀：貼片左上 (px,py)、尺度 s、亮度偏移 bright；present=false 則冇貼片。 */
+    /** 渲染一幀：貼片左上 (px,py)、尺度 s、亮度偏移 bright；present=false 則沒有貼片。 */
     private static int[] frame(float px, float py, float s, int bright, boolean present) {
         int[] g = new int[W * H];
         for (int y = 0; y < H; y++) {
@@ -128,7 +128,7 @@ public final class ObjectTrackTest {
             check(r != null && r.found, "scale found");
             check(r != null && r.w * W > PW * 1.25f, "scale grew " + (r == null ? -1 : r.w * W));
         }
-        // 5. 目標消失 → 跟丟；再喺遠處出現 → 全圖重新搵返
+        // 5. 目標消失 → 跟丟；再在遠處出現 → 全圖重新找回
         {
             ObjectTrackLogic.Tracker t = newTracker(30, 30);
             ObjectTrackLogic.Result r = t.update(frame(0, 0, 1f, 0, false), W, H, 0.14f, true);
@@ -139,7 +139,7 @@ public final class ObjectTrackTest {
             check(Math.abs(r.cx * W - (110 + PW / 2f)) <= 3f, "reacq cx " + r.cx * W);
             check(!t.isLost(), "lost cleared");
         }
-        // 5b. 偵測圖尺寸變咗（解像度換咗）：2x 放大幀仍跟到，位置歸一化後一致
+        // 5b. 偵測圖尺寸變了（解像度換了）：2x 放大幀仍跟到，位置歸一化後一致
         {
             ObjectTrackLogic.Tracker t = newTracker(40, 30);
             int[] small = frame(44, 32, 1f, 0, true);
@@ -159,7 +159,7 @@ public final class ObjectTrackTest {
             check(!t.init(frame(0, 0, 1f, 0, false), W, H, 0.1f, 0.1f, 0.02f, 0.02f), "tiny rejected");
             check(!t.update(frame(0, 0, 1f, 0, false), W, H, 0.14f, true).found, "no target");
         }
-        // 7. 純色模板 texture 低（用嚟提示用戶）
+        // 7. 純色模板 texture 低（用來提示用戶）
         {
             int[] flat = new int[W * H];
             java.util.Arrays.fill(flat, 100);

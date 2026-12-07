@@ -2,11 +2,11 @@
 """
 YouTubeMusicController／YouTubeAudioProxy 單元測試執行器（零 JUnit 依賴）。
 
-同 scripts/test-apivalidator.py 一樣：javac 編譯被測類 + Test，跑 main()，非零 exit = 失敗。
-分別：呢個要真嘅 org.json（android.jar 嘅 org.json 全部 throw "Stub!"）同埋最小 stub
+與 scripts/test-apivalidator.py 一樣：javac 編譯被測類 + Test，跑 main()，非零 exit = 失敗。
+分別：這個要真的 org.json（android.jar 的 org.json 全部 throw "Stub!"）以及最小 stub
 （app/src/test/stubs：Log／Context／AudioCenter／MainActivity，因為真 AudioCenter 拖住整個硬件 SDK）。
 
-org.json 來源（依次搵）：環境變數 ORG_JSON_JAR；/usr/share/java/json-android.jar
+org.json 來源（依次找）：環境變數 ORG_JSON_JAR；/usr/share/java/json-android.jar
 （Debian／Ubuntu: apt install libandroid-json-org-java）；/usr/share/java/json.jar。
 
 用法: python scripts/test-youtube-music.py
@@ -68,7 +68,7 @@ def main() -> int:
             "ApiValidator.java", "JsonUtil.java", "IOUtil.java", "HttpServer.java", "WebSocketServer.java",
             "EventBus.java", "NetLog.java", "BundledCaSsl.java", "Tls12SocketFactory.java",
             "YouTubeAudioProxy.java", "YouTubeMusicController.java")] + [str(test)]
-        # org.json 要喺 android.jar 之前，否則會撞到 "Stub!"
+        # org.json 要在 android.jar 之前，否則會撞到 "Stub!"
         cp = os.pathsep.join([str(org_json), str(android_jar)])
         r = subprocess.run([javac, "-encoding", "UTF-8", "-nowarn", "-proc:none", "-cp", cp, "-d", str(tmp)] + files,
                            capture_output=True, text=True)

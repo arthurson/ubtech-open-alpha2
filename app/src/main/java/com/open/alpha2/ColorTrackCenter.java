@@ -10,7 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 純 Java 顏色 blob 追蹤：零額外依賴（唔用 TFLite／OpenCV／ML Kit，用戶定案）。
+ * 純 Java 顏色 blob 追蹤：零額外依賴（不用 TFLite／OpenCV／ML Kit，用戶定案）。
  *
  * 鏈路：{@link CameraController} 連續預覽 JPEG 幀 → 本類按 intervalMs 抽樣 →
  * 背景線程 downscale 到 160x120（16:9 預覽 → 160x90）→ 逐像素 RGB→HSV 閾值
@@ -18,20 +18,20 @@ import java.util.Map;
  * 歸一化偏移 dx/dy → 死區＋比例步進驅動頭部 yaw(19)/pitch(20) 跟色
  * （cmd05 單舵機，經 {@link UbxApi}）。
  *
- * 點解唔使 ROI（同 FaceTrackCenter 分叉之處）：160x120 全圖逐像素 HSV＋flood fill
- * 喺 RK3288 上係個位數 ms，直接每幀全圖掃，ROI 省唔到嘢，反而多套狀態要維護。
+ * 為何不必 ROI（與 FaceTrackCenter 分叉之處）：160x120 全圖逐像素 HSV＋flood fill
+ * 在 RK3288 上是個位數 ms，直接每幀全圖掃，ROI 省不到東西，反而多套狀態要維護。
  * 預設 200ms 掃一次（CPU 幾乎零感），跟到色自動轉 100ms（autoInterval）。
  *
- * 頭追蹤＋行路跟（opt-in，walkFollow）全部交 {@link WalkFollower}（同 FaceTrackCenter 共用）：
- * 本類只負責偵測（色塊質心／覆蓋率），每個偵測幀將 found／dx／dy／coverage 交俾佢。
- * 決策喺純 Java 嘅 {@link ColorTrackPlanner}；gait 引擎用 {@link WalkCenter} 連續步態
+ * 頭追蹤＋行路跟（opt-in，walkFollow）全部交 {@link WalkFollower}（與 FaceTrackCenter 共用）：
+ * 本類只負責偵測（色塊質心／覆蓋率），每個偵測幀將 found／dx／dy／coverage 交給它。
+ * 決策在純 Java 的 {@link ColorTrackPlanner}；gait 引擎用 {@link WalkCenter} 連續步態
  * hold／release 做前進後退，轉向／橫移播 .ubx，詳見 WalkFollower。
  *
- * 互斥：同 FaceTrackCenter 爭同一對頭舵機，兩邊唔可以齊行——互斥放
- * {@link CameraApi} 層（start 一邊即停另一邊），本類唔識對方存在。
- * 人臉 WS 同理 mute：一律唔經 EventBus，只留 HTTP status 輪詢＋前端 overlay。
- * status 形狀刻意同 face/track/status 對齊（running／fx/fy/fw/fh／confidence／
- * effectiveIntervalMs／config／servo），前端同一個畫框邏輯食得落。
+ * 互斥：與 FaceTrackCenter 爭同一對頭舵機，兩邊不可以齊行——互斥放
+ * {@link CameraApi} 層（start 一邊即停另一邊），本類不懂對方存在。
+ * 人臉 WS 同理 mute：一律不經 EventBus，只留 HTTP status 輪詢＋前端 overlay。
+ * status 形狀刻意與 face/track/status 對齊（running／fx/fy/fw/fh／confidence／
+ * effectiveIntervalMs／config／servo），前端同一個畫框邏輯吃得落。
  */
 public final class ColorTrackCenter {
     private static final String TAG = "ColorTrackCenter";
@@ -55,17 +55,17 @@ public final class ColorTrackCenter {
     public static final float DEFAULT_H_MIN = 335f;
     public static final float DEFAULT_H_MAX = 25f;
     public static final float DEFAULT_S_MIN = 0.45f;
-    /** 飽和度上限（預設 1.0 即唔限；白色 preset 用 0.25 去彩色，只留低飽和白／灰白）。 */
+    /** 飽和度上限（預設 1.0 即不限；白色 preset 用 0.25 去彩色，只留下飽和白／灰白）。 */
     public static final float DEFAULT_S_MAX = 1.0f;
     public static final float DEFAULT_V_MIN = 0.25f;
     public static final float DEFAULT_V_MAX = 1.0f;
     public static final int DEFAULT_MIN_PIXELS = 80;
     // ── 行路跟預設（顏色版；其餘行路預設見 WalkFollower）──
-    /** 夠近覆蓋率（blob／全圖，預設 0.12；大過即企定唔行，淨個頭瞄）。 */
+    /** 夠近覆蓋率（blob／全圖，預設 0.12；大過即站定不行，只個頭瞄）。 */
     public static final float DEFAULT_CLOSE_COVERAGE = 0.12f;
-    /** 橫移最低覆蓋率（細過即太遠，橫移改唔到方位，唔橫移）。 */
+    /** 橫移最低覆蓋率（細過即太遠，橫移改不到方位，不橫移）。 */
     public static final float DEFAULT_SIDE_MIN_COVERAGE = 0.04f;
-    /** 偵測圖寬鎖 160（高跟預覽比例：4:3→120，16:9→90），全圖掃都係個位數 ms。 */
+    /** 偵測圖寬鎖 160（高跟預覽比例：4:3→120，16:9→90），全圖掃都是個位數 ms。 */
     public static final int DETECT_W = 160;
 
     private final CameraController cameraController;
@@ -82,7 +82,7 @@ public final class ColorTrackCenter {
     private volatile int timeMs = DEFAULT_TIME_MS;
     /** 追頭總開關：關＝只偵測＋畫框，頭不動；開＝19/20 齊跟。 */
     private volatile boolean headFollow = true;
-    /** 自動間隔（預設開）：掃唔到用 intervalMs（慢），跟到色用 trackIntervalMs（快）；關＝一律慢速。 */
+    /** 自動間隔（預設開）：掃不到用 intervalMs（慢），跟到色用 trackIntervalMs（快）；關＝一律慢速。 */
     private volatile boolean autoInterval = true;
     private volatile float hMin = DEFAULT_H_MIN;
     private volatile float hMax = DEFAULT_H_MAX;
@@ -108,9 +108,9 @@ public final class ColorTrackCenter {
     private volatile int lostStreak = 0;
     /** 上一幀檢測耗時 ms（decode＋HSV＋flood fill）。 */
     private volatile long lastCostMs = 0;
-    /** 有無跟緊色（自動間隔用）：命中即 true，掃唔到即 false（唔似人臉 ROI 咁要撐 3 次——全圖掃無跟丟成本）。 */
+    /** 有無正在跟色（自動間隔用）：命中即 true，掃不到即 false（不似人臉 ROI 這樣要撐 3 次——全圖掃無跟丟成本）。 */
     private volatile boolean hasTrack = false;
-    /** detect 線程獨佔嘅重用緩衝（免每幀 new int[n]／boolean[n]／flood fill 暫存）。 */
+    /** detect 線程獨佔的重用緩衝（免每幀 new int[n]／boolean[n]／flood fill 暫存）。 */
     private int[] pxBuf = new int[0];
     private boolean[] maskBuf = new boolean[0];
     private final ColorTrackLogic.Scratch scratch = new ColorTrackLogic.Scratch();
@@ -152,12 +152,12 @@ public final class ColorTrackCenter {
         this.follower = new WalkFollower(ubxApi, DEFAULT_CLOSE_COVERAGE, DEFAULT_SIDE_MIN_COVERAGE);
     }
 
-    /** MainActivity 接線用：後補 ActionDirect（起得慢過 Center；未注入時行路跟唔郁，頭照跟）。 */
+    /** MainActivity 接線用：後補 ActionDirect（起得慢過 Center；未注入時行路跟不動，頭照跟）。 */
     public void setActionDirect(ActionDirect actionDirect) {
         follower.setActionDirect(actionDirect);
     }
 
-    /** MainActivity 接線用：後補 WalkCenter（比 Center 起得遲；未注入時 gait 引擎退返 ubx 引擎）。 */
+    /** MainActivity 接線用：後補 WalkCenter（比 Center 起得遲；未注入時 gait 引擎退回 ubx 引擎）。 */
     public void setWalkCenter(WalkCenter walkCenter) {
         follower.setWalkCenter(walkCenter);
     }
@@ -168,7 +168,7 @@ public final class ColorTrackCenter {
     }
 
     // ── 純算法（RGB→HSV／hue 區間／最大 blob）見 ColorTrackLogic（零依賴獨立檔，
-    // 直接單元測試；呢度唔重複實現）──
+    // 直接單元測試；這裡不重複實現）──
     private void ensureThreadLocked() {
         if (detectThread == null || !detectThread.isAlive()) {
             detectThread = new HandlerThread("ColorTrackThread");
@@ -183,17 +183,17 @@ public final class ColorTrackCenter {
         return v;
     }
 
-    /** 當前生效間隔（sampler 同 status 共用；自動開＝跟到色用快速，否則用慢速）。 */
+    /** 當前生效間隔（sampler 與 status 共用；自動開＝跟到色用快速，否則用慢速）。 */
     private int effectiveIntervalMs() {
         int base = (autoInterval && hasTrack) ? trackIntervalMs : intervalMs;
-        // gait 行緊要靠每幀續租（租約 1500 ms）：間隔過慢會每次都過期＝起停起停。
+        // gait 行重要靠每幀續租（租約 1500 ms）：間隔過慢會每次都過期＝起停起停。
         return follower.clampIntervalMs(base);
     }
 
     /** 從 query 讀可選追蹤參數並套用（start/config 共用；缺席即保留現值）。 */
     public void applyConfigFromQuery(Map<String, String> query) {
         if (query == null) return;
-        // 先全部驗證落局部變量（非法即拋，現值唔動）→ follower 自己亦係原子 → 最後先賦值。
+        // 先全部驗證落局部變量（非法即拋，現值不動）→ follower 自己亦是原子 → 最後才賦值。
         final int nIntervalMs = ApiValidator.optionalIntRange(query, "intervalMs", 100, 3000, intervalMs);
         final int nTrackIntervalMs = ApiValidator.optionalIntRange(query, "trackIntervalMs", 100, 3000, trackIntervalMs);
         final int nStepDeg = ApiValidator.optionalIntRange(query, "stepDeg", 1, 30, stepDeg);
@@ -210,7 +210,7 @@ public final class ColorTrackCenter {
                 ? ApiValidator.optionalBoolean(query, "headFollow", headFollow) : headFollow;
         final boolean nAutoInterval = hasParam(query, "autoInterval")
                 ? ApiValidator.optionalBoolean(query, "autoInterval", autoInterval) : autoInterval;
-        follower.applyConfig(query); // 行路跟／轉向／橫移／後退／頭搜索等（同 FaceTrackCenter 共用；本身原子）
+        follower.applyConfig(query); // 行路跟／轉向／橫移／後退／頭搜索等（與 FaceTrackCenter 共用；本身原子）
         intervalMs = nIntervalMs;
         trackIntervalMs = nTrackIntervalMs;
         stepDeg = nStepDeg;
@@ -255,7 +255,7 @@ public final class ColorTrackCenter {
         running = true;
         lostStreak = 0;
         hasTrack = false;
-        // 上一節嘅偵測結果唔好帶入新一節（前端 start 後即讀 status，會畫出舊框）。
+        // 上一節的偵測結果不要帶入新一節（前端 start 後即讀 status，會畫出舊框）。
         lastFound = 0;
         lastCoverage = 0f;
         lastPixels = 0;
@@ -311,7 +311,7 @@ public final class ColorTrackCenter {
             int prevW = cameraController.getPreviewWidth();
             int prevH = cameraController.getPreviewHeight();
             // 偵測輸入：寬鎖 160，高跟預覽比例（4:3→160x120，16:9→160x90），
-            // 唔 squash 唔 crop。先 inSampleSize 粗解再精縮，同 FaceTrackCenter 同手法。
+            // 不 squash 不 crop。先 inSampleSize 粗解再精縮，與 FaceTrackCenter 與手法。
             boolean fourThree = Math.abs(prevW * 3 - prevH * 4)
                     <= Math.abs(prevW * 9 - prevH * 16);
             int targetW = DETECT_W;
@@ -363,21 +363,21 @@ public final class ColorTrackCenter {
             lastDetectMs = System.currentTimeMillis();
             lastCostMs = lastDetectMs - t0;
             lastMatches = matches;
-            // 揀 blob：有連續性（兩件同色物件大細相若時唔逐幀左右跳）；上一幀冇跟到就當冇 prev。
+            // 選 blob：有連續性（兩件與色物件大小相若時不逐幀左右跳）；上一幀沒有跟到就當沒有 prev。
             ColorTrackLogic.Blob best = (matches > 0)
                     ? ColorTrackLogic.pickBlob(maskBuf, w, h, minPixels, scratch,
                             lastFx, lastFy, hasTrack && lastFx >= 0f)
                     : null;
             if (best == null) {
                 lastFound = 0;
-                lastCoverage = 0f; // 跟丟後 status.confidence 唔好停喺舊值
+                lastCoverage = 0f; // 跟丟後 status.confidence 不要停在舊值
                 lastPixels = 0;
                 hasTrack = false;
                 lostStreak++;
                 actuate(false, 0f, 0f);
                 return;
             }
-            // 質心＋bbox（歸一化，overlay 同 face 同一套座標）。
+            // 質心＋bbox（歸一化，overlay 與 face 同一套座標）。
             float fx = ((float) best.sumX / best.count + 0.5f) / w;
             float fy = ((float) best.sumY / best.count + 0.5f) / h;
             float fw = (float) (best.x1 - best.x0 + 1) / w;
@@ -410,7 +410,7 @@ public final class ColorTrackCenter {
         }
     }
 
-    /** 每個偵測幀嘅執行段：頭追蹤／頭搜索／行路跟全部交 WalkFollower（顏色／人臉共用）。 */
+    /** 每個偵測幀的執行段：頭追蹤／頭搜索／行路跟全部交 WalkFollower（顏色／人臉共用）。 */
     private void actuate(boolean found, float dx, float dy) {
         follower.update(found, dx, dy, found ? lastCoverage : 0f, headFollow, deadband, stepDeg, timeMs);
     }

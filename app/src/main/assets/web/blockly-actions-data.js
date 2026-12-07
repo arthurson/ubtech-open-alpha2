@@ -1,7 +1,7 @@
 // Open Alpha2 — 機械人內建動作清單 (靜態資料)。
 //
 // ⚠️ 2026-08 更新: 之前這裡拿了 260 個動作 (action_classified.txt 人手分類版本),
-// 但實測發現機械人實機 preset 只有 199 個 (見同目錄外用家提供的 actionInfo.txt,
+// 但實測發現機械人實機 preset 只有 199 個 (見與目錄外使用者提供的 actionInfo.txt,
 // 即機身實際回傳的 action list dump) —— 之前那 260 個裡面, 有 49 個是「舊 id
 // 重複」(同一個動作機身後期換了新 id, 但舊版資料兩個 id 都留下了, 令 dropdown
 // 見到兩份一樣的動作), 還有 12 個是真正完全沒有對應 (連新舊 id 都找不到, 應該是
@@ -11,16 +11,16 @@
 // 查回那個動作原本屬於哪個 main/sub, 全部都在舊表裡面找得到, 沒有再重新分類一次
 // 的需要)。
 //
-// ⚠️ 2026-08 補充更新: 用家提供了一份完整版 actionInfo.txt (200 個 id, 比第一次
+// ⚠️ 2026-08 補充更新: 使用者提供了一份完整版 actionInfo.txt (200 個 id, 比第一次
 // 那 199 個多了 1464835936008 / ACT7, 之前漏了沒有收錄), 並且證實了 nameEn 全部
 // 已經是機身原廠英文名 (不是之前為了趕住做 i18n 而人手估譯那批)。已經用這份做
-// 權威來源, 補回 ACT7, 同埋將 18 個之前人手估譯錯了/風格不一致的 nameEn
-// (主要是故事類同幾隻情緒/動作類) 訂正做機身原廠寫法, 包括原廠慣用的細楷開頭
+// 權威來源, 補回 ACT7, 以及將 18 個之前人手估譯錯了/風格不一致的 nameEn
+// (主要是故事類與幾隻情緒/動作類) 訂正做機身原廠寫法, 包括原廠慣用的細楷開頭
 // 風格 (例如 'the deer and the lion' 不是 'The Deer and the Lion') —— 保持
-// 同其餘 199 個動作一致的大小寫風格, 不要僅那 18 個變完大楷開頭。現在全部
+// 與其餘 199 個動作一致的大小寫風格, 不要僅那 18 個變完大楷開頭。現在全部
 // 200 個 id 都經核對, 對得上機身 actionInfo.txt 的原廠 nameEn。
 //
-// ⚠️ 2026-10 更新: 用家要求保留原本 202 個動作, 只補回「不愛洗澡的小豬」
+// ⚠️ 2026-10 更新: 使用者要求保留原本 202 個動作, 只補回「不愛洗澡的小豬」
 // (1487404045427) 1 個, 清單總數為 203 個 (201 個機身動作 + 2 個 Neuron 動作)。
 //
 // 分類邏輯: 5 個 main (basic/dance/story/yoga/others) 之下再分 15 個 sub, 對照
@@ -38,8 +38,8 @@
 
 (function () {
   // label 用 window.t() 讀回 blockly-blocks-i18n-data.js 已經有的
-  // action_cat_basic/dance/story/yoga key (同 makeActionCategoryBlock() 用的
-  // 分類名一致, 沒有必要為這個下拉前綴另開一份新字典)。同 blockly-toolbox.js
+  // action_cat_basic/dance/story/yoga key (與 makeActionCategoryBlock() 用的
+  // 分類名一致, 沒有必要為這個下拉前綴另開一份新字典)。與 blockly-toolbox.js
   // 一樣的原因, t() 是 call 那一刻計值, 所以要包做 function, 等
   // blockly-i18n.js 切語言當時可以重新 call 拿新版本。
   function buildActionCategories() {
@@ -312,8 +312,8 @@
 
 
   // actionLabel() 決定 dropdown 度顯示哪個名: 中文模式顯示 "中文 / English"
-  // (方便用家兩種名都對得上), 英文模式僅顯示英文, 不再夾雜中文——這個同
-  // 之前 (2026-08 之前) 不理語言、成日都顯示 "中文 / English" 的寫法不同。
+  // (方便使用者兩種名都對得上), 英文模式僅顯示英文, 不再夾雜中文——這個與
+  // 之前 (2026-08 之前) 不理語言、經常都顯示 "中文 / English" 的寫法不同。
   function actionLabel(a) {
     var lang = (window.getUiLanguage && window.getUiLanguage()) || 'zh';
     if (lang === 'zh') {
@@ -325,11 +325,11 @@
   // 下面這 3 個 dropdown option table (BY_SUBCATEGORY/BY_CATEGORY/ALL) 全部
   // 用到 actionLabel()/subLabel()/分類 label, 三個都是 t() call time 計值,
   // 所以要包做一個 rebuild function, 等 blockly-i18n.js 切語言當時可以重新
-  // call 一次, 取回新語言的版本 (同 buildAlphaToolbox()/
+  // call 一次, 取回新語言的版本 (與 buildAlphaToolbox()/
   // rebuildAlphaActionCategories() 一樣的做法)。
   function rebuildActionOptionTables() {
     // 分組: 每個 main -> 每個 sub 一組 [[label, value], ...], 給「動作」dropdown 用
-    // (跟著已選的 main + sub 一齊篩選)。key 用回 sub 的內部值 (中文, wire value),
+    // (跟著已選的 main + sub 一起篩選)。key 用回 sub 的內部值 (中文, wire value),
     // 不跟語言變 —— 僅 [label, ...] 裡面第一格的顯示字串會跟語言變。
     window.ALPHA_ACTION_OPTIONS_BY_SUBCATEGORY = {};
     ACTION_CATEGORIES.forEach(function (c) {
@@ -349,7 +349,7 @@
         .map(function (a) { return [actionLabel(a), a.id]; });
     });
 
-    // 全部合併做一個 dropdown 用的選項 (加回分類前綴方便找)。分類前綴同 sub
+    // 全部合併做一個 dropdown 用的選項 (加回分類前綴方便找)。分類前綴與 sub
     // 前綴都經 t()/subLabel() 取回顯示字串, 跟語言變。
     window.ALPHA_ACTION_OPTIONS_ALL = window.ALPHA_ACTIONS.map(function (a) {
       var cat = ACTION_CATEGORIES.filter(function (c) { return c.key === a.main; })[0];
@@ -368,7 +368,7 @@
   // 檔頭 2026-08 更新註解), 對照表本身就是「id -> {main, sub}」, 更準確亦更簡單
   // 直接查表, 不用再靠 type 數字猜測。機械人即時回傳的 action 裡面, 凡是 id 剛好
   // 在這個已知清單 (201 個實機 id + 底下額外加的 2 個 Neuron 動作) 裡面的, 就
-  // 會拿到正確分類前綴; 不在清單裡面的 (例如用家自己上載的自訂動作, 或者部分
+  // 會拿到正確分類前綴; 不在清單裡面的 (例如使用者自己上載的自訂動作, 或者部分
   // 機型先有的擴充動作) 就沒有前綴, 屬正常現象, 不是 bug。
   var ACTION_MAIN_BY_ID = {};
   window.ALPHA_ACTIONS.forEach(function (a) { ACTION_MAIN_BY_ID[a.id] = a.main; });

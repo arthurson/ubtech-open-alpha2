@@ -3,9 +3,9 @@ package com.open.alpha2;
 /**
  * IkTransition 單元測試（零依賴，不用 JUnit）。
  *
- * <p>守住 Gamepad IK 由實際 pose 均速過渡嘅數學：每步 10%／120ms、
- * 手動 pose 按角度差分格、轉動作時新動作唔控制嘅軸（例如 2/5）保持
- * 切換一刻嘅值。執行：{@code python scripts/test-apivalidator.py}。</p>
+ * <p>守住 Gamepad IK 由實際 pose 均速過渡的數學：每步 10%／120ms、
+ * 手動 pose 按角度差分格、轉動作時新動作不控制的軸（例如 2/5）保持
+ * 切換一刻的值。執行：{@code python scripts/test-apivalidator.py}。</p>
  */
 public final class IkTransitionTest {
     private static int passed = 0;
@@ -58,7 +58,7 @@ public final class IkTransitionTest {
         eq(1, IkTransition.pctSteps(100, 90, 10), "pctSteps 100->90");
         eq(5, IkTransition.pctSteps(50, 0, 10), "pctSteps 50->0");
 
-        // 插值：0 回 from、steps 回 to，中間值喺兩者之間。
+        // 插值：0 回 from、steps 回 to，中間值在兩者之間。
         int[] squat100 = IkPose.compute("squat", 100, boot);
         eq(boot, IkTransition.lerp(boot, squat100, 0, 10), "lerp step0");
         eq(squat100, IkTransition.lerp(boot, squat100, 10, 10), "lerp step10");
@@ -67,7 +67,7 @@ public final class IkTransitionTest {
         int hi8 = Math.max(boot[7], squat100[7]);
         eq(true, half[7] >= lo8 && half[7] <= hi8, "lerp mid s8 between");
 
-        // 手動 pose（蹲下 100）→ 蹲下 10：一定要多過一格，逐格角度差唔好大過參考步長。
+        // 手動 pose（蹲下 100）→ 蹲下 10：一定要多過一格，逐格角度差不要大過參考步長。
         int[] squat10 = IkPose.compute("squat", 10, boot);
         int manualSteps = IkTransition.manualSteps(squat100, squat10, "squat", 10, squat100);
         eq(true, manualSteps > 1, "manualSteps squat100->10 > 1");
@@ -82,12 +82,12 @@ public final class IkTransitionTest {
         eq(true, allWithinRef, "manualSteps each tick <= ref");
         eq(squat10, prevPose, "manualSteps final pose");
 
-        // 由 boot 開始嘅正常 10% 步：一格就夠。
+        // 由 boot 開始的正常 10% 步：一格就夠。
         eq(1, IkTransition.pctSteps(0, 10, 10), "normal 10pct one step");
         eq(false, IkTransition.needsManualStart("squat", boot, boot), "boot needsManual false");
         eq(true, IkTransition.needsManualStart("squat", squat100, squat100), "squat100 needsManual true");
 
-        // 蹲式 100 → 蹲下：回 0% 時 2/5 要凍結喺蹲式實際值，腳回 boot。
+        // 蹲式 100 → 蹲下：回 0% 時 2/5 要凍結在蹲式實際值，腳回 boot。
         int[] ysquat100 = IkPose.compute("ysquat", 100, boot);
         int[] hold = clone(ysquat100);
         int[] returnPose = IkPose.compute("ysquat", 0, boot, hold);
@@ -122,7 +122,7 @@ public final class IkTransitionTest {
                     fk + " manualSteps > 1");
         }
 
-        // 二合一前後一字馬：-50／+50 嘅參考步長要同單邊 fsplit／fsplit2 一致。
+        // 二合一前後一字馬：-50／+50 的參考步長要與單邊 fsplit／fsplit2 一致。
         eq(IkTransition.kindStepDeg("fsplit", 50, boot),
                 IkTransition.kindStepDeg("fb", -50, boot), "fb stepDeg -50 = fsplit 50");
         eq(IkTransition.kindStepDeg("fsplit2", 50, boot),
@@ -130,7 +130,7 @@ public final class IkTransitionTest {
         eq(10, IkTransition.pctSteps(-50, 50, 10), "fb pctSteps -50->+50");
         eq(5, IkTransition.pctSteps(0, -50, 10), "fb pctSteps 0->-50");
 
-        // 逐格插值唔會跳過參考步長（轉動作 phase 1）。
+        // 逐格插值不會跳過參考步長（轉動作 phase 1）。
         int steps = IkTransition.manualSteps(ysquat100, returnPose, "ysquat", 0, hold);
         int refYs = IkTransition.kindStepDeg("ysquat", 0, hold);
         boolean ysWithin = true;
@@ -144,7 +144,7 @@ public final class IkTransitionTest {
         eq(returnPose, last, "switch return final pose");
 
         // 新增帶符號動作（kick／sirius／hulu／hamlet）：-100…+100，
-        // 參考步長同 0% 兩邊都要有；-50→+50 要 10 格。
+        // 參考步長與 0% 兩邊都要有；-50→+50 要 10 格。
         for (String sk : new String[]{"kick", "sirius", "hulu", "hamlet", "squatlean", "squatsplit"}) {
             eq(true, IkTransition.kindStepDeg(sk, 50, boot) > 0, sk + " kindStepDeg +50 > 0");
             eq(true, IkTransition.kindStepDeg(sk, -50, boot) > 0, sk + " kindStepDeg -50 > 0");

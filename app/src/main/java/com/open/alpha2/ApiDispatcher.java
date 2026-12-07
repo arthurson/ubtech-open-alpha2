@@ -19,9 +19,9 @@ import java.util.Map;
  * （servo/sonar 經下面 sonarCenter 直調——discover 的
  * sensors 三值繼續經 sensorState 照讀，正在轉交同一個 SonarCenter。）
  * directChestReady/directHeaderReady 是內聯副本
- * （同 UbxApi/LedCenter/ChestQuery/XiaozhiBridge 一樣做法）。
+ * （與 UbxApi/LedCenter/ChestQuery/XiaozhiBridge 一樣做法）。
  * walkie testtone/diagnose/play 經下面 micCenter 直調。
- * handleSystemApi（discover＋music/*，要 UbxPlayer pose＋MusicController＋deviceStatus.getWifiIp()）同
+ * handleSystemApi（discover＋music/*，要 UbxPlayer pose＋MusicController＋deviceStatus.getWifiIp()）與
  * handleDirectApi（servo/led/sonar/ubx 直驅，要 LocalAlpha2Services＋
  * UbxPlayer notePose）。
  */
@@ -110,8 +110,8 @@ public final class ApiDispatcher {
         this.fallRecoveryCenter = fallRecoveryCenter;
     }
 
-    /** 同一個 YouTubeMusicController 實例（proxy／最愛／下載工作／playSeq 都係單例狀態）：
-     *  MainActivity 建好 dispatcher 後交俾 XiaozhiBridge，等 MCP tool 同面板 HTTP 共用。 */
+    /** 同一個 YouTubeMusicController 實例（proxy／最愛／下載工作／playSeq 都是單例狀態）：
+     *  MainActivity 建好 dispatcher 後交給 XiaozhiBridge，等 MCP tool 與面板 HTTP 共用。 */
     public YouTubeMusicController youTubeMusic() {
         return youTubeMusic;
     }
@@ -149,10 +149,10 @@ public final class ApiDispatcher {
     }
 
     /**
-     * Routes "/api/<name>" calls to the matching Alpha2RobotApi method. Runs on an
-     * HttpServer worker thread (not the main thread) - every SDK call used here is safe
-     * to invoke off the main thread (the *ServiceUtil classes only marshal Binder calls),
-     * matching how the SDK's own AGENTS.md describes bind/call safety.
+     * 將「/api/<name>」呼叫路由到對應的 Alpha2RobotApi 方法。在 HttpServer
+     * 工作執行緒（非主執行緒）上執行——此處用到的每個 SDK 呼叫都可安全地在主
+     * 執行緒之外呼叫（*ServiceUtil 類別只負責封送 Binder 呼叫），與 SDK 自己
+     * 的 AGENTS.md 對綁定／呼叫安全性的描述一致。
      */
 
     public HttpServer.ApiResponse handleApi(String path, Map<String, String> query, String method, String body) {
@@ -183,7 +183,7 @@ public final class ApiDispatcher {
             case "battery/version": {
                 // 電池固件版本：原廠系統信息同名欄位（胸 cmd 57 [3] POWER_INFO，
                 // 智能電池 UART 協議；官方 VersionCollector 同款問法）。
-                // 智能電池閒置會瞓：輕睡（~90s 內）poke 3-5 下會醒，所以
+                // 智能電池閒置會睡：輕睡（~90s 內）poke 3-5 下會醒，所以
                 // default 4000 ≈ 4-5 下 poke；深睡靠開機 warm-up 叫醒。
                 long timeoutMs = ApiValidator.optionalLong(query, "timeout", 4000L);
                 String v = chestQuery.queryBatteryVersion(timeoutMs);
@@ -219,14 +219,14 @@ public final class ApiDispatcher {
             case "chest/page":
                 return chestUpgrade.chestPageResponse(query);
 
-            // -- Actions (pure-direct: actionInfo.txt + UbxPlayer，机身已无 alpha2services，
-            // 旧 AIDL action_* 一律 NOT_INIT，此处不再经过 RobotStub) --------------
+            // -- Actions (pure-direct: actionInfo.txt + UbxPlayer，機身已無 alpha2services，
+            // 舊 AIDL action_* 一律 NOT_INIT，此處不再經過 RobotStub) --------------
             case "action/list":
                 return actionDirect.actionListDirect();
             case "action/play":
                 return actionDirect.actionPlayDirect(ApiValidator.require(query, "name"));
             case "action/stop": {
-                // 用戶要求「停止」要連帶做「蹲下站起」回位動作：与手势总停/MCP 共用
+                // 用戶要求「停止」要連帶做「蹲下站起」回位動作：與手勢總停/MCP 共用
                 // stopActionWithRecovery()，回位播不播到不影響停止本身回 true。
                 return MainActivity.codeResponse(actionDirect.stopActionWithRecovery());
             }
@@ -240,7 +240,7 @@ public final class ApiDispatcher {
                 }
                 String err = actionsPackController.startDownload();
                 if (err != null) {
-                    // 正在下載中都回現狀等前端跟進度（同 vosk/download 一致）。
+                    // 正在下載中都回現狀等前端跟進度（與 vosk/download 一致）。
                     if (err.startsWith("already downloading")) {
                         return HttpServer.ApiResponse.ok(actionsPackController.statusJson());
                     }
@@ -272,7 +272,7 @@ public final class ApiDispatcher {
                 }
                 String err = apkDownloadController.startDownload();
                 if (err != null) {
-                    // 正在下載中都回現狀等前端跟進度（同 vosk/download 一致）。
+                    // 正在下載中都回現狀等前端跟進度（與 vosk/download 一致）。
                     if (err.startsWith("already downloading")) {
                         return HttpServer.ApiResponse.ok(apkDownloadController.statusJson());
                     }
@@ -295,8 +295,8 @@ public final class ApiDispatcher {
                 return HttpServer.ApiResponse.ok(apkDownloadController.statusJson());
             }
 
-            // -- Ubx 直播（供前端动作 tab：api() 只发 /api/alpha2/*，故在此挂一份；
-            // /api/direct/ubx/* 那份调同一 helper，行为一致；/api/ubx/* 裸路径经
+            // -- Ubx 直播（供前端動作 tab：api() 只發 /api/alpha2/*，故在此挂一份；
+            // /api/direct/ubx/* 那份調同一 helper，行為一致；/api/ubx/* 裸路徑經
             // fallthrough 亦到此）--------------
             case "ubx/list":
                 return ubxApi.ubxListResponse();
@@ -359,7 +359,7 @@ public final class ApiDispatcher {
                 return fallRecoveryCenter.resetResponse();
 
             // -- Speech / TTS -----------------------------------------------------------
-            // engine: android only (only engine that speaks). nuance/iflytek
+            // 引擎：僅限 android（唯一會發聲的引擎）。nuance/iflytek
             // 已死 (alpha2services binder 不存在，robot.speech_startTTS 恆回 NOT_INIT)：
             // ApiValidator 直接拒收非 "android" 值。
             case "speech/tts":
@@ -368,7 +368,7 @@ public final class ApiDispatcher {
                 return host.handleSpeechStop();
 
             // Android TTS 語言選擇 - engine 現在只有 android，lang 由 speech/tts_languages
-            // 提供的清單選。ui_lang ("zh"/"en") 控制的是 displayName 用邊種語言顯示。
+            // 提供的清單選。ui_lang ("zh"/"en") 控制的是 displayName 用哪種語言顯示。
             case "speech/tts_languages":
                 return ttsCenter.ttsLanguages(query);
 
@@ -428,7 +428,7 @@ public final class ApiDispatcher {
                 return micCenter.setMicKeepHeld(query);
             // 已移除（死 binder）：speech/reset、speech/start_asr、speech/set_voice、
             // speech/set_language、speech/self_interrupt、speech/inject。舊 .xml
-            // 程式有用過這幾粒的話，匯入那顆會 load 不到，要手動刪了它。
+            // 程式有用過這幾個的話，匯入那顆會 load 不到，要手動刪了它。
             // -- 語義模擬 (body 在 SemanticCenter；薄 delegate，不要在這裡加 logic) --
             case "speech/semantic_simulate":
                 return semanticCenter.semanticSimulateResponse(query);
@@ -440,7 +440,7 @@ public final class ApiDispatcher {
             // 已移除（死 binder）：speech/stop_inject。
             // 已移除（死 binder）：speech/init_grammar、speech/start_grammar、
             // speech/stop_grammar 三個 endpoint（機身已無 iFlytek 引擎，
-            // 恒回 NOT_INIT）。內部 doInitGrammar/doStartGrammar/doStopGrammar
+            // 恆回 NOT_INIT）。內部 doInitGrammar/doStartGrammar/doStopGrammar
             // 保留（離線自動切換內部流程還正在用），get_default_grammar 照讀本地 asset。
             case "speech/get_default_grammar":
                 return grammarCenter.getDefaultGrammar();
@@ -467,7 +467,7 @@ public final class ApiDispatcher {
                 return voskApi.voskDownloadCancel();
             case "vosk/catalog":
                 return voskApi.voskCatalog();
-            // -- Servos -----------------------------------------------------------------
+            // -- 舵機 -----------------------------------------------------------------
             case "servo/one":
                 return ubxApi.servoOneResponse(query);
             case "servo/all":
@@ -487,14 +487,14 @@ public final class ApiDispatcher {
                 return ubxApi.servoReadResponse(query);
             case "servo/read-all":
                 return ubxApi.servoReadAllResponse();
-            // 絕對角度實際讀取 (cmd 6，同 servo/one 同單位；read/read-all 那個是 trim/偏差)。
+            // 絕對角度實際讀取 (cmd 6，與 servo/one 與單位；read/read-all 那個是 trim/偏差)。
             case "servo/angle":
                 return ubxApi.servoAngleResponse(query);
             case "servo/angle-restore":
                 return ubxApi.servoAngleRestoreResponse(query);
             case "servo/angle-all":
                 return ubxApi.servoAngleAllResponse();
-            // 回讀角度實際讀取 (cmd 23 / 0x17，PC 工具「讀角度 6」同款；純讀唔寫回，實測中)。
+            // 回讀角度實際讀取 (cmd 23 / 0x17，PC 工具「讀角度 6」同款；純讀不寫回，實測中)。
             case "servo/back-angle":
                 return ubxApi.servoBackAngleResponse(query);
             case "servo/back-angle-all":
@@ -526,12 +526,12 @@ public final class ApiDispatcher {
             case "pir/get":
                 return ledCenter.pirGetResponse();
 
-            // -- LEDs (5-mic hardware only path - server-side preset mapping) --------------
-            // Colour/brightness/mode values are user-confirmed on real 5-mic hardware:
+            // -- LED（僅限 5 麥克風硬體路徑——伺服器端預設對應） --------------
+            // 顏色／亮度／模式值已在真實 5 麥克風硬體上經使用者確認：
             //   color: 1=紅 2=綠 3=藍 4=黃 5=紫 6=青 7=白
             //   brightness: 1 (dimmest) .. 9 (brightest)
             //   preset -> (p5 upTime, p6 downTime, p7 runTime, p8 mode) mapping below.
-            //   mode codes differ between head and eye - see Alpha2RobotApi javadoc.
+            //   頭部與眼睛的模式代碼不同——參見 Alpha2RobotApi 的 javadoc。
             case "led/head/set":
                 return ledCenter.ledHeadSet(query);
             case "led/eye/set":
@@ -555,36 +555,47 @@ public final class ApiDispatcher {
             case "debug/serial/send":
                 return ledCenter.debugSerialSend(query);
 
-            // -- Head / misc ---------------------------------------------------------------
+            // -- 頭部／其他 ---------------------------------------------------------------
             case "head/noise": {
                 boolean on = ApiValidator.requireBoolean(query, "on");
                 boolean sent = HardwareDirectManager.get(appContext).head().setNoiseReduction(on);
                 return MainActivity.codeResponse(MainActivity.directCode(sent));
             }
+            // -- 省電／關機（body 在 PowerControl；經胸板／頭板串口，命令未經真機證實，見其 javadoc） --
+            case "misc/power_save":
+                return PowerControl.powerSaveResponse(appContext, query);
+            case "misc/power_off":
+                return PowerControl.powerOffResponse(appContext, query);
+            case "misc/reboot":
+                return PowerControl.rebootResponse(appContext, query);
             // -- UUID (body 在 ChestQuery；薄 delegate，不要在這裡加 logic) --
             case "misc/request_uuid":
                 return chestQuery.requestUuidResponse();
             case "misc/set_uuid":
                 return chestQuery.setUuidResponse(query);
 
-            // -- Camera: standard Android legacy Camera API, not SDK-gated (see
-            // CameraController for the front/back index quirk on this hardware). The
-            // live feed itself is served at GET /stream/camera (see handleStream()) as
-            // MJPEG, not through this JSON api/ path - a continuous multipart response
-            // doesn't fit the single-JSON-body ApiResponse shape. This single-frame
-            // snapshot endpoint just starts the camera (if it isn't already streaming)
-            // and returns whatever the most recent preview frame is, for callers that
-            // want one still image rather than opening the stream. -----------------------
+            // -- 相機：標準 Android 舊版 Camera API，不受 SDK 限制（前後鏡頭索引的特
+            // 殊情況見 CameraController）。即時影像透過 GET /stream/camera 以 MJPEG
+            // 提供（見 handleStream()），而非經由此 JSON api/ 路徑——持續的 multipart
+            // 回應不符合單一 JSON 主體的 ApiResponse 結構。此單張快照端點只會啟動相
+            // 機（若尚未在串流），並回傳最近一幀預覽影像，供只想取得一張靜態圖片而不
+            // 開啟串流的呼叫端使用。-----------------------
             case "camera/snapshot":
                 return cameraApi.snapshot();
             case "camera/snapshot_save":
                 return cameraApi.snapshotSave(query);
             case "camera/take_photo_save":
                 return cameraApi.takePhotoSave(query);
-            // Plays the "Sirrah" shutter cue out of the robot's own speaker (see
-            // playShutterCue() javadoc) - called by the browser right after a
-            // successful camera/snapshot, instead of synthesizing a click sound in
-            // the browser itself.
+            // 相簿：/sdcard/DCIM/Alpha2 嘅列表／讀取（可要縮圖）／刪除（網頁相機 tab 相簿 card）
+            case "camera/photos":
+                return cameraApi.photos(query);
+            case "camera/photo":
+                return cameraApi.photo(query);
+            case "camera/photo_delete":
+                return cameraApi.photoDelete(query);
+            // 播放機器人自身喇叭發出的「Sirrah」快門提示音（見 playShutterCue() 的
+            // javadoc）——由瀏覽器在相機／快照成功後立即呼叫，而不是在瀏覽器內合成點
+            // 擊音效。
             case "camera/shutter_sound":
                 return cameraApi.shutterSound();
             case "camera/info":
@@ -598,7 +609,7 @@ public final class ApiDispatcher {
             case "camera/zoom":
                 return cameraApi.zoom(query);
             // -- 機端錄影 mp4（body 在 VideoCenter，經 CameraApi 薄 delegate；
-            // 有聲優先，搶唔到咪自動轉純畫面；用家撳停為止，不設時長上限）--
+            // 有聲優先，搶不到麥克風自動轉純畫面；使用者按停為止，不設時長上限）--
             case "camera/video/start":
                 return cameraApi.videoStart(query);
             case "camera/video/stop":
@@ -618,7 +629,7 @@ public final class ApiDispatcher {
             case "face/track/probe":
                 return cameraApi.faceTrackProbe();
             // -- 純 Java 顏色追蹤（body 在 ColorTrackCenter，經 CameraApi 薄 delegate；
-            // HSV 閾值＋最大 blob，零額外依賴；同人臉追蹤互斥，start 即停另一邊）--
+            // HSV 閾值＋最大 blob，零額外依賴；與人臉追蹤互斥，start 即停另一邊）--
             case "color/track/start":
                 return cameraApi.colorTrackStart(query);
             case "color/track/stop":
@@ -628,7 +639,7 @@ public final class ApiDispatcher {
             case "color/track/config":
                 return cameraApi.colorTrackConfig(query);
             // -- 純 Java 物件追蹤（body 在 ObjectTrackCenter，經 CameraApi 薄 delegate；
-            // 用戶框選目標＋模板匹配，零額外依賴；同人臉／顏色追蹤互斥，start 即停另外兩邊）--
+            // 用戶框選目標＋模板匹配，零額外依賴；與人臉／顏色追蹤互斥，start 即停另外兩邊）--
             case "object/track/start":
                 return cameraApi.objectTrackStart(query);
             case "object/track/stop":
@@ -647,14 +658,13 @@ public final class ApiDispatcher {
             case "audio/play/stop":
                 return micCenter.playStop();
 
-            // -- System ringtones/notification sounds: exposes every ringtone Android
-            // knows about (via RingtoneManager, same mechanism findRingtoneByTitle()
-            // above already uses to look up "Proxima"/"Sirrah" by name) as a numbered
-            // list, so the Blockly page can offer a dropdown without hardcoding titles
-            // that vary by OEM/Android version. "list" returns titles+type; "play"
-            // takes the numbered index back and plays it through the same STREAM_MUSIC
-            // MediaPlayer path as playRingtoneUri() (so it follows the media volume
-            // slider, not the separate ringer/notification volume). -------------------
+            // -- 系統鈴聲／通知音效：列出 Android 所知的所有鈴聲（透過
+            // RingtoneManager，與上方 findRingtoneByTitle() 以名稱查找「Proxima」／
+            // 「Sirrah」所用的機制相同），並編成有編號的清單，讓 Blockly 頁面無需寫
+            // 死標題即可提供下拉選單，因為標題會因 OEM／Android 版本而異。「list」回
+            // 傳標題與類型；「play」接收編號索引，並透過與 playRingtoneUri() 相同的
+            // STREAM_MUSIC MediaPlayer 路徑播放（因此跟隨媒體音量滑桿，而非另外的鈴
+            // 聲／通知音量）。-------------------
             case "audio/ringtones/list":
                 return ringtoneCenter.ringtonesList(query);
             case "audio/ringtones/play":
@@ -685,8 +695,12 @@ public final class ApiDispatcher {
                 return audioCenter.localMusicList();
             case "audio/local_music/play":
                 return audioCenter.localMusicPlay(query);
+            case "audio/local_music/rename":
+                return audioCenter.localMusicRename(query);
+            case "audio/local_music/delete":
+                return audioCenter.localMusicDelete(query);
             case "audio/local_music/stop":
-                youTubeMusic.cancelPendingPlay(); // 仍喺 resolve 嘅 YouTube play 唔可以喺 stop 之後先開聲
+                youTubeMusic.cancelPendingPlay(); // 仍在 resolve 的 YouTube play 不可以在 stop 之後才開聲
                 return audioCenter.localMusicStop();
             case "audio/local_music/status":
                 return audioCenter.localMusicStatus();
@@ -745,7 +759,7 @@ public final class ApiDispatcher {
                 return audioCenter.discoSet(query);
 
             // -- 共用播放器 EQ（body 在 AudioCenter；Equalizer 綁 MediaPlayer
-            // session，同 Visualizer 同一生死，本地＋電台共用；薄 delegate）--
+            // session，與 Visualizer 同一生死，本地＋電台共用；薄 delegate）--
             case "audio/local_music/eq/get":
                 return audioCenter.musicEqGet();
             case "audio/local_music/eq/set":
@@ -758,7 +772,7 @@ public final class ApiDispatcher {
             // 語言名比對 (先比對 lastRadioSearchResults, 比對不到就直接當新搜尋詞打
             // API)。多加一個 "status" 供前端面板顯示「目前正在播哪個台」用 (電台沒有
             // 檔名那麼直觀, 用戶自己按「轉台」之後有需要知道結果)。這兩個 endpoint
-            // 內部會打網路, 和 MCP tool 那邊不同 (那邊有外層 try/catch(Exception)
+            // 內部會打網路, 和 MCP tool 那邊不與 (那邊有外層 try/catch(Exception)
             // 包住整個 switch), handleApi() 沒有, 所以這裡自己要包一層 try/catch
             // 把 IOException/JSONException 轉成正常的 {"ok":false,...} 回應,
             // 不可以讓 exception 直接飛出 handleApi()。
@@ -790,7 +804,7 @@ public final class ApiDispatcher {
             case "battery/status":
                 return deviceStatus.batteryStatus();
 
-            // -- Wi-Fi / Bluetooth: standard Android framework, not SDK-gated. -----------
+            // -- Wi-Fi／藍牙：標準 Android 框架，不受 SDK 限制。-----------
             case "wifi/status":
                 return deviceStatus.wifiStatus();
             case "bt/status":
@@ -798,7 +812,7 @@ public final class ApiDispatcher {
 
             // -- BT 手柄／鍵盤（body 在 GamepadCenter；薄 delegate，不要在這裡加 logic）--
             // A 端＝機器人直連 HID（物理鍵經 MainActivity 截獲）；gamepad/key／axis
-            // 係脚本直調注入（B 端瀏覽器遙控已移除）。全部行同一套分邊映射。
+            // 是腳本直調注入（B 端瀏覽器遙控已移除）。全部行同一套分邊映射。
             case "gamepad/status":
                 return gamepadCenter.statusResponse();
             case "gamepad/config/get":
@@ -824,10 +838,10 @@ public final class ApiDispatcher {
             case "gamepad/input/set":
                 return gamepadCenter.inputSetResponse(query);
 
-            // -- Robot-service broadcasts with simple boolean extras. --------------------
-            // 已移除（假活）：misc/power_save（見下）與 misc/charge_play ——
+            // -- 帶有簡單布林額外值的機器人服務廣播。--------------------
+            // 已移除（假活）：舊 broadcast 版 misc/power_save 與 misc/charge_play ——
             // 純粹發 broadcast 給已不存在的 alpha2services, 回 ok:true 但實際
-            // 無效。
+            // 無效。（misc/power_save 已改為胸板串口 0x40 重新實現，見 PowerControl。）
 
             // -- Accelerometer (body 在 DeviceStatus；薄 delegate，不要在這裡加 logic) --
             case "accelerometer/set":
@@ -839,6 +853,7 @@ public final class ApiDispatcher {
             // 服務，對 open alpha2 無用）。reboot 亦已
             // 移除：App 無 REBOOT 權限 (uid 無 grant，實機 verified 永遠
             // SecurityException)，改做手動重開機提示。
+            // （Android 層 reboot 仍不可行；misc/reboot 係另一條路：頭板串口 0x21，試驗性，見 PowerControl。）
 
             default:
                 return unknown("", path);
@@ -848,17 +863,17 @@ public final class ApiDispatcher {
     // -- /api/system/* + /api/direct/* --
 
     /**
-     * Small namespace ("/api/system/...") for things not tied to the robot AIDL
-     * surface itself.
+     * 一個小型命名空間（「/api/system/...」），用於與機器人 AIDL 介面本身無
+     * 關的事項。
      */
     public HttpServer.ApiResponse handleSystemApi(String path, Map<String, String> query, String method, String body,
             Map<String, String> headers) {
         switch (path) {
             // 一次搜齊機器資料（lynx 年代 sys/* 七連發的 pure-direct 版，一個回包齊完，
             // 慢 query 各 1.5s 上限）。batteryFw 讀胸 cmd 57（V352 POWER_INFO；
-            // 冇回覆時 null，如實缺席）；電量/充電走胸板 0x80 CHEST_SEND_POWER
+            // 沒有回覆時 null，如實缺席）；電量/充電走胸板 0x80 CHEST_SEND_POWER
             // （Android battery 只作 fallback，見 DeviceStatus）。micFw（原廠叫
-            // 「MIC 固件」，其實係 ro.hardware.version）一齊帶埋——alpha2_10005 =
+            // 「MIC 固件」，其實是 ro.hardware.version）一起帶埋——alpha2_10005 =
             // Lynx 5mic／alpha2_10002 = 舊款。
             case "discover": {
                 String appVer = "?";
@@ -930,7 +945,7 @@ public final class ApiDispatcher {
             // ---------------- 本地音樂播放 ----------------
             // "/api/system/music/..." - 播放機身 SD 卡裡面 (/sdcard/Music 等) 已有的
             // 音樂檔, 經由 MusicController (standard android.media.MediaPlayer,
-            // STREAM_MUSIC 由機器人喇叭輸出) 播放, 和 AIDL 機器人 API 完全無關,
+            // STREAM_MUSIC 由機器人了叭輸出) 播放, 和 AIDL 機器人 API 完全無關,
             // 所以放在 system 這個 namespace 底下, 和 camera/audio-testtone 那類
             // 純硬體功能看齊。
 
@@ -1030,7 +1045,7 @@ public final class ApiDispatcher {
                 Integer modeOpt = ApiValidator.optionalInteger(query, "mode");
                 int mode = modeOpt != null ? modeOpt.intValue() : 0;
                 boolean ok = localServices.ledHead(color);
-                // also try direct with mode
+                // 也嘗試以模式直接處理
                 if (modeOpt != null) ok = DirectLedController.setHead5Mic(color, 9, Integer.MAX_VALUE, 0, Integer.MAX_VALUE, mode);
                 return HttpServer.ApiResponse.okBool(ok);
             }
@@ -1043,7 +1058,7 @@ public final class ApiDispatcher {
                 boolean ok = localServices.ledMouthBreathe(sp);
                 return HttpServer.ApiResponse.okBool(ok);
             }
-            // Ubx 直播（与 /api/alpha2/ubx/* 同 helper；抢占式：播新自动停旧）。
+            // Ubx 直播（與 /api/alpha2/ubx/* 與 helper；搶佔式：播新自動停舊）。
             case "ubx/list":
                 return ubxApi.ubxListResponse();
             case "ubx/play":

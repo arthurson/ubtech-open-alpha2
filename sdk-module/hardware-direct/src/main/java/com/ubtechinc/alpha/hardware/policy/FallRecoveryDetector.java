@@ -1,28 +1,28 @@
 package com.ubtechinc.alpha.hardware.policy;
 
 /**
- * 跌倒自動起身嘅純狀態機（無 Android 依賴，可單元測試）。
+ * 跌倒自動起身的純狀態機（無 Android 依賴，可單元測試）。
  *
- * <p>輸入係平滑後嘅加速度計讀數，經 {@link Alpha2PolicyIo#gravityBase} 轉做機身座標重力方向，
- * 再用 tilt 同 {@link Alpha2PolicyIo#lyingKind} 判斷企直／仰躺／趴住。起身用機身內建動作
- * （{@link #getUpAction(String)}：仰躺＝BackStand、趴住＝FrontStand），唔使 ONNX policy。狀態：</p>
+ * <p>輸入是平滑後的加速度計讀數，經 {@link Alpha2PolicyIo#gravityBase} 轉做機身座標重力方向，
+ * 再用 tilt 與 {@link Alpha2PolicyIo#lyingKind} 判斷站直／仰躺／趴住。起身用機身內建動作
+ * （{@link #getUpAction(String)}：仰躺＝BackStand、趴住＝FrontStand），不必 ONNX policy。狀態：</p>
  *
  * <pre>
- * DISARMED --企直 armMs--> ARMED --傾角過 fallTiltDeg 持續 fallConfirmMs--> FALLEN
+ * DISARMED --站直 armMs--> ARMED --傾角過 fallTiltDeg 持續 fallConfirmMs--> FALLEN
  * FALLEN --躺穩 dwellMs--> RECOVERING（回傳 START_RECOVERY，由外面播放起身動作）
- * RECOVERING --企返直 recoverUprightMs--> ARMED
- * RECOVERING --動作完但仍然躺住，仲有次數--> FALLEN（再等 dwellMs 重試）
- * 任何狀態 --企返直 armMs--> ARMED（FAILED 亦靠呢條路重新武裝）
+ * RECOVERING --站回直 recoverUprightMs--> ARMED
+ * RECOVERING --動作完但仍然躺住，還有次數--> FALLEN（再等 dwellMs 重試）
+ * 任何狀態 --站回直 armMs--> ARMED（FAILED 亦靠這條路重新武裝）
  * </pre>
  *
  * <p>安全規則：</p>
  * <ul>
- *   <li>一開始一定係 DISARMED：起身／開啟功能嗰刻如果已經躺低，唔會自動起身——要先見到企直
- *       armMs 先武裝。呢條規則避免「一開功能就由企姿亂啟動」同「起身途中自己再觸發」。</li>
- *   <li>側躺（唔係 back／front）唔會亂郁：等 settleGiveUpMs 後轉 FAILED，等用戶扶返直先重新武裝。</li>
- *   <li>外面有 policy 正在運行（唔係今次自動起身嗰個）就保持 DISARMED／重置，避免同
- *       {@code PolicyRunner} 自己嘅 auto-recover 搶控制。</li>
- *   <li>自動起身最多 maxAttempts 次；用晒或者啟動失敗就 FAILED，唔會無限重試。</li>
+ *   <li>一開始一定是 DISARMED：起身／開啟功能那刻如果已經躺下，不會自動起身——要先見到站直
+ *       armMs 先武裝。這條規則避免「一開功能就由站姿亂啟動」與「起身途中自己再觸發」。</li>
+ *   <li>側躺（不是 back／front）不會亂動：等 settleGiveUpMs 後轉 FAILED，等用戶扶回直先重新武裝。</li>
+ *   <li>外面有 policy 正在運行（不是今次自動起身那個）就保持 DISARMED／重置，避免與
+ *       {@code PolicyRunner} 自己的 auto-recover 搶控制。</li>
+ *   <li>自動起身最多 maxAttempts 次；用完或者啟動失敗就 FAILED，不會無限重試。</li>
  * </ul>
  */
 public final class FallRecoveryDetector {
@@ -32,27 +32,27 @@ public final class FallRecoveryDetector {
     /** 跌倒偵測預設軸映射：與 policy 共用 {@link Alpha2PolicyIo#DEFAULT_ACCEL_AXES}（sensor y 為前後方向，+y 趴住，-y 仰躺）。 */
     public static final String DEFAULT_AXES = Alpha2PolicyIo.DEFAULT_ACCEL_AXES;
 
-    /** update() 回傳：NONE＝冇事；START_RECOVERY＝而家應該播放對應 side 嘅起身動作。 */
+    /** update() 回傳：NONE＝沒有事；START_RECOVERY＝現在應該播放對應 side 的起身動作。 */
     public enum Event { NONE, START_RECOVERY }
 
     public static final class Config {
-        /** 傾角超過呢個值先當「跌落中」（度）。 */
+        /** 傾角超過這個值先當「跌落中」（度）。 */
         public double fallTiltDeg = 55.0;
-        /** 傾角低過呢個值先當企返直（度）。 */
+        /** 傾角低過這個值先當站回直（度）。 */
         public double armTiltDeg = 25.0;
-        /** 要連續企直幾耐先武裝／重新武裝。 */
+        /** 要連續站直幾耐先武裝／重新武裝。 */
         public long armMs = 2000L;
-        /** 傾角過 fallTiltDeg 要持續幾耐先確認係跌（過濾行路／動作嘅一瞬尖峰）。 */
+        /** 傾角過 fallTiltDeg 要持續幾耐先確認是跌（過濾行路／動作的一瞬尖峰）。 */
         public long fallConfirmMs = 300L;
-        /** 躺低（back／front）要穩定幾耐先啟動 getup（過濾跌落途中嘅過渡姿勢）。 */
+        /** 躺下（back／front）要穩定幾耐先啟動 getup（過濾跌落途中的過渡姿勢）。 */
         public long dwellMs = 1500L;
-        /** 側躺／未穩定躺平超過呢個時間就放棄（唔郁舵機）。 */
+        /** 側躺／未穩定躺平超過這個時間就放棄（不動舵機）。 */
         public long settleGiveUpMs = 10000L;
-        /** 單次起身動作最長等幾耐（動作卡住唔完都唔會無限等）。 */
+        /** 單次起身動作最長等幾耐（動作卡住不完都不會無限等）。 */
         public long recoverTimeoutMs = 30000L;
-        /** getup 後要企直幾耐先當成功。 */
+        /** getup 後要站直幾耐先當成功。 */
         public long recoverUprightMs = 800L;
-        /** 每次跌倒最多自動起身幾多次（1–5）。 */
+        /** 每次跌倒最多自動起身多少次（1–5）。 */
         public int maxAttempts = 2;
 
         public Config copy() {
@@ -85,7 +85,7 @@ public final class FallRecoveryDetector {
         }
     }
 
-    /** 躺低方向對應嘅內建起身動作 id：仰躺（back）→ BackStand，趴住（front）→ FrontStand。 */
+    /** 躺下方向對應的內建起身動作 id：仰躺（back）→ BackStand，趴住（front）→ FrontStand。 */
     public static String getUpAction(String side) {
         if (Alpha2PolicyIo.LYING_BACK.equals(side)) return "BackStand";
         if (Alpha2PolicyIo.LYING_FRONT.equals(side)) return "FrontStand";
@@ -114,7 +114,7 @@ public final class FallRecoveryDetector {
         return cfg.copy();
     }
 
-    /** 改設定會重置狀態機（安全：改完一定要重新見到企直先會再武裝）。 */
+    /** 改設定會重置狀態機（安全：改完一定要重新見到站直才會再武裝）。 */
     public synchronized void setConfig(Config config) {
         if (config == null) throw new IllegalArgumentException("config required");
         Config c = config.copy();
@@ -123,7 +123,7 @@ public final class FallRecoveryDetector {
         reset();
     }
 
-    /** 手動清除錯誤／重新武裝；要再見到企直 armMs 先會變 ARMED。 */
+    /** 手動清除錯誤／重新武裝；要再見到站直 armMs 才會變 ARMED。 */
     public synchronized void reset() {
         state = State.DISARMED;
         uprightSince = -1;
@@ -150,15 +150,15 @@ public final class FallRecoveryDetector {
      * 餵一個 sample。
      *
      * @param nowMs      單調時鐘（elapsedRealtime 或測試用時間）
-     * @param gravity    機身座標重力方向（單位向量，企直＝(0,0,-1)）；null＝加速度讀數無效
-     * @param getupRunning RECOVERING 期間＝今次起身動作仲運行緊；其他狀態傳 true 代表外面有
-     *        policy 控制緊或者起身動作已經播緊（會保持 DISARMED，避免搶控制）
+     * @param gravity    機身座標重力方向（單位向量，站直＝(0,0,-1)）；null＝加速度讀數無效
+     * @param getupRunning RECOVERING 期間＝今次起身動作還正在運行；其他狀態傳 true 代表外面有
+     *        policy 控正在制或者起身動作已經正在播（會保持 DISARMED，避免搶控制）
      * @return {@link Event#START_RECOVERY} 代表外面應該播放 {@link #getUpAction(String)}
-     *         對應嘅動作，之後必須 call {@link #onRecoveryStarted(boolean, String)} 報告結果。
+     *         對應的動作，之後必須 call {@link #onRecoveryStarted(boolean, String)} 報告結果。
      */
     public synchronized Event update(long nowMs, double[] gravity, boolean getupRunning) {
-        // 外面有 policy 控制緊／起身動作播緊：保持 DISARMED，避免搶控制或者重複播放。
-        // RECOVERING 係今次自動起身自己開嘅動作，要繼續睇到佢完成。
+        // 外面有 policy 控正在制／起身動作正在播：保持 DISARMED，避免搶控制或者重複播放。
+        // RECOVERING 是今次自動起身自己開的動作，要繼續看到它完成。
         if (getupRunning && state != State.RECOVERING) {
             if (state != State.DISARMED) {
                 resetInternal("busy");
@@ -236,13 +236,13 @@ public final class FallRecoveryDetector {
 
             case RECOVERING: {
                 if (!valid) {
-                    // 讀數暫時無效：唔好當「動作完咗仍然躺住」而重試；等 timeout 自保。
+                    // 讀數暫時無效：不要當「動作完了仍然躺住」而重試；等 timeout 自保。
                     if (getupRunning && nowMs - recoverSince >= cfg.recoverTimeoutMs) {
                         failInternal("get-up timed out");
                     }
                     return Event.NONE;
                 }
-                // 先睇係咪已經企返直（起身動作可能已經完成）。
+                // 先看是否已經站回直（起身動作可能已經完成）。
                 boolean upright = tiltDeg <= cfg.armTiltDeg;
                 if (upright) {
                     if (uprightSince < 0) uprightSince = nowMs;
@@ -265,8 +265,8 @@ public final class FallRecoveryDetector {
                     }
                     return Event.NONE;
                 }
-                // 起身動作已完結但仲未企直：仲有次數就返 FALLEN 再等 dwellMs 重試。
-                if (upright) return Event.NONE;        // 已經企直，只係未夠 recoverUprightMs
+                // 起身動作已完結但還未站直：還有次數就回 FALLEN 再等 dwellMs 重試。
+                if (upright) return Event.NONE;        // 已經站直，只是未夠 recoverUprightMs
                 if (attempts < cfg.maxAttempts) {
                     state = State.FALLEN;
                     fallenSince = nowMs;
@@ -300,7 +300,7 @@ public final class FallRecoveryDetector {
         }
     }
 
-    /** 外面啟動起身動作後報告結果；失敗會轉 FAILED（唔會無限重試）。 */
+    /** 外面啟動起身動作後報告結果；失敗會轉 FAILED（不會無限重試）。 */
     public synchronized void onRecoveryStarted(boolean ok, String error) {
         if (state != State.RECOVERING) return;
         awaitingStart = false;
@@ -312,7 +312,7 @@ public final class FallRecoveryDetector {
         }
     }
 
-    /** 外部判定失敗（例如起身動作播唔到）：轉 FAILED，等企返直先重新武裝。 */
+    /** 外部判定失敗（例如起身動作播不到）：轉 FAILED，等站回直先重新武裝。 */
     public synchronized void fail(String error) {
         failInternal(error == null || error.isEmpty() ? "failed" : error);
     }

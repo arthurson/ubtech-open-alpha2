@@ -6,17 +6,17 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Shared "drain and wait" idiom used by AudioController, AudioPlaybackController and
- * XiaozhiAudioController's stop/shutdown methods: post a no-op Runnable onto a
- * background HandlerThread's Handler and block (up to a timeout) until it runs. Because
- * a Handler's queue is FIFO, this Runnable is guaranteed to run only after any earlier
- * posted work (the read/write/capture loop noticing its stop flag and releasing the
- * underlying AudioRecord/AudioTrack/encoder) has already completed - so by the time
- * this returns, that release has genuinely finished, and it's safe for the caller to
- * immediately start a new session or quitSafely() the thread.
+ * AudioController、AudioPlaybackController 與 XiaozhiAudioController 的
+ * stop／shutdown 方法共用的「排空並等待」慣用手法：把一個空操作的
+ * Runnable 投遞到背景 HandlerThread 的 Handler 上，並阻塞（最長到逾時）
+ * 直到它執行。由於 Handler 的佇列是先進先出，這個 Runnable 保證只會在任
+ * 何較早投遞的工作（讀取／寫入／擷取迴圈發現其停止旗標並釋放底層
+ * AudioRecord／AudioTrack／編碼器）都已完成之後才執行——所以等它返回時，
+ * 該釋放已確實完成，呼叫端可安全地立即啟動新的工作階段或對該執行緒呼叫
+ * quitSafely()。
  *
- * Extracted from four near-identical copies (each controller's mic/speaker stop path)
- * during a 2026-09 duplication cleanup - behavior unchanged, this is a straight lift.
+ * 在 2026-09 的重複程式碼清理中，由四份幾乎相同的副本（各控制器的麥克風
+ * ／喇叭停止路徑）抽出——行為不變，只是直接提煉。
  */
 final class HandlerDrain {
     private HandlerDrain() { }
@@ -24,9 +24,9 @@ final class HandlerDrain {
     /** 預設排空超時（之前 5 處各自寫裸 2000，收斂到這裡）。 */
     static final long DEFAULT_TIMEOUT_MS = 2000;
 
-    /** Blocks up to {@code timeoutMs} for any work already queued on {@code handler}
-     *  to finish. Swallows InterruptedException by re-setting the interrupt flag,
-     *  matching the original call sites. No-op (returns false + Log.w) if handler is null.
+    /** 最多阻塞 {@code timeoutMs}，等待 {@code handler} 上已排入佇列的工作完
+     * 成。以重設中斷旗標的方式吞掉 InterruptedException，與原本的呼叫處一致。
+     * 若 handler 為 null 則為空操作（回傳 false 並輸出 Log.w）。
      * @return true = 排空成功，false = 超時／被打斷／handler null */
     static boolean awaitQueueDrain(Handler handler, long timeoutMs) {
         if (handler == null) {

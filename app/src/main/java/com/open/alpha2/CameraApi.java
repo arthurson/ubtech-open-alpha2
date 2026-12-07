@@ -24,7 +24,7 @@ public final class CameraApi {
     private final Object trackLock = new Object();
     private volatile VideoCenter videoCenter;
 
-    /** GamepadCenter 追蹤 toggle 共用：讀真態（唔經自記 flag，兩邊互斥都啱）。 */
+    /** GamepadCenter 追蹤 toggle 共用：讀真態（不經自記 flag，兩邊互斥都對）。 */
     public boolean isFaceTrackRunning() {
         try {
             return faceTrackCenter != null && faceTrackCenter.isRunning();
@@ -82,7 +82,7 @@ public final class CameraApi {
     }
 
     // -- 純 Java 顏色追蹤（見 ColorTrackCenter）：薄 delegate，不在這裡加 logic --
-    // 互斥：同人臉追蹤爭同一對頭舵機（19/20），start 一邊即停另一邊。
+    // 互斥：與人臉追蹤爭同一對頭舵機（19/20），start 一邊即停另一邊。
     public HttpServer.ApiResponse colorTrackStart(Map<String, String> query) {
         synchronized (trackLock) {
             return colorTrackStartLocked(query);
@@ -104,8 +104,8 @@ public final class CameraApi {
         if (err != null) return err;
         HttpServer.ApiResponse r = colorTrackCenter.stop();
         // 追蹤 start 會開相機（cameraController.start），但 center.stop() 只取消訂閱，
-        // 唔會放開相機；CameraController.onPreviewFrame 又係逐幀無條件 JPEG 壓縮，
-        // 所以要喺度 stopIfIdle()：冇其他串流訂閱者先真正放開，避免 stop 後仲不停壓縮。
+        // 不會放開相機；CameraController.onPreviewFrame 又是逐幀無條件 JPEG 壓縮，
+        // 所以要在這裡 stopIfIdle()：沒有其他串流訂閱者才真正放開，避免 stop 後還不停壓縮。
         cameraController.stopIfIdle();
         return r;
     }
@@ -135,7 +135,7 @@ public final class CameraApi {
     }
 
     // -- 純 Java 物件追蹤（見 ObjectTrackCenter）：薄 delegate，不在這裡加 logic --
-    // 互斥：同人臉／顏色追蹤爭同一對頭舵機（19/20），start 一邊即停另外兩邊。
+    // 互斥：與人臉／顏色追蹤爭同一對頭舵機（19/20），start 一邊即停另外兩邊。
     public HttpServer.ApiResponse objectTrackStart(Map<String, String> query) {
         synchronized (trackLock) {
             return objectTrackStartLocked(query);
@@ -157,8 +157,8 @@ public final class CameraApi {
         if (err != null) return err;
         HttpServer.ApiResponse r = objectTrackCenter.stop();
         // 追蹤 start 會開相機（cameraController.start），但 center.stop() 只取消訂閱，
-        // 唔會放開相機；CameraController.onPreviewFrame 又係逐幀無條件 JPEG 壓縮，
-        // 所以要喺度 stopIfIdle()：冇其他串流訂閱者先真正放開，避免 stop 後仲不停壓縮。
+        // 不會放開相機；CameraController.onPreviewFrame 又是逐幀無條件 JPEG 壓縮，
+        // 所以要在這裡 stopIfIdle()：沒有其他串流訂閱者才真正放開，避免 stop 後還不停壓縮。
         cameraController.stopIfIdle();
         return r;
     }
@@ -206,7 +206,7 @@ public final class CameraApi {
         return videoCenter.status();
     }
 
-    /** 錄影守衛共用：錄緊即真（拍照／改解像度調用方要先擋，否則打斷編碼器）。 */
+    /** 錄影守衛共用：正在錄即真（拍照／改解像度調用方要先擋，否則打斷編碼器）。 */
     public boolean isVideoRecording() {
         try {
             return videoCenter != null && videoCenter.isRecording();
@@ -215,7 +215,7 @@ public final class CameraApi {
         }
     }
 
-    /** 調用方係咪 main thread（mapping 物理掣係，HTTP worker 唔係）。 */
+    /** 調用方是否 main thread（mapping 物理按鈕是，HTTP worker 不是）。 */
     private static boolean onMainThread() {
         try {
             return android.os.Looper.myLooper() == android.os.Looper.getMainLooper();
@@ -224,8 +224,8 @@ public final class CameraApi {
         }
     }
 
-    /** GamepadCenter 映射共用：錄影單鍵 toggle（錄緊即停，閒置即錄）。
-     *  main thread 經物理掣入：放背景做（prepare／stop 會 block，ANR 死，見 traces），
+    /** GamepadCenter 映射共用：錄影單鍵 toggle（正在錄即停，閒置即錄）。
+     *  main thread 經物理按鈕入：放背景做（prepare／stop 會 block，ANR 死，見 traces），
      *  回 true＝已接受。HTTP worker 照行同步版（回值照實）。 */
     public boolean toggleVideoRecording() {
         if (onMainThread()) {
@@ -253,7 +253,7 @@ public final class CameraApi {
     }
 
     // -- Android 內置人臉追蹤（見 FaceTrackCenter）：薄 delegate，不在這裡加 logic --
-    // 互斥：同顏色追蹤爭同一對頭舵機（19/20），start 一邊即停另一邊。
+    // 互斥：與顏色追蹤爭同一對頭舵機（19/20），start 一邊即停另一邊。
     public HttpServer.ApiResponse faceTrackStart(Map<String, String> query) {
         synchronized (trackLock) {
             return faceTrackStartLocked(query);
@@ -275,8 +275,8 @@ public final class CameraApi {
         if (err != null) return err;
         HttpServer.ApiResponse r = faceTrackCenter.stop();
         // 追蹤 start 會開相機（cameraController.start），但 center.stop() 只取消訂閱，
-        // 唔會放開相機；CameraController.onPreviewFrame 又係逐幀無條件 JPEG 壓縮，
-        // 所以要喺度 stopIfIdle()：冇其他串流訂閱者先真正放開，避免 stop 後仲不停壓縮。
+        // 不會放開相機；CameraController.onPreviewFrame 又是逐幀無條件 JPEG 壓縮，
+        // 所以要在這裡 stopIfIdle()：沒有其他串流訂閱者才真正放開，避免 stop 後還不停壓縮。
         cameraController.stopIfIdle();
         return r;
     }
@@ -299,8 +299,8 @@ public final class CameraApi {
         return faceTrackCenter.probe();
     }
 
-    /** Polls CameraController.getLastFrame() until a frame newer than "none yet"
-     *  appears, for the single-shot camera/snapshot endpoint. */
+    /** 輪詢 CameraController.getLastFrame()，直到出現比「尚無」更新的一幀，供
+     * 單次拍攝的 camera/snapshot 端點使用。 */
     private static CameraController.Frame waitForFrame(CameraController controller, long timeoutMs) {
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
@@ -350,14 +350,12 @@ public final class CameraApi {
         return jpeg;
     }
 
-    // -- Camera: standard Android legacy Camera API, not SDK-gated (see
-    // CameraController for the front/back index quirk on this hardware). The
-    // live feed itself is served at GET /stream/camera (see handleStream()) as
-    // MJPEG, not through this JSON api/ path - a continuous multipart response
-    // doesn't fit the single-JSON-body ApiResponse shape. This single-frame
-    // snapshot endpoint just starts the camera (if it isn't already streaming)
-    // and returns whatever the most recent preview frame is, for callers that
-    // want one still image rather than opening the stream. -----------------------
+    // -- 相機：標準 Android 舊版 Camera API，不受 SDK 限制（前後鏡頭索引的特
+    // 殊情況見 CameraController）。即時影像透過 GET /stream/camera 以 MJPEG
+    // 提供（見 handleStream()），而非經由此 JSON api/ 路徑——持續的 multipart
+    // 回應不符合單一 JSON 主體的 ApiResponse 結構。此單張快照端點只會啟動相
+    // 機（若尚未在串流），並回傳最近一幀預覽影像，供只想取得一張靜態圖片而不
+    // 開啟串流的呼叫端使用。-----------------------
     public HttpServer.ApiResponse snapshot() {
         if (isVideoRecording()) {
             return HttpServer.ApiResponse.ok(
@@ -463,10 +461,148 @@ public final class CameraApi {
         }
     }
 
-    // Plays the "Sirrah" shutter cue out of the robot's own speaker (see
-    // RingtoneCenter.playShutterCue() javadoc) - called by the browser right after a
-    // successful camera/snapshot, instead of synthesizing a click sound in
-    // the browser itself.
+    // ---------------- 相簿：列出／讀取／刪除 /sdcard/DCIM/Alpha2 嘅相片 ----------------
+    // 網頁「相機」tab 嘅相簿 card 用。只處理該資料夾「直接底下」嘅 .jpg；檔名一律拿去同資料夾
+    // 清單逐個比對（同 audio/local_music/delete 一樣），唔會把 name 拼進路徑，所以不可能路徑穿越。
+    private static final String ALBUM_DIR = "/sdcard/DCIM/Alpha2";
+    private static final int ALBUM_PAGE_MAX = 200;
+    private static final int ALBUM_THUMB_MAX_PX = 240;
+
+    private static java.io.File[] listAlbumFiles() {
+        java.io.File dir = new java.io.File(ALBUM_DIR);
+        java.io.File[] files = dir.listFiles(new java.io.FileFilter() {
+            @Override public boolean accept(java.io.File f) {
+                return f.isFile() && f.getName().toLowerCase(java.util.Locale.US).endsWith(".jpg");
+            }
+        });
+        if (files == null) return new java.io.File[0];
+        // 新→舊；時間相同就按檔名倒序，令分頁穩定
+        java.util.Arrays.sort(files, new java.util.Comparator<java.io.File>() {
+            @Override public int compare(java.io.File a, java.io.File b) {
+                long la = a.lastModified(), lb = b.lastModified();
+                if (la != lb) return lb < la ? -1 : 1;
+                return b.getName().compareTo(a.getName());
+            }
+        });
+        return files;
+    }
+
+    private static java.io.File findAlbumFile(String name) {
+        for (java.io.File f : listAlbumFiles()) {
+            if (f.getName().equals(name)) return f;
+        }
+        return null;
+    }
+
+    public HttpServer.ApiResponse photos(Map<String, String> query) {
+        int limit = ApiValidator.optionalIntRange(query, "limit", 1, ALBUM_PAGE_MAX, 24);
+        int offset = ApiValidator.optionalIntRange(query, "offset", 0, Integer.MAX_VALUE, 0);
+        java.io.File[] files = listAlbumFiles();
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"ok\":true,\"total\":").append(files.length)
+          .append(",\"offset\":").append(offset)
+          .append(",\"photos\":[");
+        int end = (int) Math.min((long) files.length, (long) offset + limit);
+        boolean first = true;
+        for (int i = offset; i < end; i++) {
+            java.io.File f = files[i];
+            if (!first) sb.append(',');
+            first = false;
+            sb.append("{\"name\":\"").append(MainActivity.jsonSafe(f.getName()))
+              .append("\",\"size\":").append(f.length())
+              .append(",\"mtime\":").append(f.lastModified()).append('}');
+        }
+        sb.append("]}");
+        return HttpServer.ApiResponse.ok(sb.toString());
+    }
+
+    public HttpServer.ApiResponse photo(Map<String, String> query) {
+        String name = ApiValidator.require(query, "name");
+        boolean thumb = ApiValidator.optionalBoolean(query, "thumb", false);
+        java.io.File f = findAlbumFile(name);
+        if (f == null) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"file not found\"}");
+        }
+        try {
+            byte[] jpeg;
+            if (thumb) {
+                // 4208x3120 全幅解碼會爆 Android 5 嘅記憶體：先用 inSampleSize 縮細先解碼
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"not a valid jpeg\"}");
+                }
+                int sample = 1;
+                while ((bounds.outWidth / (sample * 2)) >= ALBUM_THUMB_MAX_PX
+                        && (bounds.outHeight / (sample * 2)) >= ALBUM_THUMB_MAX_PX) sample *= 2;
+                android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), opts);
+                if (bmp == null) {
+                    return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"decode failed\"}");
+                }
+                try {
+                    int bw = bmp.getWidth(), bh = bmp.getHeight();
+                    int longSide = Math.max(bw, bh);
+                    android.graphics.Bitmap out = bmp;
+                    if (longSide > ALBUM_THUMB_MAX_PX) {
+                        float k = (float) ALBUM_THUMB_MAX_PX / longSide;
+                        out = android.graphics.Bitmap.createScaledBitmap(bmp,
+                                Math.max(1, Math.round(bw * k)), Math.max(1, Math.round(bh * k)), true);
+                    }
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, bos);
+                    jpeg = bos.toByteArray();
+                    if (out != bmp) out.recycle();
+                } finally {
+                    bmp.recycle();
+                }
+            } else {
+                jpeg = new byte[(int) f.length()];
+                java.io.FileInputStream fis = new java.io.FileInputStream(f);
+                try {
+                    int off = 0;
+                    while (off < jpeg.length) {
+                        int n = fis.read(jpeg, off, jpeg.length - off);
+                        if (n < 0) break;
+                        off += n;
+                    }
+                    if (off != jpeg.length) {
+                        return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"short read\"}");
+                    }
+                } finally {
+                    try { fis.close(); } catch (Exception ignored) {}
+                }
+            }
+            String b64 = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
+            return HttpServer.ApiResponse.ok("{\"ok\":true,\"name\":\"" + MainActivity.jsonSafe(f.getName())
+                    + "\",\"size\":" + f.length() + ",\"mtime\":" + f.lastModified()
+                    + ",\"thumb\":" + thumb + ",\"jpegBase64\":\"" + b64 + "\"}");
+        } catch (OutOfMemoryError oom) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"out of memory\"}");
+        } catch (Exception e) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"" + MainActivity.jsonSafe(String.valueOf(e.getMessage())) + "\"}");
+        }
+    }
+
+    public HttpServer.ApiResponse photoDelete(Map<String, String> query) {
+        String name = ApiValidator.require(query, "name");
+        java.io.File f = findAlbumFile(name);
+        if (f == null) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"file not found\"}");
+        }
+        if (!f.delete()) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"delete failed\"}");
+        }
+        // 通知媒體庫移除，系統相簿先唔會留低死縮圖
+        try { appContext.sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, android.net.Uri.fromFile(f))); } catch (Exception ignored) {}
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"deleted\":\"" + MainActivity.jsonSafe(name) + "\"}");
+    }
+
+    // 播放機器人自身喇叭發出的「Sirrah」快門提示音（見
+    // RingtoneCenter.playShutterCue() 的 javadoc）——由瀏覽器在相機／快照成功
+    // 後立即呼叫，而不是在瀏覽器內合成點擊音效。
     public HttpServer.ApiResponse shutterSound() {
         ringtoneCenter.playShutterCue();
         return HttpServer.ApiResponse.okTrue();
@@ -556,27 +692,27 @@ public final class CameraApi {
         int w = ApiValidator.requireIntRange(query, "w", 1, 4208);
         int h = ApiValidator.requireIntRange(query, "h", 1, 3120);
         cameraController.setRequestedResolution(w, h);
-        // Block until the camera is genuinely released before answering - see
-        // forceStopAndWait()'s javadoc for why stopIfIdle() alone isn't enough
-        // here (it doesn't guarantee timing, just that it *will* close once idle).
+        // 在回應之前阻塞，直到相機確實已釋放——為何單靠 stopIfIdle() 在此不夠，見
+        // forceStopAndWait() 的 javadoc（它不保證時機，只保證一旦閒置就「會」關
+        // 閉）。
         cameraController.forceStopAndWait(3000);
         return HttpServer.ApiResponse.ok("{\"ok\":true,\"requestedWidth\":" + w
                 + ",\"requestedHeight\":" + h + "}");
     }
 
-    // -- Camera streaming (MJPEG over "/stream/camera") -------------------------------
+    // -- 相機串流（透過「/stream/camera」的 MJPEG）-------------------------------
 
     private static final String MJPEG_BOUNDARY = "alpha2testpanelframe";
     /**
-     * Serves the live camera feed as "multipart/x-mixed-replace" MJPEG - the format
-     * every browser's plain &lt;img src="..."&gt; already knows how to render as a live
-     * video-like feed with zero client-side JS, which is why this is a stream/ HTTP
-     * route rather than a WebSocket: an &lt;img&gt; tag can't speak WebSocket, but it can
-     * point straight at a URL that never stops responding.
+     * 將即時相機畫面以「multipart/x-mixed-replace」MJPEG 提供——每個瀏覽器的
+     * 普通 &lt;img src="..."&gt; 本來就知道如何把這種格式呈現為類似影片的即
+     * 時畫面，用戶端完全不需要 JS，這也是為何它是 stream/ 的 HTTP 路由而不是
+     * WebSocket：&lt;img&gt; 標籤無法使用 WebSocket，但可以直接指向一個永遠
+     * 不會結束回應的 URL。
      *
-     * Runs on an HttpServer worker thread and blocks for as long as the client stays
-     * connected, same as WebSocketServer.Connection.readLoop() does for "/ws" - both
-     * rely on the pool's cached-thread-per-connection model rather than needing NIO.
+     * 在 HttpServer 工作執行緒上執行，並在用戶端保持連線期間一直阻塞，與
+     * WebSocketServer.Connection.readLoop() 對「/ws」的做法相同——兩者都依賴
+     * 執行緒池的「每連線一個快取執行緒」模型，而不需要 NIO。
      */
     public void handleCameraStream(java.net.Socket socket) throws java.io.IOException {
         CameraController.StartResult started = cameraController.start(8000);
@@ -598,19 +734,18 @@ public final class CameraApi {
                 + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
         out.flush();
 
-        // BlockingQueue rather than writing directly from onFrame(): onFrame() runs on
-        // CameraController's own camera thread and must return immediately (it's also
-        // fanning the same frame out to every other connected stream client) - it must
-        // not block on this connection's socket write, which can stall arbitrarily long
-        // on a slow/stuck client. capacity 1 + offer-that-drops-the-oldest keeps this
-        // socket's writer thread always working from the newest frame rather than
-        // buffering up a backlog if the network can't keep up with 30fps.
+        // 使用 BlockingQueue，而非直接從 onFrame() 寫出：onFrame() 在
+        // CameraController 自己的相機執行緒上執行，必須立即返回（它同時也要把同
+        // 一幀分送給所有其他已連線的串流用戶端）——不得因這條連線的 socket 寫入而
+        // 阻塞，因為在緩慢／卡住的用戶端上，寫入可能停滯任意久。容量 1 加上「丟
+        // 棄最舊者」的 offer，使這個 socket 的寫入執行緒始終處理最新的一幀，而不
+        // 是在網路跟不上 30fps 時累積積壓。
         final java.util.concurrent.ArrayBlockingQueue<CameraController.Frame> queue =
                 new java.util.concurrent.ArrayBlockingQueue<>(1);
         CameraController.FrameListener listener = new CameraController.FrameListener() {
             @Override
             public void onFrame(CameraController.Frame frame) {
-                queue.poll(); // drop whatever stale frame was waiting, if any
+                queue.poll(); // 若有等待中的過期幀，將其丟棄
                 queue.offer(frame);
             }
         };
@@ -628,8 +763,8 @@ public final class CameraApi {
                     break;
                 }
                 if (frame == null) {
-                    // No frame in 10s - camera likely died; stop rather than hold the
-                    // connection (and the pool thread) open forever with a frozen image.
+                    // 10 秒內沒有任何幀——相機很可能已死；就此停止，而不是讓連線（及執行緒池
+                    // 執行緒）帶著凍結的畫面永遠開著。
                     break;
                 }
                 out.write(("--" + MJPEG_BOUNDARY + "\r\n"
@@ -638,14 +773,14 @@ public final class CameraApi {
                         + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
                 out.write(frame.jpeg);
                 out.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
-                out.flush(); // each part must reach the client promptly, not batch up
+                out.flush(); // 每個部分都必須即時送達用戶端，不可累積成批
                 framesWritten++;
             }
         } finally {
             Log.d("CameraApi", "MJPEG disconnect after frames=" + framesWritten);
             cameraController.unsubscribe(listener);
-            // Only actually releases the camera once every other stream client (if any)
-            // has also disconnected - see CameraController.stopIfIdle() javadoc.
+            // 只有在其他所有串流用戶端（若有）也都已斷線時，才會真正釋放相機——見
+            // CameraController.stopIfIdle() 的 javadoc。
             cameraController.stopIfIdle();
         }
     }

@@ -1,6 +1,6 @@
 // Open Alpha2 — Blockly 專用伺服馬達分組/校準資料。
 //
-// 這份資料刻意同 app-core.js 的 SERVO_CALIBRATION / SERVO_NAMES / SERVO_GROUPS 保持
+// 這份資料刻意與 app-core.js 的 SERVO_CALIBRATION / SERVO_NAMES / SERVO_GROUPS 保持
 // 完全一致 (見 app-core.js 「Servo calibration」段落的註解: min/max/home 值來自實機
 // 用「二代舵機校準軟件 1.0.0.4」量出來的硬件校準, 不是 SDK 協定原生值, 換過機
 // 就要重新量)。獨立開一份而不直接 include app-core.js, 是因為 blockly.html 不想拉埋
@@ -59,7 +59,7 @@
   };
   // 顯示用: 取回當前語言的馬達名。t() call time 計值, 每次 call 都會跟著
   // window.getUiLanguage() 取回最新語言 (不是 module-level 計死一次) ——
-  // 同 blockly-blocks.js 個 LED_COLOURS/LED_PRESETS_HEAD 之前中招的陷阱一樣,
+  // 與 blockly-blocks.js 個 LED_COLOURS/LED_PRESETS_HEAD 之前中招的陷阱一樣,
   // 這個 helper 本身不 cache 結果, 僅在實際拿名那一刻先讀字典。
   function servoDisplayName(id) {
     const entry = SERVO_NAMES[id];
@@ -73,7 +73,7 @@
   // ⚠ label 這個 field 僅內部參考用, 沒有任何地方讀它來做顯示 (搜索過整個
   // blockly-*.js 確認) —— 顯示用的分組名由 blockly-blocks-i18n-data.js 的
   // servo_group_head/right_arm/left_arm/right_leg/left_leg 這幾個 key 提供
-  // (跟 t() 做 i18n), 不是這裡的 label。保留 label 純粹方便看 code 對得上邊組。
+  // (跟 t() 做 i18n), 不是這裡的 label。保留 label 純粹方便看 code 對得上哪組。
   const SERVO_GROUPS = [
     { key: 'head',      label: '頭',  icon: '🧠', ids: [19, 20],             colour: '#7c3aed' },
     { key: 'right-arm', label: '右手', icon: '💪', ids: [1, 2, 3, 17],       colour: '#2563eb' },
@@ -95,9 +95,9 @@
     });
   }
 
-  /** Clamp a value into [min,max] for the given servo id (string or number).
-   *  Mirrors app-core.js clampServoAngle() exactly — this is what guarantees a
-   *  Blockly-issued "set angle" can never exceed the calibrated safe range. */
+  /** 將值限制在指定舵機 id（字串或數字）的 [min,max] 內。與 app-core.js 的
+   * clampServoAngle() 完全一致——這正是保證 Blockly 發出的「設定角度」永遠
+   * 不會超出校準安全範圍的原因。 */
   function clampServoAngle(id, value) {
     const cal = SERVO_CALIBRATION[Number(id)];
     if (!cal) return value;

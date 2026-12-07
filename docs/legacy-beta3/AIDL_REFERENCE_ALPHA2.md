@@ -328,93 +328,125 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 
 ## 5. `sendCommand` 序列埠 Command Byte 完整表
 
-`IAlpha2SerialPortService.sendCommand(byte nSessionID, byte nCmd, in byte[] nParam, int nLen)`（第 3.1 節 transaction #2）本身只是一個通用的信封——真正做事的是 `nCmd` 這個 byte，決定了胸口／頭部微控制器（MCU）實際執行哪個動作。這張表來自 `com.ubtechinc.constant.StaticValue` 這個常數類（和 SDK 一起派發，並非反編譯估計），是胸口／頭部 MCU 全部已知 command byte 的完整清單。標示「✅ 已用」的是這個 App 已經實際 call 著、有實測結果的；只列在表裡但沒標示的，是 SDK 派發但這個 App 沒用過、未經驗證的常數。
+`IAlpha2SerialPortService.sendCommand(byte nSessionID, byte nCmd, in byte[] nParam, int nLen)`（第 3.1 節 transaction #2）本身只是一個通用的信封——真正做事的是 `nCmd` 這個 byte，決定了胸口／頭部微控制器（MCU）實際執行哪個動作。這張表來自 `com.ubtechinc.constant.StaticValue` 這個常數類（和 SDK 一起派發，並非反編譯估計），是胸口／頭部 MCU 全部已知 command byte 的完整清單。**「Hex」欄新增；「狀態」欄已按 open-alpha2 beta 8.6 源碼（`DirectChestController`／`DirectHeadController`／`RobotWire`／`ChestQuery`／`MainActivity` 等所有 call site）重新核對，並對照 APK 內 `app-log.js` 嘅 `CHEST_CMD_NAMES`；原有 `StaticValue` 常數名保持不變，與源碼衝突處（`0x36`／`0x37`）已改正並註明。**標示「✅ 已用」的是這個 App 已經實際 call 著、有實測結果的；只列在表裡但沒標示的，是 SDK 派發但這個 App 沒用過、未經驗證的常數。
 
 **胸口 MCU（chest，經 `Alpha2Intent.ALPHA_SERIAL_SERVER` bind）**：
 
-| Byte（十進位） | 常數名 | 用途 | 狀態 |
-|---:|---|---|---|
-| 1 | `CHEST_CMD_START` | 開始 | 未用過 |
-| 2 | `CHEST_CMD_STOP` | 停止 | 未用過 |
-| 3 | `CHEST_CMD_SENDMOTOR` | 送馬達指令 | 未用過 |
-| 4 | `CHEST_CMD_SETTING` | 設定（見下）| ✅ 已用——`chest_configureSonar()` 用來設定聲納，sub-command byte 見下面說明 |
-| 5 | `CHES_CMD_MOTORANGLE` | 單一伺服角度 | ✅ 已用——`chest_SendOneFreeAngle(id, angle, time)`，payload = `[id, angle高位byte, angle低位byte, time(2 bytes)]` |
-| 6 | `CHES_CMD_READANGLE` | 讀伺服角度 | 未用過 |
-| 7 | `CHES_CMD_PAUSE` | 暫停 | 未用過 |
-| 9 | `CHES_CMD_STOP` | 停止 | 未用過 |
-| 20 | `CHES_CMD_WIFISTATUS` | WiFi 狀態 | 未用過 |
-| 21 | `CHES_CMD_ACTION` | 動作 | 未用過 |
-| 22 | `CHES_CMD_BTSTATUS` | 藍牙狀態 | 未用過 |
-| 23 | *(沒有對應常數名，0x17)* | 讀舵機實際角度（PC 工具「讀角度 6」） | ✅ 已用——`UbxApi`／`ChestQuery` 逐顆讀回；0x17 純讀唔寫回 |
-| 25 | `CHES_CMD_MOTOR_POWER` | 馬達電源 | 未用過 |
-| 26 | `CHES_CMD_SAVE_ALARM` | 儲存鬧鐘 | 未用過 |
-| 27 | `CHES_CMD_END_ALARM` | 結束鬧鐘 | 未用過 |
-| 28 | `CHES_CMD_AJUST_TIME` | 調校時間 | 未用過 |
-| 29 | `CHES_CMD_READ_TIME` | 讀取時間 | 未用過 |
-| 30 | `CHES_CMD_READ_ALARM` | 讀取鬧鐘 | 未用過 |
-| 48 | `CHES_CMD_START_UPDATE` | 開始韌體更新 | 未用過（危險，勿亂試） |
-| 49 | `CHES_CMD_UPDATE_PAGE` | 更新分頁 | 未用過（危險） |
-| 50 | `CHES_CMD_UPDATE_END` | 更新結束 | 未用過（危險） |
-| 51 | `CHEST_READ_VERSION` | 讀取版本 | ✅ 已用——`/api/chest/version` 經 ttyS1 直發；回覆 ASCII（實測 `ALPHA2Q-CHEST-A-V352-PATCHED`），App publish `chest_fw` |
-| 52 | `CHEST_SET_ALL_ANGLE` | 全部 20 顆伺服角度 | ✅ 已用——`chest_SendFreeAngle(int[20], time)`，payload = `[20 個 angle byte, time(2 bytes)]` |
-| 53 | `CHEST_CHANGE_PLAY` | 切換播放 | 未用過 |
-| 54 | `CHEST_WRITE_SID_EEPROM` | 寫伺服 ID EEPROM | 未用過（危險，會改伺服硬體 ID） |
-| 55 | `CHEST_READ_SID_EEPROM` | 讀伺服 ID EEPROM | 未用過 |
-| 56 | `CHEST_SQUAT` | 蹲下 | 未用過 |
-| 57 | `CHEST_POWER_INFO` | 電池資訊／版本（V352 POWER_INFO） | ✅ 已用——`/api/battery/version` 發 `[3]` 查版本；回覆 payload `[57,00,03,"V1.5"]`，App publish `battery_fw` |
-| 64 | `CHEST_POWER_SAVE` | 省電模式 | 未用過 |
-| 72 | *(沒有對應常數名)* | PIR 感應器開關 | ⚠️ **未在這台機實測撞中過**——`chest_setPirSensorEnabled()` 用著這個 cmd 值，但兩份提供了的 logcat 裡面，胸口收到的 cmd 只見過 `-109`/`-111`/`-115`，從未見過 `72`。送出去之後要看 logcat／`onListenSerialPortRcvData` 的 ack 幀才知道機身有沒有反應，在實測撞中之前當「未證實的假設」看待 |
-| -128 | `CHEST_SEND_POWER` | 電量回報（接收方向） | ✅ 已用——胸板每 ~6.2s 主動上報；`param[1]`=電量 0-100，`param[2]`=充電 flag（1=充電中）。Android BatteryManager 喺 Alpha2 係 placeholder，見 DeviceStatus |
-| -127 | `CHES_SEND_OBSTACLE` | 障礙物／聲納（接收方向）| ⚠️ 見下面「聲納讀數不走這條路」段落——理論上是聲納 raw 幀的 cmd byte，但實測聲納讀數根本不會經這個 AIDL rcv callback 送到，真正生效的路徑是獨立 broadcast `SONAR_DISTANCE_ACTION`（見第 7 節） |
-| -126 | `CHES_SEND_ANGLEINFO` | 角度回報（接收方向） | 未用過 |
-| -125 | `CHES_SEND_SHUTDWON` | 關機通知（接收方向） | 未用過 |
-| -121 | `CHES_SEND_ALARM` | 鬧鐘通知（接收方向） | 未用過 |
-| -119 | `CHEST_TOUCH_BOARD` | 觸摸板（接收方向） | 未用過 |
-| -118 | `CHES_DC_STATE` | 直流電狀態（接收方向） | ✅ 已實測——cmd 1 START 之後回 `f8 8f 08 00 00 8a 01 93 ed`（param[0]=1 插電中） |
-| -117 | *(沒有對應常數名)* | 聲納距離 telemetry（接收方向） | ✅ 已實測——sonar 開啟後 ~1Hz：`f8 8f 0a 00 00 8b ea 04 7d 00 ed`；`EA 04` = 1258 mm（little-endian），第三個 param 未解；sonar 關閉即停。官方 `StaticValue` 冇呢個名 |
-| -115 | *(沒有對應常數名)* | 胸板回報過熱警示（接收方向；量度對象未證實，多數係電池／充電溫度） | ✅ 已實測——~5s 一幀 `f8 8f 08 00 00 8d 02 97 ed`；官方 AlphaMainSeviceImpl log 顯示 `!!! tempBeyondParam 2` 之後 `ches cmd = -115`，即 param[0]=2 係溫度警示值。`StaticValue` 將 `CHES_SEND_TEMPBEYOND` 標做 -110，同實機 -115 唔一致，以實測為準。0x8D 由胸板 MCU 經 ttyS1 發出，唔係 Android BatteryManager；實際量度電池定胸板 PCB 未有 schematic 證實。App 收到後記錄做 `DeviceStatus.tempBeyond`，經 `/api/battery/status`／`/api/system/discover` 嘅 power 段同 WS `battery` event 對外；30 秒無新 frame 自動回落 0 |
-| -111 | *(沒有對應常數名，0x91)* | 心口 mute 鍵按下 | ✅ **已在真機確認會實際觸發**（logcat 見到 `ches cmd = -111`，raw wire frame `f8 8f 08 00 00 91 01 9a ed` / `f8 8f 08 00 00 91 00 99 ed`）。這個不是經 `IAlpha2SerialPortService` 的 AIDL rcv callback 收到，是經 `CHEST_ACTION`（`"com.ubtechinc.services.chest"`）這個普通 broadcast 的 `"value"` extra（`byte[]`）裡面找到，詳見第 7 節 |
-| -110 | `CHES_SEND_TEMPBEYOND` | 過熱通知（接收方向） | 未用過 |
-| -109 | *(沒有對應常數名，0x93)* | PIR 感應器觸發（"PIR HUMON DETECT"） | ✅ **已在真機確認會觸發**（同上，經 `CHEST_ACTION` broadcast 的 `"value"` extra 讀到，不經 AIDL rcv callback）。詳見第 7 節 |
-| -106 | `CHES_SEND_TRANSFORM` | 姿態轉換通知（接收方向） | 未用過 |
-| -105 | `CHES_SEND_FALLDOWN` | 跌倒通知（接收方向） | 未用過 |
+| Byte（十進位） | Hex | 常數名 | 用途 | 狀態 |
+|---:|---:|---|---|---|
+| 1 | `0x01` | `CHEST_CMD_START` | 開始 | ✅ 已用——`sendStart()` 無 payload：開機握手第一條（`ActionDirect` 開機企姿後約 2.2 秒送），回 `0x01` ACK ＋ `0x8A` DC 狀態 |
+| 2 | `0x02` | `CHEST_CMD_STOP` | 停止 | 未用過（源碼無 call site） |
+| 3 | `0x03` | `CHEST_CMD_SENDMOTOR` | 送馬達指令 | ✅ 已用——動作播放幀（.ubx／跳舞，`playAllServos()`）固定 cmd 3，payload `[20 軸 angle byte][time BE16]`；5-mic 嘅 `setAllServos()` 亦用 cmd 3（2-mic 用 `0x34`）；22 軸時 21／22 另各補一發 `0x05`；有舵機被關閉時改為逐粒 `0x05` |
+| 4 | `0x04` | `CHEST_CMD_SETTING` | 聲納開關 | ✅ **已確認（真機）＝聲納開關（含門檻）**——`configureSonar(cm)` payload `[0x0A, cm]`（sub-cmd `0x0A`，cm 鉗 0–255，API 限 0–100；`0`＝關）。`/api/servo/sonar`、`/api/direct/sonar/config`、toggle、MCP `set_sonar_threshold` 共用；ACK 為 `04 00` |
+| 5 | `0x05` | `CHES_CMD_MOTORANGLE` | 單一伺服角度 | ✅ 已用——`setSingleServo(id, angle, time)`，payload `[id][angle BE16][time BE16]`；angle 鉗 0–255、time 鉗 20–32767；舵機被關閉或低電量運動鎖時不發 |
+| 6 | `0x06` | `CHES_CMD_READANGLE` | 讀伺服角度 | ✅ 已用——`[id]` 讀即時角度（`ChestQuery.queryServoAbsAngle`），**同時令嗰粒舵機脫力**；舵機開關 OFF／跌倒保護嘅逐顆放鬆（`relaxAllNoWait`）都係逐顆打 `0x06`；raw 幀 `f8 8f 08 00 00 06 <id> <sum> ed`（00 00 頭）。「廣播放鬆全部」只係預設關閉嘅實驗常數，未驗證 |
+| 7 | `0x07` | `CHES_CMD_PAUSE` | 暫停 | 未用過（源碼無 call site） |
+| 9 | `0x09` | `CHES_CMD_STOP` | 停止 | 未用過（源碼無 call site） |
+| 10 | `0x0A` | *(沒有對應常數名)* | 改單顆舵機 ID | ✅ 已用——`modifyServoId(old,new)` payload `[舊 id][新 id]`，胸板經 servo 碼 205 寫舵機 EEPROM（`/api/servo/modify-id`）；單發唔重試；範圍 1–22，被關閉舵機不發 |
+| 12 | `0x0C` | *(沒有對應常數名)* | 寫舵機 trim（偏差）入 chest EEPROM | ✅ 已用——`writeServoTrim(id, trim)` payload `[id][trim signed BE16]`，掉電保持；回覆 `09 05 00 0c 00 <id>`＝OK、`01 <id>`＝該軸無回授（`/api/servo/one` 帶 trim、`/api/servo/calibrate`） |
+| 13 | `0x0D` | *(沒有對應常數名)* | 讀舵機 trim（偏差原值） | ✅ 已用——`readServo(id)` payload `[id]`，讀 **trim／偏差**（源碼 javadoc 寫「角度」係舊稱）；正常回覆 `[00 id hi lo]`，壞舵機（如 5／6 號）回 `[0d 01 id]`（無值，唔好當角度解析） |
+| 14 | `0x0E` | *(沒有對應常數名)* | 讀舵機韌體版本 | ✅ 已用——`readMotorVersion(id)` payload `[id]`，胸板經 `FC CF` 轉發 servo 碼 1；純讀（`/api/servo/version`） |
+| 16 | `0x10` | *(沒有對應常數名)* | 舵機韌體升級開始 | ✅ 已用（**高危**）——`startMotorUpdate(id, len)` payload `[id][len BE32]`；格式係推斷，官方 upgrade APK 無舵機升級實現，真機未驗證（`ServoUpgrade`） |
+| 17 | `0x11` | *(沒有對應常數名)* | 舵機韌體升級資料頁 | ✅ 已用（**高危**）——`updateMotorPage(id, seq, 64B)` payload `[id][01][seq BE16][64B]`（共 68 byte）；112 頁＝7168 B app 區；上行結果見 `0x86` |
+| 20 | `0x14` | `CHES_CMD_WIFISTATUS` | WiFi 狀態 | 未用過（源碼無 call site） |
+| 21 | `0x15` | `CHES_CMD_ACTION` | 動作 | 未用過（源碼無 call site） |
+| 22 | `0x16` | `CHES_CMD_BTSTATUS` | 藍牙狀態 | 未用過（源碼無 call site） |
+| 23 | `0x17` | *(沒有對應常數名，0x17)* | 讀舵機實際角度（PC 工具「讀角度 6」） | ✅ 已用——`[id]` 讀回讀角度（`ChestQuery.queryServoBackAngle`／`UbxApi`，PC 工具「讀角度 6」同款）；純讀唔寫回，會唔會令舵機脫力源碼註解標示「未知」（`0x06` 會）；raw 幀 `f8 8f 08 00 00 17 <id> <sum> ed` |
+| 25 | `0x19` | `CHES_CMD_MOTOR_POWER` | 馬達電源 | 未用過（源碼無 call site） |
+| 26 | `0x1A` | `CHES_CMD_SAVE_ALARM` | 儲存鬧鐘 | 未用過（源碼無 call site） |
+| 27 | `0x1B` | `CHES_CMD_END_ALARM` | 結束鬧鐘 | 未用過（源碼無 call site） |
+| 28 | `0x1C` | `CHES_CMD_AJUST_TIME` | 調校時間 | 未用過（源碼無 call site） |
+| 29 | `0x1D` | `CHES_CMD_READ_TIME` | 讀取時間 | 未用過（源碼無 call site） |
+| 30 | `0x1E` | `CHES_CMD_READ_ALARM` | 讀取鬧鐘 | 未用過（源碼無 call site） |
+| 33 | `0x21` | *(沒有對應常數名)* | 讀舵機硬件資訊 | ✅ 已用——`readMotorHardware(id)` payload `[id]`，servo 碼 18；純讀（`/api/servo/hardware`）。⚠ 與頭部表嘅 `33`（`HEADER_SYSTEM_REBOOT`）同值但屬不同 MCU |
+| 48 | `0x30` | `CHES_CMD_START_UPDATE` | 開始韌體更新 | ✅ 已用（**危險**）——`ChestUpgrade`：`startUpdate` payload `[fileLen BE32]`。升級幀用 `01 <index>` 頭（index 1..127 滾動），**唔係** `05 00` |
+| 49 | `0x31` | `CHES_CMD_UPDATE_PAGE` | 更新分頁 | ✅ 已用（**危險**）——`updatePage` payload `[pageLen BE16][page data]`，`01 <index>` 頭 |
+| 50 | `0x32` | `CHES_CMD_UPDATE_END` | 更新結束 | ✅ 已用（**危險**）——`endUpdate` payload `[MD5 16 B]`，`01 <index>` 頭 |
+| 51 | `0x33` | `CHEST_READ_VERSION` | 讀取版本 | ✅ 已用——`readVersion()` 無 payload，raw 幀 `f8 8f 07 00 00 33 3a ed`；回覆 ASCII（實測 `ALPHA2Q-CHEST-A-V352-PATCHED`），`/api/chest/version` |
+| 52 | `0x34` | `CHEST_SET_ALL_ANGLE` | 全部 20 顆伺服角度 | ✅ 已用（僅 2-mic）——`setAllServos()` 在 2-mic 用 `0x34`（官方 `sendFreeAngle`／`robotStandup` 原文），payload `[20 軸][time BE16]`；5-mic 實測 `0x34` 有 ACK 但唔郁，改用 `0x03` |
+| 53 | `0x35` | `CHEST_CHANGE_PLAY` | 切換播放 | ✅ 已用——`queryChargePlay()` payload `[2]`：官方開機問「充電時播放」設定，開機握手第二條；MCU 順帶觸發 servo 掃描（模式 11） |
+| 54 | `0x36` | `CHEST_WRITE_SID_EEPROM` | 寫 EEPROM（**機械人 UUID**，非舵機 ID） | ✅ 已用——寫機械人 UUID（`/api/misc/set_uuid`）：payload `[len][SN ASCII]`（無 terminator／padding），源碼手砌 raw 幀（00 00 頭）。⚠ 舊表寫成「寫伺服 ID EEPROM」，與源碼不符；改舵機 ID 係 `0x0A` |
+| 55 | `0x37` | `CHEST_READ_SID_EEPROM` | 讀 EEPROM（**機械人 UUID**） | ✅ 已用——`readSidEeprom()` 無 payload，raw 幀 `f8 8f 07 00 00 37 3e ed`；回覆 cmd `0x37`，payload＝`[flag 00][SN ASCII][00 padding]`（`/api/misc/request_uuid`；舊「讀伺服 ID EEPROM」說法不符源碼） |
+| 56 | `0x38` | `CHEST_SQUAT` | 蹲下 | 未用過（源碼無 call site） |
+| 57 | `0x39` | `CHEST_POWER_INFO` | 電池資訊／版本（V352 POWER_INFO） | ✅ 已用——`readBatteryVersion()` payload `[3]`；回覆 payload `[57,00,03,"V1.5"]`（`/api/battery/version`） |
+| 64 | `0x40` | `CHEST_POWER_SAVE` | 省電模式 | 未用過（`RobotWire.CHEST_POWER_SAVE` 只有常數，無 call site） |
+| 68 | `0x44` | *(沒有對應常數名)* | 胸口 mute LED 開／熄 | ✅ 已用——胸口 mute LED `[1]`亮／`[0]`熄，raw 幀 `f8 8f 08 00 00 44 <d> <sum> ed`；**單發一次**（舊 openapi 註解「連發三次」已過期）。用處：`/api/led/mute/set`、小智連線狀態（`XiaozhiBridge`）、電量 <5% 全鎖時熄燈 |
+| 72 | `0x48` | *(沒有對應常數名)* | 被動式紅外線開關 | ✅ **已確認（真機）＝被動式紅外線（PIR）開關**——`setPirEnabled(on)` payload `[1]`開／`[0]`關。開機時 `SonarCenter` 預設送一次關（最多重試 10 秒）；`/api/pir/set`、MCP `set_pir_enabled`、手柄映射共用。觸發事件見 `0x93` |
+| -128 | `0x80` | `CHEST_SEND_POWER` | 電量回報（接收方向） | ✅ 已用——解析 `[80][01][電量%][充電flag]` → `DeviceStatus.onChestPower`（胸板每 ~6.2 秒主動上報） |
+| -127 | `0x81` | `CHES_SEND_OBSTACLE` | 障礙物／聲納（接收方向） | ⚠ 源碼仍處理（`SonarCenter.handleChestObstacleFrame`：`payload[1]≠0`＝觸發，發 `sonar_obstacle` 事件＋紫燈），但註解稱本機實測未收過；保留俾其他機身／韌體 |
+| -126 | `0x82` | `CHES_SEND_ANGLEINFO` | 角度回報（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
+| -125 | `0x83` | `CHES_SEND_SHUTDWON` | 關機通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
+| -122 | `0x86` | *(沒有對應常數名)* | 舵機韌體升級結果（接收方向） | ✅ 已用——`ServoUpgrade` 認領，payload `[status][id]`（`status 0`＝成功）；WS 事件 `servo_upgrade_result` |
+| -121 | `0x87` | `CHES_SEND_ALARM` | 鬧鐘通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
+| -119 | `0x89` | `CHEST_TOUCH_BOARD` | 觸摸板（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
+| -118 | `0x8A` | `CHES_DC_STATE` | 直流電狀態（接收方向） | ✅ 已實測——`0x01` START 之後回 `f8 8f 08 00 00 8a 01 93 ed`（param[0]=1 插電中）；源碼只 publish `chest_rcv`，冇專用解析 |
+| -117 | `0x8B` | *(沒有對應常數名)* | 聲納距離 telemetry（接收方向） | ✅ 已實測 telemetry（sonar 開啟後 ~1Hz，`EA 04` = 1258 mm little-endian）；⚠ 源碼只喺 logcat 靜音計數同 `chest_rcv` 出現，**冇見到將 `0x8B` 轉成距離嘅解析**——`sonar_obstacle` 距離事件而家只由舊 `SONAR_DISTANCE_ACTION` broadcast 觸發 |
+| -115 | `0x8D` | *(沒有對應常數名)* | 胸板回報過熱警示（接收方向；量度對象未證實，多數係電池／充電溫度） | ✅ 已用——`payload[1]` 過熱 level → `DeviceStatus.onChestTempBeyond`（~5 秒一幀，30 秒無新幀回落 0；實測 `f8 8f 08 00 00 8d 02 97 ed`）。`StaticValue` 標 -110 同實機 -115 唔一致，以實測為準 |
+| -111 | `0x91` | *(沒有對應常數名，0x91)* | 心口 mute 鍵按下 | ✅ 已用——mute 鍵：`payload[1]` 1＝按下／0＝放開 → `chest_mute_key` 事件＋`onMuteKeyEvent`（XiaozhiBridge）；raw 幀 `f8 8f 08 00 00 91 01 9a ed`／`… 91 00 99 ed` |
+| -110 | `0x92` | `CHES_SEND_TEMPBEYOND` | 過熱通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
+| -109 | `0x93` | *(沒有對應常數名，0x93)* | 被動式紅外線感應（"PIR HUMON DETECT"） | ✅ 已用——PIR 觸發：`payload[1]` 1＝進入／0＝離開 → `alpha2_pir_state` 事件＋`onPirStateReceived` |
+| -106 | `0x96` | `CHES_SEND_TRANSFORM` | 姿態轉換通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
+| -105 | `0x97` | `CHES_SEND_FALLDOWN` | 跌倒通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`） |
 
-**`chest_setPirSensorEnabled()` 送出的 payload**：`sendCommand(72, [enabled ? 1 : 0], 1)`——單一 byte，1=開 0=關。
+**`chest_setPirSensorEnabled()` 送出的 payload**：`sendCommand(72, [enabled ? 1 : 0], 1)`（cmd `0x48`，payload `01`／`00`）——單一 byte，1=開 0=關。**已在真機確認為被動式紅外線（PIR）開關。**
 
-**`chest_configureSonar()` 送出的 payload（cmd=4／`CHEST_CMD_SETTING`）**：`sendCommand(4, [10, distanceCm], 2)`——第一個 byte 是 sub-command（`10`），第二個 byte 是觸發距離（cm）。這是讓 `SONAR_DISTANCE_ACTION`（見第 7 節）開始有讀數的正確 config command。
+**`chest_configureSonar()` 送出的 payload（cmd=4／`CHEST_CMD_SETTING`）**：`sendCommand(4, [10, distanceCm], 2)`（hex：cmd `0x04`，payload `0A <distanceCm>`）——第一個 byte 是 sub-command（`10`），第二個 byte 是觸發距離（cm）。這是讓 `SONAR_DISTANCE_ACTION`（見第 7 節）開始有讀數的正確 config command。**已在真機確認 cmd `0x04` 係聲納開關／門檻（`0` 關）。**
 
 **聲納讀數不走 AIDL rcv 這條路**：直覺上會估計 `chest_configureSonar()` 之後的聲納讀數會經 `IAlpha2SerialPortService.onListenSerialPortRcvData()`（transaction #0 註冊那個 callback）以 `-127`／`CHES_SEND_OBSTACLE` 做 cmd byte 送回來——**這個假設實測完全沒撞中**：`onListenSerialPortRcvData()` 只有收到 `chest_configureSonar()` 這個 config command 自己那個 2-byte ack（`"04 00"`），從未見過 `-127` 開頭的幀。真正的聲納讀數是經完全獨立、不屬於這個 AIDL interface 的 broadcast `SONAR_DISTANCE_ACTION` 送出，見第 7 節。
 
+**胸口／頭部序列幀格式（ttyS1／ttyS3）——據 `SerialFrameCodec.java`（官方 PC 動作編輯器 logcat 651 個胸幀逐條驗證）**：
+
+`F8 8F <LEN> <SRC> <DST> <CMD> <PARAM…> <SUM> ED`
+
+- `LEN` ＝ 7 ＋ PARAM 字節數（總幀長 ＝ LEN＋1）；`SUM` ＝ (`LEN`＋`SRC`＋`DST`＋`CMD`＋ΣPARAM) & 0xFF。
+- **發送**：`encode()` 一律用 `SRC=05 DST=00`（同官方 App 逐 byte 一致）。例：`0x37` 讀 UUID 即 `f8 8f 07 05 00 37 43 ed`。手寫 raw 幀（mute LED、cmd 6／23、set_uuid、版本 fallback）用舊 `00 00` 頭，MCU 照食，SUM 不變。
+- **MCU 主動事件**（`0x80`／`0x8B`／`0x8D`／`0x91`／`0x93` 等）用 `00 00` 頭；MCU 回覆沿用發送嘅 `05 00` 頭。
+- **升級幀**（`0x30`～`0x32`）用 `01 <index>` 頭（index 1..127 滾動，回覆按 id／cmd／index 配對），**唔好**同 `05 00` 混用。
+- 短式舊格式 `F8 8F LEN CMD … SUM ED`（SUM＝LEN＋ΣPAYLOAD）解碼時仍兼容。
+- 上面「Hex」欄對負數係**無符號 byte**（例：`-115`＝`0x8D`），即 wire 上實際見到嘅值。
+
+以下實測幀已用公式驗算（`00 00` 事件頭，SRC＋DST＝0）：
+
+| 實測幀 | CMD | payload | SUM 驗算 |
+|---|---|---|---|
+| `f8 8f 08 00 00 8a 01 93 ed` | `0x8A` DC 狀態 | `01` | 08+8A+01 = `93` ✓ |
+| `f8 8f 08 00 00 8d 02 97 ed` | `0x8D` 過熱警示 | `02` | 08+8D+02 = `97` ✓ |
+| `f8 8f 08 00 00 91 01 9a ed` | `0x91` mute 鍵 | `01` | 08+91+01 = `9A` ✓ |
+| `f8 8f 0a 00 00 8b ea 04 7d 00 ed` | `0x8B` 聲納距離 | `EA 04 7D` | 0A+8B+EA+04+7D = 0x200 → `00` ✓ |
+| `f8 8f 0c 05 00 05 03 00 7b 00 64 f8 ed` | `0x05` 官方單舵機 | `03 00 7B 00 64` | 0C+05+00+05+03+00+7B+00+64 = 0x1F8 → `F8` ✓ |
+
+**全部收到嘅胸幀都會原樣 publish 成 `chest_rcv`（頭幀 `head_rcv`）WS 事件**；下表狀態欄嘅「未用過」係指源碼冇為該 cmd 做專用解析或發送。`debug/serial/send` 可透傳任意 raw 幀，所以「未用過」唔等於發唔到。
+
 **頭部 MCU（head，經 `Alpha2Intent.ALPHA_SERIAL_HEADER_SERVER` bind）**：
 
-| Byte（十進位） | 常數名 | 用途 | 狀態 |
-|---:|---|---|---|
-| 1 | `LED_EAR` | 傳統耳朵 LED | ✅ 已用——`header_startEarLED()`，但**在 5mic 頭板（這台機）已知打不通 5mic MCU**，要改用 `ledSetEye5Mic`／`ledSetHead5Mic`（見第 3.1 節） |
-| 2 | `LED_EYE` | 傳統眼睛 LED | ✅ 已用——`header_startEyeLED()`，同上，5mic 頭板要改用 5-mic 專用方法 |
-| 3 | `LED_MOUTH` | 嘴部 LED | ⚠️ **這個常數存在，但這個 App 的 Mouth LED 功能（`MouthLedData`）完全沒有用這條路**——實際上是直接 JNI call `com.ubtechinc.mic5.LedControl`（`libhead_led.so`），完全不經 `sendCommand`／AIDL，見下面「Mouth LED 不屬於 AIDL」段落 |
-| 4 | `INFRARED_SETTING` | 紅外線設定 | 未用過 |
-| 5 | `STARTUP_CMD` | 開機指令 | 未用過 |
-| 6 | `HEAD_PAUSE_CMD` | 暫停 | 未用過 |
-| 7 | `HEAD_CONTINUE_CMD` | 繼續 | 未用過 |
-| 8 | `STOP_CMD` | 停止 LED | ✅ 已用——`header_stopEarLED()`／`header_stopEyeLED()`，payload 單一 byte（1=耳朵／0=眼睛，區分停邊個） |
-| 21 | `HEAD_ACTION` | 頭部動作 | 未用過 |
-| 22 | `HEAD_SHUTDOWN` | 頭部關機 | 未用過 |
-| 25 | `SOUND_CONTROL`／`HEADER_SEND_AMP` | 聲音控制／音量放大 | 未用過 |
-| 32 | `HEAD_BLUETOOTH_OPEN` | 開藍牙 | 未用過 |
-| 39 | `HEAD_CONTROL_BYPASS`／`HEADER_SEND_NOISE` | 頭部降噪開關 | ✅ 已用——`header_setNoise(isOpen)`，payload 單一 byte（`isOpen ? 0 : 1`，注意呢個 mapping 同直覺相反：`0`=開降噪、`1`=閂） |
-| 48 | `HEAD_CMD_START_UPDATE` | 開始韌體更新 | 未用過（危險） |
-| 49 | `HEAD_CMD_UPDATE_PAGE` | 更新分頁 | 未用過（危險） |
-| 50 | `HEAD_CMD_UPDATE_END` | 更新結束 | 未用過（危險） |
-| 51 | `HEADER_READ_VERSION` | 讀取版本 | 未用過 |
-| 33 | `HEADER_SYSTEM_REBOOT` | 頭部重開機 | 未用過（這個 App 的「重開機」功能走 `PowerManager` 讓整台機重開，不是經這個 cmd） |
-| -128 | `HEADER_SEND_OBSTACLE` | 障礙物（接收方向） | 未用過 |
-| -127 | `HEADER_SEND_KEY` | 按鍵（接收方向） | 未用過 |
-| -126 | `HEADER_SOUND_DIRECTION` | 聲源方向（接收方向） | 未用過 |
-| -125 | `HEADER_FALL_DERECTION` | 跌倒方向（接收方向） | 未用過（拼字 `DERECTION` 是原廠錯字，不要自己改） |
-| -124 | `HEADER_HIGHT_TEMP` | 過熱（接收方向） | 未用過（拼字 `HIGHT` 是原廠錯字） |
-| -106 | `HEADER_SEND_TRANSFORM` | 姿態轉換（接收方向） | 未用過 |
+| Byte（十進位） | Hex | 常數名 | 用途 | 狀態 |
+|---:|---:|---|---|---|
+| 1 | `0x01` | `LED_EAR` | 傳統耳朵 LED | ✅ 已用（**僅 2-mic**）——`setEarLed2Mic` payload `[FF FF 09 up BE16 down BE16 run BE16]`（9 B，bright 官方寫死 9）；5-mic 頭板已失效，改用 `libhead_led.so` JNI |
+| 2 | `0x02` | `LED_EYE` | 傳統眼睛 LED | ✅ 已用（**僅 2-mic**）——`setEyeLed2Mic` payload `[FF FF 09 color up BE16 down BE16 run BE16]`（10 B）；5-mic 已失效 |
+| 3 | `0x03` | `LED_MOUTH` | 嘴部 LED | 未用過（嘴部 LED 走 JNI `LedControl.ledSetMouth`，唔經串口） |
+| 4 | `0x04` | `INFRARED_SETTING` | 紅外線設定 | 未用過（源碼無 call site） |
+| 5 | `0x05` | `STARTUP_CMD` | 開機指令 | ✅ 已用（**僅 2-mic**）——`init2Mic()` 開機頭板初始化第一條，無 payload（`HEAD_CMD_INIT_2MIC`） |
+| 6 | `0x06` | `HEAD_PAUSE_CMD` | 暫停 | 未用過（源碼無 call site） |
+| 7 | `0x07` | `HEAD_CONTINUE_CMD` | 繼續 | 未用過（源碼無 call site） |
+| 8 | `0x08` | `STOP_CMD` | 停止 LED | ✅ 已用（**僅 2-mic**）——停燈：payload `[1]`＝耳、`[0]`＝眼 |
+| 21 | `0x15` | `HEAD_ACTION` | 頭部動作 | 未用過（源碼無 call site） |
+| 22 | `0x16` | `HEAD_SHUTDOWN` | 頭部關機 | 未用過（源碼無 call site） |
+| 25 | `0x19` | `SOUND_CONTROL`／`HEADER_SEND_AMP` | 聲音控制／音量放大 | 未用過（源碼無 call site） |
+| 32 | `0x20` | `HEAD_BLUETOOTH_OPEN` | 開藍牙 | ✅ 已用（**僅 2-mic**）——`init2Mic()` 第二條，payload `[1]`（源碼常數名 `HEAD_CMD_READY_2MIC`，官方 `HeadStartThread` 同款） |
+| 39 | `0x27` | `HEAD_CONTROL_BYPASS`／`HEADER_SEND_NOISE` | 頭部降噪開關 | ✅ 已用——`setNoiseReduction(open)` payload `[open ? 0 : 1]`（`0`＝開降噪，同直覺相反）；開機預設送 `[0]`；降噪開關 API 共用 |
+| 48 | `0x30` | `HEAD_CMD_START_UPDATE` | 開始韌體更新 | 未用過（頭部無升級實現） |
+| 49 | `0x31` | `HEAD_CMD_UPDATE_PAGE` | 更新分頁 | 未用過（頭部無升級實現） |
+| 50 | `0x32` | `HEAD_CMD_UPDATE_END` | 更新結束 | 未用過（頭部無升級實現） |
+| 51 | `0x33` | `HEADER_READ_VERSION` | 讀取版本 | 未用過（`RobotWire.HEADER_READ_VERSION` 只有常數，無 call site） |
+| 33 | `0x21` | `HEADER_SYSTEM_REBOOT` | 頭部重開機 | 未用過 |
+| -128 | `0x80` | `HEADER_SEND_OBSTACLE` | 障礙物（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
+| -127 | `0x81` | `HEADER_SEND_KEY` | 按鍵（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
+| -126 | `0x82` | `HEADER_SOUND_DIRECTION` | 聲源方向（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
+| -125 | `0x83` | `HEADER_FALL_DERECTION` | 跌倒方向（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
+| -124 | `0x84` | `HEADER_HIGHT_TEMP` | 過熱（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
+| -106 | `0x96` | `HEADER_SEND_TRANSFORM` | 姿態轉換（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析） |
 
-**Mouth LED 不屬於 AIDL**：這個 App 的嘴部 LED 功能（`MouthLedData` class）雖然看起來好像和 `LED_MOUTH`（cmd byte 3）有關，但**實際上完全不走 AIDL／`sendCommand` 這條路**——它直接 JNI call `com.ubtechinc.mic5.LedControl.ledSetMouth(int,int,int,int,int)`（原生方法，在 `libhead_led.so` 裡面實作），這個 class 來自另一個獨立的官方 demo APK（`alpha2demo`），不是 `com.ubtechinc.alpha2serverlib.aidlinterface` package 底下的任何 interface。實測發現全部 5 個參數裡面，只有 2 個有確認效果（`breatheSpeedMs`、`offDurationMs`），其餘意義未明。詳細參數語意見 `MouthLedData.java` 的 class javadoc。
+**Mouth LED 不屬於 AIDL**：這個 App 的嘴部 LED 功能（`MouthLedData` class）雖然看起來好像和 `LED_MOUTH`（cmd byte 3／`0x03`）有關，但**實際上完全不走 AIDL／`sendCommand` 這條路**——它直接 JNI call `com.ubtechinc.mic5.LedControl.ledSetMouth(int,int,int,int,int)`（原生方法，在 `libhead_led.so` 裡面實作），這個 class 來自另一個獨立的官方 demo APK（`alpha2demo`），不是 `com.ubtechinc.alpha2serverlib.aidlinterface` package 底下的任何 interface。實測發現全部 5 個參數裡面，只有 2 個有確認效果（`breatheSpeedMs`、`offDurationMs`），其餘意義未明。詳細參數語意見 `MouthLedData.java` 的 class javadoc。
 
 ---
 

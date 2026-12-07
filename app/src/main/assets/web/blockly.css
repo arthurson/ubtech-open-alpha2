@@ -1,34 +1,34 @@
 /* Open Alpha2 — Blockly 頁面樣式。
-   刻意不重新定義色系, 全部食 style.css 已有的 CSS 變數 (--bg/--accent/--border/...),
-   等這頁同「控制面板」個幾個 tab 看來是同一個產品, 不是外掛第三方風格。 */
+   刻意不重新定義色系, 全部吃 style.css 已有的 CSS 變數 (--bg/--accent/--border/...),
+   等這頁與「控制面板」個幾個 tab 看來是同一個產品, 不是外掛第三方風格。 */
 
 /* ------------------------------------------------------------------
-   Desktop 同手機共用嘅 layout 底 (2026-09 對齊):
-   - body 用 100dvh (desktop 瀏覽器縮細嗰陣一樣唔會跳, fallback vh)
-   - toolbar 單行橫向捲動, 唔換行食高度
-   - header/toolbar 左右 padding 收窄, 畫布同 chrome 用哂成闊
-   - 側欄第一次入預設收起 (用家展開過就記住 localStorage)
-   手機額外嘢留喺下面 @media (max-width: 900px)。
+   Desktop 與手機共用的 layout 底 (2026-09 對齊):
+   - body 用 100dvh (desktop 瀏覽器縮細的時候一樣不會跳, fallback vh)
+   - toolbar 單行橫向捲動, 不換行佔用高度
+   - header/toolbar 左右 padding 收窄, 畫布與 chrome 全部用成闊
+   - 側欄第一次入預設收起 (使用者展開過就記住 localStorage)
+   手機額外東西留在下面 @media (max-width: 900px)。
    ------------------------------------------------------------------ */
 body.blockly-body {
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
   width: 100%;
-  /* 手機拖積木去到畫面邊緣時, 唔好觸發瀏覽器 pull-to-refresh / 前後頁
-     swipe 手勢 (Android WebView 同 iOS Safari 都可能發生)。 */
+  /* 手機拖積木去到畫面邊緣時, 不要觸發瀏覽器 pull-to-refresh / 前後頁
+     swipe 手勢 (Android WebView 與 iOS Safari 都可能發生)。 */
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   /* 2026-10: viewport-fit=cover 之後內容會畫到瀏覽器 notch / 圓角 / home bar 下面,
-     橫向手機左右兩邊 (notch) 會遮住掣; 用 env() 預留 (WebView 冇 inset 就係 0, 唔影響)。
-     瀏海/圓角機: 預留安全區, 唔好等 header / 畫布底邊貼住聽筒或手勢條。 */
+     橫向手機左右兩邊 (notch) 會遮住按鈕; 用 env() 預留 (WebView 沒有 inset 就是 0, 不影響)。
+     瀏海/圓角機: 預留安全區, 不要等 header / 畫布底邊貼住聽筒或手勢條。 */
   padding-top: env(safe-area-inset-top, 0px);
   padding-right: env(safe-area-inset-right, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
 }
-/* 拖積木/畫布時唔好觸發 Chrome 下拉重新整理或者 iOS 橡筋回彈 (會令程式捽走)。 */
+/* 拖積木/畫布時不要觸發 Chrome 下拉重新整理或者 iOS 橡筋回彈 (會令程式丟走)。 */
 html:has(body.blockly-body), body.blockly-body {
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
@@ -41,8 +41,8 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   padding-right: 10px;
 }
 
-/* 工具列外層淨係用嚟擺左右漸變提示 (見下面 ::before/::after) ——
-   手機仍然用單行橫向捲動 (唔食畫布高度), 平板會按下面媒體查詢換行。 */
+/* 工具列外層只是用來擺左右漸變提示 (見下面 ::before/::after) ——
+   手機仍然用單行橫向捲動 (不佔用畫布高度), 平板會按下面媒體查詢換行。 */
 .bk-toolbar-wrap {
   flex: 0 0 auto;
   position: relative;
@@ -97,8 +97,8 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
    一開始 (未觸發任何錯誤) 就用回瀏覽器 <div> 的 default display:block 正在顯示 -
    雖然因為沒有文字/沒有 padding 大部分情況下不算好顯眼, 但一旦真正有錯誤發生, 個
    banner 顯示出來的是完全沒有樣式的純黑字, 沒有背景色沒有邊框, 達不到「警示」這個
-   UX 目的。這裡補回: 預設用 display:none (同 showError()/clearError() 的
-   assumption 一致), 出現錯誤當時用回這個 project 已有的 --err 紅色系, 同
+   UX 目的。這裡補回: 預設用 display:none (與 showError()/clearError() 的
+   assumption 一致), 出現錯誤當時用回這個 project 已有的 --err 紅色系, 與
    .bk-btn-danger 保持一致的設計語言。 */
 .error-banner {
   display: none;
@@ -307,13 +307,13 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   position: relative;
 }
 
-/* 2026-08: 復原/取消復原/剪下/複製/貼上 5 粒按鈕, 同「收起/展開執行紀錄
+/* 2026-08: 復原/取消復原/剪下/複製/貼上 5 個按鈕, 與「收起/展開執行紀錄
    面板」那顆 ›/‹ 按鈕, 之前用的是獨立在 Blockly 之外的 HTML <div>/<button>,
    靠 CSS position:absolute + JS 度度 Blockly 垃圾桶現在在哪正在裡隨它 ——
-   試過兩次都始終同 Blockly 真正的內部排位邏輯對不實 (scrollbar/toolbox
+   試過兩次都始終與 Blockly 真正的內部排位邏輯對不實 (scrollbar/toolbox
    闊度/zoom 等因素動態影響垃圾桶實際位置, HTML overlay 怎麼追都會慢半拍或者
    量錯)。現在改用 Blockly 官方的 Blockly.ComponentManager +
-   Blockly.uiPosition 這一套 IPositionable 機制重寫這幾組按鈕, 同垃圾桶用回
+   Blockly.uiPosition 這一套 IPositionable 機制重寫這幾組按鈕, 與垃圾桶用回
    完全同一套定位管線 (WorkspaceSvg 內部會將所有已註冊的
    POSITIONABLE component 按 weight 排序, 逐個 call .position(metrics,
    alreadyPositionedRects) 再取回 .getBoundingRectangle() 傳給下一個, 等
@@ -322,16 +322,16 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
    class 度實現), 不再需要這裡有對應的 HTML/CSS ——
    這幾組按鈕自己的視覺 style 直接用 inline SVG attribute/CSS class
    (.bk-svg-fab 系列, 定義在下面) 控制。
-   2026-09: 浮動掣排位/結構對齊 Code Lab (42px 圓、均勻排、無 disabled、
-   實心 icon、zoom 垂直組、垃圾桶改裝), 但配色跟返本站淺色主題 (Code Lab
-   成個站深色先用 #333 圓; 這裡用白圓＋主題藍 hover, 經 CSS variables 接
+   2026-09: 浮動按鈕排位/結構對齊 Code Lab (42px 圓、均勻排、無 disabled、
+   實心 icon、zoom 垂直組、垃圾桶改裝), 但配色跟回本站淺色主題 (Code Lab
+   整個站深色先用 #333 圓; 這裡用白圓＋主題藍 hover, 經 CSS variables 接
    主題, 見下面)。 */
 .bk-svg-fab-group {
   cursor: pointer;
 }
-/* 本站淺色主題版: 白圓＋淺灰邊常駐 (浮喺 #f5f7fa 畫布上面靠條邊分辦),
-   icon 深灰, hover/active 底轉淺藍＋icon 轉主題藍 (同頂欄 .bk-btn 藍色系)。
-   全部經 CSS variables, 轉主題會自動跟。無 disabled 狀態 (5 粒永遠可按)。 */
+/* 本站淺色主題版: 白圓＋淺灰邊常駐 (浮在 #f5f7fa 畫布上面靠條邊分辦),
+   icon 深灰, hover/active 底轉淺藍＋icon 轉主題藍 (與頂欄 .bk-btn 藍色系)。
+   全部經 CSS variables, 轉主題會自動跟。無 disabled 狀態 (5 個永遠可按)。 */
 .bk-svg-fab-circle {
   fill: #ffffff;
   stroke: var(--border);
@@ -356,8 +356,8 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
    .trash-bg 白圓底＋淺灰邊, .trashcan-icon 蓋/身 vector 深灰, 打開/hover
    變主題藍。注意: Blockly 13 內建 CSS 有 .blocklyTrash { opacity: 0.4 }, 而且是
    inject 當時 runtime 先插入 <style> (排在我這份 static CSS 之後, 同級
-   specificity 會贏), 所以這裡用 !important 鎖死全實, 等垃圾桶同 edit/zoom
-   按鈕睇落係同一個系列 (Code Lab 個垃圾桶都係全實、淨係開合變色)。
+   specificity 會贏), 所以這裡用 !important 鎖死全實, 等垃圾桶與 edit/zoom
+   按鈕看落是同一個系列 (Code Lab 個垃圾桶都是全實、只是開合變色)。
    ------------------------------------------------------------------ */
 .blocklyInjectionDiv .blocklyTrash {
   opacity: 1 !important;
@@ -370,10 +370,10 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
 .blocklyTrash:hover .trash-bg {
   stroke: var(--accent);
 }
-/* 蓋 (原生 g.blocklyTrashLid 裡面) 同身 (.trashcan-icon 裡面) 一齊深灰,
-   打開 / hover 一齊變主題藍 (同上面浮動掣同一套 hover 語言, 同一個系列)。
-   注意蓋唔喺 .trashcan-icon 裡面 —— 佢要留喺原生 .blocklyTrashLid
-   wrapper 先食到 Blockly 13 嘅開合 rotate 動畫。 */
+/* 蓋 (原生 g.blocklyTrashLid 裡面) 與身 (.trashcan-icon 裡面) 一起深灰,
+   打開 / hover 一起變主題藍 (同上面浮動按鈕同一套 hover 語言, 同一個系列)。
+   注意蓋不在 .trashcan-icon 裡面 —— 它要留在原生 .blocklyTrashLid
+   wrapper 先吃到 Blockly 13 的開合 rotate 動畫。 */
 .blocklyTrash .trashcan-icon,
 .blocklyTrash .blocklyTrashLid {
   fill: var(--text);
@@ -384,18 +384,18 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
 .blocklyTrash:hover .blocklyTrashLid {
   fill: var(--accent);
 }
-/* 開合動畫本身係 Blockly 13 內建 (.blocklyTrashLid rotate: 有嘢 5deg / 打開
-   45deg), 這裡只改鉸鏈位: 原生 46px 12px 係舊 sprite 闊蓋嘅右端, 而家個蓋
-   窄咗 (x ~9.5..37.8), 鉸鏈改做佢自己右端中間 (~38px 15px) 先自然。
-   (舊 WebView 不支援 CSS rotate 會靜默冇動畫, 顏色都照變, 屬正常退化。) */
+/* 開合動畫本身是 Blockly 13 內建 (.blocklyTrashLid rotate: 有東西 5deg / 打開
+   45deg), 這裡只改鉸鏈位: 原生 46px 12px 是舊 sprite 闊蓋的右端, 現在個蓋
+   窄了 (x ~9.5..37.8), 鉸鏈改做它自己右端中間 (~38px 15px) 先自然。
+   (舊 WebView 不支援 CSS rotate 會靜默沒有動畫, 顏色都照變, 屬正常退化。) */
 .blocklyInjectionDiv .blocklyTrash .blocklyTrashLid {
   transform-origin: 38px 15px;
 }
 /* ------------------------------------------------------------------
-   側欄收起掣 — 2026-09: 展開/收起都係一粒獨立浮動掣, 唔再喺展開嗰陣
+   側欄收起按鈕 — 2026-09: 展開/收起都是一個獨立浮動按鈕, 不再在展開的時候
    浪費一條 32px 直條 gutter。
-   展開: 掣騎住畫布同面板嗰條邊 (left:-16px, 一半喺畫布一半喺面板);
-   收起: 側欄闊度 0, 掣浮喺畫布右緣 (left:-40px)。箭嘴 ‹/› 純 CSS 轉。
+   展開: 按鈕騎住畫布與面板那條邊 (left:-16px, 一半在畫布一半在面板);
+   收起: 側欄闊度 0, 按鈕浮在畫布右緣 (left:-40px)。箭嘴 ‹/› 純 CSS 轉。
    ------------------------------------------------------------------ */
 .bk-side-trigger {
   position: absolute;
@@ -417,7 +417,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-/* 收起嗰陣側欄得返 0 闊, 掣要再伸出去啲浮喺畫布上面 (離邊 8px)。 */
+/* 收起的時候側欄得回 0 闊, 按鈕要再伸出去些浮在畫布上面 (離邊 8px)。 */
 .bk-main.bk-side-collapsed .bk-side-trigger {
   left: -40px;
 }
@@ -428,8 +428,8 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   transition: transform 0.18s ease;
   vertical-align: middle;
 }
-/* 收起嗰陣顯示 ‹ (撳落去向左展開); 展開嗰陣轉 180° 變 › (撳落去向右收起) ——
-   同 Code Lab .trigger.active 轉法一致, 方向純 CSS 跟 .bk-side-collapsed。 */
+/* 收起的時候顯示 ‹ (按落去向左展開); 展開的時候轉 180° 變 › (按落去向右收起) ——
+   與 Code Lab .trigger.active 轉法一致, 方向純 CSS 跟 .bk-side-collapsed。 */
 .bk-main:not(.bk-side-collapsed) .bk-side-trigger svg {
   transform: rotate(180deg);
 }
@@ -439,10 +439,10 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
 }
 .bk-main.bk-side-collapsed .bk-side {
   /* display:none 會令 Blockly.svgResize() 拿不到正確的剩餘闊度 (flex 计算
-     在個元素消失那一刻已經定了), 所以唔成個隱藏 —— 收到 0 闊但 flex box
-     本體保留, resize 照計得啱。收起掣自己浮喺畫布右緣 (見上面 left:-40px),
-     所以唔使留邊條; 內容照舊 display:none。overflow 要 visible, 唔係會剪走
-     伸出去嗰粒掣。 */
+     在個元素消失那一刻已經定了), 所以不整個隱藏 —— 收到 0 闊但 flex box
+     本體保留, resize 照計得對。收起按鈕自己浮在畫布右緣 (見上面 left:-40px),
+     所以不必留哪條; 內容照舊 display:none。overflow 要 visible, 不是會剪走
+     伸出去那個按鈕。 */
   flex: 0 0 0;
   min-width: 0;
   overflow: visible;
@@ -455,9 +455,9 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   flex-direction: column;
   position: relative;
   /* 一定要高過 Blockly 的 injectionDiv/toolbox/scrollbar (它們自己會
-     stacking)。唔係手機版收起側欄時, 粒浮動展開掣會俾 toolbox 蓋住;
-     桌面版收起側欄時就會俾 Blockly 右邊條 vertical scrollbar 蓋住,
-     兩邊都會變成「睇得到但撳唔到」。 */
+     stacking)。不是手機版收起側欄時, 個浮動展開按鈕會被 toolbox 蓋住;
+     桌面版收起側欄時就會被 Blockly 右邊條 vertical scrollbar 蓋住,
+     兩邊都會變成「看得到但按不到」。 */
   z-index: 30;
   border-left: 1px solid var(--border);
   background: var(--card-bg);
@@ -465,8 +465,8 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   transition: flex-basis 0.18s ease;
 }
 
-/* 展開嗰陣內容用盡成個面板闊度 —— 收起掣已經改做浮喺條邊度, 唔使再
-   預留 32px gutter 直條 (用家反映「伸出黎係一條浪費空間」)。 */
+/* 展開的時候內容用盡整個面板闊度 —— 收起按鈕已經改做浮在條哪裡, 不必再
+   預留 32px gutter 直條 (使用者反映「伸出黎是一條浪費空間」)。 */
 .bk-side-body {
   flex: 1 1 auto;
   display: flex;
@@ -513,7 +513,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
 .run-log-line.err { color: var(--err); }
 
 @media (max-width: 900px) {
-  /* 手機 header: 收窄單行, 掣/輸入框 38px+ 手指撳到 (input 16px 字, 唔係 iOS
+  /* 手機 header: 收窄單行, 按鈕/輸入框 38px+ 手指按到 (input 16px 字, 不是 iOS
      自動 zoom)。版本 badge 隱藏, WS 狀態縮做點+短字。 */
   .bk-header {
     flex-wrap: nowrap;
@@ -555,9 +555,9 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
     text-overflow: ellipsis;
   }
 
-  /* Toolbar: 已喺 base 做橫捲; 手機再收 padding, 隱藏 scrollbar。
+  /* Toolbar: 已在 base 做橫捲; 手機再收 padding, 隱藏 scrollbar。
      左右漸變由 blockly-page.js 按實際捲動位置開關 (can-scroll-*);
-     漸變唔好太闊, 否則會將右邊第一粒掣 (例如「儲存」) 染到好似 disabled。 */
+     漸變不要太闊, 否則會將右邊第一個按鈕 (例如「儲存」) 染到好像 disabled。 */
   .bk-toolbar-wrap::before,
   .bk-toolbar-wrap::after { width: 8px; }
   .bk-toolbar {
@@ -581,7 +581,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
     max-width: 40vw;
   }
 
-  /* 主區: 直向, 但唔俾佢成區自己捲 (body 已經鎖 100dvh) —— 畫布 flex 1
+  /* 主區: 直向, 但不給它整區自己捲 (body 已經鎖 100dvh) —— 畫布 flex 1
      撐滿剩低空間, 側欄手機版改做「展開時最多 38% 主區高」。 */
   .bk-main {
     flex-direction: column;
@@ -590,7 +590,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   }
   .bk-canvas {
     flex: 1 1 auto;
-    min-height: 120px; /* 給 Blockly inject 一個下限, 唔係會 0 高成版空白 */
+    min-height: 120px; /* 給 Blockly inject 一個下限, 不是會 0 高成版空白 */
   }
   .bk-side {
     flex: 0 0 auto;
@@ -600,17 +600,17 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
     border-top: 1px solid var(--border);
   }
   .bk-main.bk-side-collapsed .bk-side {
-    /* 直向收起 = 高度 0, 掣浮喺畫布底緣。overflow visible 等粒掣唔好被剪。 */
+    /* 直向收起 = 高度 0, 按鈕浮在畫布底緣。overflow visible 等粒按鈕不要被剪。 */
     flex: 0 0 0;
     min-height: 0;
     max-height: 0;
     overflow: visible;
     border-top: none;
   }
-  /* 手機側欄收起掣: 展開嗰陣擺喺面板 header 右上角 (唔會騎住畫布,
-     亦唔會蓋住下面嘅清空/自動捲動掣); 收起嗰陣浮喺畫布右下角。
-     兩邊都 40x40, 手指易撳, 而且 z-index 已經由 .bk-side 抬高過 Blockly
-     toolbox, 唔會再出現「睇得到但撳唔到」。 */
+  /* 手機側欄收起按鈕: 展開的時候擺在面板 header 右上角 (不會騎住畫布,
+     亦不會蓋住下面的清空/自動捲動按鈕); 收起的時候浮在畫布右下角。
+     兩邊都 40x40, 手指易按, 而且 z-index 已經由 .bk-side 抬高過 Blockly
+     toolbox, 不會再出現「看得到但按不到」。 */
   .bk-side-trigger,
   .bk-main.bk-side-collapsed .bk-side-trigger {
     left: auto;
@@ -625,22 +625,22 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   .bk-main.bk-side-collapsed .bk-side-trigger {
     top: -48px;
   }
-  /* 箭嘴轉 90°: 收起顯示 ^ (撳向上展), 展開顯示 v (撳向下收)。 */
+  /* 箭嘴轉 90°: 收起顯示 ^ (按向上展), 展開顯示 v (按向下收)。 */
   .bk-side-trigger svg { transform: rotate(90deg); }
   .bk-main:not(.bk-side-collapsed) .bk-side-trigger svg { transform: rotate(270deg); }
 
-  /* 側欄 header/log 手機版收返啲 padding, log 字細少少。
-     header 右邊留 56px 俾粒收起掣, 唔好同標題/清空掣撞。 */
+  /* 側欄 header/log 手機版收回些 padding, log 字細一點點。
+     header 右邊留 56px 給粒收起按鈕, 不要與標題/清空按鈕撞。 */
   .bk-side-header { padding: 8px 10px; padding-right: 56px; }
   .run-log { padding: 8px 10px; font-size: 11px; }
 
-  /* Blockly 13 嘅 toolbox class 已經轉名:
+  /* Blockly 13 的 toolbox class 已經轉名:
      .blocklyToolboxDiv / .blocklyTreeRow / .blocklyTreeLabel
      -> .blocklyToolbox / .blocklyToolboxCategoryContainer /
         .blocklyToolboxCategoryLabel。
-     舊 selector 保留 (舊版 Blockly 兼容), 新 selector 係實際生效嗰批。
+     舊 selector 保留 (舊版 Blockly 兼容), 新 selector 是實際生效那批。
      手機版: 收窄工具箱到 112px (原本 128px), category 由 25px 高加到
-     36px (手指易撳), 過長 label 出 …。 */
+     36px (手指易按), 過長 label 出 …。 */
   .blocklyToolboxDiv,
   .blocklyToolbox {
     font-size: 13px;
@@ -685,16 +685,16 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
    2026-10 手機/平板補強
    ------------------------------------------------------------------ */
 
-/* 窄屏 (直向手機): WS 狀態只留燈, 文字 (「WebSocket: …」被截到冇意義) 收起,
-   標題騰得多啲位。 */
+/* 窄屏 (直向手機): WS 狀態只留燈, 文字 (「WebSocket: …」被截到沒有意義) 收起,
+   標題騰得多些位。 */
 @media (max-width: 480px) {
   .bk-header-status #wsStatusText { display: none; }
   .bk-lang-toggle { margin-left: 0; }
 }
 
-/* 橫向手機 / 矮螢幕 (高 <= 500px): 之前 header 47 + toolbar 53 食咗 100px,
-   390px 高嘅機剩 ~290px 畫布, 連 error banner 就剩 250。
-   壓縮 header/toolbar 成一半, 收起版本 badge / 標題字細啲, toolbox 行距收窄。 */
+/* 橫向手機 / 矮螢幕 (高 <= 500px): 之前 header 47 + toolbar 53 吞了 100px,
+   390px 高的機剩 ~290px 畫布, 連 error banner 就剩 250。
+   壓縮 header/toolbar 成一半, 收起版本 badge / 標題字細些, toolbox 行距收窄。 */
 @media (max-height: 500px) {
   .bk-header {
     min-height: 0;
@@ -710,19 +710,19 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   .bk-btn { min-height: 32px; padding: 5px 10px; font-size: 12px; }
   .bk-input { min-height: 32px; font-size: 14px; padding: 3px 6px; }
   .error-banner { padding: 4px 12px; font-size: 12px; }
-  /* Blockly 13 嘅 category 行 (.blocklyToolboxCategory) 本身冇固定高, 收細字同行距, 12 個分類少啲捲。 */
+  /* Blockly 13 的 category 行 (.blocklyToolboxCategory) 本身沒有固定高, 收細字與行距, 12 個分類少些捲。 */
   .blocklyToolboxCategory .blocklyToolboxCategoryLabel { font-size: 12px; }
   .blocklyToolboxCategoryContainer { padding: 0 !important; }
   .blocklyToolboxCategory { margin: 0 !important; }
 }
 
-/* 平板直向 (>480 且 <=900): 工具箱唔使縮到 118px, 畫布夠闊; 還原做正常闊度。 */
+/* 平板直向 (>480 且 <=900): 工具箱不必縮到 118px, 畫布夠闊; 還原做正常闊度。 */
 @media (min-width: 700px) and (max-width: 900px) {
   .blocklyToolboxDiv { max-width: 160px; }
 }
 
-/* 窄手機 (例如 360px 或以下): 再收窄工具箱, 等 flyout 打開時唔會成個
-   畫面都係工具箱+flyout, 完全冇畫布位放積木。 */
+/* 窄手機 (例如 360px 或以下): 再收窄工具箱, 等 flyout 打開時不會整個
+   畫面都是工具箱+flyout, 完全沒有畫布位放積木。 */
 @media (max-width: 380px) {
   .bk-header h1 { font-size: 12px; }
   .blocklyToolboxDiv,
@@ -733,8 +733,8 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   .blocklyToolboxCategoryLabel { max-width: 68px; font-size: 12px; }
 }
 
-/* 手機橫向 (高度好矮): 工具箱唔夠位放 12 個 36px category, 收返做 30px
-   等佢哋可以一屏見多幾個; 仍然比原本 25px 好撳。 */
+/* 手機橫向 (高度好矮): 工具箱不夠位放 12 個 36px category, 收回做 30px
+   等它們可以一屏見多幾個; 仍然比原本 25px 好按。 */
 @media (max-width: 900px) and (max-height: 520px) {
   .blocklyTreeRow,
   .blocklyToolboxCategoryContainer { min-height: 30px; }
@@ -743,9 +743,9 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   .blocklyTreeRowContentContainer { min-height: 27px; }
 }
 
-/* 超窄手機: header 唔夠位同時放標題+語言掣+WebSocket 全寫, 只留
+/* 超窄手機: header 不夠位同時放標題+語言按鈕+WebSocket 全寫, 只留
    「點 + 未連接/已連接」短字 (由 blockly-page.js setWsStatus 負責),
-   版本 badge 同完整 "WebSocket:" 前綴都收起。 */
+   版本 badge 與完整 "WebSocket:" 前綴都收起。 */
 @media (max-width: 520px) {
   .bk-header { gap: 6px; }
   .bk-header h1 { font-size: 13px; }
@@ -753,12 +753,12 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   .bk-header-status #wsStatusText { max-width: 5.5em; }
 }
 
-/* 平板 (601-1120px, 例如 iPad 768/820/1024 橫向): 工具列全部掣加起來
-   大約 800-1100px (英文 label 更長), 唔想用家靠橫掃去搵「載入/刪除/
-   匯入/匯出/清空」。這裡容許 group 換行, 820/900/1024px 通常兩行放晒;
+/* 平板 (601-1120px, 例如 iPad 768/820/1024 橫向): 工具列全部按鈕加起來
+   大約 800-1100px (英文 label 更長), 不想使用者靠橫掃去找「載入/刪除/
+   匯入/匯出/清空」。這裡容許 group 換行, 820/900/1024px 通常兩行全部放;
    768px 會三行, 但平板高度充足, 好過收埋一半功能。手機 (<=600px)
-   保持單行橫捲, 唔食畫布高度; 手機橫向 (高度 <=500px) 都維持單行,
-   免得換行食晒僅有嘅畫布高度。 */
+   保持單行橫捲, 不佔用畫布高度; 手機橫向 (高度 <=500px) 都維持單行,
+   免得換行全部吃僅有的畫布高度。 */
 @media (min-width: 601px) and (max-width: 1120px) and (min-height: 501px) {
   .bk-toolbar {
     flex-wrap: wrap;
@@ -771,8 +771,8 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   .bk-toolbar-wrap::after { display: none; }
 }
 
-/* 1024px 平板橫向: 工具列只差 10 幾 px 就放得晒, 輕輕收窄 gap 就唔使
-   成條橫捲, 對用家更直接。 */
+/* 1024px 平板橫向: 工具列只差 10 幾 px 就放全部得, 輕輕收窄 gap 就不必
+   整條橫捲, 對使用者更直接。 */
 @media (min-width: 901px) and (max-width: 1100px) {
   .bk-toolbar {
     gap: 8px 12px;
@@ -782,8 +782,8 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
 }
 
 /* 觸控平板 (iPad / Android 平板) 闊過 900px 時, layout 仍然用桌面版
-   (側欄在右邊), 但按鈕/toolbox 要跟手機一樣易撳: 40px 高按鈕、
-   36px 高 toolbox category。純滑鼠桌面唔會食到這組 rule。 */
+   (側欄在右邊), 但按鈕/toolbox 要跟手機一樣易按: 40px 高按鈕、
+   36px 高 toolbox category。純滑鼠桌面不會吃到這組 rule。 */
 @media (pointer: coarse) and (min-width: 901px) {
   .bk-back {
     width: 36px;

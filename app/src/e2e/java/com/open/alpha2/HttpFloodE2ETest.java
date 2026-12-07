@@ -13,11 +13,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 記憶體洪水回歸測試 (零依賴)：必須以 {@code -Xmx64m} 執行（scripts/test-apivalidator.py 已經帶）。
- * 一條只送 header、聲稱巨大長度嘅連線，唔可以令伺服器預先配置該長度：
+ * 一條只送 header、聲稱巨大長度的連線，不可以令伺服器預先配置該長度：
  *   A) HTTP Content-Length: 33554431 × 20 條（舊 IOUtil.readExactly 會 new byte[32MB]）；
  *   B) WebSocket frame 聲稱 1MB × 100 條（舊 WebSocketServer 會 new byte[1MB]）。
- * 判斷：worker thread 冇 OutOfMemoryError、heap 用量細、洪水後正常請求仍然得。
- * 對照：舊代碼（git HEAD）喺呢個測試入面會有大量 OOM。
+ * 判斷：worker thread 沒有 OutOfMemoryError、heap 用量細、洪水後正常請求仍然得。
+ * 對照：舊代碼（git HEAD）在這個測試裡面會有大量 OOM。
  */
 public final class HttpFloodE2ETest {
     private static int passed = 0;
@@ -118,7 +118,7 @@ public final class HttpFloodE2ETest {
         srv.start();
         Thread.sleep(300);
         try {
-            // A) 20 × Content-Length: 33554431，一個 body byte 都唔送
+            // A) 20 × Content-Length: 33554431，一個 body byte 都不送
             List<Socket> held = new ArrayList<Socket>();
             for (int i = 0; i < 20; i++) {
                 Socket s = new Socket("127.0.0.1", HttpServer.PORT);
@@ -137,7 +137,7 @@ public final class HttpFloodE2ETest {
             held.clear();
             Thread.sleep(500);
 
-            // B) 100 × WebSocket frame 聲稱 1MB，mask 之後一個 payload byte 都唔送
+            // B) 100 × WebSocket frame 聲稱 1MB，mask 之後一個 payload byte 都不送
             check(pingPong(), "B: websocket ping/pong works before the flood");
             for (int i = 0; i < 100; i++) {
                 Socket s = ws();

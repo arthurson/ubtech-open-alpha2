@@ -1,5 +1,5 @@
-// YouTube Music 卡前端測試（jsdom）：載入真正嘅 index.html＋app-*.js，mock 後端 API。
-// 用法：npm i jsdom（任何位置）然後  NODE_PATH=<含 node_modules 嘅目錄> node scripts/test-youtube-ui.js
+// YouTube Music 卡前端測試（jsdom）：載入真正的 index.html＋app-*.js，mock 後端 API。
+// 用法：npm i jsdom（任何位置）然後  NODE_PATH=<含 node_modules 的目錄> node scripts/test-youtube-ui.js
 process.on("unhandledRejection", () => {}); process.on("uncaughtException", () => {});
 const { JSDOM } = require("jsdom");
 const http = require("http");
@@ -60,7 +60,7 @@ function respond(url) {
   const $ = (id) => w.document.getElementById(id);
   const ev = (code) => w.eval(code);
 
-  // ---- 1. 統一：冇 checkbox、冇 ✓
+  // ---- 1. 統一：沒有 checkbox、沒有 ✓
   const card = $("youtubeMusicCard");
   check(card && card.querySelectorAll('input[type="checkbox"]').length === 0, "YouTube 卡冇 checkbox");
   check(!/[✓✔☑]/.test(card.textContent), "YouTube 卡版面冇 ✓／✔／☑ 字符");

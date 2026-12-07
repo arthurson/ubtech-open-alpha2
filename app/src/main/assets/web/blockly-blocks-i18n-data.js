@@ -99,7 +99,7 @@ window.ALPHA_BLOCK_I18N = {
   // 停鈴聲經 alpha_media_stop (media_stop__type_ringtone / media_stop__run_ringtone)。
 
   // -- alpha_music_play / alpha_music_stop --
-  // 本地音樂 (/mnt/internal_sd/music), 同 Music 分頁同一套 /api/audio/local_music/*。
+  // 本地音樂 (/mnt/internal_sd/music), 與 Music 分頁同一套 /api/audio/local_music/*。
   music__label:             { zh: '🎵 播放本地音樂', en: '🎵 Play local music' },
   music__track_label:       { zh: '曲目', en: 'Track' },
   music__not_loaded:        { zh: '(清單未載入)', en: '(list not loaded)' },
@@ -110,7 +110,7 @@ window.ALPHA_BLOCK_I18N = {
   music_stop__label:        { zh: '⏹ 停止本地音樂', en: '⏹ Stop local music' },
   music_stop__tooltip:      { zh: '停止本地音樂播放 (/api/audio/local_music/stop)。', en: 'Stop local music playback (/api/audio/local_music/stop).' },
 
-  // -- servo groups --
+  // -- 舵機群組 --
   servo_group_head:          { zh: '頭', en: 'Head' },
   servo_group_right_arm:     { zh: '右手', en: 'R Arm' },
   servo_group_left_arm:      { zh: '左手', en: 'L Arm' },
@@ -144,7 +144,7 @@ window.ALPHA_BLOCK_I18N = {
   servo_sonar__off_hint:     { zh: '(0 = 關閉)', en: '(0 = off)' },
   servo_sonar__tooltip:      { zh: '/api/servo/sonar - 聲納是獨立感應硬體, 和伺服馬達沒有關係。', en: '/api/servo/sonar — sonar is separate sensor hardware, unrelated to the servos.' },
 
-  // -- LED colours --
+  // -- LED 顏色 --
   led_colour_red:            { zh: '紅', en: 'Red' },
   led_colour_green:          { zh: '綠', en: 'Green' },
   led_colour_blue:           { zh: '藍', en: 'Blue' },
@@ -173,7 +173,7 @@ window.ALPHA_BLOCK_I18N = {
   led_mouth__tooltip:        { zh: '嘴部 LED 硬體實測只有「呼吸燈」這個效果可用 (沒有顏色/亮度可調, 只有速度)。選「關閉」時速度會被忽略。(/api/led/mouth/set)',
                                 en: 'On real hardware, the mouth LED only supports the "breathe" effect (no colour/brightness, only speed). Speed is ignored when "Off" is selected. (/api/led/mouth/set)' },
 
-  // -- sensors --
+  // -- 感測器 --
   sensor_accel_toggle__label: { zh: '📟 加速度計感應器', en: '📟 Accelerometer sensor' },
   sensor_accel_toggle__tooltip: { zh: '開啟或關閉加速度計感應器 (/api/alpha2/accelerometer/set)。要先開了這個, WebSocket 才會送 accel 事件, 「當加速度計...觸發」的 block 才會有反應。和主控制面板「感應」分頁的開關鍵是同一個狀態。',
                                 en: 'Turn the accelerometer sensor on or off (/api/alpha2/accelerometer/set). This must be on for the WebSocket to send accel events, otherwise the "when accelerometer... triggers" block won\u2019t fire. Shares the same state as the toggle in the main panel\u2019s "Sensors" tab.' },
@@ -212,12 +212,12 @@ window.ALPHA_BLOCK_I18N = {
   event_pir__state_detected: { zh: '偵測到人', en: 'detects a person' },
   event_pir__state_cleared:  { zh: '偵測不到人', en: 'no longer detects a person' },
   event_pir__store_prefix:   { zh: '存資料入', en: 'store data in' },
-  // 注意: 沒有 event_pir__var_label key, 原因同 event_accel__var_label 一樣
+  // 注意: 沒有 event_pir__var_label key, 原因與 event_accel__var_label 一樣
   // (見那邊註解: FieldLabelSerializable 的值同時是已存 XML 的變數 key, 不跟語言切換)。
   event_pir__tooltip:        { zh: 'PIR 人體感應器事件驅動 hat block: 選「偵測到人」或「偵測不到人」其中一個方向, 只有那個方向剛好發生的那一刻才觸發 (邊緣觸發, 不會物件持續在同一狀態就不斷重複執行)。要先在「感應」分頁或者「PIR人體感應器」開關 block 開了 PIR, 才會收到事件。存入變數的資料包含 {triggered}。',
                                 en: 'PIR event-driven hat block: pick either "detects a person" or "no longer detects a person" — the block below fires only the moment that particular transition happens (edge-triggered, so it won\u2019t repeatedly fire while staying in the same state). The PIR sensor must be turned on first (via the Sensors tab or the "PIR sensor" toggle block) for events to arrive. The stored data includes {triggered}.' },
 
-  // -- flow control --
+  // -- 流程控制 --
   wait_seconds__label:       { zh: '等待', en: 'Wait' },
   wait_seconds__suffix:      { zh: '秒', en: 'seconds' },
   wait_seconds__tooltip:     { zh: '暫停程式執行指定秒數, 不會阻塞事件監聽。', en: 'Pause program execution for the given number of seconds, without blocking event listeners.' },
@@ -311,7 +311,7 @@ window.ALPHA_BLOCK_I18N = {
   run_mic_owner_robot:       { zh: '機械人', en: 'robot' },
   run_mic_owner_app:         { zh: 'App', en: 'app' },
   // 2026-09 移除: run_start_listening / run_set_voice / run_set_lang /
-  // run_self_interrupt (死 block 的 log 字串，一齊移除)。
+  // run_self_interrupt (死 block 的 log 字串，一起移除)。
   run_no_ringtone_selected:  { zh: '⚠ 未選鈴聲', en: '⚠ No ringtone selected' },
   run_ringtone_play:         { zh: '🔔 播放系統鈴聲: {type} {title}{durationNote}', en: '🔔 Play system sound: {type} {title}{durationNote}' },
   run_ringtone_type_notification: { zh: '通知', en: 'notification' },

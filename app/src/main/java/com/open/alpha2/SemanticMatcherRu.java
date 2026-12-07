@@ -8,11 +8,11 @@ import android.content.Context;
  * SemanticMatcherJa (日文版) 同一套語意配對機制, 專門處理俄文。
  *
  * 骨架：assets/semantic/semantic_ru.json 目前有 86 ACTION (id/op/slot/actionId
- * 全同英文版；每組俄文 5 問法＋5 答案) ＋200 日常 CHAT (ru.daily.001-200，
- * 每組 5 問法＋5 答案：001-040 問候天氣、041-080 飲食、081-120 家庭家居寵物、
+ * 全與英文版；每組俄文 5 問法＋5 答案) ＋200 日常 CHAT (ru.daily.001-200，
+ * 每組 5 問法＋5 答案：001-040 問候天氣、041-080 飲吃、081-120 家庭家居寵物、
  * 121-160 工作學習健康、161-200 休閒旅行日常；動作全 __RANDOM__)。
- * ru800（電影／名言／歌詞／潮語各 200）啱意境的已按意配入日常組答案
- * （每組最多加 3 句）；23 句暴力／威脅／純英文剔除唔用；
+ * ru800（電影／名言／歌詞／潮語各 200）合意境的已按意配入日常組答案
+ * （每組最多加 3 句）；23 句暴力／威脅／純英文剔除不用；
  * 剩低 497 句全入下面 fallback，動作全 __RANDOM__（60 池）。
  *
  * 這個 class 只負責「文字 -> 配對結果」, 不負責執行 TTS/動作 - 跟著這個 project
@@ -32,7 +32,7 @@ public class SemanticMatcherRu extends SemanticMatcherBase {
     private static final String TAG = "SemanticMatcherRu";
     private static final String ASSET_PATH = "semantic/semantic_ru.json";
 
-    /** 骨架：fallback 空池（內容後加；base.fallback() 空池回 null，唔 crash）。 */
+    /** 骨架：fallback 空池（內容後加；base.fallback() 空池回 null，不 crash）。 */
     private static final String[] FALLBACK_QUESTIONS = {
             "Москва слезам не верит.",
             "Трус не играет в хоккей!",
@@ -537,8 +537,8 @@ public class SemanticMatcherRu extends SemanticMatcherBase {
         super(context, TAG, ASSET_PATH, FALLBACK_QUESTIONS, randomActions());
     }
 
-    /** fallback 動作全部 __RANDOM__：幾多答句就幾多個位，SemanticCenter
-     *  見到呢個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
+    /** fallback 動作全部 __RANDOM__：多少答句就多少個位，SemanticCenter
+     *  見到這個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
     private static String[] randomActions() {
         String[] a = new String[FALLBACK_QUESTIONS.length];
         for (int i = 0; i < a.length; i++) {

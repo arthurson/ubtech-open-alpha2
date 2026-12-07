@@ -2,12 +2,12 @@ package com.ubtechinc.alpha.hardware;
 
 /**
  * 2026-09: 由 sdk-module/ubtechalpha2robot 的 StaticValue 搬入（脫離
- * Alpha2OpenSdk 的一部分）。只收錄 pure-direct 下仲有用嘅 wire 值，
- * 其他（全部為已不存在嘅 alpha2services binder/broadcast 設計嘅常數）
- * 隨舊 module 一齊刪除。
+ * Alpha2OpenSdk 的一部分）。只收錄 pure-direct 下還有用的 wire 值，
+ * 其他（全部為已不存在的 alpha2services binder/broadcast 設計的常數）
+ * 隨舊 module 一起刪除。
  *
- * <p>每一個值都係同機身 MCU／係統 broadcast 嘅 wire contract，必須逐 byte
- * 一致，唔可以改。
+ * <p>每一個值都是與機身 MCU／系統 broadcast 的 wire contract，必須逐 byte
+ * 一致，不可以改。
  */
 public final class RobotWire {
     private RobotWire() {
@@ -21,9 +21,9 @@ public final class RobotWire {
     public static final String ALPHA_QR_CODE = "com.ubt.alpha2.qr_code";
     public static final String ALPHA_WIFI_RESULT = "com.ubt.alpha2.wifiresult";
 
-    // -- Chest microcontroller serial command bytes ---------------------------
+    // -- 胸板微控制器序列指令位元組 ---------------------------
     /** 官方開機 START（cmd 0x01）：狀態查詢＋電源初始化，回 0x8A(DC 狀態)。
-     *  官方 Alpha2Services 開機 ChestStartThread 等串口連上後第一條就發佢。 */
+     *  官方 Alpha2Services 開機 ChestStartThread 等串口連上後第一條就發它。 */
     public static final byte CHEST_CMD_START = 1;
     public static final byte CHES_CMD_MOTORANGLE = 5;
     public static final byte CHEST_CMD_SETTING = 4;
@@ -35,8 +35,8 @@ public final class RobotWire {
      *  官方 Alpha2Services VersionCollector 同款問法，回覆經 parseBatteryVersion
      *  解析——payload[1]==3 時版本字串由 payload[2] 起）。 */
     public static final byte CHEST_POWER_INFO = 57;
-    /** 官方 v1.1.7.3 sendFreeAngle / robotStandup 用嘅全舵機命令
-     *  （cmd 0x34 [20軸+BE16 time]）。5-mic 直驅舊實測 0x34 有 ACK 唔郁，
+    /** 官方 v1.1.7.3 sendFreeAngle / robotStandup 用的全舵機命令
+     *  （cmd 0x34 [20軸+BE16 time]）。5-mic 直驅舊實測 0x34 有 ACK 不動，
      *  故 5-mic 改行 cmd 3 同一 payload；2-mic 照官方用 cmd 52
      *  （見 DirectChestController.playAllServos）。 */
     public static final byte CHEST_SET_ALL_ANGLE = 52;
@@ -64,16 +64,16 @@ public final class RobotWire {
     public static final byte CHEST_READ_SID_EEPROM = 55;
     public static final byte CHEST_POWER_SAVE = 64;
 
-    // -- Head microcontroller serial command bytes ----------------------------
+    // -- 頭部微控制器序列指令位元組 ----------------------------
     /** 2-mic 耳燈（DeveloperEarLedData，9-byte payload）。5-mic 已失效。 */
     public static final byte LED_EAR = 1;
     /** 2-mic 眼燈（DeveloperEyesLedData，10-byte payload）。5-mic 已失效。 */
     public static final byte LED_EYE = 2;
     /** 2-mic 停燈：payload [1] = 耳燈，[0] = 眼燈（官方 stopEarLED/stopEyeLED）。 */
     public static final byte STOP_CMD = 8;
-    /** 官方 HeadStartThread（只喺 2-mic 行）：開機送 cmd 5（無 payload）。 */
+    /** 官方 HeadStartThread（只在 2-mic 行）：開機送 cmd 5（無 payload）。 */
     public static final byte HEAD_CMD_INIT_2MIC = 5;
-    /** 官方 HeadStartThread（只喺 2-mic 行）：cmd 0x20 payload [1]。 */
+    /** 官方 HeadStartThread（只在 2-mic 行）：cmd 0x20 payload [1]。 */
     public static final byte HEAD_CMD_READY_2MIC = 0x20;
     public static final byte HEAD_CONTROL_BYPASS = 39;
     public static final byte HEADER_READ_VERSION = 51;

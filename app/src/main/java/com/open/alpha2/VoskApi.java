@@ -33,8 +33,8 @@ public final class VoskApi {
     }
 
     // -- Vosk 離線 ASR --------------------------------------
-    // Model 放 sdcard 自動偵測 (見 VoskController.scanModels)，一次一粒。
-    // 成句結果沿用 asr_result event（前端同打字模擬同一條管線：氣泡＋
+    // Model 放 sdcard 自動偵測 (見 VoskController.scanModels)，一次一個。
+    // 整句結果沿用 asr_result event（前端與打字模擬同一條管線：氣泡＋
     // 語意配對＋Android TTS＋direct 動作）。
     // API 19 熔斷：除 models（純檔案掃描，static，哪個 API 都得）之外，
     // 其他經 voskOrError() 回清晰錯誤，不要逐個 case 寫 if。
@@ -74,7 +74,7 @@ public final class VoskApi {
         String err = vosk.loadModel(id);
         if (err != null) return HttpServer.ApiResponse.error(err);
         // 直接打 model 鍵換了 model 都一併一併轉換配對語言（認不到語言不動）。
-        // load 是背景做，這裡樂觀同步——同前端即刻切換行為一致。
+        // load 是背景做，這裡樂觀同步——與前端立即切換行為一致。
         String mapped = VoskController.langOfModelId(id);
         if (mapped != null) semanticCenter.setDialogueLang(mapped);
         return HttpServer.ApiResponse.ok("{\"ok\":true,\"loading\":\""
@@ -98,8 +98,8 @@ public final class VoskApi {
     public HttpServer.ApiResponse voskStart() {
         HttpServer.ApiResponse need = voskOrError();
         if (need != null) return need;
-        // 後開者得 mic：小智正在開就整個 session 踢斷（斷線＋熄 mute 燈，同
-        // "disconnect" case 同順序），先開 recorder (同 startXiaozhiMic
+        // 後開者得 mic：小智正在開就整個 session 踢斷（斷線＋關 mute 燈，與
+        // "disconnect" case 與順序），先開 recorder (與 startXiaozhiMic
         // 停 vosk 對稱；不自動幫小智重開——對稱那邊都不自動重開 vosk)。
         xiaozhiBridge.yieldMicToVosk();
         String err = vosk.startListening();
@@ -114,12 +114,12 @@ public final class VoskApi {
         return HttpServer.ApiResponse.okTrue();
     }
 
-    /** 切包等待世代（新撳即 supersede 舊等緊嗰條，唔好堆二三十條 thread
-     *  一齊等把鎖，見 logcat Long monitor contention waiters=28）。 */
+    /** 切包等待世代（新按即 supersede 舊正在等那條，不要堆二三十條 thread
+     *  一起等把鎖，見 logcat Long monitor contention waiters=28）。 */
     private final java.util.concurrent.atomic.AtomicInteger switchGen =
             new java.util.concurrent.atomic.AtomicInteger(0);
 
-    /** 調用方係咪 main thread（mapping 物理掣係，HTTP worker 唔係）。 */
+    /** 調用方是否 main thread（mapping 物理按鈕是，HTTP worker 不是）。 */
     private static boolean onMainThread() {
         try {
             return android.os.Looper.myLooper() == android.os.Looper.getMainLooper();
@@ -128,10 +128,10 @@ public final class VoskApi {
         }
     }
 
-    /** GamepadCenter 映射共用：Vosk 監聽單鍵 toggle（聽緊即停，閒置即搶咪開聽）。
-     *  main thread 經物理掣入：一律放背景，連 isListening() 讀鎖都唔掂
+    /** GamepadCenter 映射共用：Vosk 監聽單鍵 toggle（正在聽即停，閒置即搶麥克風開聽）。
+     *  main thread 經物理按鈕入：一律放背景，連 isListening() 讀鎖都不碰
      *  （等 background op 即 ANR 死，見 traces）；回 true＝已停／已接受。
-     *  HTTP worker 照行同步版（回值照實）。背景失敗只記 log＋status 睇到。 */
+     *  HTTP worker 照行同步版（回值照實）。背景失敗只記 log＋status 看到。 */
     public boolean toggleListening() {
         if (voskOrError() != null) return false;
         if (onMainThread()) {
@@ -167,7 +167,7 @@ public final class VoskApi {
         }
     }
 
-    /** 背景開聽（yield mic＋start；失敗 Log＋唔炸調用方）。 */
+    /** 背景開聽（yield mic＋start；失敗 Log＋不炸調用方）。 */
     private void startListeningAsync() {
         new Thread(new Runnable() {
             @Override public void run() {
@@ -182,8 +182,8 @@ public final class VoskApi {
         }, "VoskStart").start();
     }
 
-    /** GamepadCenter 映射共用：切指定語言包（聽緊同包即停；否則載入＋載好即開聽）。
-     *  main thread 經物理掣入：一律放背景，連 getModelId() 讀鎖都唔掂
+    /** GamepadCenter 映射共用：切指定語言包（正在聽與包即停；否則載入＋載好即開聽）。
+     *  main thread 經物理按鈕入：一律放背景，連 getModelId() 讀鎖都不碰
      *  （等 background op 即 ANR 死，見 traces）；回 true＝已停／已接受切包。
      *  HTTP worker 照行同步版（回值照實）。 */
     public boolean switchModel(String id) {
@@ -222,7 +222,7 @@ public final class VoskApi {
             }
             final String err = vosk.loadModel(tid);
             if (err != null) {
-                // 載入緊嗰陣轉軚：打斷舊載入再載新嘅（唔係成堆 false 冇反應；
+                // 正在載入的時候轉軚：打斷舊載入再載新的（不是成堆 false 沒有反應；
                 // unload 會令舊 bg thread 自己收，見 loadModel）。
                 boolean loading = false;
                 try {
@@ -256,7 +256,7 @@ public final class VoskApi {
             new Thread(new Runnable() {
                 @Override public void run() {
                     // 等載好先開聽（load 幾秒到幾十秒；每秒望一次，最多等 60 秒；
-                    // 新撳 supersede 即走，唔堆 thread 等把鎖）。
+                    // 新按 supersede 即走，不堆 thread 等把鎖）。
                     for (int i = 0; i < 60; i++) {
                         try {
                             Thread.sleep(1000);
@@ -275,7 +275,7 @@ public final class VoskApi {
                         if (ready) break;
                         if (i == 59) return;
                     }
-                    // 瞓醒再驗世代：期間有人撳過新包即收手，唔開舊嘢。
+                    // 睡醒再驗世代：期間有人按過新包即收手，不開舊東西。
                     if (gen != switchGen.get()) return;
                     try {
                         xiaozhiBridge.yieldMicToVosk();
@@ -312,7 +312,7 @@ public final class VoskApi {
         }
         String err = vosk.startDownload(id);
         if (err != null) {
-            // 已經有 model 就不當錯（前端問完先來，可能另一邊已落好）：回 ok+exists
+            // 已經有 model 就不當錯（前端問完才來，可能另一邊已落好）：回 ok+exists
             // 等前端直接 refresh。already downloading 都一樣回狀態等前端跟進度。
             if (err.startsWith("already exists") || err.startsWith("already downloading")) {
                 return HttpServer.ApiResponse.ok(vosk.downloadStatusJson());
@@ -337,7 +337,7 @@ public final class VoskApi {
     }
 
     // 全部可下載模型 catalog（id/lang/sizeMb/downloaded，
-    // 純檔案掃描 static，API 19 都用得，同 models 一樣不經 voskOrError 熔斷）。
+    // 純檔案掃描 static，API 19 都用得，與 models 一樣不經 voskOrError 熔斷）。
     public HttpServer.ApiResponse voskCatalog() {
         return HttpServer.ApiResponse.ok(VoskController.catalogJson());
     }

@@ -26,8 +26,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * YouTubeMusicController／YouTubeAudioProxy 單元測試（零 JUnit 依賴，main() 風格，同其他 *Test 一致）。
- * 由 scripts/test-youtube-music.py 編譯並執行（android／app 依賴用 app/src/test/stubs 內嘅最小 stub）。
+ * YouTubeMusicController／YouTubeAudioProxy 單元測試（零 JUnit 依賴，main() 風格，與其他 *Test 一致）。
+ * 由 scripts/test-youtube-music.py 編譯並執行（android／app 依賴用 app/src/test/stubs 內的最小 stub）。
  *
  * 覆蓋：album header 歌手、playlist continuation、最愛（冪等／上限／備份／save 失敗）、下載取消、
  * 本機 library、play 序號（被取代／stop）、resolve deadline、版本覆寫、proxy 過期 URL 自動重新 resolve。
@@ -40,7 +40,7 @@ public final class YouTubeMusicTest {
         if (ok) passed++; else { failed++; System.out.println("FAIL " + name); }
     }
 
-    // ------------------------------------------------------------------ fakes / reflection helpers
+    // ------------------------------------------------------------------ 偽造物件／反射輔助
 
     static final class FakePrefs implements SharedPreferences {
         final Map<String, String> map = new HashMap<String, String>();
@@ -101,7 +101,7 @@ public final class YouTubeMusicTest {
         Context ctx = new Context();
         ctx.prefs = prefs;
         YouTubeMusicController yt = new YouTubeMusicController(ctx, audio);
-        yt.setRegionDetectorForTest(null); // 單元測試唔好真係上網偵測 IP 地區
+        yt.setRegionDetectorForTest(null); // 單元測試不要真是上網偵測 IP 地區
         return yt;
     }
 
@@ -147,11 +147,11 @@ public final class YouTubeMusicTest {
     }
 
     private static String vid(int n) {
-        String base = "abcdefghij" + (char) ('a' + (n % 26)); // 11 chars
+        String base = "abcdefghij" + (char) ('a' + (n % 26)); // 11 個字元
         return base.substring(0, 10) + (char) ('A' + (n % 26));
     }
 
-    // ------------------------------------------------------------------ tests
+    // ------------------------------------------------------------------ 測試
 
     private static void testHelpers() {
         check("abc".equals(YouTubeMusicController.clip("  abc  ", 10)), "clip trims");
@@ -201,7 +201,7 @@ public final class YouTubeMusicTest {
         check("Daft Punk".equals(b[0]), "舊版 header 歌手 (got '" + b[0] + "')");
         check("Daft Punk • 2013".equals(b[1]), "舊版 header 副標題 (got '" + b[1] + "')");
 
-        // 搵唔到 header：歌手一定係空字串（空好過錯）
+        // 找不到 header：歌手一定是空字串（空好過錯）
         String[] c = YouTubeMusicController.albumHeaderInfo(new JSONObject().put("header", new JSONObject()));
         check("".equals(c[0]) && "".equals(c[1]), "冇 header → 歌手空");
     }
@@ -237,7 +237,7 @@ public final class YouTubeMusicTest {
         check(subtitle != null && subtitle.length() < 60 && !subtitle.contains("Lorem"),
                 "副標題係 header 嘅乾淨版，唔係成段 description (got '" + subtitle + "')");
 
-        // 冇 header 嘅退路：artist 空，副標題截短
+        // 沒有 header 的退路：artist 空，副標題截短
         root.remove("header");
         Object result2 = invoke(yt, YouTubeMusicController.class, "parseBrowseResponse",
                 new Class<?>[] { String.class, String.class }, root.toString(), "MPREb_test1234");
@@ -263,7 +263,7 @@ public final class YouTubeMusicTest {
         check("TOKEN_PAGE_2".equals(field(result, "continuation")), "首頁帶出 continuation token");
         check(((java.util.List<?>) field(result, "songs")).size() == 2, "首頁 2 首（continuation item 唔當歌）");
 
-        // 第二頁（新版 appendContinuationItemsAction），含一首同首頁重覆嘅歌＋下一頁 token
+        // 第二頁（新版 appendContinuationItemsAction），含一首與首頁重覆的歌＋下一頁 token
         JSONObject page2 = new JSONObject().put("onResponseReceivedActions", new JSONArray().put(
                 new JSONObject().put("appendContinuationItemsAction", new JSONObject().put("continuationItems",
                         new JSONArray()
@@ -276,7 +276,7 @@ public final class YouTubeMusicTest {
         check(((java.util.List<?>) field(result, "songs")).size() == 3, "第二頁新增 1 首，重覆嗰首去重 (got "
                 + ((java.util.List<?>) field(result, "songs")).size() + ")");
 
-        // 第三頁（舊版 continuationContents），冇 token ＝ 完
+        // 第三頁（舊版 continuationContents），沒有 token ＝ 完
         JSONObject page3 = new JSONObject().put("continuationContents", new JSONObject()
                 .put("musicPlaylistShelfContinuation", new JSONObject().put("contents",
                         new JSONArray().put(trackItem(vid(4), "Four", "Artist", "4:00")))));
@@ -306,7 +306,7 @@ public final class YouTubeMusicTest {
                 "artist", "Rick", "thumbnail", "https://i.ytimg.com/a.jpg", "durationSeconds", "212")));
         check(r1.optBoolean("ok") && r1.optBoolean("favorite"), "toggle 加入");
 
-        // favorite=true 重複：冪等，唔會反轉
+        // favorite=true 重複：冪等，不會反轉
         JSONObject r2 = json(yt.favoritesToggleResponse(q("type", "song", "id", id, "favorite", "true")));
         check(r2.optBoolean("ok") && r2.optBoolean("favorite") && r2.getJSONArray("favorites").length() == 1,
                 "favorite=true 對已收藏係冪等");
@@ -351,7 +351,7 @@ public final class YouTubeMusicTest {
         }
         check(json(yt.favoritesResponse()).getJSONArray("favorites").length() == 200, "最愛上限 200");
 
-        // save 失敗：唔可以回 ok:true，亦唔可以改到已存嘅資料
+        // save 失敗：不可以回 ok:true，亦不可以改到已存的資料
         String before = prefs.map.get("youtube_music_favorites_json");
         prefs.failCommit = true;
         JSONObject fail = json(yt.favoritesToggleResponse(q("type", "song", "id", "zzzzzzzzzzz", "favorite", "true")));
@@ -359,7 +359,7 @@ public final class YouTubeMusicTest {
         prefs.failCommit = false;
         check(before.equals(prefs.map.get("youtube_music_favorites_json")), "commit 失敗唔改已存資料");
 
-        // 壞 JSON：唔再刪走，原文備份
+        // 壞 JSON：不再刪走，原文備份
         FakePrefs bad = new FakePrefs();
         bad.map.put("youtube_music_favorites_json", "[{broken json");
         YouTubeMusicController yt2 = newController(bad, new AudioCenter());
@@ -424,7 +424,7 @@ public final class YouTubeMusicTest {
                 "TEST", 100, 140, 128000, "audio/mp4");
     }
 
-    /** 已下載嘅歌：直接播本機檔案，唔 resolve、唔上網；冇下載嘅照舊串流；本機播放失敗會退回串流。 */
+    /** 已下載的歌：直接播本機檔案，不 resolve、不上網；沒有下載的照舊串流；本機播放失敗會退回串流。 */
     private static void testPlayDownloadedOffline() throws Exception {
         final AudioCenter audio = new AudioCenter();
         final YouTubeMusicController yt = newController(new FakePrefs(), audio);
@@ -453,16 +453,16 @@ public final class YouTubeMusicTest {
             check("OfflineSong".equals(audio.lastPlayVideoId) && audio.lastPlayDurationSeconds == 212,
                     "已下載：videoId／歌長照傳畀 player");
 
-            // 歌長格式錯：當冇，唔影響播放
+            // 歌長格式錯：當沒有，不影響播放
             JSONObject bad = json(yt.playResponse(q("videoId", "OfflineSong", "durationSeconds", "abc")));
             check(bad.optBoolean("ok") && audio.lastPlayDurationSeconds == 0, "歌長格式錯：當 0，照播");
 
-            // 未下載嘅歌：照舊 resolve＋proxy
+            // 未下載的歌：照舊 resolve＋proxy
             JSONObject other = json(yt.playResponse(q("videoId", "aaaaaaaaaaa", "title", "Other")));
             check(other.optBoolean("ok") && !other.has("offline") && resolveCalls.get() == 1
                     && audio.lastPlayUrl.startsWith("http://127.0.0.1:"), "未下載：照舊 resolve 後經 proxy 串流");
 
-            // 本機播放起唔到：退回串流
+            // 本機播放起不到：退回串流
             audio.playResultSequence = new boolean[] {false, true};
             int before = resolveCalls.get();
             JSONObject fb = json(yt.playResponse(q("videoId", "OfflineSong", "title", "Fallback")));
@@ -477,7 +477,7 @@ public final class YouTubeMusicTest {
 
     /** hl 跟 Android 系統語言、gl 跟 IP（手動值先蓋過）；已下載清單 libraryItems。 */
     private static void testLocaleRegionAndLibraryItems() throws Exception {
-        // hl：Locale → YouTube hl
+        // hl：Locale 對應 YouTube 的 hl
         check("zh-HK".equals(YouTubeMusicController.hlFromLocale(new java.util.Locale("zh", "HK"))), "hl: zh_HK → zh-HK");
         check("zh-HK".equals(YouTubeMusicController.hlFromLocale(new java.util.Locale("zh", "MO"))), "hl: zh_MO → zh-HK");
         check("zh-TW".equals(YouTubeMusicController.hlFromLocale(new java.util.Locale("zh", "TW"))), "hl: zh_TW → zh-TW");
@@ -589,7 +589,7 @@ public final class YouTubeMusicTest {
             }
         });
 
-        // 場景 1：A 慢（resolve 緊），B 快；B 先播，A 完成後必須放棄，唔可以蓋走 B
+        // 場景 1：A 慢（resolve 中），B 快；B 先播，A 完成後必須放棄，不可以蓋走 B
         final AtomicReference<JSONObject> aResult = new AtomicReference<JSONObject>();
         Thread ta = new Thread(new Runnable() {
             @Override public void run() {
@@ -609,7 +609,7 @@ public final class YouTubeMusicTest {
         check(audio.playCalls == 1 && "bbbbbbbbbbb".equals(audio.lastPlayVideoId), "A 冇蓋走 B（playCalls 仍然係 1）");
         check(audio.lastPlayUrl != null && audio.lastPlayUrl.startsWith("http://127.0.0.1:"), "播放 URL 經本機 proxy");
 
-        // 場景 2：A resolve 緊時用家按 stop → A 完成後唔可以先至開聲
+        // 場景 2：A resolve 中時使用者按 stop → A 完成後不可以才開聲
         final CountDownLatch aEntered2 = new CountDownLatch(1);
         final CountDownLatch releaseA2 = new CountDownLatch(1);
         yt.setStreamResolverForTest(new YouTubeMusicController.StreamResolver() {
@@ -637,7 +637,7 @@ public final class YouTubeMusicTest {
         check(r2.get() != null && r2.get().optBoolean("superseded") && audio.playCalls == callsBefore,
                 "stop 之後完成嘅 play 被放棄，唔會開聲");
 
-        // 場景 3：resolve 拋錯但已經被取代 → 回 superseded（唔係「播放失敗」錯誤）
+        // 場景 3：resolve 拋錯但已經被取代 → 回 superseded（不是「播放失敗」錯誤）
         yt.setStreamResolverForTest(new YouTubeMusicController.StreamResolver() {
             @Override
             public YouTubeMusicController.ResolvedStream resolve(String videoId, boolean preferAac,
@@ -649,7 +649,7 @@ public final class YouTubeMusicTest {
         JSONObject r3 = json(yt.playResponse(q("videoId", "ddddddddddd")));
         check(r3.optBoolean("superseded") && !r3.optString("error").contains("failed"), "取消導致嘅 resolve 失敗 → superseded");
 
-        // 場景 4：真係失敗 → 正常錯誤
+        // 場景 4：真是失敗 → 正常錯誤
         yt.setStreamResolverForTest(new YouTubeMusicController.StreamResolver() {
             @Override
             public YouTubeMusicController.ResolvedStream resolve(String videoId, boolean preferAac,
@@ -679,7 +679,7 @@ public final class YouTubeMusicTest {
         } catch (java.io.IOException e) {
             check("cancelled".equals(e.getMessage()), "被取消 → throw cancelled");
         }
-        YouTubeMusicController.checkResolveBudget(System.currentTimeMillis() + 60_000, null, errs); // 唔 throw
+        YouTubeMusicController.checkResolveBudget(System.currentTimeMillis() + 60_000, null, errs); // 不 throw
         check(true, "未到 deadline 唔 throw");
     }
 
@@ -687,12 +687,12 @@ public final class YouTubeMusicTest {
     private static void testLyricsNegativeCache() throws Exception {
         YouTubeMusicController yt = newController(new FakePrefs(), new AudioCenter());
         Map<String, Long> miss = (Map<String, Long>) field(yt, "lyricsMiss");
-        // 預先放一個新鮮嘅 miss：必須即刻回「搵唔到」而唔係走網絡（走網絡嘅話 title 空會回另一種錯誤）
+        // 預先放一個新鮮的 miss：必須立即回「找不到」而不是走網絡（走網絡的話 title 空會回另一種錯誤）
         miss.put("dQw4w9WgXcQ", Long.valueOf(System.currentTimeMillis()));
         JSONObject r = json(yt.lyricsResponse(q("videoId", "dQw4w9WgXcQ")));
         check(!r.optBoolean("ok") && "lyrics not found".equals(r.optString("error")), "新鮮 miss → 即刻回 lyrics not found（唔走網絡）");
         check(!json(yt.lyricsResponse(q())).optBoolean("ok"), "無 title／videoId → 錯誤");
-        // negative cache 有上限（LRU）：塞入大量 key 之後唔會無限增長
+        // negative cache 有上限（LRU）：塞入大量 key 之後不會無限增長
         for (int i = 0; i < 500; i++) miss.put("k" + i, Long.valueOf(System.currentTimeMillis()));
         check(miss.size() <= 60, "lyricsMiss 有上限 (size=" + miss.size() + ")");
     }
@@ -711,7 +711,7 @@ public final class YouTubeMusicTest {
         check("1.20260707.12.00".equals(ctx2.getJSONObject("client").getString("clientVersion")), "非法版本字串被忽略，用預設");
     }
 
-    // ------------------------------------------------------------------ proxy: expired upstream URL
+    // ------------------------------------------------------------------ 代理：上游網址已過期
 
     private static byte[] httpGet(String url, String rangeHeader) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
@@ -778,11 +778,11 @@ public final class YouTubeMusicTest {
             check("FRESH-AUDIO".equals(new String(body, "UTF-8")), "上游 403 → 自動 refresh → 客戶端攞到新內容 (got " + new String(body, "UTF-8") + ")");
             check(refreshes.get() == 1 && oldHits.get() == 1 && newHits.get() == 1, "refresh 一次、舊 URL 打一次、新 URL 打一次");
             check("bytes=0-".equals(lastRange.get()), "Range header 重試時照樣轉發");
-            // 後續 request 直接用新 URL，唔再 refresh
+            // 後續 request 直接用新 URL，不再 refresh
             httpGet(proxied, "bytes=100-");
             check(refreshes.get() == 1 && oldHits.get() == 1 && newHits.get() == 2, "之後嘅 request 直接用新 URL");
 
-            // refresher 俾返一條仍然 403 嘅 URL：只重試一次，之後 5 秒內唔再 refresh（避免風暴）
+            // refresher 給回一條仍然 403 的 URL：只重試一次，之後 5 秒內不再 refresh（避免風暴）
             final AtomicInteger refreshes2 = new AtomicInteger();
             final String stillBad = base + "/old";
             String proxied2 = proxy.register(base + "/old", "UA", ".m4a", "abcdefghijk",
@@ -797,7 +797,7 @@ public final class YouTubeMusicTest {
             httpGet(proxied2, null);
             check(refreshes2.get() == 1, "5 秒內唔會再 refresh（限流）");
 
-            // 404 唔係過期：唔觸發 refresh
+            // 404 不是過期：不觸發 refresh
             final AtomicInteger refreshes3 = new AtomicInteger();
             String proxied3 = proxy.register(base + "/gone", "UA", ".m4a", "zzzzzzzzzzz",
                     new YouTubeAudioProxy.Refresher() {
@@ -808,7 +808,7 @@ public final class YouTubeMusicTest {
                     });
             check("HTTP 404".equals(new String(httpGet(proxied3, null), "UTF-8")) && refreshes3.get() == 0, "404 原樣轉發，唔 refresh");
 
-            // 冇 refresher（舊 3 參數 register）：403 原樣轉發
+            // 沒有 refresher（舊 3 參數 register）：403 原樣轉發
             String proxied4 = proxy.register(base + "/old", "UA", ".m4a");
             check("HTTP 403".equals(new String(httpGet(proxied4, null), "UTF-8")), "冇 refresher → 403 原樣轉發");
 
@@ -832,12 +832,12 @@ public final class YouTubeMusicTest {
             public YouTubeMusicController.ResolvedStream resolve(String videoId, boolean preferAac,
                     YouTubeMusicController.Cancel cancel) {
                 resolveCalls.incrementAndGet();
-                if (cancelDuringResolve.get() > 0) yt.cancelPendingPlay(); // 模擬 resolve 期間來咗更新嘅 stop
+                if (cancelDuringResolve.get() > 0) yt.cancelPendingPlay(); // 模擬 resolve 期間來了更新的 stop
                 return fakeStream(videoId);
             }
         });
 
-        // 缺參數／非法參數：isError，唔上網、唔播
+        // 缺參數／非法參數：isError，不上網、不播
         SonarCenter.McpResult r = yt.mcpSearch(new JSONObject());
         check(r.isError && r.resultText.contains("missing required argument: q"), "mcpSearch 缺 q");
         r = yt.mcpBrowse(new JSONObject());
@@ -848,14 +848,14 @@ public final class YouTubeMusicTest {
         check(r.isError && r.resultText.contains("invalid videoId") && audio.playCalls == 0,
                 "mcpPlay 非法 videoId → 錯誤、冇播");
 
-        // 按 videoId 播（唔搜尋）：經同一個 playResponse，label 用 title
+        // 按 videoId 播（不搜尋）：經同一個 playResponse，label 用 title
         r = yt.mcpPlay(new JSONObject().put("videoId", "aaaaaaaaaaa").put("title", "Hello"));
         check(!r.isError && r.resultText.contains("now playing \"Hello\"")
                 && r.resultText.contains("videoId=aaaaaaaaaaa"), "mcpPlay videoId 成功 (got " + r.resultText + ")");
         check("aaaaaaaaaaa".equals(audio.lastPlayVideoId) && audio.playCalls == 1 && resolveCalls.get() == 1,
                 "mcpPlay 真係交咗畀 player");
 
-        // resolve 期間被 stop／新 play 取代：HTTP 明言唔係錯誤，MCP 都唔報 isError，亦唔開聲
+        // resolve 期間被 stop／新 play 取代：HTTP 明言不是錯誤，MCP 都不報 isError，亦不開聲
         cancelDuringResolve.set(1);
         int callsBefore = audio.playCalls;
         r = yt.mcpPlay(new JSONObject().put("videoId", "bbbbbbbbbbb"));
@@ -868,7 +868,7 @@ public final class YouTubeMusicTest {
         r = yt.mcpStop();
         check(!r.isError && audio.stopCalls == stopsBefore + 1, "mcpStop 停咗 player");
 
-        // 最愛：favorite 缺席 → 冪等加入；boolean false → 移除；列表唔帶 thumbnail 等長欄位
+        // 最愛：favorite 缺席 → 冪等加入；boolean false → 移除；列表不帶 thumbnail 等長欄位
         String id = "dQw4w9WgXcQ";
         r = yt.mcpFavorites();
         check(!r.isError && r.resultText.contains("no YouTube Music favorites yet"), "mcpFavorites 空");
@@ -893,7 +893,7 @@ public final class YouTubeMusicTest {
         r = yt.mcpSetFavorite(new JSONObject().put("type", "song"));
         check(r.isError && r.resultText.contains("missing required argument: id"), "mcpSetFavorite 缺 id");
 
-        // 狀態：毫秒→秒；冇歌時 JSON null 唔會變 "null" 字串
+        // 狀態：毫秒→秒；沒有歌時 JSON null 不會變 "null" 字串
         audio.statusJson = "{\"ok\":true,\"hasTrack\":true,\"playing\":true,\"positionMs\":65432,"
                 + "\"durationMs\":239000,\"name\":\"Hello\",\"source\":\"youtube\","
                 + "\"videoId\":\"aaaaaaaaaaa\",\"stopSeq\":3}";

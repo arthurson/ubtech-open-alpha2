@@ -10,7 +10,7 @@ import java.util.Map;
  *
  * FUNCTION 真執行（2026-09 起不再得把口）：
  * stopall=跟雙鍵總停（動作+TTS+音樂/電台，不停 mic）；
- * volumeup/down=行一格系統音量（經 AudioCenter，同 +/- pad）；
+ * volumeup/down=行一格系統音量（經 AudioCenter，與 +/- pad）；
  * bton/btoff=開關藍牙（經 DeviceStatus）；
  * wifion/wifioff=開關無線網路（經 DeviceStatus）；
  * reboot/shutdown=無 REBOOT 權限，只 TTS 提示手動操作；
@@ -52,11 +52,11 @@ public final class SemanticCenter {
     public void setCameraApi(CameraApi c) { cameraApi = c; }
     public void setSpeechStopHost(GestureCenter.Host h) { speechStopHost = h; }
 
-    /** 離線對話「隨機動作」開關 prefs key（預設開＝同以前行為一致）。
-     *  管邊樣：type=CHAT 嘅閒聊／聽唔明亂答（問法庫入面 actionId=__RANDOM__ 嗰批）
-     *  答完（TTS 後 200ms）會唔會順便做個隨機動作。用戶明講要做嘅動作
-     *  （ACTION 類／分類隨機「跳舞」）同 FUNCTION 類唔受影響，照做。
-     *  對應小智 tab 嘅 xiaozhi/filler_action 開關（見 XiaozhiConfig.fillerActionGet）。 */
+    /** 離線對話「隨機動作」開關 prefs key（預設開＝與以前行為一致）。
+     *  管邊樣：type=CHAT 的閒聊／聽不明亂答（問法庫裡面 actionId=__RANDOM__ 那批）
+     *  答完（TTS 後 200ms）會不會順便做個隨機動作。用戶明講要做的動作
+     *  （ACTION 類／分類隨機「跳舞」）與 FUNCTION 類不受影響，照做。
+     *  對應小智 tab 的 xiaozhi/filler_action 開關（見 XiaozhiConfig.fillerActionGet）。 */
     private static final String PREF_SEMANTIC_RANDOM_MOVE_ENABLED = "semantic_random_move_enabled";
 
     /** prefs 後補（SemanticCenter 建構時無 Context，同上面 collaborator 一樣經 setter）。
@@ -82,7 +82,7 @@ public final class SemanticCenter {
         boolean enabled = ApiValidator.requireBoolean(query, "enabled");
         android.content.SharedPreferences p = prefs;
         if (p == null) {
-            // setPrefs 未補（建構次序問題）：明確報錯，唔好回 ok 但冇寫入。
+            // setPrefs 未補（建構次序問題）：明確報錯，不要回 ok 但沒有寫入。
             return HttpServer.ApiResponse.error("semantic prefs not ready");
         }
         p.edit().putBoolean(PREF_SEMANTIC_RANDOM_MOVE_ENABLED, enabled).apply();
@@ -90,12 +90,12 @@ public final class SemanticCenter {
     }
 
     /** 對話語言（zh/en/es/fr/ja/de/it/pt/ko/ru；null＝未設）：vosk/load 換 model 當時經 setDialogueLang()
-     *  傳入。vosk 什麼話就對什麼 matcher；十個以外（setDialogueLang 唔收，
-     *  入唔到 dialogueLang）一律行英文兜底（下面 "zh".equals 以外就係呢條規則）。 */
+     *  傳入。vosk 什麼話就對什麼 matcher；十個以外（setDialogueLang 不收，
+     *  入不到 dialogueLang）一律行英文兜底（下面 "zh".equals 以外就是這條規則）。 */
     private volatile String dialogueLang;
 
     /** 對話語言設定（VoskApi 經 vosk/load 換 model 當時傳入；僅收 zh/en/es/fr/ja/de/it/pt/ko/ru）。
-     *  TTS 不綁這個——用什麼 TTS 全由用家決定，這裡僅決定用哪個 matcher，
+     *  TTS 不綁這個——用什麼 TTS 全由使用者決定，這裡僅決定用哪個 matcher，
      *  答案讀什麼 locale 跟主語言（見 handleSemanticMatch）。 */
     public void setDialogueLang(String lang) {
         if ("zh".equals(lang) || "en".equals(lang) || "es".equals(lang) || "fr".equals(lang) || "ja".equals(lang)
@@ -146,14 +146,14 @@ public final class SemanticCenter {
      *
      *  用哪個 matcher：有設對話語言就跟設定（vosk 什麼話就對什麼 matcher；
      *  SemanticMatcherZh/En/Es/Fr/Ja/De/It/Pt/Ko/Ru 結構一致、資料獨立, 不會互相影響），只用主那個，
-     *  唔試其他語言，唔搶走，唔兜底。
+     *  不試其他語言，不搶走，不兜底。
      *  未設就沿用 looksChinese()（有漢字行中文 semantic_zh.json，
      *  沒有就行英文 semantic_en.json；西文／法文／日文／德文／意大利文／葡萄牙文／韓文／俄文一定要經設定先入到）。
      *
-     *  骨架語言（問法庫／fallback 空）match() 回 null：主 matcher 係骨架就全程靜音，
-     *  唔會用別家 fallback 亂答。
+     *  骨架語言（問法庫／fallback 空）match() 回 null：主 matcher 是骨架就全程靜音，
+     *  不會用別家 fallback 亂答。
      *
-     *  TTS locale 跟主語言（不是跟輸入文字），嘴 LED 同動作流程不變。
+     *  TTS locale 跟主語言（不是跟輸入文字），嘴 LED 與動作流程不變。
      *
      *  回傳 MatchResult (而不是 void) 是為了讓 speech/semantic_simulate 這個 endpoint 用來
      *  即時告訴前端「有沒有配對中」, publishEvent=false 那個用法不會再經由 EventBus
@@ -165,9 +165,9 @@ public final class SemanticCenter {
     public SemanticMatcherZh.MatchResult handleSemanticMatch(final String text,
                                                                          final boolean publishEvent) {
         final boolean textChinese = looksChinese(text);
-        // 主語言：有設跟設定（zh/en/es/fr/ja/de/it/pt/ko/ru），未設就沿用 looksChinese（有漢字中文、冇就英文；
+        // 主語言：有設跟設定（zh/en/es/fr/ja/de/it/pt/ko/ru），未設就沿用 looksChinese（有漢字中文、沒有就英文；
         // 西文／法文／日文／德文／意大利文／葡萄牙文／韓文／俄文一定要經設定先入到）。只用主那個 matcher，
-        // 唔試其他語言：主唔中就用主嗰個 fallback，唔會跨語言搶走／兜底。
+        // 不試其他語言：主不中就用主那個 fallback，不會跨語言搶走／兜底。
         final String lang;
         if (dialogueLang != null) {
             lang = dialogueLang;
@@ -227,9 +227,9 @@ public final class SemanticCenter {
 
         // 機身已無 iFlytek/Nuance (無 alpha2services),
         // robot.speech_startTTS() 只會回 NOT_INIT 全程靜音。語意配對答案改行
-        // Android 內置 TTS (同 speech/tts engine=android 分支同一部機), 依答案
-        // 語言選 locale。嘴 LED 熄燈靠 Android TTS 個 UtteranceProgressListener
-        // (見 TtsCenter.initAndroidTts), 不用自動熄滅。
+        // Android 內置 TTS (與 speech/tts engine=android 分支同一部機), 依答案
+        // 語言選 locale。嘴 LED 關燈靠 Android TTS 個 UtteranceProgressListener
+        // (見 TtsCenter.initAndroidTts), 不用自動關滅。
         final String ttsAnswer = finalResult.answer;
         // TTS locale 跟主語言（西文／法文／日文／德文／意大利文／葡萄牙文／韓文／俄文答案用對應語言讀，否則口音會好怪）。
         final java.util.Locale ttsLocale;
@@ -257,12 +257,12 @@ public final class SemanticCenter {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                // FUNCTION 真執行：副作用先行（同 TTS/動作流程同 thread，背景線程安全；
+                // FUNCTION 真執行：副作用先行（與 TTS/動作流程與 thread，背景線程安全；
                 // camera takePhoto 最長 8s，絕不可搬去主線程）。
-                // ttsOverride 非 null 就用佢代替 JSON 靜態答案（失敗/動態歌名用，跟命中語言）。
+                // ttsOverride 非 null 就用它代替 JSON 靜態答案（失敗/動態歌名用，跟命中語言）。
                 String ttsOverride = runFunctionSideEffect(finalResult, hitLangFinal);
-                // 先 resolve 做真實 action id（分類隨機/__RANDOM__ 本來播嗰刻先解，
-                // 家下播之前就要知有無聲，所以提早解；解唔到 null 就當無動作行）。
+                // 先 resolve 做真實 action id（分類隨機/__RANDOM__ 本來播那刻先解，
+                // 家下播之前就要知有無聲，所以提早解；解不到 null 就當無動作行）。
                 String actionId = finalResult.actionId;
                 if (actionId != null && actionId.startsWith("__RANDOM_CATEGORY__")) {
                     // 用戶說到分類名 (例如「跳舞」/"Dance for me") 但沒有
@@ -278,21 +278,21 @@ public final class SemanticCenter {
                     // TFBOY 這類 operation 在原廠問法裡沒有固定動作 - 沿用
                     // triggerRandomFillerAction() 已有的隨機動作池 (203 個動作裡
                     // 「隨機短/長」開頭的那批, 專門用來做這種「動一下讓它生動一點」的效果)。
-                    // CHAT 閒聊／聽唔明亂答帶嘅隨機動作受「隨機動作」開關管：
-                    // 關咗就淨係 TTS（actionId=null，下面照講嘢唔郁）。
-                    // 非 CHAT（例如 ACTION 類個別 __RANDOM__）係用戶明講要做嘅，唔受開關影響。
+                    // CHAT 閒聊／聽不明亂答帶的隨機動作受「隨機動作」開關管：
+                    // 關了就只是 TTS（actionId=null，下面照說話不動）。
+                    // 非 CHAT（例如 ACTION 類個別 __RANDOM__）是用戶明講要做的，不受開關影響。
                     if (RandomMovePolicy.suppress(finalResult.type, isRandomMoveEnabled())) {
                         actionId = null;
                     } else {
                         actionId = actionDirect.resolveRandomActionId();
                     }
                 }
-                // 有聲動作：成句 TTS 對白唔講（免同動作本身嘅音效搶喇叭），
+                // 有聲動作：成句 TTS 對白不說（免與動作本身的音效搶了叭），
                 // 直接播動作就算。注意 simulate response 照回 answer 文字
-                //（前端氣泡顯示用），淨係唔出聲。
+                //（前端氣泡顯示用），只是不出聲。
                 if (actionId != null && ActionDirect.isSoundAction(actionId)) {
                     Log.i(TAG, "sound action " + actionId + ", suppressing TTS answer");
-                    actionDirect.playActionDirect(actionId); // pure-direct：旧 AIDL 已无服务承载
+                    actionDirect.playActionDirect(actionId); // pure-direct：舊 AIDL 已無服務承載
                     return;
                 }
                 String speakText = (ttsOverride != null) ? ttsOverride : ttsAnswer;
@@ -303,7 +303,7 @@ public final class SemanticCenter {
                     }
                 }
                 if (actionId == null) {
-                    return; // resolve 唔到動作（隨機池空）或部分 FUNCTION 類沒動作，TTS 完就結束
+                    return; // resolve 不到動作（隨機池空）或部分 FUNCTION 類沒動作，TTS 完就結束
                 }
                 try {
                     Thread.sleep(SEMANTIC_TTS_TO_ACTION_DELAY_MS);
@@ -311,16 +311,16 @@ public final class SemanticCenter {
                     Thread.currentThread().interrupt();
                     return;
                 }
-                actionDirect.playActionDirect(actionId); // pure-direct：旧 AIDL 已无服务承载
+                actionDirect.playActionDirect(actionId); // pure-direct：舊 AIDL 已無服務承載
             }
         }, "SemanticMatchAction").start();
         return result;
     }
 
     /** FUNCTION op 副作用（背景線程調用）。回 null=用 JSON 靜態答案照 TTS；
-     *  回非 null=改播呢句（失敗提示/動態歌名，跟 lang 命中語言）。
+     *  回非 null=改播這句（失敗提示/動態歌名，跟 lang 命中語言）。
      *  非 FUNCTION 或未知 op 一律回 null。
-     *  reboot/shutdown 刻意無副作用（無 REBOOT 權限，答案本身已係手動提示）。 */
+     *  reboot/shutdown 刻意無副作用（無 REBOOT 權限，答案本身已是手動提示）。 */
     private String runFunctionSideEffect(SemanticMatcherBase.MatchResult r, String lang) {
         if (r == null || !"FUNCTION".equals(r.type) || r.operation == null) return null;
         String op = r.operation;
@@ -334,7 +334,7 @@ public final class SemanticCenter {
                 return null;
             }
             if ("stopall".equals(op)) {
-                // 跟雙鍵總停：先截停各路，再由外層 TTS 播「停晒」答案（唔會自宮，
+                // 跟雙鍵總停：先截停各路，再由外層 TTS 播「全部停」答案（不會自宮，
                 // 因為 stop 在 speak 之前行）。
                 try { actionDirect.stopActionWithRecovery(); } catch (Exception e) {
                     Log.w(TAG, "stopall: stopAction failed", e);
@@ -400,7 +400,7 @@ public final class SemanticCenter {
         return null;
     }
 
-    /** FUNCTION 失敗/動態提示多語言（key 見上；musicNow 的 name 係去副檔名歌名）。
+    /** FUNCTION 失敗/動態提示多語言（key 見上；musicNow 的 name 是去副檔名歌名）。
      *  未知語言兜底英文。 */
     private static String functionText(String lang, String key, String name) {
         if ("es".equals(lang)) {
@@ -509,7 +509,7 @@ public final class SemanticCenter {
 
     // "打字當作自己說了這句" - 直接把輸入文字當成語音引擎
     // 已經辨識完的結果, 送去 handleSemanticMatch() 做問法庫
-    // 問法配對 (只用主語言嗰份, 有設對話語言就跟設定，沒有就依輸入文字
+    // 問法配對 (只用主語言那份, 有設對話語言就跟設定，沒有就依輸入文字
     // 有沒有漢字自動判斷用哪份 - 見 handleSemanticMatch), 命中就立即執行
     // 悠聊原本的「TTS200ms動作」流程。
     // 和 speech/inject 不同: 這裡不經任何機身 AIDL (不靠
@@ -531,9 +531,9 @@ public final class SemanticCenter {
             return HttpServer.ApiResponse.ok(
                     "{\"ok\":true,\"matched\":false,\"fallback\":false,\"input\":\"" + MainActivity.jsonSafe(simText) + "\"}");
         }
-        // fallback:true＝聽唔明亂答（台詞池＋隨機動作；TTS/動作照行）。
-        // matched 維持 true（沿用舊語義：有嘢答就算 matched），前端靠呢個旗
-        // 做短句靜音窗（見 app-log.js），唔影響對話顯示。
+        // fallback:true＝聽不明亂答（台詞池＋隨機動作；TTS/動作照行）。
+        // matched 維持 true（沿用舊語義：有東西答就算 matched），前端靠這個旗
+        // 做短句靜音窗（見 app-log.js），不影響對話顯示。
         boolean isFallback = !simResult.matched;
         return HttpServer.ApiResponse.ok("{\"ok\":true,\"matched\":true,"
                 + "\"fallback\":" + (isFallback ? "true" : "false") + ","

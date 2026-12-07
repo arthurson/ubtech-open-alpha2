@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit;
  * 舵機韌體升級：胸板命令 16 開始／17 資料頁，結果由上行 134 回報。
  *
  * RE 依據：
- * - 官方 upgrade APK（2.003）反彙編：ChestCmds 數值（16／17／134 齊，同命令表一致）；
+ * - 官方 upgrade APK（2.003）反彙編：ChestCmds 數值（16／17／134 齊，與命令表一致）；
  *   embedded 升級引擎通用形（START＝[4B BE 長度]、PAGE 逐頁 ACK＋error≠0 即停、
  *   電量 ≥50 閘、per-page 重試）。但該 APK 無舵機升級任務，cmd16／17 逐 byte
  *   未有官方實現可對。
@@ -29,8 +29,8 @@ import java.util.concurrent.TimeUnit;
  *
  * 硬閘（絕不妥協）：
  * - 固件檔必須恰好 7168 bytes（112×64）；其他大小一律拒（防半燒變磚）。
- * - 電量未知放行、已知需 ≥50（同官方 ConditionUtil.checkCondition(true, 50, -1)）。
- * - 一次只燒一粒；燒緊唔開得第二轉；可 abort（abort 唔保證舵機回復，只停後續頁）。
+ * - 電量未知放行、已知需 ≥50（與官方 ConditionUtil.checkCondition(true, 50, -1)）。
+ * - 一次只燒一個；正在燒不開得第二轉；可 abort（abort 不保證舵機回復，只停後續頁）。
  *
  * 進度經 EventBus servo_upgrade_progress／servo_upgrade_done 發布，
  * 前端輪詢 servo/upgrade/status。檔案上載見 handleServoFwUpload。
@@ -40,7 +40,7 @@ public final class ServoUpgrade {
 
     /** 升級用固件檔（上載／燒錄同一路徑，見 handleServoFwUpload／startServoUpgrade）。 */
     public static final String FIRMWARE_PATH = "/sdcard/AlphaII_SERVO_fw.bin";
-    /** 唯一接受嘅固件大小：112 頁 × 64B（mega8 app 區實證）。 */
+    /** 唯一接受的固件大小：112 頁 × 64B（mega8 app 區實證）。 */
     public static final int FIRMWARE_SIZE = 7168;
     /** 每頁 64B（舵機 bootloader flash 頁實證）。 */
     public static final int PAGE_SIZE = 64;
@@ -58,7 +58,7 @@ public final class ServoUpgrade {
     private volatile String upgradeStatus = "idle";
     private volatile Thread upgradeThread;
 
-    // 16/17 逐命令 ACK latch（同 ChestQuery 嗰套 cmd latch 一致：payload[0]==cmd）。
+    // 16/17 逐命令 ACK latch（與 ChestQuery 那套 cmd latch 一致：payload[0]==cmd）。
     private volatile CountDownLatch ackLatch;
     private volatile int ackExpectedCmd = -1;
     private volatile int ackStatus = -1;
@@ -73,14 +73,14 @@ public final class ServoUpgrade {
         this.chestQuery = chestQuery;
     }
 
-    /** Delegates to ChestQuery.chestReady(). */
+    /** 委派給 ChestQuery.chestReady()。 */
     private boolean chestReady() {
         return chestQuery.chestReady();
     }
 
     /**
-     * 認領 16／17 ACK 幀同 134 結果幀，由 MainActivity.onDirectChestFrame
-     * 喺升級 ACK 之後、ChestQuery 之前調用（134 唔認領會跌入版本 fallback 誤食）。
+     * 認領 16／17 ACK 幀與 134 結果幀，由 MainActivity.onDirectChestFrame
+     * 在升級 ACK 之後、ChestQuery 之前調用（134 不認領會跌入版本 fallback 誤吞）。
      * @return true = 已認領／已消耗。
      */
     public boolean onFrame(byte[] frame, byte[] payload, int plen) {
@@ -162,7 +162,7 @@ public final class ServoUpgrade {
         } catch (Exception ignored) {}
     }
 
-    /** 中止升級（servo/upgrade/abort）：停後續頁＋清狀態。注意：已寫入舵機 flash 嘅頁唔會回滾。 */
+    /** 中止升級（servo/upgrade/abort）：停後續頁＋清狀態。注意：已寫入舵機 flash 的頁不會回滾。 */
     public synchronized void abort() {
         CountDownLatch latch = ackLatch;
         ackLatch = null;
@@ -194,7 +194,7 @@ public final class ServoUpgrade {
         try { Thread.sleep(400); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
         try {
             if (!chestReady()) { throw new Exception("chest not ready (pure-direct)"); }
-            // 16 START（推斷格式 [id][len BE32]；拒收即停，乜都未燒）。
+            // 16 START（推斷格式 [id][len BE32]；拒收即停，什麼都未燒）。
             upgradeStatus = "sending start";
             boolean startOk = false;
             for (int retry = 0; retry < 3; retry++) {
@@ -341,7 +341,7 @@ public final class ServoUpgrade {
         }
     }
 
-    /** 電量閘（同 ChestUpgrade 規則：未知放行，已知需 ≥50）。 */
+    /** 電量閘（與 ChestUpgrade 規則：未知放行，已知需 ≥50）。 */
     private boolean isPowerEnoughForUpgrade() {
         try {
             android.content.IntentFilter f = new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED);

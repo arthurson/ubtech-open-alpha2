@@ -23,21 +23,21 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
 /**
- * 受控信任錨 TLS：<b>系統 CA ∪ 內建 Mozilla CA bundle</b>，並用平台預設嘅嚴格 hostname 驗證。
+ * 受控信任錨 TLS：<b>系統 CA ∪ 內建 Mozilla CA bundle</b>，並用平台預設的嚴格 hostname 驗證。
  *
- * <p>點解要有：Android 5.1 等舊機系統 CA store 係出廠 snapshot，唔收錄新根（例如 ISRG Root X1），
- * 以前個解法係 trust-all（見 XiaozhiTrustAllSsl），令下載／上傳完全冇身份驗證。呢個 class 用 app
- * 內建嘅 Mozilla 根證書（src/main/resources/com/open/alpha2/cacert.pem，由
- * scripts/update-cacert.py 更新）做額外信任錨：舊機都可以做真正嘅憑證鏈驗證，錯憑證、過期憑證、
- * hostname 唔符一律失敗。系統 CA 照樣信任，所以新機亦唔會因為 bundle 較舊而驗證失敗。</p>
+ * <p>為何要有：Android 5.1 等舊機系統 CA store 是出廠 snapshot，不收錄新根（例如 ISRG Root X1），
+ * 以前個解法是 trust-all（見 XiaozhiTrustAllSsl），令下載／上傳完全沒有身份驗證。這個 class 用 app
+ * 內建的 Mozilla 根證書（src/main/resources/com/open/alpha2/cacert.pem，由
+ * scripts/update-cacert.py 更新）做額外信任錨：舊機都可以做真正的憑證鏈驗證，錯憑證、過期憑證、
+ * hostname 不符一律失敗。系統 CA 照樣信任，所以新機亦不會因為 bundle 較舊而驗證失敗。</p>
  *
- * <p>只做驗證，唔做 pinning／revocation；bundle 過期只會令「新 CA 簽發」嘅網站失敗（fail-closed），
- * 唔會令驗證變鬆。純 java.*（唔掂 android），可 JVM 單元測試（TlsPolicyTest）。</p>
+ * <p>只做驗證，不做 pinning／revocation；bundle 過期只會令「新 CA 簽發」的網站失敗（fail-closed），
+ * 不會令驗證變鬆。純 java.*（不碰 android），可 JVM 單元測試（TlsPolicyTest）。</p>
  */
 final class BundledCaSsl {
     /** classpath 資源（AGP 會將 src/main/resources 打入 APK）。 */
     static final String BUNDLE_RESOURCE = "/com/open/alpha2/cacert.pem";
-    /** 內建 bundle 至少要載入咁多張，否則當 bundle 壞咗（fail-closed）。 */
+    /** 內建 bundle 至少要載入這麼多張，否則當 bundle 壞了（fail-closed）。 */
     static final int MIN_BUNDLED_CERTS = 50;
 
     private static final String BEGIN = "-----BEGIN CERTIFICATE-----";
@@ -48,7 +48,7 @@ final class BundledCaSsl {
     private BundledCaSsl() {
     }
 
-    /** 正式用嘅 factory：系統 CA ∪ 內建 bundle。Lazy＋cache（載入 ~120 張 PEM 唔算慳，唔使每次連線重做）。 */
+    /** 正式用的 factory：系統 CA ∪ 內建 bundle。Lazy＋cache（載入 ~120 張 PEM 不算省，不必每次連線重做）。 */
     static SSLSocketFactory socketFactory() throws IOException {
         SSLSocketFactory f = cached;
         if (f != null) return f;
@@ -73,9 +73,9 @@ final class BundledCaSsl {
 
     /**
      * {@link #socketFactory()} 外面包一層 {@link Tls12SocketFactory}，<b>全域只建一個</b>。
-     * HttpsURLConnection（OkHttp）嘅連線池係按 SSLSocketFactory 物件身份分 key：之前每個 request
+     * HttpsURLConnection（OkHttp）的連線池是按 SSLSocketFactory 物件身份分 key：之前每個 request
      * 都 new 一個 wrapper，永遠 pool miss，每次都要重新 TCP＋TLS handshake（舊機 CPU 上
-     * 每次動輒 1–3 秒）。共用同一個 instance 先可以 keep-alive 重用連線。
+     * 每次動輒 1–3 秒）。共用同一個 instance 才可以 keep-alive 重用連線。
      */
     static SSLSocketFactory tls12Factory() throws IOException {
         SSLSocketFactory f = cachedTls12;
@@ -89,8 +89,8 @@ final class BundledCaSsl {
     }
 
     /**
-     * 幫連線裝上嚴格 TLS。唔係 HTTPS 即拋（唔會靜默降級做明文）；唔設 HostnameVerifier，
-     * 用平台預設嘅嚴格驗證；任何設定失敗都拋 IOException，由呼叫方當下載失敗處理。
+     * 幫連線裝上嚴格 TLS。不是 HTTPS 即拋（不會靜默降級做明文）；不設 HostnameVerifier，
+     * 用平台預設的嚴格驗證；任何設定失敗都拋 IOException，由呼叫方當下載失敗處理。
      */
     static void apply(HttpURLConnection conn) throws IOException {
         applyWith(conn, socketFactory());
@@ -105,8 +105,8 @@ final class BundledCaSsl {
 
     /**
      * @param pem           PEM 證書（可夾住註解文字；只讀 BEGIN/END CERTIFICATE 區塊）
-     * @param includeSystem true＝同系統 CA 取聯集；false＝只信 pem（測試／模擬「冇系統 CA」嘅舊機）
-     * @param minCerts      成功解析嘅證書下限，唔夠即拋（bundle 壞咗唔可以靜默變成空信任錨）
+     * @param includeSystem true＝與系統 CA 取聯集；false＝只信 pem（測試／模擬「沒有系統 CA」的舊機）
+     * @param minCerts      成功解析的證書下限，不夠即拋（bundle 壞了不可以靜默變成空信任錨）
      */
     static SSLSocketFactory buildFactory(InputStream pem, boolean includeSystem, int minCerts)
             throws IOException {
@@ -139,12 +139,12 @@ final class BundledCaSsl {
                 String block = text.substring(b, e);
                 from = e;
                 try {
-                    // 逐張交畀 provider（唔自己 Base64 decode：java.util.Base64 要 API 26）。
+                    // 逐張交給 provider（不自己 Base64 decode：java.util.Base64 要 API 26）。
                     Certificate c = cf.generateCertificate(
                             new ByteArrayInputStream(block.getBytes("US-ASCII")));
                     if (c instanceof X509Certificate) out.add((X509Certificate) c);
                 } catch (CertificateException skip) {
-                    // 個別證書 provider 唔支援（例如罕見簽名算法）：跳過，總數不足先當失敗。
+                    // 個別證書 provider 不支援（例如罕見簽名算法）：跳過，總數不足先當失敗。
                 }
             }
         } catch (CertificateException e) {
@@ -181,10 +181,10 @@ final class BundledCaSsl {
         byte[] buf = new byte[16384];
         int n;
         while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-        return bo.toString("ISO-8859-1"); // 區塊係 ASCII；註解（UTF-8）亂碼都無所謂
+        return bo.toString("ISO-8859-1"); // 區塊是 ASCII；註解（UTF-8）亂碼都無所謂
     }
 
-    /** 任何一邊信任就通過（信任錨聯集）；兩邊都唔信先失敗，並附上裝置時鐘（時鐘錯係舊機常見死因）。 */
+    /** 任何一邊信任就通過（信任錨聯集）；兩邊都不信先失敗，並附上裝置時鐘（時鐘錯是舊機常見死因）。 */
     private static final class CompositeTrustManager implements X509TrustManager {
         private final X509TrustManager system; // 可為 null
         private final X509TrustManager bundled;
@@ -217,7 +217,7 @@ final class BundledCaSsl {
 
         @Override
         public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
-            bundled.checkClientTrusted(chain, authType); // 唔使 client auth，只係補齊介面
+            bundled.checkClientTrusted(chain, authType); // 不必 client auth，只是補齊介面
         }
 
         @Override

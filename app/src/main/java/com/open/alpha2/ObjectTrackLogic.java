@@ -1,16 +1,16 @@
 package com.open.alpha2;
 
 /**
- * 物件追蹤純算法（零依賴：只用 java.*，唔掂 android.*／項目類）。
+ * 物件追蹤純算法（零依賴：只用 java.*，不碰 android.*／項目類）。
  *
- * 做法：用戶喺預覽畫面框一個目標 → 抽成固定格點嘅灰階模板（去平均值，抗整體明暗變化）→
- * 每幀喺上一幀位置附近搜索（3 個尺度：×0.9／×1.0／×1.11，跟物件遠近）用
- * ZSAD（zero-mean sum of absolute differences）搵最似嗰格；窗口平均值用 integral image
- * O(1) 取。搵唔到（分數高過門檻）就當跟丟，之後改全圖搵（門檻收緊，避免亂鎖）。
+ * 做法：用戶在預覽畫面框一個目標 → 抽成固定格點的灰階模板（去平均值，抗整體明暗變化）→
+ * 每幀在上一幀位置附近搜索（3 個尺度：×0.9／×1.0／×1.11，跟物件遠近）用
+ * ZSAD（零均值絕對差總和）找最似那格；窗口平均值用 integral image
+ * O(1) 取。找不到（分數高過門檻）就當跟丟，之後改全圖找（門檻正在收，避免亂鎖）。
  * 跟到之後模板按細學習率慢慢更新（物件轉面、光影變都撐到；分數好先更新，防漂移）。
  *
- * 點解獨立一檔：同 {@link ColorTrackLogic} 一樣，{@link ObjectTrackCenter} 拖住
- * CameraController／UbxApi，javac 純 runner 編唔到咁重嘅 closure；呢檔只用 java.*，
+ * 為何獨立一檔：與 {@link ColorTrackLogic} 一樣，{@link ObjectTrackCenter} 拖住
+ * CameraController／UbxApi，javac 純 runner 編不到這麼重的 closure；這檔只用 java.*，
  * ObjectTrackTest 直接測。
  */
 public final class ObjectTrackLogic {
@@ -19,44 +19,44 @@ public final class ObjectTrackLogic {
     /** 模板格點上限（每邊）；格點愈多愈準但愈慢，16x16=256 點每位置。 */
     public static final int GRID_MAX = 16;
     public static final int GRID_MIN = 6;
-    /** 窗口最細邊（偵測圖像素）：細過呢個冇紋理可言，拒絕。 */
+    /** 窗口最細邊（偵測圖像素）：細過這個沒有紋理可言，拒絕。 */
     public static final int MIN_WINDOW_PX = 8;
     /** 尺度候選（相對現尺寸）。 */
     private static final float[] SCALES = {0.9f, 1.0f, 1.11f};
-    /** 累積尺度相對初始框嘅上下限。 */
+    /** 累積尺度相對初始框的上下限。 */
     private static final float SCALE_MIN = 0.35f;
     private static final float SCALE_MAX = 3.0f;
     /** 模板學習率（分數夠好先學）。 */
     private static final float ADAPT_RATE = 0.08f;
 
-    /** 單次 update 結果（歸一化座標，原點左上；同 face／color 同一套）。 */
+    /** 單次 update 結果（歸一化座標，原點左上；與 face／color 同一套）。 */
     public static final class Result {
         public boolean found;
         /** 框中心與大小（0-1）。 */
         public float cx, cy, w, h;
-        /** ZSAD 平均絕對差／255（0 完全一樣 … 越大越唔似）。 */
+        /** ZSAD 平均絕對差／255（0 完全一樣 … 越大越不似）。 */
         public float score;
-        /** 今幀係咪全圖重新搵返（跟丟後第一次搵到）。 */
+        /** 今幀是否全圖重新找回（跟丟後第一次找到）。 */
         public boolean reacquired;
     }
 
     /** 追蹤器狀態；單線程使用（偵測線程獨佔）。 */
     public static final class Tracker {
-        private float[] tpl = new float[0];   // 去平均值嘅模板格點（gw*gh）
+        private float[] tpl = new float[0];   // 去平均值的模板格點（gw*gh）
         private int gw, gh;
         private float tplMad;                 // 模板平均絕對偏差（0-255，紋理量）
         private float cx, cy, bw, bh;         // 現位置／大小（偵測圖像素）
         private float baseW, baseH;           // 初始框大小
         private boolean has;
         private boolean lost;
-        /** 位置／大小所用嘅偵測圖尺寸（預覽比例變咗，例如 4:3↔16:9 換解像度，要換算）。 */
+        /** 位置／大小所用的偵測圖尺寸（預覽比例變了，例如 4:3↔16:9 換解像度，要換算）。 */
         private int frameW, frameH;
         private long[] ii = new long[0];
         private float[] samp = new float[GRID_MAX * GRID_MAX];
 
         public boolean hasTarget() { return has; }
         public boolean isLost() { return lost; }
-        /** 模板紋理量（0-255 平均絕對偏差）；太低＝白牆／純色，跟唔穩。 */
+        /** 模板紋理量（0-255 平均絕對偏差）；太低＝白牆／純色，跟不穩。 */
         public float texture() { return tplMad; }
 
         public void clear() {
@@ -66,7 +66,7 @@ public final class ObjectTrackLogic {
 
         /**
          * 以歸一化框 (nx,ny,nw,nh)（左上＋大小，0-1）設定目標。
-         * 回 false＝框太細／出界太多，冇設成。
+         * 回 false＝框太細／出界太多，沒有設成。
          */
         public boolean init(int[] gray, int w, int h, float nx, float ny, float nw, float nh) {
             if (gray == null || w < 8 || h < 8) return false;
@@ -99,13 +99,13 @@ public final class ObjectTrackLogic {
 
         /**
          * 處理一幀灰階圖。maxScore＝接受門檻（ZSAD 平均絕對差／255，預設 0.14）。
-         * adapt＝跟到嗰陣係咪慢慢更新模板。
+         * adapt＝跟到的時候是否慢慢更新模板。
          */
         public Result update(int[] gray, int w, int h, float maxScore, boolean adapt) {
             Result r = new Result();
             if (!has || gray == null) return r;
             if (w != frameW || h != frameH) {
-                // 偵測圖尺寸變咗：位置／大小按比例換算（模板係歸一化格點，唔受影響）。
+                // 偵測圖尺寸變了：位置／大小按比例換算（模板是歸一化格點，不受影響）。
                 float sx = (float) w / frameW;
                 float sy = (float) h / frameH;
                 cx *= sx;
@@ -127,7 +127,7 @@ public final class ObjectTrackLogic {
                 float ry = Math.max(12f, bh * 1.0f);
                 best = search(gray, w, h, cx - rx, cx + rx, cy - ry, cy + ry, 1, true);
                 if (best == null || best.score > maxScore) {
-                    // 局部搵唔到：即刻試一次全圖（物件移動快過搜索半徑），門檻收緊。
+                    // 局部找不到：立即試一次全圖（物件移動快過搜索半徑），門檻正在收。
                     Cand g = globalSearch(gray, w, h);
                     if (g != null && g.score <= maxScore * 0.7f) {
                         best = g;
@@ -177,8 +177,8 @@ public final class ObjectTrackLogic {
         }
 
         /**
-         * 喺中心範圍 [cxMin,cxMax]x[cyMin,cyMax] 內以 step 為步長，對每個尺度做 ZSAD 搜索。
-         * local＝true 用現尺寸為基準（尺度連續），否則亦以現尺寸為基準（全圖都唔跳尺度）。
+         * 在中心範圍 [cxMin,cxMax]x[cyMin,cyMax] 內以 step 為步長，對每個尺度做 ZSAD 搜索。
+         * local＝true 用現尺寸為基準（尺度連續），否則亦以現尺寸為基準（全圖都不跳尺度）。
          */
         private Cand search(int[] gray, int w, int h,
                             float cxMin, float cxMax, float cyMin, float cyMax,
@@ -222,7 +222,7 @@ public final class ObjectTrackLogic {
                                 sum += d < 0f ? -d : d;
                                 k++;
                             }
-                            if (sum >= bestSum) cut = true; // 早退：已經輸咗
+                            if (sum >= bestSum) cut = true; // 早退：已經輸了
                         }
                         if (cut) continue;
                         if (sum < bestSum) {
@@ -240,7 +240,7 @@ public final class ObjectTrackLogic {
             return best;
         }
 
-        /** 全圖粗搜（step 2）＋喺最佳點附近 step 1 精修（粗搜會錯位 1px，唔精修分數會偏高）。 */
+        /** 全圖粗搜（step 2）＋在最佳點附近 step 1 精修（粗搜會錯位 1px，不精修分數會偏高）。 */
         private Cand globalSearch(int[] gray, int w, int h) {
             Cand g = search(gray, w, h, 0f, w, 0f, h, 2, false);
             if (g == null) return null;
@@ -284,7 +284,7 @@ public final class ObjectTrackLogic {
             tplMad = mad / n;
         }
 
-        /** 將窗口（左上 x0,y0，大小 fw×fh，偵測圖像素）取 gw×gh 格點樣本。 */
+        /** 將窗口（左上 x0,y0，大小 fw×fh，偵測圖像素）取 gw×gh 格怎樣本。 */
         private void sampleWindow(int[] gray, int w, int h, float x0, float y0,
                                   float fw, float fh, float[] out) {
             float stepX = fw / gw;

@@ -1,17 +1,17 @@
 // Open Alpha2 — client logic (app-policy.js)
 // 實驗 tab「ONNX Policy」卡：上載 policy（zip，或 .onnx＋ref.json 由瀏覽器自動打包成 zip）→ 載入 →
 // 排練（dry-run）／真機運行（要明確取消 dry；50Hz 要 fast）→ 即時狀態。
-// 後端見 PolicyCenter＋/upload/policy＋policy/*；契約同限制見 docs/onnx-policy.md。
+// 後端見 PolicyCenter＋/upload/policy＋policy/*；契約與限制見 docs/onnx-policy.md。
 // 全部檔案共用 window/global scope（沒有用 ES module），載入順序由 index.html 決定。
 
 var polTimer = null;        // 運行中狀態輪詢
 var polLast = null;         // 最近一次 PolicyStatus（轉語言重畫用）
 var polBusy = false;        // 上載中
-var polStartAt = 0;         // 最近一次成功按「開始」嘅時間（ms）：之後幾秒內即使狀態未顯示 running 都照樣輪詢＋心跳
+var polStartAt = 0;         // 最近一次成功按「開始」的時間（ms）：之後幾秒內即使狀態未顯示 running 都照樣輪詢＋心跳
 
 function polEl(id) { return document.getElementById(id); }
 
-// ── 純前端 zip（stored，無壓縮）：.onnx 通常壓唔細，免咗帶 zip 庫 ───────────────
+// ── 純前端 zip（stored，無壓縮）：.onnx 通常壓不細，免了帶 zip 庫 ───────────────
 var polCrcTable = null;
 function polCrc32(u8) {
   if (!polCrcTable) {
@@ -82,7 +82,7 @@ function polFilesChanged() {
   const nameEl = polEl("polName");
   if (!inp || !inp.files || !inp.files.length) return;
   if (nameEl && !nameEl.value) {
-    // 優先用 .onnx／.zip 嘅檔名。
+    // 優先用 .onnx／.zip 的檔名。
     let pick = inp.files[0];
     for (let i = 0; i < inp.files.length; i++) {
       if (/\.(onnx|zip)$/i.test(inp.files[i].name)) { pick = inp.files[i]; break; }
@@ -225,7 +225,7 @@ function polUnload(name) {
 }
 
 // 預載組列表：每個 policy 一行（名＋規格＋標籤＋切換／卸載）。名只含 [A-Za-z0-9._-]，仍用 textContent。
-// 速度指令（統一格式 walk）：滑桿範圍＝該 policy 嘅 cmd_max；持續重送（runtime 過 timeout 會歸零）。
+// 速度指令（統一格式 walk）：滑桿範圍＝該 policy 的 cmd_max；持續重送（runtime 過 timeout 會歸零）。
 let polCmdSentAt = 0;
 let polCmdFor = "";
 function polCmdVals() {
@@ -257,7 +257,7 @@ function polRenderCmd(res) {
   const act = (res && res.running) ? (res.bank || []).filter(function (b) { return b.active && b.cmdMax && b.task === "walk"; })[0] : null;
   box.style.display = act ? "" : "none";
   if (!act) { polCmdFor = ""; return; }
-  if (polCmdFor !== act.name) {                       // 換咗 policy：重設範圍同歸零
+  if (polCmdFor !== act.name) {                       // 換了 policy：重設範圍與歸零
     polCmdFor = act.name;
     [["polVx", act.cmdMax[0]], ["polVy", act.cmdMax[1]], ["polWz", act.cmdMax[2]]].forEach(function (p) {
       const el = polEl(p[0]); el.min = -p[1]; el.max = p[1]; el.value = 0;
@@ -268,7 +268,7 @@ function polRenderCmd(res) {
   if ((v.vx || v.vy || v.wz) && Date.now() - polCmdSentAt > 600) polSendCmd();
 }
 
-// 角色快速切換：stand／walk／walk_ref／getup_back／getup_front → 而家對應嘅 policy（status.roles）
+// 角色快速切換：stand／walk／walk_ref／getup_back／getup_front → 現在對應的 policy（status.roles）
 function polSwitchRole(role) {
   return Alpha2Api.policySwitch({ role: role }).then(function (res) {
     if (!res || !res.ok) { polSetOutRaw(t("pol_switch_fail") + ((res && (res.error || res.message)) || "?")); return res; }
@@ -364,12 +364,12 @@ function polStart() {
     polSetOutRaw("");
     polStartAt = Date.now();
     polApplyStatus(res, false);
-    polEnsurePolling(true);            // 唔靠回應嘅 running 欄位（可能追唔上），一定開輪詢＋心跳
+    polEnsurePolling(true);            // 不靠回應的 running 欄位（可能追不上），一定開輪詢＋心跳
     return res;
   });
 }
 
-// 決策週期：運行中即時改（下一格生效）；未運行只記低（polStart 會帶 period_ms）。
+// 決策週期：運行中即時改（下一格生效）；未運行只記下（polStart 會帶 period_ms）。
 function polApplyPeriod(v) {
   const inp = polEl("polPeriod");
   if (v != null) inp.value = v;
@@ -405,13 +405,13 @@ function polStop() {
   });
 }
 
-// 運行中每 500ms 叫一次 policy/start＝續租約（後端：已經跑緊就只續租約並回狀態，唔會重開）。
-// 淨係叫 policy/status 唔會續租約，租約（預設 5 秒）一到 policy 就以 lease 停低——
-// 呢個係「行咗半步就停」嘅成因。分頁入咗背景／瀏覽器關閉／斷網 ⇒ 冇心跳 ⇒ 自動停（保護機制，故意）。
+// 運行中每 500ms 叫一次 policy/start＝續租約（後端：已經正在跑就只續租約並回狀態，不會重開）。
+// 只是叫 policy/status 不會續租約，租約（預設 5 秒）一到 policy 就以 lease 停下——
+// 這個是「行了半步就停」的成因。分頁入了背景／瀏覽器關閉／斷網 ⇒ 沒有心跳 ⇒ 自動停（保護機制，故意）。
 function polRecentlyStarted() { return Date.now() - polStartAt < 3000; }
 
 function polPollOnce() {
-  // 運行中（或剛按開始、狀態未追上）：policy/beat＝續租約＋回狀態；唔會啟動，冇運行就等同 status。
+  // 運行中（或剛按開始、狀態未追上）：policy/beat＝續租約＋回狀態；不會啟動，沒有運行就等與 status。
   const beat = (polLast && polLast.running) || polRecentlyStarted();
   const p = beat ? Alpha2Api.policyBeat() : Alpha2Api.policyStatus();
   return p.then(function (res) {
@@ -484,7 +484,7 @@ function polRender() {
   polRenderTrace(res);
 }
 
-// 停低後顯示最近 12 步診斷（欄位：step tilt° g(xyz) 加速度(xyz) 最大|action| 最大servo變化° 單格ms）。
+// 停下後顯示最近 12 步診斷（欄位：step tilt° g(xyz) 加速度(xyz) 最大|action| 最大servo變化° 單格ms）。
 function polRenderTrace(res) {
   const pre = polEl("polTrace"), row = polEl("polDiagRow");
   if (!pre || !row) return;
@@ -502,7 +502,7 @@ function polRenderTrace(res) {
   row.style.display = "flex";
 }
 
-// 複製診斷（http 區網冇 navigator.clipboard，用 textarea＋execCommand；失敗就留低 textarea 俾人手動複製）。
+// 複製診斷（http 區網沒有 navigator.clipboard，用 textarea＋execCommand；失敗就留下 textarea 被人手動複製）。
 function polCopyDiag() {
   const ta = polEl("polDiag");
   if (!ta || !polLast) return;
@@ -522,7 +522,7 @@ function polRefreshAll() {
   return polRefreshList().then(function () { return polPollOnce(); });
 }
 
-// 卡片總開關（同其他實驗卡一致：預設收起，每次入頁預設關閉）。
+// 卡片總開關（與其他實驗卡一致：預設收起，每次入頁預設關閉）。
 function polCardToggle() {
   const enabled = polEl("polCardEnabled");
   const body = polEl("polCardBody");

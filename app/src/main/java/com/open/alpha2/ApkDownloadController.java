@@ -12,12 +12,12 @@ import java.io.File;
  *
  * <p>固定單一 URL（allowlist，不收任意 URL，防 SSRF）：
  * Google TTS 指定版本。後端直落 apk 到 sdcard 頂層，落完即開系統
- * 安裝器等人手確認（經 scrcpy mouse 撳到；部機無觸屏）。
+ * 安裝器等人手確認（經 scrcpy mouse 按到；部機無觸屏）。
  *
- * <p>開唔到安裝器都唔當下載失敗（檔已落好，照樣可用 adb 裝）。
+ * <p>開不到安裝器都不當下載失敗（檔已落好，照樣可用 adb 裝）。
  *
- * <p>同 Vosk／動作包共用單一下載通道（見 {@link DownloadGate}），每次只准
- * 一樣下載緊。狀態機：idle／downloading／done／error／cancelled。
+ * <p>與 Vosk／動作包共用單一下載通道（見 {@link DownloadGate}），每次只准
+ * 一樣正在下載。狀態機：idle／downloading／done／error／cancelled。
  * heavy 工自己開 thread，public 方法 thread-safe。
  */
 public final class ApkDownloadController {
@@ -28,8 +28,8 @@ public final class ApkDownloadController {
             "https://github.com/arthurson/ubtech-open-alpha2/releases/download/beta/com.google.android.tts_24.9.361717975-210316629.apk";
 
     /**
-     * APK_URL 指向檔案嘅 SHA-256（小寫 hex）。下載走 trust-all TLS（舊機 CA 過時），
-     * 靠呢個寫死嘅 hash 擋中間人換檔——換 APK_URL 嗰陣必須一齊改：
+     * APK_URL 指向檔案的 SHA-256（小寫 hex）。下載走 trust-all TLS（舊機 CA 過時），
+     * 靠這個寫死的 hash 擋中間人換檔——換 APK_URL 的時候必須一起改：
      * {@code sha256sum com.google.android.tts_*.apk}。
      */
     static final String APK_SHA256 =
@@ -49,7 +49,7 @@ public final class ApkDownloadController {
         this.appContext = context.getApplicationContext();
     }
 
-    /** URL 尾段檔名（allowlist 固定，唔使防 traversal 都照擋 ../）。 */
+    /** URL 尾段檔名（allowlist 固定，不必防 traversal 都照擋 ../）。 */
     static String apkFileName() {
         String u = APK_URL;
         int i = u.lastIndexOf('/');
@@ -61,7 +61,7 @@ public final class ApkDownloadController {
         return name;
     }
 
-    /** 下載根＝sdcard 頂層（同 Vosk／動作包一致）。 */
+    /** 下載根＝sdcard 頂層（與 Vosk／動作包一致）。 */
     private static File downloadRoot() {
         File ext = null;
         try {
@@ -83,7 +83,7 @@ public final class ApkDownloadController {
         if ("downloading".equals(apkState)) {
             return "already downloading (" + apkProgress + "%)";
         }
-        // 單通道：Vosk／動作包下載緊就唔開得。
+        // 單通道：Vosk／動作包正在下載就不開得。
         if (!DownloadGate.tryAcquire("apk", apkFileName())) {
             return "another download in progress (" + DownloadGate.describe() + ")";
         }
@@ -183,7 +183,7 @@ public final class ApkDownloadController {
             synchronized (this) {
                 if (apkCancel) throw new java.io.IOException("cancelled");
             }
-            // 落完即開系統安裝器等人手確認（開唔到唔當失敗，檔已落好）。
+            // 落完即開系統安裝器等人手確認（開不到不當失敗，檔已落好）。
             openSystemInstaller(new File(root, apkFileName()));
             setApk("done", 100, null);
             DownloadGate.release("apk");
@@ -208,21 +208,21 @@ public final class ApkDownloadController {
         }
     }
 
-    /** 下載本體（同 Vosk／動作包同一套：嚴格 TLS＋redirect 白名單＋超時＋逐 0.5s 推進度；完成後再驗 SHA-256）。 */
+    /** 下載本體（與 Vosk／動作包同一套：嚴格 TLS＋redirect 白名單＋超時＋逐 0.5s 推進度；完成後再驗 SHA-256）。 */
     private void downloadToTmp(File root, File tmp) throws java.io.IOException {
         java.net.HttpURLConnection conn = null;
         java.io.InputStream in = null;
         java.io.OutputStream out = null;
         try {
             // 嚴格 TLS（系統 CA ∪ 內建 Mozilla CA）＋ https/443/host 白名單 redirect，見 SecureDownload。
-            // TLS／redirect 檢查失敗會直接拋 IOException（下載失敗），唔再靜默。
+            // TLS／redirect 檢查失敗會直接拋 IOException（下載失敗），不再靜默。
             conn = SecureDownload.open(APK_URL, SecureDownload.GITHUB_RELEASE_HOSTS, 15000, 30000, "OpenAlpha2");
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {
                 throw new java.io.IOException("HTTP " + code);
             }
             // int 版 getContentLength（API 1 已有；apk 遠細過 2GB，
-            // getContentLengthLong 要 API 24+，呢個 APK 要行 API 21/22）。
+            // getContentLengthLong 要 API 24+，這個 APK 要行 API 21/22）。
             long total = -1;
             try {
                 total = conn.getContentLength();
@@ -264,8 +264,8 @@ public final class ApkDownloadController {
                 out = null;
             }
             if (tmp.length() <= 0) throw new java.io.IOException("empty download");
-            // 先驗 hash 再放到最終檔名：唔符就拋，runDownload 嘅 catch 會刪 tmp，
-            // 唔會留低未驗證嘅 APK 俾人誤裝。
+            // 先驗 hash 再放到最終檔名：不符就拋，runDownload 的 catch 會刪 tmp，
+            // 不會留下未驗證的 APK 被人誤裝。
             DownloadVerify.requireSha256(tmp, APK_SHA256);
             File done = new File(root, apkFileName());
             try {
@@ -293,8 +293,8 @@ public final class ApkDownloadController {
         }
     }
 
-    /** 落完開系統安裝器等人手確認（經 scrcpy mouse 撳到；部機無觸屏）。
-     *  開唔到都唔當下載失敗（檔已落好，照樣可用 adb 裝）。絕不 throw。 */
+    /** 落完開系統安裝器等人手確認（經 scrcpy mouse 按到；部機無觸屏）。
+     *  開不到都不當下載失敗（檔已落好，照樣可用 adb 裝）。絕不 throw。 */
     private void openSystemInstaller(File apk) {
         try {
             android.content.Intent intent =

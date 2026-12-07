@@ -34,11 +34,11 @@ import java.util.Set;
  * <p>流程：{@link #scanModels()} 列出 → {@link #loadModel(String)}（背景 thread，
  * 幾秒＋~200MB RAM，一次只駐留一個）→ {@link #startListening()}（SpeechService
  * 自己開 AudioRecord，16kHz）→ partial 經 {@code asr_partial} event 即時顯示，
- * final 經沿用的 {@code asr_result} event（前端同打字模擬同一條：user 氣泡＋
+ * final 經沿用的 {@code asr_result} event（前端與打字模擬同一條：user 氣泡＋
  * 語意配對＋Android TTS）。
  *
- * <p>開放式辨識（open vocab）：唔起限定文法，直接無約束 Recognizer。
- *  幻聽只靠三樣硬編碼：conf 閘定值 0.01／TTS 時停 decode／前端單字唔出氣泡。
+ * <p>開放式辨識（open vocab）：不起限定文法，直接無約束 Recognizer。
+ *  幻聽只靠三樣硬編碼：conf 閘定值 0.01／TTS 時停 decode／前端單字不出氣泡。
  *
  * <p>所有 public 方法 thread-safe；heavy 工（load）自己開 thread，callback
  * 經 listener 返回（SpeechService 那些在 main thread，要輕手）。
@@ -73,7 +73,7 @@ public final class VoskController {
     private volatile State state = State.IDLE;
     private volatile String modelId;
     private volatile String lastError;
-    /** 載入緊邊個包（loadModel 起跑嗰陣記；轉軚／unload／落定清掉，供開工前檢查用）。 */
+    /** 正在載入哪個包（loadModel 起跑的時候記；轉軚／unload／落定清掉，供開工前檢查用）。 */
     private volatile String loadingId;
 
     // -- 模型下載 (實驗 tab 下載卡，後端直落 zip＋unzip) --
@@ -128,8 +128,8 @@ public final class VoskController {
     private SpeechService speechService;
     private String grammarJson; // 恆 null（開放式辨識，保留欄位免改 start 流程）
 
-    /** final 平均 word conf 低過呢個就當底噪幻聽掉咗佢 (唔發佈、
-     *  唔入配對；logcat 照留 "low-conf final dropped")。
+    /** final 平均 word conf 低過這個就當底噪幻聽掉了它 (不發佈、
+     *  不入配對；logcat 照留 "low-conf final dropped")。
      *  -1＝未知 (舊 lib／無 result 陣列) 照放行，不誤殺。
      *  定值 0.01：幾乎全放行，只擋極低分垃圾。 */
     private static final double MIN_FINAL_CONF = 0.01;
@@ -347,10 +347,10 @@ public final class VoskController {
             setState(State.ERROR, null, "model not found on sdcard: " + id);
             return "model not found on sdcard: " + id;
         }
-        // OOM 熔斷：RK3288 得 1GB RAM，大包（如韓文 252MB）載入嗰陣俾 LMK 靜殺，
-        // logcat 乜都無（唔係 Java crash）。載入前驗夠唔夠位，唔夠即回清晰錯誤，
-        // 好過成個 App 突然死亡。舊 model 已先放（下面 stopLocked＋closeModelLocked），
-        // 呢度計 model 本體＋150MB 工作 headroom。
+        // OOM 熔斷：RK3288 得 1GB RAM，大包（如韓文 252MB）載入的時候給 LMK 靜殺，
+        // logcat 什麼都無（不是 Java crash）。載入前驗夠不夠位，不夠即回清晰錯誤，
+        // 好過整個 App 突然死亡。舊 model 已先放（下面 stopLocked＋closeModelLocked），
+        // 這裡計 model 本體＋150MB 工作 headroom。
         long needBytes = 150L * 1024 * 1024;
         try {
             for (VoskModelInfo m : scanModels()) {
@@ -389,8 +389,8 @@ public final class VoskController {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                // 開工前再驗一次：轉軚／unload 過就唔好白白 mmap 幾百 MB
-                //（幾個大包一齊載入，邊個贏邊個輸睇彩數，見實測）。
+                // 開工前再驗一次：轉軚／unload 過就不要白白 mmap 幾百 MB
+                //（幾個大包一起載入，哪個贏哪個輸看彩數，見實測）。
                 synchronized (VoskController.this) {
                     if (state != State.LOADING || !id.equals(loadingId)) return;
                 }
@@ -398,7 +398,7 @@ public final class VoskController {
                     Model m = new Model(path);
                     String grammar = buildGrammar(id);
                     synchronized (VoskController.this) {
-                        // 載入期間被 unload／load 過就丟掉這個（認埋 id：慢嗰個後完成唔可以搶贏新包）。
+                        // 載入期間被 unload／load 過就丟掉這個（認埋 id：慢那個後完成不可以搶贏新包）。
                         if (state != State.LOADING || !id.equals(loadingId)) {
                             try {
                                 m.close();
@@ -431,10 +431,10 @@ public final class VoskController {
         return null;
     }
 
-    /** model id → 對話語言（zh/en/es/fr/ja/de/it/pt/ko/ru；認不到回 null）。同 buildGrammar 之前內聯
+    /** model id → 對話語言（zh/en/es/fr/ja/de/it/pt/ko/ru；認不到回 null）。與 buildGrammar 之前內聯
      *  那串 contains 逐字一樣，抽出來等 vosk/load 同步配對語言都用同一套。
      *  注意 "es" 本身太易撞（test/best 都有 es），一定要加邊界先認
-     *  （spanish/español/-es-/es- 開頭/-es 結尾/成個就係 es）。
+     *  （spanish/español/-es-/es- 開頭/-es 結尾/成個就是 es）。
      *  "fr" 一樣太易撞（from 都有 fr），同樣要加邊界先認。
      *  "ja" 都要加邊界先認（major/january 都有 ja）。
      *  新五語一樣：de 易撞（model/made 都有 de）、it 易撞（with/city 都有 it）、
@@ -472,7 +472,7 @@ public final class VoskController {
     }
 
     /** 目前對話語言（zh/en/es/fr/ja/de/it/pt/ko/ru）：上次 load 記下的；未記過就由目前 model 推斷（都沒有就 zh）。
-     *  語言跟 model 行——模型鍵就是語言鍵，不用用家另外選。 */
+     *  語言跟 model 行——模型鍵就是語言鍵，不用使用者另外選。 */
     public String getDialogueLang() {
         try {
             String v = prefs().getString(PREF_DIALOGUE_LANG, null);
@@ -484,7 +484,7 @@ public final class VoskController {
         return "zh";
     }
 
-    /** 起限定文法已移除：而家一律開放式辨識（open vocab），直接回 null。絕不 throw。 */
+    /** 起限定文法已移除：現在一律開放式辨識（open vocab），直接回 null。絕不 throw。 */
     private String buildGrammar(String id) {
         return null;
     }
@@ -520,12 +520,12 @@ public final class VoskController {
 
     // -- 聆聽 -----------------------------------------------------------------
 
-    /** start 進行中旗（construction 放鎖外嗰陣防 double-start；同 state 分開，
-     *  status API 形狀唔郁；stopLocked 會清，讀寫一律經鎖）。 */
+    /** start 進行中旗（construction 放鎖外的時候防 double-start；與 state 分開，
+     *  status API 形狀不動；stopLocked 會清，讀寫一律經鎖）。 */
     private boolean starting = false;
 
-    /** native 重活互斥（Recognizer／Service construction＋Model.close 唔好一齊做；
-     *  同主 monitor 分開，唔揸住佢等幾十秒。拿鎖次序只做 main→audio 單向，唔死鎖。） */
+    /** native 重活互斥（Recognizer／Service construction＋Model.close 不要一起做；
+     *  與主 monitor 分開，不握住它等幾十秒。拿鎖次序只做 main→audio 單向，不死鎖。） */
     private final Object audioInitLock = new Object();
 
     /**
@@ -539,9 +539,9 @@ public final class VoskController {
     }
 
     /** 開始聆聽內部實作（完整問法文法）。慢 construction（mic check＋Recognizer
-     *  native＋Service＋AudioRecord open，忙咪嗰陣幾十秒）放鎖外，只用 audioInitLock
-     *  互斥，唔揸主 monitor（見 logcat AudioRecord.native_setup 60s＋waiters 堆積）；
-     *  落定先攞鎖驗旗＋assign。start 緊嗰陣再撳回 "starting, try later"。 */
+     *  native＋Service＋AudioRecord open，忙麥克風的時候幾十秒）放鎖外，只用 audioInitLock
+     *  互斥，不握主 monitor（見 logcat AudioRecord.native_setup 60s＋waiters 堆積）；
+     *  落定先取鎖驗旗＋assign。start 中的時候再按回 "starting, try later"。 */
     private String startListeningLocked() {
         final Model snapModel;
         final String snapGrammar;
@@ -556,7 +556,7 @@ public final class VoskController {
             snapGrammar = grammarJson;
         }
         // mic 預檢：部機不支援 16kHz capture 就不要開（開了都是垃圾/[unk]）。
-        // 同 SpeechService 內部同一個參數（MONO／PCM16）。
+        // 與 SpeechService 內部同一個參數（MONO／PCM16）。
         try {
             int minBuf = AudioRecord.getMinBufferSize(16000,
                     AudioFormat.CHANNEL_IN_MONO,
@@ -589,7 +589,7 @@ public final class VoskController {
                 }
                 // word 置信度：final JSON 先有 result/conf 陣列，先做到噪音閘
                 // (見 onVoskFinal；底噪幻聽通常低分，真人說話高分)。舊版 lib 無
-                // 呢個 method 就當無事 (fail-open，下面 avgWordConf 回 -1 照放行)。
+                // 這個 method 就當無事 (fail-open，下面 avgWordConf 回 -1 照放行)。
                 try {
                     rec.setWords(true);
                 } catch (Throwable ignore) {
@@ -634,7 +634,7 @@ public final class VoskController {
                 }
             });
             }
-            // 落定：攞鎖驗旗＋assign（中途有人停過／轉過態即收拾自己，唔 assign 殭屍）。
+            // 落定：取鎖驗旗＋assign（中途有人停過／轉過態即收拾自己，不 assign 殭屍）。
             synchronized (this) {
                 if (!starting || state != State.READY) {
                     starting = false;
@@ -658,10 +658,10 @@ public final class VoskController {
         return null;
     }
 
-    /** 成句結果：沿用舊管線（氣泡＋語意配對＋TTS）。
+    /** 整句結果：沿用舊管線（氣泡＋語意配對＋TTS）。
      *  跑在 SpeechService listener thread（main）。絕不 throw。
-     *  認可度閘定值 0.01 - 平均 word conf 低過即當底噪掉咗
-     *  (唔發佈唔配對；未知 conf 回 -1 照放行)。 */
+     *  認可度閘定值 0.01 - 平均 word conf 低過即當底噪掉了
+     *  (不發佈不配對；未知 conf 回 -1 照放行)。 */
     private void onVoskFinal(String hypothesis) {
         try {
             String text = transcript(hypothesis, "text");
@@ -671,7 +671,7 @@ public final class VoskController {
                 Log.i(TAG, "low-conf final dropped (" + conf + "): " + text);
                 return;
             }
-            // 斷症用：log 下認到什麼＋幾多分（EventBus 只帶去前端，logcat 看不到內容）。
+            // 斷症用：log 下認到什麼＋多少分（EventBus 只帶去前端，logcat 看不到內容）。
             Log.i(TAG, "final: " + text + " conf="
                     + (conf < 0 ? "?" : String.format("%.2f", conf)));
             EventBus.get().publish("asr_result",
@@ -716,7 +716,7 @@ public final class VoskController {
         }
     }
 
-    /** TTS 開始播：即 pause decode (同 setPaused(true)）。 */
+    /** TTS 開始播：即 pause decode (與 setPaused(true)）。 */
     public synchronized void onTtsStarted() {
         setPaused(true);
     }
@@ -771,7 +771,7 @@ public final class VoskController {
         loadingId = null;
     }
 
-    /** 起步失敗／中途被停嗰陣清 starting 旗（經鎖；stopLocked 嗰邊都會清）。 */
+    /** 起步失敗／中途被停的時候清 starting 旗（經鎖；stopLocked 那邊都會清）。 */
     private void endStarting() {
         try {
             synchronized (this) {
@@ -781,7 +781,7 @@ public final class VoskController {
         }
     }
 
-    /** 收拾起步半成品（service 優先停，否則關 recognizer；同舊 catch 同一路）。 */
+    /** 收拾起步半成品（service 優先停，否則關 recognizer；與舊 catch 同一路）。 */
     private static void closeStartParts(SpeechService service, Recognizer rec) {
         if (service != null) {
             try {
@@ -796,7 +796,7 @@ public final class VoskController {
         }
     }
 
-    /** optText＋trim。空即回 null 唔發佈。partial 同 final 共用。 */
+    /** optText＋trim。空即回 null 不發佈。partial 與 final 共用。 */
     private String transcript(String json, String key) {
         String s = optText(json, key);
         if (s != null) {
@@ -840,7 +840,7 @@ public final class VoskController {
     }
 
     /** 實驗 tab 下載卡用：全部可下載＋已下載旗＋對話旗。
-     *  dialogue＝有對認 matcher、可對話（十語；同 SemanticCenter 規則一致，
+     *  dialogue＝有對認 matcher、可對話（十語；與 SemanticCenter 規則一致，
      *  未有 matcher 的語言一律 false）。純檔案 IO＋常數判斷，哪條 thread call 都得。 */
     public static String catalogJson() {
         StringBuilder sb = new StringBuilder("{\"ok\":true,\"catalog\":[");
@@ -862,7 +862,7 @@ public final class VoskController {
         return sb.append("]}").toString();
     }
 
-    /** 下載根＝scanModels 第一個可寫根（同掃描一致，unzip 完頂層即見到 model 目錄）。 */
+    /** 下載根＝scanModels 第一個可寫根（與掃描一致，unzip 完頂層即見到 model 目錄）。 */
     private static File downloadRoot() {
         File ext = null;
         try {
@@ -888,12 +888,12 @@ public final class VoskController {
         if ("downloading".equals(dlState) || "unzipping".equals(dlState)) {
             return "already downloading (" + dlModel + " " + dlProgress + "%)";
         }
-        // 單通道：動作包下載緊就唔開得（見 DownloadGate，實驗 tab 資源下載卡）。
+        // 單通道：動作包正在下載就不開得（見 DownloadGate，實驗 tab 資源下載卡）。
         if (!DownloadGate.tryAcquire("vosk", modelId)) {
             return "another download in progress (" + DownloadGate.describe() + ")";
         }
         final String url = target[1];
-        // 已有就不要重落（scan 同 loadModel 共用判定：見 isModelDir）。
+        // 已有就不要重落（scan 與 loadModel 共用判定：見 isModelDir）。
         // 狀態順手撥 done——之前失敗殘留的 error 訊息不用再留。
         if (findModelDir(modelId) != null) {
             dlModel = modelId;
@@ -1022,7 +1022,7 @@ public final class VoskController {
                 }
                 // 用 int 版 getContentLength（API 1 已有）：model zip ~50MB 遠細過 2GB；
                 // getContentLengthLong 要 API 24+，這個 APK 要行 API 21/22（見 manifest），
-                // 直接 call 會拋 NoSuchMethodError（同 vosk 熔斷保 API 19 同一類）。
+                // 直接 call 會拋 NoSuchMethodError（與 vosk 熔斷保 API 19 同一類）。
                 long total = -1;
                 try {
                     total = conn.getContentLength();
@@ -1094,7 +1094,7 @@ public final class VoskController {
             }
             // 驗收：解完要有模型目錄才算數（標準 am/final.mdl 或官方扁平包
             // 頂層 final.mdl，見 isModelDir）。不收貨就連 zip 帶今次新增目錄
-            // 一齊清除——舊的 model 目錄（快照之前已存在）一律不碰。
+            // 一起清除——舊的 model 目錄（快照之前已存在）一律不碰。
             if (findModelDir(modelId) == null) {
                 cleanupNewDirs(root, beforeDl);
                 try {
@@ -1108,7 +1108,7 @@ public final class VoskController {
             DownloadGate.release("vosk");
             Log.i(TAG, "model downloaded+unzipped: " + modelId);
             // 順手自動載入（省前端一 round trip；失敗不當下載失敗，狀態照 done）。
-            // 用家正在聽就讓路——loadModel 會停 mic 斷 session，等用家自己切過去。
+            // 使用者正在聽就讓路——loadModel 會停 mic 斷 session，等使用者自己切過去。
             boolean listeningNow;
             synchronized (this) {
                 listeningNow = state == State.LISTENING;
@@ -1165,7 +1165,7 @@ public final class VoskController {
         return s;
     }
 
-    /** 刪走不在快照內的頂層目錄（今次 unzip 落的；用家舊檔一律不碰）。 */
+    /** 刪走不在快照內的頂層目錄（今次 unzip 落的；使用者舊檔一律不碰）。 */
     private static void cleanupNewDirs(File root, java.util.Set<String> before) {
         File[] fs;
         try {
@@ -1208,7 +1208,7 @@ public final class VoskController {
 
     /**
      * zip-slip safe＋壓縮炸彈／磁碟保護，見 SafeUnzip（entry 數／單檔／總量上限、可用空間保留量）。
-     * 超限或失敗會拋 IOException，由 runDownload 嘅 catch 走 cleanupNewDirs 清場。
+     * 超限或失敗會拋 IOException，由 runDownload 的 catch 走 cleanupNewDirs 清場。
      */
     private void unzipToRoot(File zip, File root) throws java.io.IOException {
         SafeUnzip.extract(zip, root, SafeUnzip.VOSK, new SafeUnzip.Cancel() {

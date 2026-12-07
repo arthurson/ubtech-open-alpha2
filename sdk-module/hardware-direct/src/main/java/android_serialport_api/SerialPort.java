@@ -11,13 +11,13 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * 1.1.7.3 原裝 {@code android_serialport_api.SerialPort} 嘅最小副本。
+ * 1.1.7.3 原裝 {@code android_serialport_api.SerialPort} 的最小副本。
  *
- * <p>2-mic（Android 4.4.2 / Exynos）用官方 APK 內嘅
- * {@code libserial_port_2mic.so}（原檔名 libserial_port.so，重新命名避免同
- * 5-mic 自製 libserial_port.so 撞名）。類名／package／native 簽名必須同
+ * <p>2-mic（Android 4.4.2 / Exynos）用官方 APK 內的
+ * {@code libserial_port_2mic.so}（原檔名 libserial_port.so，重新命名避免與
+ * 5-mic 自製 libserial_port.so 撞名）。類名／package／native 簽名必須與
  * .so 導出符號一致：{@code Java_android_serialport_api_SerialPort_open/close}。
- * 權限 chmod 由 {@code DirectSerialPort.ensure2MicAccess()} 喺 open 前處理。</p>
+ * 權限 chmod 由 {@code DirectSerialPort.ensure2MicAccess()} 在 open 前處理。</p>
  */
 public class SerialPort {
     private static final String TAG = "SerialPort2Mic";

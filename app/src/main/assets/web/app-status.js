@@ -4,7 +4,7 @@
 // 全部檔案共用 window/global scope (沒有用 ES module), 載入順序由 index.html 的
 // <script src="..."> 順序決定 - 詳見 index.html 頭那段 comment。
 
-// ---------------- Tabs ----------------
+// ---------------- 分頁 ----------------
 
 function switchTab(tabId) {
   document.querySelectorAll(".tab-page").forEach(function (el) { el.classList.remove("active"); });
@@ -14,8 +14,8 @@ function switchTab(tabId) {
 }
 
 // ---------------- Device info: battery / Bluetooth ----------------
-// UUID 直顯見 app-accel.js requestUuid()，胸板固件見下面 refreshChestFw()。
-// （WiFi 顯示已移除；wifi/status API 照喺度。）
+// UUID 見 app-accel.js requestUuid()，胸板固件見下面 refreshChestFw()；三者（連電池固件）由「更新」掣觸發，唔再入頁自動讀。
+// （WiFi 顯示已移除；wifi/status API 照在這裡。）
 
 /** 胸板 0x8D 過熱警示：0=正常、>0=過熱、null=未知。 */
 function renderOverheat(level) {
@@ -40,9 +40,9 @@ function renderOverheat(level) {
 
 function refreshDeviceInfo() {
   return Alpha2Api.batteryStatus().then(function (battery) {
-    // 胸板 0x80 未到之前 level=-1（Android BatteryManager 喺 Alpha2 係
-    // present=false placeholder，見後端 DeviceStatus）——顯示 "—" 唔好顯示 -1。
-    // 只顯示百分比（9X%）；電量狀態（full/charging/discharging）唔顯示。
+    // 胸板 0x80 未到之前 level=-1（Android BatteryManager 在 Alpha2 是
+    // present=false placeholder，見後端 DeviceStatus）——顯示 "—" 不要顯示 -1。
+    // 只顯示百分比（9X%）；電量狀態（full/charging/discharging）不顯示。
     const pct = (battery.level != null && battery.level >= 0)
       ? (battery.scale != null && battery.scale > 0 ? Math.round(battery.level * 100 / battery.scale) : battery.level)
       : null;
@@ -57,15 +57,32 @@ function refreshDeviceInfo() {
       ? (bt.available ? ((bt.name || t("bt_unnamed")) + " — " + (bt.enabled ? t("bt_on") : t("bt_off"))) : t("bt_unsupported"))
       : t("status_read_failed");
 
-    return refreshMicFw().then(function () {
-      return refreshBatteryFw();
-    });
+    // 只自動讀 MIC 固件（純讀 property，並驅動 2-mic／5-mic UI 切換）；
+    // 電池固件／胸板固件／UUID 要按「更新」掣（refreshDeviceExtra）先讀。
+    return refreshMicFw();
   });
 }
 
-// 左上角版本字：讀 /api/status 嘅 appVersion（後端 PackageManager versionName，
-// 即 app/build.gradle 嘅 versionName），之後改 build.gradle 就自動跟，唔使掂 HTML。
-// 讀唔到（例如直接開 HTML 檔、冇連機）就維持 "-"，唔寫死任何版本。
+// 裝置資訊「更新」掣：手動讀 UUID＋胸板固件＋電池固件（三者都要經胸板串口，逐個順序問，
+// 唔好同時打；電池固件可能要重試約 5 秒）。每格各自處理錯誤，一格失敗唔影響其他格。
+function refreshDeviceExtra() {
+  const btn = document.getElementById("deviceUpdateBtn");
+  if (btn) btn.disabled = true;
+  function done() { if (btn) btn.disabled = false; }
+  return Promise.resolve()
+    .then(function () { return requestUuid(); })
+    .catch(function (err) {
+      const el = document.getElementById("uuidOut");
+      if (el) el.textContent = t("err_prefix", { msg: err.message });
+    })
+    .then(function () { return refreshChestFw(); })
+    .then(function () { return refreshBatteryFw(); })
+    .then(done, done);
+}
+
+// 左上角版本字：讀 /api/status 的 appVersion（後端 PackageManager versionName，
+// 即 app/build.gradle 的 versionName），之後改 build.gradle 就自動跟，不必碰 HTML。
+// 讀不到（例如直接開 HTML 檔、沒有連機）就維持 "-"，不寫死任何版本。
 function refreshAppVersion() {
   const el = document.getElementById("sideBrandVersion");
   if (!el) return Promise.resolve();
@@ -78,8 +95,8 @@ function refreshAppVersion() {
 }
 
 // ---------------- Hardware variant (alpha2_10005 / alpha2_10002) ----------------
-// 10002 = 2-mic（Android 4.4.2）：冇 PIR、冇胸板固件升級卡。呢個 flag 亦俾
-// app-servo.js 嘅 PIR polling 用；未讀到版本前當 5-mic，讀到 10002 先收埋。
+// 10002 = 2-mic（Android 4.4.2）：沒有 PIR、沒有胸板固件升級卡。這個 flag 亦給
+// app-servo.js 的 PIR polling 用；未讀到版本前當 5-mic，讀到 10002 先收埋。
 window.alpha2Is2Mic = false;
 
 function applyHardwareUi(is2Mic) {
@@ -91,7 +108,7 @@ function applyHardwareUi(is2Mic) {
   if (is2Mic) {
     const body = document.getElementById("chestCardBody");
     if (body) body.style.display = "none";
-    // Gamepad mapping 嘅 sensor 下拉：移除 PIR 選項（可能已經 build 咗）。
+    // Gamepad mapping 的 sensor 下拉：移除 PIR 選項（可能已經 build 了）。
     if (typeof GAMEPAD_SENSOR_FNS !== "undefined") {
       const pi = GAMEPAD_SENSOR_FNS.indexOf("pir_toggle");
       if (pi >= 0) GAMEPAD_SENSOR_FNS.splice(pi, 1);
@@ -105,7 +122,7 @@ function applyHardwareUi(is2Mic) {
 }
 
 // ---------------- MIC 固件直顯 ----------------
-// 原廠「系統信息」嘅 MIC固件欄位 = ro.hardware.version（alpha2_10005 = Lynx
+// 原廠「系統信息」的 MIC固件欄位 = ro.hardware.version（alpha2_10005 = Lynx
 // 5mic、alpha2_10002 = 舊款）。純讀 property，即回；寫自己格 (micFwOut)。
 function refreshMicFw() {
   const out = document.getElementById("micFwOut");
@@ -119,10 +136,10 @@ function refreshMicFw() {
 }
 
 // ---------------- 電池固件直顯 ----------------
-// 原廠「系統信息」嘅電池固件欄位：胸 cmd 57 [3] POWER_INFO（智能電池
-// UART 協議，V352 新命令），同官方 VersionCollector 同款問法。
-// 智能電池閒置會瞓：後端一問內部 poke 重試；前端 ok:false 就隔 2.5s
-// 再試，最多補問 2 次（瞓醒後多數一問即回）；三次都唔得先 not found。
+// 原廠「系統信息」的電池固件欄位：胸 cmd 57 [3] POWER_INFO（智能電池
+// UART 協議，V352 新命令），與官方 VersionCollector 同款問法。
+// 智能電池閒置會睡：後端一問內部 poke 重試；前端 ok:false 就隔 2.5s
+// 再試，最多補問 2 次（睡醒後多數一問即回）；三次都不得先 not found。
 function refreshBatteryFw() {
   const out = document.getElementById("batteryFwOut");
   if (out) out.textContent = t("uuid_querying_hint");
@@ -146,8 +163,8 @@ function refreshBatteryFw() {
 }
 
 // ---------------- 胸板固件直顯 ----------------
-// 同 ADVANCED 卡 chestCheck() 讀同一個 chest/version，這裡寫自己格 (chestFwOut)。
-// 入頁自動查一次；胸 MCU 不覆會顯示 not found（同 ADVANCED 卡一致，不是 bug）。
+// 與 ADVANCED 卡 chestCheck() 讀同一個 chest/version，這裡寫自己格 (chestFwOut)。
+// 由裝置資訊「更新」掣觸發（唔再入頁自動查）；胸 MCU 不覆會顯示 not found（與 ADVANCED 卡一致，不是 bug）。
 function refreshChestFw() {
   const out = document.getElementById("chestFwOut");
   if (out) out.textContent = t("uuid_querying_hint");
@@ -159,3 +176,51 @@ function refreshChestFw() {
 }
 
 
+
+
+// ---------------- 電源：省電模式／關機 ----------------
+// 命令未經真機證實（見 PowerControl.java）；回應帶實際發出嘅 target／cmd／param，原樣顯示俾使用者對照。
+function powerSetBusy(busy) {
+  ["powerSaveOnBtn", "powerSaveOffBtn", "powerRebootBtn", "powerOffBtn"].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = busy;
+  });
+}
+
+function powerShowResult(json) {
+  const hint = document.getElementById("powerStatusHint");
+  if (!hint) return;
+  const p = {
+    target: json && json.target != null ? json.target : "?",
+    cmd: json && json.cmd != null ? Number(json.cmd).toString(16).toUpperCase() : "?",
+    param: json && json.param != null ? json.param : ""
+  };
+  hint.textContent = json && json.ok ? t("power_sent", p) : t("power_send_fail", p);
+}
+
+async function powerSend(call) {
+  powerSetBusy(true);
+  try {
+    powerShowResult(await call());
+  } catch (e) {
+    showError(t("power_ctx"), e);
+    const hint = document.getElementById("powerStatusHint");
+    if (hint) hint.textContent = e.message;
+  } finally {
+    powerSetBusy(false);
+  }
+}
+
+function powerSaveSet(on) {
+  return powerSend(function () { return Alpha2Api.miscPowerSave({ on: !!on }); });
+}
+
+function powerOff() {
+  if (!window.confirm(t("power_off_confirm"))) return Promise.resolve(null);
+  return powerSend(function () { return Alpha2Api.miscPowerOff({}); });
+}
+
+function powerReboot() {
+  if (!window.confirm(t("power_reboot_confirm"))) return Promise.resolve(null);
+  return powerSend(function () { return Alpha2Api.miscReboot({}); });
+}

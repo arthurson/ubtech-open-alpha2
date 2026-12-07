@@ -23,7 +23,7 @@ import java.util.List;
  * 例 tiny.ubx：槽 (20+10)+(20+40)+(20+10)=120 tick × 50ms = 6s。
  * 配樂（a/d type==4 → a/j/a/o，與舵機同一 unit clock 並行）：
  *   每 voice 幀槽位起：打斷上一首，起新 o$a 線程播 path = ubx去擴展名/music名；
- *   播至多 b*timeBase（自停），切幀/停止時打斷；pause 連歌同停。
+ *   播至多 b*timeBase（自停），切幀/停止時打斷；pause 連歌與停。
  * </pre>
  * v1 簡化：
  * <ul>
@@ -32,18 +32,18 @@ import java.util.List;
  *       {@link UbxParser#computeOfficialPlan}）：入口 (-1,0) 葉、block 內置 f 表
  *       gate（row[a==leaf.d].d：0/3 播、1 中斷、2 跳過）、f==1 跳 track（g＝目標 id）、
  *       f==2 subtype2 Loop 重播（(track,block) 快取 f/g/h）、f==4 TTS、
- *       每段完成跟 (a==e,b==outIdx) 搵同 track 下一批葉；c==-2：track id==0 全完，
- *       否則跨 track 續接（有 block.g==當前 id 嘅 track，由 marker row[d==2] 續）。
+ *       每段完成跟 (a==e,b==outIdx) 找與 track 下一批葉；c==-2：track id==0 全完，
+ *       否則跨 track 續接（有 block.g==當前 id 的 track，由 marker row[d==2] 續）。
  *       timebase＝static 後蓋前（即 per-block）。</li>
- *   <li>自然播完停喺尾格：唔加送任何修正幀，播乜就係乜（stop() 中斷同樣
+ *   <li>自然播完停在尾格：不加送任何修正幀，播什麼就是什麼（stop() 中斷同樣
  *       保持末位姿）。</li>
  *   <li>單調 deadline 調度，累計漂移消除；stop() 中斷雙線，舵機保持末位姿。</li>
- *   <li>變速（0.5–2.0 倍，黏性）：舵機槽位與 move 時長同除以倍率；
+ *   <li>變速（0.5–2.0 倍，黏性）：舵機槽位與 move 時長與除以倍率；
  *       配樂 1x 走 MediaPlayer（即時起播），非 1x 走 decode+線性重採樣“磁帶式”
  *       變速（不變調，0.5x 低沉、2x 尖細，機身 API 22 無 PlaybackParams）。
- *       播緊途中改速由調用方停舊重播即時生效（player 內快照隔離進行中計劃）。
- *       非 1x 配樂若 bound 接近全曲會播到 decoder EOS（唔按時間腰斬），
- *       舊 playback 線程有 generation guard，唔會停新一輪播放。</li>
+ *       正在播途中改速由調用方停舊重播即時生效（player 內快照隔離進行中計劃）。
+ *       非 1x 配樂若 bound 接近全曲會播到 decoder EOS（不按時間腰斬），
+ *       舊 playback 線程有 generation guard，不會停新一輪播放。</li>
  * </ul>
  * </p>
  */
@@ -54,7 +54,7 @@ public final class UbxPlayer {
 
     private Thread playThread;
     private Thread voiceThread;
-    /** 每次 play() 遞增；舊線程收尾只准清自己嘅資源，唔准停新一輪播放。 */
+    /** 每次 play() 遞增；舊線程收尾只准清自己的資源，不准停新一輪播放。 */
     private volatile int playbackGen;
     private volatile boolean stopReq;
     private volatile boolean voiceStopReq;
@@ -65,30 +65,30 @@ public final class UbxPlayer {
     private volatile String voiceSong = "";
     private android.media.MediaPlayer voicePlayer;
     private volatile VoiceStream curStream;
-    /** 命令位姿（最后一次成功 cmd3 的 20 轴；开机未动过则未知）。 */
+    /** 命令位姿（最後一次成功 cmd3 的 20 轴；開機未動過則未知）。 */
     private final ServoPoseTracker poseTracker = new ServoPoseTracker();
 
-    /** 当前命令位姿拷贝；未知返回 null（调用方须如实报 unknown）。 */
+    /** 當前命令位姿拷贝；未知返回 null（調用方须如實報 unknown）。 */
     public int[] pose() { return poseTracker.snapshot(); }
 
     public boolean poseKnown() { return poseTracker.isKnown(); }
 
-    /** 外部 cmd3 发送成功后同步位姿（如 servo/all 直发）。 */
+    /** 外部 cmd3 發送成功後同步位姿（如 servo/all 直發）。 */
     public void notePose(int[] angles20) { poseTracker.update(angles20); }
 
-    /** 外部 cmd05 单发成功后同步嗰一軸位姿（如 servo/one 直发）。 */
+    /** 外部 cmd05 單發成功後同步那一軸位姿（如 servo/one 直發）。 */
     public void notePoseOne(int id, int angle) { poseTracker.updateOne(id, angle); }
 
-    /** 逐軸版位姿（未知嗰軸 null；servoAngleAllResponse 命令位姿榜用）。 */
+    /** 逐軸版位姿（未知那軸 null；servoAngleAllResponse 命令位姿榜用）。 */
     public Integer[] poseBoxed() { return poseTracker.snapshotBoxed(); }
 
-    /** 變速倍率（黏性，作用於下次播放；播緊途中改只影響下一次）。 */
+    /** 變速倍率（黏性，作用於下次播放；正在播途中改只影響下一次）。 */
     private volatile float speed = 1.0f;
 
     private static final float MIN_SPEED = 0.5f;
     private static final float MAX_SPEED = 2.0f;
 
-    /** 設變速（0.5–2.0 倍合法）；播緊時由調用方重播即時生效，返回是否接受。 */
+    /** 設變速（0.5–2.0 倍合法）；正在播時由調用方重播即時生效，返回是否接受。 */
     public synchronized boolean setSpeed(float s) {
         if (Float.isNaN(s) || s < MIN_SPEED || s > MAX_SPEED) return false;
         speed = s;
@@ -108,7 +108,7 @@ public final class UbxPlayer {
         }
     }
 
-    /** voice 播放項：同 clock 下並行 schedule，起播/自停按 a/o 原文。 */
+    /** voice 播放項：與 clock 下並行 schedule，起播/自停按 a/o 原文。 */
     private static final class VSong {
         final long startMs; // 本槽起點（共享 clock 下偏移）
         final long boundMs; // b*timeBase：mp3 自停上限
@@ -128,8 +128,8 @@ public final class UbxPlayer {
 
     /**
      * 官方 leaf-order 幀列（smali f/b.f 實證，見 UbxParser.computePlayOrder）。
-     * playOrder==null（無葉列）先回退解析序，行為同舊版一致；
-     * 空表＝官方指明唔播，跟播零格。
+     * playOrder==null（無葉列）先回退解析序，行為與舊版一致；
+     * 空表＝官方指明不播，跟播零格。
      */
     static List<UbxFile.UbxServoFrame> orderedFrames(UbxFile.UbxTrack t) {
         if (t == null) return new ArrayList<UbxFile.UbxServoFrame>();
@@ -148,7 +148,7 @@ public final class UbxPlayer {
 
     /**
      * 配樂文件解析（a/o.b(I) 原文）：path = ubx去擴展名/music名。
-     * music 精確命中優先，搵唔到退回目錄下第一首 *.mp3；無音樂返回 null（槽照走）。
+     * music 精確命中優先，找不到退回目錄下第一首 *.mp3；無音樂返回 null（槽照走）。
      */
     static File resolveVoiceFile(File ubxFile, String base, String music) {
         if (ubxFile == null || music == null || music.isEmpty()) return null;
@@ -250,7 +250,7 @@ public final class UbxPlayer {
             playThread.start();
         }
         if (!vplan.isEmpty()) {
-            final float vsp = sp; // 配樂同舵機用同一個快照：播音起線前改速唔好聲畫分裂
+            final float vsp = sp; // 配樂與舵機用同一個快照：播音起線前改速不要聲畫分裂
             voiceThread = new Thread(new Runnable() {
                 @Override public void run() { voiceLoop(vplan, vsp, gen); }
             }, "ubx-voice");
@@ -291,8 +291,8 @@ public final class UbxPlayer {
                 for (int i = 0; i < 20; i++) angles[i] = s.sf.angles20[i] & 0xFF;
                 try {
                     if (chest.playAllServos(angles, (short) s.moveMs)) {
-                        poseTracker.update(angles); // 命令位姿追踪（成功发送才记）
-                        framesSent++;               // 只計成功送出嘅幀（同 walk 路徑一致）
+                        poseTracker.update(angles); // 命令位姿追蹤（成功發送才記）
+                        framesSent++;               // 只計成功送出的幀（與 walk 路徑一致）
                     }
                 } catch (Exception e) {
                     Log.w(TAG, "send failed: " + e.getMessage());
@@ -307,9 +307,9 @@ public final class UbxPlayer {
                     }
                 }
             }
-            // 自然播完唔加送任何額外位姿：停喺 .ubx 尾格，播乜就係乜
-            //（曾試過補送 HOME 收尾，真機實證反而整出十字手，故成段唔要；
-            // 要回企直就手動再播一次蹲下站起 / SERVO 全組回中）。
+            // 自然播完不加送任何額外位姿：停在 .ubx 尾格，播什麼就是什麼
+            //（曾試過補送 HOME 收尾，真機實證反而整出十字手，故整段不要；
+            // 要回站直就手動再播一次蹲下站起 / SERVO 全組回中）。
         } finally {
             Log.i(TAG, "play end " + currentName + " sent=" + framesSent + "/" + framesTotal);
         }
@@ -354,7 +354,7 @@ public final class UbxPlayer {
                             }
                         });
                     } finally {
-                        // 只清自己嗰條 stream；舊線程收尾唔可以停新一輪播放。
+                        // 只清自己那條 stream；舊線程收尾不可以停新一輪播放。
                         synchronized (UbxPlayer.this) {
                             if (curStream == vs) curStream = null;
                             if (gen == playbackGen) voiceSong = "";
@@ -395,12 +395,12 @@ public final class UbxPlayer {
             mp.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
                 @Override public void onCompletion(android.media.MediaPlayer mpc) {
                     synchronized (UbxPlayer.this) {
-                        // 只 release 當前仍在用嗰個；舊歌已被 stopVoiceLocked
-                        // release 過就唔再掂（防雙 release native crash），
-                        // 已被新歌取代就唔好誤殺新 player。
+                        // 只 release 當前仍在用那個；舊歌已被 stopVoiceLocked
+                        // release 過就不再碰（防雙 release native crash），
+                        // 已被新歌取代就不要誤殺新 player。
                         if (voicePlayer == self) {
                             try { self.release(); } catch (Exception ignore) {
-                                // ignore
+                                // 忽略
                             }
                             voicePlayer = null;
                             voiceSong = "";
@@ -411,14 +411,14 @@ public final class UbxPlayer {
             mp.prepare();
             mp.start();
             voicePlayer = mp;
-            mp = null; // 已交接，catch 唔再 release
+            mp = null; // 已交接，catch 不再 release
             voiceSong = v.name;
             Log.i(TAG, "voice start " + v.name);
         } catch (Exception e) {
             Log.w(TAG, "voice failed " + v.name + ": " + e.getMessage());
             if (mp != null) {
                 try { mp.release(); } catch (Exception ignore) {
-                    // prepare/start 炸咗唔 release 會漏 native mediaplayer fd
+                    // prepare/start 炸了不 release 會漏 native mediaplayer fd
                 }
             }
         }
@@ -439,37 +439,37 @@ public final class UbxPlayer {
             try {
                 voicePlayer.release();
             } catch (Exception ignored) {
-                // ignore
+                // 忽略
             }
             voicePlayer = null;
         }
     }
 
-    /** join 唔可以喺鎖內做：voiceLoop 尾 finally 同 OnCompletion 都要同一把鎖，
-     * 揸住鎖 join 會同收尾線程互等（帶聲 stop 卡足 2s）。先快照、解鎖 join、再返嚟清。 */
+    /** join 不可以在鎖內做：voiceLoop 尾 finally 與 OnCompletion 都要同一把鎖，
+     * 握住鎖 join 會與收尾線程互等（帶聲 stop 卡足 2s）。先快照、解鎖 join、再回來清。 */
     private static void joinQuietly(Thread t) {
         if (t == null) return;
         try {
             t.join(2000);
         } catch (InterruptedException ignore) {
-            // ignore
+            // 忽略
         }
     }
 
     // ---- 按住連行（GaitWalker；放入 play 線程，所以 stop()／isPlaying() 搶佔語義照舊）----
 
     private volatile GaitWalker walker;
-    /** 最近一次 startWalk 嘅方向名（WALK_FWD／WALK_BACK）。 */
+    /** 最近一次 startWalk 的方向名（WALK_FWD／WALK_BACK）。 */
     private volatile String walkName = WALK_FWD;
 
-    /** 行緊（或最近一次）路嘅方向：{@link #WALK_FWD}／{@link #WALK_BACK}。 */
+    /** 正在行（或最近一次）路的方向：{@link #WALK_FWD}／{@link #WALK_BACK}。 */
     public String walkName() {
         return walkName;
     }
 
     /**
-     * 開始按住連行。已有普通播放／行緊路 → false（lastError 有原因）；
-     * 例外：上一次行路已放手、正喺收步，就截停佢再起（連撳唔使等收步完）。
+     * 開始按住連行。已有普通播放／正在行路 → false（lastError 有原因）；
+     * 例外：上一次行路已放手、正在收步，就截停它再起（連按不必等收步完）。
      *
      * @param leaseMs 0＝無租約（本機 key-up 可靠）；&gt;0＝超時未 {@link #beatWalk()} 即自動放手
      */
@@ -477,19 +477,19 @@ public final class UbxPlayer {
         return startWalk(prog, chest, speed, leaseMs, WALK_FWD);
     }
 
-    /** 行路名：{@link #WALK_FWD}（向前行）／{@link #WALK_BACK}（向後行）；同時係 currentName。 */
+    /** 行路名：{@link #WALK_FWD}（向前行）／{@link #WALK_BACK}（向後行）；同時是 currentName。 */
     public static final String WALK_FWD = "walk:fwd";
     public static final String WALK_BACK = "walk:back";
 
     /**
-     * 同 {@link #startWalk(GaitProgram, DirectChestController, float, long)}，但可指定行路名
-     * （方向）。名只係標籤（狀態／日誌用）；實際步態由傳入嘅 {@code prog} 決定。
+     * 與 {@link #startWalk(GaitProgram, DirectChestController, float, long)}，但可指定行路名
+     * （方向）。名只是標籤（狀態／日誌用）；實際步態由傳入的 {@code prog} 決定。
      */
     public boolean startWalk(GaitProgram prog, DirectChestController chest, float speed, long leaseMs,
             String name) {
         GaitWalker old = walker;
         if (old != null && old.isFinishing() && playThread != null && playThread.isAlive()) {
-            stop(); // 唔可以喺 synchronized 內 stop()（join 會同收尾線程互等）
+            stop(); // 不可以在 synchronized 內 stop()（join 會與收尾線程互等）
         }
         return startWalkLocked(prog, chest, speed, leaseMs,
                 WALK_BACK.equals(name) ? WALK_BACK : WALK_FWD);
@@ -523,7 +523,7 @@ public final class UbxPlayer {
             @Override public boolean send(int[] angles, int timeMs) {
                 try {
                     if (chest.playAllServos(angles, (short) timeMs)) {
-                        poseTracker.update(angles); // 命令位姿追踪（成功发送才记）
+                        poseTracker.update(angles); // 命令位姿追蹤（成功發送才記）
                         framesSent++;
                         return true;
                     }
@@ -534,7 +534,7 @@ public final class UbxPlayer {
                 return false;
             }
         }, poseTracker.snapshot(), speed, leaseMs);
-        w.setMinUpdateMs(GaitWalker.WALK_MIN_UPDATE_MS);   // 步態更新唔快過 300ms（實機穩定性）
+        w.setMinUpdateMs(GaitWalker.WALK_MIN_UPDATE_MS);   // 步態更新不快過 300ms（實機穩定性）
         w.setMoveOverlap(GaitWalker.WALK_MOVE_OVERLAP);
         walker = w;
         playThread = new Thread(new Runnable() {
@@ -553,8 +553,8 @@ public final class UbxPlayer {
     }
 
     /**
-     * 通用長任務入口（ONNX policy 迴圈）：喺 play 線程跑 {@code body}，所以 {@link #stop()} 搶佔
-     * （interrupt＝硬停，舵機保持末位姿）同 {@link #isPlaying()} 判斷全部自動適用，同
+     * 通用長任務入口（ONNX policy 迴圈）：在 play 線程跑 {@code body}，所以 {@link #stop()} 搶佔
+     * （interrupt＝硬停，舵機保持末位姿）與 {@link #isPlaying()} 判斷全部自動適用，與
      * {@link #startWalk} 一樣。{@code body} 必須響應 interrupt。已有播放／行路／配樂就回 false
      * （{@link #lastError()} 有原因）。
      */
@@ -577,7 +577,7 @@ public final class UbxPlayer {
         framesSent = 0;
         framesTotal = 0;
         currentName = name != null ? name : "task";
-        walker = null;          // 唔可以留低上一次嘅 GaitWalker，否則 isWalking() 會誤報
+        walker = null;          // 不可以留下上一次的 GaitWalker，否則 isWalking() 會誤報
         lastError = "";
         voiceSong = "";
         final int gen = ++playbackGen;
@@ -595,20 +595,20 @@ public final class UbxPlayer {
         return true;
     }
 
-    /** 行緊路？（含收步中；收步完線程結束即 false）。 */
+    /** 正在行路？（含收步中；收步完線程結束即 false）。 */
     public boolean isWalking() {
         GaitWalker w = walker;
         Thread t = playThread;
         return w != null && t != null && t.isAlive();
     }
 
-    /** 行路已放手／收步中（此時再撳會截停後重起）。 */
+    /** 行路已放手／收步中（此時再按會截停後重起）。 */
     public boolean isWalkFinishing() {
         GaitWalker w = walker;
         return w != null && w.isFinishing();
     }
 
-    /** 放手：優雅收步回企定（線程自己結束）。冇行緊即 no-op。 */
+    /** 放手：優雅收步回站定（線程自己結束）。沒有正在行即 no-op。 */
     public void releaseWalk() {
         GaitWalker w = walker;
         if (w != null) w.release();
@@ -654,7 +654,7 @@ public final class UbxPlayer {
 
     /** 停止播放（中斷雙線，停歌，舵機保持末位姿）。 */
     public void stop() {
-        // 低電量運動鎖：正在蹲低嘅動作唔畀任何入口（全停／搶佔播放）打斷。
+        // 低電量運動鎖：正在蹲下的動作不給任何入口（全停／搶佔播放）打斷。
         synchronized (this) {
             if (MotionLock.isLocked() && !MotionLock.refusesPlay(currentName)
                     && playThread != null && playThread.isAlive()) {
@@ -684,7 +684,7 @@ public final class UbxPlayer {
         }
     }
 
-    /** 只停配樂（本地音樂等搶聲場景），舵機繼續。join 同樣唔可以喺鎖內（見 stop）。 */
+    /** 只停配樂（本地音樂等搶聲場景），舵機繼續。join 同樣不可以在鎖內（見 stop）。 */
     public void stopVoice() {
         final Thread vt;
         final int gen;

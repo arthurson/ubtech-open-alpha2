@@ -11,10 +11,10 @@ import java.util.regex.Pattern;
 
 /**
  * PanelAuth 行為測試 (零依賴，不用 JUnit)，用 in-memory 假 SharedPreferences＋假時鐘：
- *  1) 預設啟用：首次啟動自動產生 token；已有 token 保留；用戶停用後重啟唔會被重新啟用；
- *     寫入失敗唔 crash；啟用後匿名 auth/set 唔可以搶 token。
- *  2) token 猜測節流：按 IP、只計不同嘅錯誤 token、被鎖嘅 IP 連正確 token 都唔驗證、
- *     verify／set／clear 全部係猜測 oracle，舊 token 分頁輪詢唔會令用戶被鎖。
+ *  1) 預設啟用：首次啟動自動產生 token；已有 token 保留；用戶停用後重啟不會被重新啟用；
+ *     寫入失敗不 crash；啟用後匿名 auth/set 不可以搶 token。
+ *  2) token 猜測節流：按 IP、只計不同的錯誤 token、被鎖的 IP 連正確 token 都不驗證、
+ *     verify／set／clear 全部是猜測 oracle，舊 token 分頁輪詢不會令用戶被鎖。
  */
 public final class PanelAuthE2ETest {
     private static int passed = 0;
@@ -171,7 +171,7 @@ public final class PanelAuthE2ETest {
         for (int i = 0; i < free + 1; i++) PanelAuth.requireAuth(cc, q(), hdr(null, "NOIP" + i));
         check(st(PanelAuth.requireAuth(cc, q(), hdr(null, T))) == 429, "requests without an ip header share one throttled bucket");
 
-        // 真實場景：舊 token 留喺瀏覽器，開頁時並行狂發 API（全部同一個舊 token），之後輸入新 token 解鎖
+        // 真實場景：舊 token 留在瀏覽器，開頁時並行狂發 API（全部同一個舊 token），之後輸入新 token 解鎖
         String F = "10.0.0.9";
         for (int i = 0; i < 500; i++) PanelAuth.requireAuth(cc, q(), hdr(F, "OLD-STALE-TOKEN"));
         PanelAuth.verify(cc, q(), hdr(F, "OLD-STALE-TOKEN"));

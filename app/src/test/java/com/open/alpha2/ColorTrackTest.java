@@ -3,9 +3,9 @@ package com.open.alpha2;
 /**
  * ColorTrackLogic 單元測試 (零依賴，不用 JUnit)。
  *
- * 同 ApiValidatorTest 一樣經 `scripts/test-apivalidator.py` 用純 javac/java 跑
- *（ColorTrackLogic 只用 java.*，連 android.jar 都唔使掂）。
- * `./gradlew assembleDebug` 完全唔受影響 (唔喺 main sourceSet)。
+ * 與 ApiValidatorTest 一樣經 `scripts/test-apivalidator.py` 用純 javac/java 跑
+ *（ColorTrackLogic 只用 java.*，連 android.jar 都不必碰）。
+ * `./gradlew assembleDebug` 完全不受影響 (不在 main sourceSet)。
  */
 public final class ColorTrackTest {
     private static int passed = 0;
@@ -88,9 +88,9 @@ public final class ColorTrackTest {
         eq(false, ColorTrackLogic.matchHsv(0f, 0.2f, 0.9f, 335f, 25f, 0.45f, 1f, 0.25f, 1f), "match.lowSat");
         eq(false, ColorTrackLogic.matchHsv(0f, 0.9f, 0.1f, 335f, 25f, 0.45f, 1f, 0.25f, 1f), "match.dark");
         eq(false, ColorTrackLogic.matchHsv(0f, 0f, 1f, 335f, 25f, 0.45f, 1f, 0.25f, 1f), "match.white");
-        // vMax 收緊去白光：v=1 出局。
+        // vMax 正在收去白光：v=1 出局。
         eq(false, ColorTrackLogic.matchHsv(0f, 0.9f, 1f, 335f, 25f, 0.45f, 1f, 0.25f, 0.9f), "match.vMax");
-        // sMax 收緊去彩色（白色 preset 用 sMax=0.25）：鮮紅出局，灰白入局。
+        // sMax 正在收去彩色（白色 preset 用 sMax=0.25）：鮮紅出局，灰白入局。
         eq(false, ColorTrackLogic.matchHsv(0f, 1f, 1f, 0f, 360f, 0f, 0.25f, 0.6f, 1f), "match.sMax.red");
         eq(true, ColorTrackLogic.matchHsv(0f, 0.1f, 0.95f, 0f, 360f, 0f, 0.25f, 0.6f, 1f), "match.sMax.white");
         eq(false, ColorTrackLogic.matchHsv(0f, 0.1f, 0.4f, 0f, 360f, 0f, 0.25f, 0.6f, 1f), "match.sMax.dark");
@@ -110,34 +110,34 @@ public final class ColorTrackTest {
         eq(2, b.y1, "blob.y1");
         eq(6, (int) b.sumX, "blob.sumX");
         eq(6, (int) b.sumY, "blob.sumY");
-        // 門檻以上無嘢即 null。
+        // 門檻以上無東西即 null。
         eqNull(ColorTrackLogic.largestBlob(mask, 5, 5, 5), "blob.minPixels");
         eqNull(ColorTrackLogic.largestBlob(new boolean[25], 5, 5, 1), "blob.empty");
         eqNull(ColorTrackLogic.largestBlob(null, 5, 5, 1), "blob.null");
-        // 對角掂點唔連：兩粒斜對點係兩個域，最大 count=1。
+        // 對角碰點不連：兩個斜對點是兩個域，最大 count=1。
         boolean[] diag = new boolean[25];
         diag[0] = true;
         diag[6] = true;
         ColorTrackLogic.Blob d = ColorTrackLogic.largestBlob(diag, 5, 5, 1);
         eq(1, d.count, "blob.diagonal");
-        // mask 唔被改寫（caller 重用）：再跑一次結果一樣。
+        // mask 不被改寫（caller 重用）：再跑一次結果一樣。
         ColorTrackLogic.Blob b2 = ColorTrackLogic.largestBlob(mask, 5, 5, 2);
         eq(4, b2.count, "blob.reusable");
 
-        // ── walkDecision：偏就轉、置中遠就行前、近就企 ──
+        // ── walkDecision：偏就轉、置中遠就行前、近就站 ──
         eq(true, "left".equals(ColorTrackLogic.walkDecision(-0.5f, 0.05f, 0.35f, 0.12f)), "walk.left");
         eq(true, "right".equals(ColorTrackLogic.walkDecision(0.5f, 0.05f, 0.35f, 0.12f)), "walk.right");
         eq(true, "forward".equals(ColorTrackLogic.walkDecision(0.1f, 0.05f, 0.35f, 0.12f)), "walk.forward");
         eq(true, "none".equals(ColorTrackLogic.walkDecision(0.1f, 0.2f, 0.35f, 0.12f)), "walk.close");
-        // 死區邊界 inclusive：啱好 0.35 唔轉（行前，因為細）。
+        // 死區邊界 inclusive：對好 0.35 不轉（行前，因為細）。
         eq(true, "forward".equals(ColorTrackLogic.walkDecision(0.35f, 0.05f, 0.35f, 0.12f)), "walk.edgeTurn");
         eq(true, "forward".equals(ColorTrackLogic.walkDecision(-0.35f, 0.05f, 0.35f, 0.12f)), "walk.edgeTurnNeg");
-        // 夠近邊界：啱好 0.12 即企。
+        // 夠近邊界：對好 0.12 即站。
         eq(true, "none".equals(ColorTrackLogic.walkDecision(0f, 0.12f, 0.35f, 0.12f)), "walk.edgeClose");
         // 偏＋近：轉向優先（對正先好行）。
         eq(true, "left".equals(ColorTrackLogic.walkDecision(-0.6f, 0.5f, 0.35f, 0.12f)), "walk.turnFirst");
 
-        // ── matchMask：同 rgbToHsv＋matchHsv 逐像素一致（隨機 20000 像素＋多組閾值，固定 seed）──
+        // ── matchMask：與 rgbToHsv＋matchHsv 逐像素一致（隨機 20000 像素＋多組閾值，固定 seed）──
         java.util.Random rnd = new java.util.Random(20260511L);
         float[][] ths = {
             { 335f, 25f, 0.45f, 1.0f, 0.25f, 1.0f },   // 預設紅（wrap）
@@ -166,7 +166,7 @@ public final class ColorTrackTest {
             eq(ref, mm, "matchMask.count" + t);
         }
 
-        // ── pickBlob：Scratch 重用結果同 largestBlob 一致；連續性揀近者 ──
+        // ── pickBlob：Scratch 重用結果與 largestBlob 一致；連續性選近者 ──
         {
             int w = 20, h = 10;
             boolean[] m2 = new boolean[w * h];
@@ -180,21 +180,21 @@ public final class ColorTrackTest {
             ColorTrackLogic.Blob big2 = ColorTrackLogic.pickBlob(m2, w, h, 3, sc, 0f, 0f, false); // 重用
             eq(24, big0.count, "pick.largest");
             eq(true, big1.count == big0.count && big2.count == big0.count && big1.sumX == big2.sumX, "pick.scratchReuse");
-            // 上一幀質心喺右邊（fx≈0.77）：右 blob 夠大（20*2>=24）→ 揀右。
+            // 上一幀質心在右邊（fx≈0.77）：右 blob 夠大（20*2>=24）→ 選右。
             ColorTrackLogic.Blob nearRight = ColorTrackLogic.pickBlob(m2, w, h, 3, sc, 0.77f, 0.4f, true);
             eq(20, nearRight.count, "pick.continuityRight");
-            // 上一幀喺左邊：揀左（同最大一致）。
+            // 上一幀在左邊：選左（與最大一致）。
             ColorTrackLogic.Blob nearLeft = ColorTrackLogic.pickBlob(m2, w, h, 3, sc, 0.2f, 0.4f, true);
             eq(24, nearLeft.count, "pick.continuityLeft");
-            // 雜點 3 像素唔夠大（3*2<24）：就算上一幀喺雜點嗰邊都唔搶。
+            // 雜點 3 像素不夠大（3*2<24）：就算上一幀在雜點那邊都不搶。
             ColorTrackLogic.Blob nearNoise = ColorTrackLogic.pickBlob(m2, w, h, 3, sc, 0.5f, 0.85f, true);
             eq(true, nearNoise.count >= 20, "pick.noiseNotChosen");
             // minPixels 過濾：全部細過即 null。
             eqNull(ColorTrackLogic.pickBlob(m2, w, h, 100, sc, 0f, 0f, false), "pick.allTooSmall");
-            // 傳細過 w*h 嘅 mask／null scratch：回 null，唔炸。
+            // 傳細過 w*h 的 mask／null scratch：回 null，不炸。
             eqNull(ColorTrackLogic.pickBlob(new boolean[3], w, h, 3, sc, 0f, 0f, false), "pick.shortMask");
             eqNull(ColorTrackLogic.pickBlob(m2, w, h, 3, null, 0f, 0f, false), "pick.nullScratch");
-            // 兩件大細一樣：揀近上一幀者（唔固定揀先掃到嗰件）。
+            // 兩件大小一樣：選近上一幀者（不固定選先掃到那件）。
             boolean[] m3 = new boolean[w * h];
             for (int y = 2; y < 6; y++) for (int x = 1; x < 6; x++) m3[y * w + x] = true;
             for (int y = 2; y < 6; y++) for (int x = 13; x < 18; x++) m3[y * w + x] = true;
@@ -209,7 +209,7 @@ public final class ColorTrackTest {
         eq(true, Math.abs(ColorTrackLogic.headOffset(150, 120, 30f) - 1.0f) < 1e-6f, "headOffset.rightFullFov");
         eq(true, Math.abs(ColorTrackLogic.headOffset(105, 120, 30f) + 0.5f) < 1e-6f, "headOffset.left");
         eq(true, Math.abs(ColorTrackLogic.headOffset(150, 120, 0f)) < 1e-6f, "headOffset.zeroFov");
-        // 頭已向左 30° 但色喺畫面中間：身體方位偏左一個半視角（原本 dx 單睇會當 0）。
+        // 頭已向左 30° 但色在畫面中間：身體方位偏左一個半視角（原本 dx 單看會當 0）。
         eq(true, ColorTrackLogic.headOffset(90, 120, 30f) + 0f < -0.99f, "headOffset.bodyBearingBug");
 
         System.out.println("ColorTrackTest: passed=" + passed + " failed=" + failed);

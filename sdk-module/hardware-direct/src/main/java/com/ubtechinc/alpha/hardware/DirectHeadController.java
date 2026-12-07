@@ -12,7 +12,7 @@ import android.util.Log;
  *   <li>5-mic（alpha2_10005）：LED 必須走 LedControl JNI (libhead_led.so)，
  *       sendCommand 的 LED_EAR/LED_EYE (1/2) 已失效。</li>
  *   <li>2-mic（alpha2_10002）：官方 Alpha2RobotApi 反過來用 LED_EAR (0x01)、
- *       LED_EYE (0x02) 同 STOP_CMD (0x08) 直接經頭板 MCU 控制，見
+ *       LED_EYE (0x02) 與 STOP_CMD (0x08) 直接經頭板 MCU 控制，見
  *       {@link #setEarLed2Mic} / {@link #setEyeLed2Mic}。</li>
  * </ul>
  */
@@ -39,9 +39,9 @@ public final class DirectHeadController {
     }
 
     /**
-     * 2-mic 開機頭板初始化：官方 Alpha2Services HeadStartThread 只喺
+     * 2-mic 開機頭板初始化：官方 Alpha2Services HeadStartThread 只在
      * sAlpha2HardwareVertion==0 時跑，串口一 init 完就送 cmd 5（無 payload）
-     * 再送 cmd 0x20 [1]。5-mic 唔會行呢段。
+     * 再送 cmd 0x20 [1]。5-mic 不會行這段。
      */
     public boolean init2Mic() {
         boolean a = port.send(RobotWire.HEAD_CMD_INIT_2MIC, null);
@@ -52,8 +52,8 @@ public final class DirectHeadController {
 
     /**
      * 2-mic 耳燈：官方 {@code Alpha2RobotApi.startEarLED} 2-mic 分支原樣：
-     * left/right=-1（兩邊）、bright、up/down/run 時序；color/mode 唔支援
-     * （耳燈冇 color 欄位，bright 官方寫死 9，呢度照傳入值）。
+     * left/right=-1（兩邊）、bright、up/down/run 時序；color/mode 不支援
+     * （耳燈沒有 color 欄位，bright 官方寫死 9，這裡照傳入值）。
      * payload = [0xFF, 0xFF, bright, upHi, upLo, downHi, downLo, runHi, runLo]。
      */
     public boolean setEarLed2Mic(int bright, int upMs, int downMs, int runMs) {
@@ -61,7 +61,7 @@ public final class DirectHeadController {
         DeveloperPacketData p = new DeveloperPacketData(9);
         p.putByte((byte) 0xFF);
         p.putByte((byte) 0xFF);
-        // 1.1.7.3 官方 2-mic 分支寫死 bright=9（唔理 caller 傳乜）。
+        // 1.1.7.3 官方 2-mic 分支寫死 bright=9（不理 caller 傳什麼）。
         p.putByte((byte) 0x09);
         p.putShort_((short) clamp16(upMs));
         p.putShort_((short) clamp16(downMs));

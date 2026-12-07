@@ -22,7 +22,7 @@ import java.util.Random;
  * action id, 長度要相等)。
  *
  * MatchResult/Entry 都搬這裡做共用型別 - 之前中英文各自的 nested MatchResult
- * 結構一樣但屬於不同 class, SemanticCenter 要用 toZhResult() 手動轉接; 現在
+ * 結構一樣但屬於不與 class, SemanticCenter 要用 toZhResult() 手動轉接; 現在
  * 兩個子類共用同一個 SemanticMatcherBase.MatchResult, 呼叫方不用再轉。
  *
  * 資料來源/分類 random 機制等背景見 SemanticMatcherZh 的 class javadoc,
@@ -30,7 +30,7 @@ import java.util.Random;
  *
  *  命名備註: 這幾個 class (這個 base + SemanticMatcherZh/En/Es/Fr/Ja/De/It/Pt/Ko/Ru) 2026-09 之前叫
  * IflytekSemanticMatcher(Base/En) - 個名純粹歷史原因 (問法資料最初由 iFlytek
- * APK 反編譯還原), 同機身已經永久不再用的 Nuance/iFlytek binder TTS/ASR 引擎
+ * APK 反編譯還原), 與機身已經永久不再用的 Nuance/iFlytek binder TTS/ASR 引擎
  * 完全沒有關係, 僅個名容易誤導 (這個功能本身是純本地 JSON 配對, 不經任何外部
  * 引擎)。2026-09 改名為 SemanticMatcher* 消除這個誤導。
  */
@@ -40,8 +40,8 @@ public abstract class SemanticMatcherBase {
 
     /** 配對結果。type 和 MainActivity 已有的 asr_result event 格式對齊,
      *  answer/actionId 可能是 null (例如 CHAT 類沒 actionId, 部分 FUNCTION 沒 answer)。
-     *  matched＝真命中問法庫／false＝fallback 亂答（主 matcher 聽唔明就用主嗰個 fallback）。
-     *  matchLayer＝命中邊一層（0 精確／1 包含／2 反包含／3 模糊／4 fallback）。 */
+     *  matched＝真命中問法庫／false＝fallback 亂答（主 matcher 聽不明就用主那個 fallback）。
+     *  matchLayer＝命中哪一層（0 精確／1 包含／2 反包含／3 模糊／4 fallback）。 */
     public static final class MatchResult {
         public final String question;   // 命中的原始問法 (debug 用)
         public final String type;       // "ACTION" | "FUNCTION" | "CHAT"
@@ -85,12 +85,12 @@ public abstract class SemanticMatcherBase {
     protected final Context appContext;
     protected final Random random = new Random();
 
-    /** Lazily loaded on first match() call, cached afterwards - 全部載入在記憶體
+    /** 延遲載入：首次呼叫 match() 時才載入，之後快取——全部載入在記憶體
      *  都只是幾十 KB parsed 狀態, 完全負擔得起, 沒必要每次 match 都重新讀
      *  assets。和 loadXiaozhiActions() 的 cache 風格一致。 */
     private List<Entry> cache;
 
-    /** Lazily loaded cache of action_category_pools.json: category key (例如
+    /** action_category_pools.json 的延遲載入快取：分類鍵（例如
      *  "DANCE_KIDS") -> 該分類全部 action id。和 cache 一致的 lazy-load 風格,
      *  只有 __RANDOM_CATEGORY__ 命中才會讀, 不會拖慢正常 match() 流程。 */
     private java.util.Map<String, List<String>> categoryPoolsCache;
@@ -116,7 +116,7 @@ public abstract class SemanticMatcherBase {
      *   v1 legacy - 頂層 JSONArray, 每個 object 是一條問法:
      *     [{"q":"跳舞","a":[...],"type":"ACTION","op":"DANCE",...}, ...]
      *   v2 grouped - 頂層 JSONObject, intents 陣列, 每個 intent 帶多條問法
-     *     (同 intent 共用同一組 a/type/op/slot/actionId, 免重複):
+     *     (與 intent 共用同一組 a/type/op/slot/actionId, 免重複):
      *     {"version":2,"lang":"zh","intents":[
      *       {"id":"action.dance","type":"ACTION","op":"DANCE",
      *        "actionId":"...","a":[...],"qs":["跳舞","跳個舞",...]}, ...]}
@@ -209,7 +209,7 @@ public abstract class SemanticMatcherBase {
      *      問法「你好嗎」) - 選當中最長那條問法, 減少短問法誤中夾在長句裡面的情況
      *   3. 輸入完全包含在命中問法裡面 (ASR 漏了尾, 例如輸入「你好」、問法是
      *      「你好嗎」) - 都是選最長那條問法
-     *   4. 模糊配對 (2026-09 新增, 專捉 ASR 同音錯別字/增減一字, 例如「跳武吧」
+     *   4. 模糊配對 (2026-09 新增, 專捉 ASR 與音錯別字/增減一字, 例如「跳武吧」
      *      對「跳舞吧」) - OSA 編輯距離, 要求 d*2 < maxlen (嚴格過半相似),
      *      過短 (maxlen<3) 不模糊以免誤中 (例如「跳樓」不會中「跳舞」)。
      *      距離相同取檔案順序首條 (ACTION 意圖排先, 見 semantic_zh.json)。
@@ -252,7 +252,7 @@ public abstract class SemanticMatcherBase {
         }
         if (best != null) return toResult(best, 2);
 
-        // 4) 模糊配對: ASR 同音錯別字/增減一字/相鄰換位。距離最小者勝。
+        // 4) 模糊配對: ASR 與音錯別字/增減一字/相鄰換位。距離最小者勝。
         best = null;
         int bestD = Integer.MAX_VALUE;
         for (Entry e : entries) {
@@ -273,8 +273,8 @@ public abstract class SemanticMatcherBase {
     }
 
     /** 比對用正規化: 去頭尾空白、拉丁轉小寫、拉丁重音拆掉 (NFD 去 Mn, 例如
-     *  í→i、ñ→n - Vosk 西文輸出同打字成日唔帶重音, 兩邊一齊拆先對得上;
-     *  中英文件本身冇重音字, 對佢哋零影響)、去掉所有標點/符號/空白
+     *  í→i、ñ→n - Vosk 西文輸出與打字整天不帶重音, 兩邊一起拆先對得上;
+     *  中英文件本身沒有重音字, 對它們零影響)、去掉所有標點/符號/空白
      *  (Unicode P/S 類 + 空白, 含全形？。！，、；：「」『』《》…—)。
      *  中英數字不受影響 (TFBOYS/OK/0.01公分照認)。null 回 ""。 */
     static String normalizeForMatch(String s) {
@@ -339,7 +339,7 @@ public abstract class SemanticMatcherBase {
 
     /** 隨機選一句 fallbackQuestions/fallbackActionIds, 包裝做 MatchResult。
      *  type 用 "CHAT" (純粹回應, 不屬於任何 operation), operation/slot 是 null。
-     *  空池 (骨架語言未填內容) 就回 null - 呼叫方當靜音處理, 唔 crash
+     *  空池 (骨架語言未填內容) 就回 null - 呼叫方當靜音處理, 不 crash
      *  (否則 random.nextInt(0) 即拋 IllegalArgumentException)。 */
     private MatchResult fallback() {
         if (fallbackQuestions.length == 0 || fallbackActionIds.length == 0) return null;

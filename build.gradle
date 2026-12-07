@@ -1,5 +1,5 @@
-// Root build file. Pins match the upstream Alpha2OpenSdk repo exactly (see its
-// AGENTS.md / build.gradle) so the SDK module builds unmodified against them.
+// 根目錄建置檔。各項版本鎖定與上游 Alpha2OpenSdk 儲存庫完全一致（見其
+// AGENTS.md／build.gradle），使 SDK 模組無需修改即可依此建置。
 plugins {
     id 'com.android.application' version '4.2.2' apply false
     id 'com.android.library' version '4.2.2' apply false

@@ -3,15 +3,14 @@
 // 全部檔案共用 window/global scope (沒有用 ES module), 載入順序由 index.html 的
 // <script src="..."> 順序決定 - 詳見 index.html 頭那段 comment。
 
-// ---------------- Actions ----------------
+// ---------------- 動作 ----------------
 
-// Categories as returned by the robot's own action list (Alpha2RobotApi row[1] = type).
-// The robot's static action-info file uses numeric types (1/2/3/4); some runtime builds
-// report the same categories as text instead. Either way each of basic/dance/story/yoga
-// gets its own sub-tab with a distinct theme colour; anything not in this whitelist
-// (regardless of what the raw type string actually says) falls back to a shared
-// "others" sub-tab - the whitelist approach means no unknown category value ever needs
-// to be spelled out literally here.
+// 機器人自己的動作清單所回傳的類別（Alpha2RobotApi row[1] = type）。機器
+// 人的靜態動作資訊檔使用數字類型（1/2/3/4）；某些執行期建置則改以文字回
+// 報相同的類別。無論哪種，basic/dance/story/yoga 各自擁有一個具獨特主題
+// 色的子分頁；任何不在此白名單內的項目（不論原始 type 字串實際寫什麼）都
+// 退回共用的「others」子分頁——白名單的做法表示不需要在此逐字列出任何未知
+// 的類別值。
 const ACTION_CATEGORIES = [
   { key: "basic",  label: "基本", labelEn: "Basic", color: "#3b7dff" },
   { key: "dance",  label: "跳舞", labelEn: "Dance", color: "#db2777" },
@@ -19,7 +18,7 @@ const ACTION_CATEGORIES = [
   { key: "yoga",   label: "瑜伽", labelEn: "Yoga",  color: "#16a34a" },
   { key: "others", label: "其他", labelEn: "Other", color: "#6b7280" },
 ];
-// 白名單: 數字 type (actionInfo.txt 靜態格式) 同文字 type (部分機身 runtime 格式) 都對應埋。
+// 白名單: 數字 type (actionInfo.txt 靜態格式) 與文字 type (部分機身 runtime 格式) 都對應埋。
 const ACTION_CATEGORY_MAP = {
   "1": "basic", "2": "dance", "3": "story", "4": "yoga",
   basic: "basic", dance: "dance", story: "story", yoga: "yoga",
@@ -30,17 +29,17 @@ let activeActionCategory = "basic";
 // 動作 ID -> {main, sub} 的子分類對照表, 由 action_classification.json 讀入 (見
 // action_classified.txt 的整理來源)。這個 mapping 僅在 asset 檔案有出現的動作才會有
 // sub 分類 - 沒有出現的動作仍然遵循 categoryOf() 那個大分類, 但在那個大分類裡面沒有
-// 子分類 tab 可以選 (就是直接混在主列表, 冚方向上等於歸入那個大分類的"其他")。
+// 子分類 tab 可以選 (就是直接混在主列表, 蓋方向上等於歸入那個大分類的"其他")。
 // 這個表故意不在 code 裡寫死: 下次要再分類就僅改/換份 json, 不用動 app-actions.js。
 let actionClassification = {}; // id -> {main, sub}
 let activeActionSubCategory = null; // null = 顯示那個大分類裡面全部動作 (未選子分類)
-// 子分類 -> 色（同子分類 tab 同一個 palette、同一個指派，key 帶大分類，
-// 唔同大分類撞名唔會溝亂）：chip 同 tab 永遠同色。
+// 子分類 -> 色（與子分類 tab 同一個 palette、同一個指派，key 帶大分類，
+// 不同大分類撞名不會溝亂）：chip 與 tab 永遠與色。
 let actionSubColors = {};
 
 function actionSubColorKey(mainCategory, sub) { return mainCategory + "|" + sub; }
 
-/** 大分類主色（tab 嗰隻；無子分類對照嘅 chip 用呢隻）。 */
+/** 大分類主色（tab 那隻；無子分類對照的 chip 用這隻）。 */
 function actionMainColor(main) {
   for (let i = 0; i < ACTION_CATEGORIES.length; i++) {
     if (ACTION_CATEGORIES[i].key === main) return ACTION_CATEGORIES[i].color;
@@ -48,7 +47,7 @@ function actionMainColor(main) {
   return "#6b7280";
 }
 
-/** 動作 chip 應該咩色：有子分類跟子分類（同 tab 同色），無就跟大分類。 */
+/** 動作 chip 應該什麼色：有子分類跟子分類（與 tab 與色），無就跟大分類。 */
 function actionChipColor(a) {
   const main = categoryOf(a.type);
   const sub = subCategoryOf(a);
@@ -83,7 +82,7 @@ function subCategoryOf(action) {
   return entry ? entry.sub : null;
 }
 
-/** 取回一個動作應該顯示的名: 跟主 UI 語言 (uiLang), 但如果那個語言沒有資料 (例如英文名同
+/** 取回一個動作應該顯示的名: 跟主 UI 語言 (uiLang), 但如果那個語言沒有資料 (例如英文名與
  *  中文名一樣, 或者其中一邊是空), 就 fallback 去另一個, 不會顯示空白 chip。 */
 function displayNameOf(action) {
   if (uiLang === "en") {
@@ -107,8 +106,8 @@ function loadActionList() {
   });
 }
 
-/** Builds the 5 category sub-tabs (basic/dance/story/yoga/others), each themed with
- *  its own accent colour via a CSS custom property set inline on the button. */
+/** 建構 5 個類別子分頁（basic/dance/story/yoga/others），每個透過在按鈕上
+ * 以內嵌方式設定的 CSS 自訂屬性套用自己的強調色。 */
 function buildActionSubTabs() {
   const bar = document.getElementById("actionSubTabBar");
   bar.innerHTML = "";
@@ -130,21 +129,21 @@ function buildActionSubTabs() {
   buildActionSubSubTabs();
 }
 
-// Fixed palette for sub-category tabs (移動類/手勢類/...), cycled by index so each
-// sub-category gets a distinct, stable colour regardless of which main category it's
-// under - deliberately a separate palette from ACTION_CATEGORIES' colours so the two
-// tab levels stay visually distinguishable from each other.
+// 子分類分頁的固定色盤（移動類／手勢類／...），依索引循環使用，使每個
+// 子分類都得到獨特而穩定的顏色，不論它屬於哪個主類別——
+// 刻意與 ACTION_CATEGORIES 的顏色採用不同色盤，使兩層
+// 分頁在視覺上能彼此區分。
 const SUB_CATEGORY_COLORS = [
   "#0891b2", "#ca8a04", "#9333ea", "#059669", "#e11d48",
   "#2563eb", "#c2410c", "#4d7c0f", "#be185d", "#0d9488",
 ];
 
-// English labels for the sub-categories that come from action_classification.json
-// (see loadActionClassification() above). The Chinese string is still the filter key
-// used everywhere else (subCategoryOf() / activeActionSubCategory) - this table is
-// purely for what's shown on the tab when uiLang === "en", so it never needs to touch
-// action_classification.json or action_classified.txt (source of truth for the actual
-// classification). Add an entry here whenever a new sub value shows up in that file.
+// 來自 action_classification.json 的子分類之英文標籤
+// （見上方 loadActionClassification()）。中文字串仍是其他各處使用的篩選鍵
+// （subCategoryOf()／activeActionSubCategory）——此表
+// 純粹用於 uiLang === "en" 時分頁上顯示的內容，因此永遠不需要動到
+// action_classification.json 或 action_classified.txt（實際
+// 分類的事實來源）。每當該檔案出現新的 sub 值時，就在此新增一筆。
 const SUB_CATEGORY_LABELS_EN = {
   "移動類":            "Locomotion",
   "手勢類":            "Gestures",
@@ -191,8 +190,8 @@ function buildActionSubSubTabsShared(barElId, actions, mainCategory, getActiveSu
   if (!bar) return;
   bar.innerHTML = "";
 
-  // Sub-category labels, in the order first encountered in the classification file,
-  // restricted to actions that belong to the currently active main category.
+  // 子分類標籤，依在分類檔案中首次出現的順序排列，並限制為屬於目前使用中主
+  // 類別的動作。
   const subsInOrder = [];
   actions.forEach(function (a) {
     if (categoryOf(a.type) !== mainCategory) return;
@@ -232,13 +231,13 @@ function buildActionSubSubTabsShared(barElId, actions, mainCategory, getActiveSu
   });
 }
 
-/** Builds the second-level sub-category tabs (e.g. 移動類/手勢類/頭部類/... within
- *  基本) for whichever main category is currently active. Only sub-categories that
- *  actually appear in action_classification.json for this main category show up as
- *  tabs - if the classification file doesn't cover a main category at all (or none
- *  of its actions matched), no sub-tab bar appears and the flat action list shows,
- *  same as before this feature existed. An always-present "全部" tab clears the
- *  sub-category filter back to showing everything in the main category. */
+/** 建構第二層子分類分頁（例如 移動類／手勢類／頭部類／... 位於
+ *  基本之下），針對目前使用中的任何主類別。只有
+ *  實際出現在此主類別的 action_classification.json 中的子分類才會顯示為
+ *  分頁——若分類檔案完全沒有涵蓋某主類別（或其動作都沒有比對到），
+ *  就不會出現子分頁列，而是顯示扁平的動作清單，
+ *  與此功能出現之前相同。永遠存在的「全部」分頁會將
+ *  子分類篩選清除，回到顯示主類別中的全部內容。 */
 function buildActionSubSubTabs() {
   buildActionSubSubTabsShared(
     "actionSubSubTabBar",

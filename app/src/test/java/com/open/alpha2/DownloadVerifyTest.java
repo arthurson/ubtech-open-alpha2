@@ -7,8 +7,8 @@ import java.io.IOException;
 /**
  * DownloadVerify 單元測試 (零依賴，不用 JUnit)。
  *
- * 同 MusicEqTest 一樣經 `scripts/test-apivalidator.py` 純 javac/java 跑，
- * 唔掂 android.jar。
+ * 與 MusicEqTest 一樣經 `scripts/test-apivalidator.py` 純 javac/java 跑，
+ * 不碰 android.jar。
  */
 public final class DownloadVerifyTest {
     private static int passed = 0;

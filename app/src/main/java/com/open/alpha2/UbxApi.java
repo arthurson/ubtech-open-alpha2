@@ -17,14 +17,14 @@ import java.util.Map;
 public final class UbxApi {
     private static final String TAG = "UbxApi";
     /**
-     * cmd12 trim 寫入 EEPROM 嘅 ACK 實測好慢：官方 PC tuner log 見到首個
-     * ACK 約 2 秒、整批 20 軸可拖到 7–8 秒。單粒寫入唔好再用 250ms 密集
-     * 重試（會同 EEPROM 写入互相踩），一次過等夠。
+     * cmd12 trim 寫入 EEPROM 的 ACK 實測很慢：官方 PC tuner log 見到首個
+     * ACK 約 2 秒、整批 20 軸可拖到 7–8 秒。單粒寫入不要再用 250ms 密集
+     * 重試（會與 EEPROM 寫入互相踩），一次性等夠。
      */
     private static final long SERVO_TRIM_ACK_TIMEOUT_MS = 7000;
     /** 官方校準流程：全組 cmd12 送完後等 EEPROM，再送 cmd05 回標準姿勢。 */
     private static final long SERVO_TRIM_SETTLE_MS = 7000;
-    /** 官方 home 係逐粒 cmd05（log 09:56:37-38），唔係 cmd03；留少少 gap 畀胸板轉發。 */
+    /** 官方 home 是逐粒 cmd05（log 09:56:37-38），不是 cmd03；留一點點 gap 給胸板轉發。 */
     private static final long SERVO_HOME_GAP_MS = 50;
 
     private final Context appContext;
@@ -39,7 +39,7 @@ public final class UbxApi {
         this.ubxPlayer = ubxPlayer;
         this.actionDirect = actionDirect;
         this.chestQuery = chestQuery;
-        // 舵機啟用遮罩：由 SharedPreferences 還原（冇存過＝預設 1-20 開、21-22 關）。
+        // 舵機啟用遮罩：由 SharedPreferences 還原（沒有存過＝預設 1-20 開、21-22 關）。
         try {
             android.content.SharedPreferences sp = appContext.getSharedPreferences(SERVO_ENABLE_PREFS, Context.MODE_PRIVATE);
             ServoEnableMask.setMask(sp.getInt(SERVO_ENABLE_KEY, ServoEnableMask.DEFAULT_MASK));
@@ -64,18 +64,18 @@ public final class UbxApi {
         return servoEnableJson();
     }
 
-    /** 關舵機前最後讀到嘅角度（cmd6）；開返時讀唔到先用呢個做 cmd05 嘅目標。 */
+    /** 關舵機前最後讀到的角度（cmd6）；開回時讀不到先用這個做 cmd05 的目標。 */
     private final Integer[] servoOffAngle = new Integer[ServoEnableMask.COUNT + 1];
 
     /**
      * servo/enable：ids=CSV（id 1-22）、on=true/false。狀態寫入 SharedPreferences，重啟保持。
      *
-     * <p>OFF：對每顆「而家係開」嘅舵機先打一發 cmd6（令佢脫力，同時記低角度），
-     * <b>之後</b>先改 mask——mask 一改，呢粒就唔會再有任何 TX/RX（含 .ubx／IK／gamepad）。
-     * 次序一定係先讀後關，否則 cmd6 會被自己條閘擋住。</p>
+     * <p>OFF：對每顆「現在是開」的舵機先打一發 cmd6（令它脫力，同時記下角度），
+     * <b>之後</b>先改 mask——mask 一改，這個就不會再有任何 TX/RX（含 .ubx／IK／gamepad）。
+     * 次序一定是先讀後關，否則 cmd6 會被自己條閘擋住。</p>
      *
-     * <p>ON：先改 mask，再對每顆「而家係關」嘅舵機 cmd6 讀返現位、cmd05 寫返同一個位
-     * 恢復上力（讀唔到就用關嗰陣記低嘅角度）。已經開／已經關嘅會略過，唔重複發指令。</p>
+     * <p>ON：先改 mask，再對每顆「現在是關」的舵機 cmd6 讀回現位、cmd05 寫回同一個位
+     * 恢復上力（讀不到就用關的時候記下的角度）。已經開／已經關的會略過，不重複發指令。</p>
      */
     public synchronized HttpServer.ApiResponse servoEnableSetResponse(Map<String, String> query) {
         String idsCsv = ApiValidator.require(query, "ids");
@@ -91,7 +91,7 @@ public final class UbxApi {
         StringBuilder done = new StringBuilder();
         StringBuilder failed = new StringBuilder();
         if (!on) {
-            // 1) 先對仲開緊嘅脫力（cmd6）。讀唔到都照關（唔再發指令係硬保證），只係報 failed。
+            // 1) 先對還正在開的脫力（cmd6）。讀不到都照關（不再發指令是硬保證），只是報 failed。
             for (int id = 1; id <= ServoEnableMask.COUNT; id++) {
                 if ((bits & (1 << (id - 1))) == 0 || (before & (1 << (id - 1))) == 0) continue;
                 Integer angle = (chestQuery == null) ? null : readServoAbsLive(id);
@@ -104,7 +104,7 @@ public final class UbxApi {
                     failed.append(id);
                 }
             }
-            // 2) 之後先閘住。
+            // 2) 之後才閘住。
             ServoEnableMask.setMask(before & ~bits);
         } else {
             ServoEnableMask.setMask(before | bits);
@@ -137,18 +137,18 @@ public final class UbxApi {
     }
 
     /**
-     * 放鬆（跌倒用，只限 ChestQuery.RELAX_IDS＝頭／雙手）：對每顆名單內嘅舵機打一發 cmd6（firmware 行為：讀會令該顆脫力），
-     * <b>唔寫返位置、唔改啟用 mask</b>。之後任何新嘅位置指令（動作／步態／IK）都會重新上力，
-     * 所以呼叫方要先停晒播放緊嘅動作。單顆 150ms timeout、失敗重試一次（跌倒要快，唔用
-     * readServoAbsLive 嘅 3×250ms）。
+     * 放鬆（跌倒用，只限 ChestQuery.RELAX_IDS＝頭／雙手）：對每顆名單內的舵機打一發 cmd6（firmware 行為：讀會令該顆脫力），
+     * <b>不寫回位置、不改啟用 mask</b>。之後任何新的位置指令（動作／步態／IK）都會重新上力，
+     * 所以呼叫方要先全部停正在播放的動作。單顆 150ms timeout、失敗重試一次（跌倒要快，不用
+     * readServoAbsLive 的 3×250ms）。
      *
-     * @param failedOut 收集放鬆失敗嘅 id（CSV）
-     * @return 成功放鬆嘅舵機數量
+     * @param failedOut 收集放鬆失敗的 id（CSV）
+     * @return 成功放鬆的舵機數量
      */
     public int relaxAllServos(StringBuilder failedOut) {
         int ok = 0;
         for (int id = 1; id <= ServoEnableMask.COUNT; id++) {
-            if (!ChestQuery.isRelaxId(id)) continue;   // 腳唔放鬆
+            if (!ChestQuery.isRelaxId(id)) continue;   // 腳不放鬆
             if (!ServoEnableMask.isEnabled(id)) continue;
             Integer angle = (chestQuery == null) ? null : chestQuery.queryServoAbsAngle(id, 150);
             if (angle == null && chestQuery != null && !Thread.currentThread().isInterrupted()) {
@@ -166,9 +166,9 @@ public final class UbxApi {
     }
 
     /**
-     * 跌倒用嘅快速放鬆（頭／雙手）：唔等回覆（見 {@link ChestQuery#relaxAllNoWait}）。
-     * 發唔到（胸板未 ready／chestQuery 冇）就退返去慢但有確認嘅 {@link #relaxAllServos}。
-     * 回傳發出放鬆幀嘅舵機數。
+     * 跌倒用的快速放鬆（頭／雙手）：不等回覆（見 {@link ChestQuery#relaxAllNoWait}）。
+     * 發不到（胸板未 ready／chestQuery 沒有）就退回去慢但有確認的 {@link #relaxAllServos}。
+     * 回傳發出放鬆幀的舵機數。
      */
     public int relaxAllServosFast(long gapMs, boolean tryBroadcast, StringBuilder failedOut) {
         int n = (chestQuery == null) ? 0 : chestQuery.relaxAllNoWait(gapMs, tryBroadcast, failedOut);
@@ -181,11 +181,11 @@ public final class UbxApi {
     }
 
     /**
-     * 誤觸放鬆之後重新上力：將放鬆咗嘅舵機（ChestQuery.RELAX_IDS＝頭／雙手）打返去最後一次命令位姿。
-     * 位姿未知就唔郁（回 0）。
+     * 誤觸放鬆之後重新上力：將放鬆了的舵機（ChestQuery.RELAX_IDS＝頭／雙手）打回去最後一次命令位姿。
+     * 位姿未知就不動（回 0）。
      *
-     * @param timeMs 移返去嘅時間（毫秒）；放鬆咗嘅手可能掉低咗，唔好用太短
-     * @return 成功發出嘅舵機數量
+     * @param timeMs 移回去的時間（毫秒）；放鬆了的手可能掉低了，不要用太短
+     * @return 成功發出的舵機數量
      */
     public int reengageRelaxedServos(int timeMs) {
         int[] pose = ubxPlayer.pose();
@@ -257,7 +257,7 @@ public final class UbxApi {
         } catch (Exception e) {
             return HttpServer.ApiResponse.error("parse failed: " + e.getMessage());
         }
-        ubxPlayer.stop(); // 抢占：停旧播新
+        ubxPlayer.stop(); // 搶佔：停舊播新
         boolean started = ubxPlayer.play(ubx, f.getName(), dm.chest(), f);
         if (!started) return HttpServer.ApiResponse.error("cannot start: " + ubxPlayer.lastError());
         actionDirect.setLastPlayedFile(f);
@@ -271,7 +271,7 @@ public final class UbxApi {
             if (!ubxPlayer.setSpeed(f)) {
                 throw new IllegalArgumentException("parameter 'value' must be between 0.5 and 2.0, got: " + v);
             }
-            // 正在播時即時生效：用新速度由頭重播同一文件（内部快照隔离，旧计划安全交接）。
+            // 正在播時即時生效：用新速度由頭重播同一文件（內部快照隔离，舊计划安全交接）。
             boolean restarted = false;
             java.io.File last = actionDirect.getLastPlayedFile();
             if (ubxPlayer.isPlaying() && !ubxPlayer.isWalking() && last != null && last.isFile()) {
@@ -304,9 +304,9 @@ public final class UbxApi {
     // -- Servo 單舵機直發（cmd05）--------------------------------------------------
     // 官方 PC tuner 實測證實 cmd05
     //（05 00 頭）正常驅動本機舵機，用戶目視確認。舊 cmd03 全幀寫法有安全問題：
-    // 它用位姿追踪（dead reckoning）補齊其餘 19 軸，追踪值一過時（重啟/跳舞後）
-    // 就會一次過將 19 粒舵機扯去錯位姿——即「一寫入就發狂」。cmd05 只動目標
-    // 一粒，其他軸完全不碰，天然安全；亦不再需要 pose 已知先動得。
+    // 它用位姿追蹤（dead reckoning）補齊其餘 19 軸，追蹤值一過時（重啟/跳舞後）
+    // 就會一次性將 19 個舵機扯去錯位姿——即「一寫入就發狂」。cmd05 只動目標
+    // 一個，其他軸完全不碰，天然安全；亦不再需要 pose 已知先動得。
     /** 單舵機經 cmd05 直發；只在串口不可用時 FAILED。 */
     public UbxErrorCode.API_ERROR_CODE servoSendOneCode(int id, int angle, int timeMs) {
         if (id < ApiValidator.SERVO_ID_MIN || id > ApiValidator.SERVO_ID_MAX) return UbxErrorCode.API_ERROR_CODE.API_ERROR_FAILED;
@@ -316,7 +316,7 @@ public final class UbxApi {
         boolean sent = HardwareDirectManager.get(appContext).chest()
                 .setSingleServo((byte) id, angle, (short) timeMs);
         if (!sent) return UbxErrorCode.API_ERROR_CODE.API_ERROR_FAILED;
-        // 位姿追踪：記下這一軸命令值（逐軸 known；命令位姿榜／commanded 回讀用）。
+        // 位姿追蹤：記下這一軸命令值（逐軸 known；命令位姿榜／commanded 回讀用）。
         ubxPlayer.notePoseOne(id, angle & 0xFF);
         return UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED;
     }
@@ -337,9 +337,9 @@ public final class UbxApi {
     }
 
     /**
-     * 開機企姿／START 握手未完成之前，拒絕會令舵機郁嘅請求。
-     * 避免機械人死機 reboot 後，舊瀏覽器 tab 嘅 IK 動畫／還原表單值
-     * 將上一次 pose 當成新指令，一開機就「自己做返之前既動作」。
+     * 開機站姿／START 握手未完成之前，拒絕會令舵機動的請求。
+     * 避免機械人死機 reboot 後，舊瀏覽器 tab 的 IK 動畫／還原表單值
+     * 將上一次 pose 當成新指令，一開機就「自己做回之前既動作」。
      */
     private static HttpServer.ApiResponse bootServoBlocked() {
         if (MainActivity.isBootServoReady()) return null;
@@ -351,7 +351,7 @@ public final class UbxApi {
         if (boot != null) return boot;
         // pure-direct: 單舵機經 cmd05 直發。
         // 可選 trim 參數——有帶就**先**經 cmd12 寫入 chest EEPROM，再送 cmd05。
-        // 官方 PC tuner 係 trim 先、movement 後；掉轉會令新 trim 未 apply 就
+        // 官方 PC tuner 是 trim 先、movement 後；掉轉會令新 trim 未 apply 就
         // 用舊校準行，或者行完才 apply 變成雙重偏移。
         int id = ApiValidator.requireIntRange(query, "id", ApiValidator.SERVO_ID_MIN, ApiValidator.SERVO_ID_MAX);
         // 跟 spec/MCP（angle 0-255，time 20-32767）顯式驗，
@@ -373,7 +373,7 @@ public final class UbxApi {
         }
         Boolean written = null;
         if (trim != null) {
-            // 先寫 trim 並等 EEPROM/ACK（最長 7 秒），之後嘅 cmd05 一定會用新校準。
+            // 先寫 trim 並等 EEPROM/ACK（最長 7 秒），之後的 cmd05 一定會用新校準。
             written = writeServoTrimLive(id, trim);
         }
         boolean ok = servoSendOneCode(id, angle, time) == UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED;
@@ -384,7 +384,7 @@ public final class UbxApi {
         sb.append(",\"bindReady\":").append(directChestReady());
         sb.append(",\"id\":").append(id).append(",\"angle\":").append(angle & 0xFF);
         sb.append(",\"trim\":").append(trim);
-        // written==null（回覆被官方 service 搶食完）不等於
+        // written==null（回覆被官方 service 搶吃完）不等於
         // 寫失敗——id2 實測零 ACK 照存入。報 unknown 不報失敗，叫前端重新掃描驗證。
         sb.append(",\"trimWritten\":").append(written != null && written);
         sb.append(",\"trimUnknown\":").append(written == null);
@@ -405,13 +405,13 @@ public final class UbxApi {
 
     /**
      * 官方 ServoCalibration 1.0.0.4 校準流程（Desktop log 實測）：
-     * 1) 一次過送全部有效 cmd12 trim（唔逐粒等 ACK）；
+     * 1) 一次性送全部有效 cmd12 trim（不逐粒等 ACK）；
      * 2) 等 EEPROM 寫入／ACK 沉澱（官方約 7 秒）；
      * 3) 再送 cmd05 全部舵機回標準姿勢，等新 offset 以 home 位呈現。
      *
      * <p>request: trims=20 或 22 個 comma-separated signed trim，空格代表
      * 該軸跳過（未掃描／無回授）；time=回 home 動作時間（預設 2000ms）。
-     * 呢個 endpoint 只寫已掃描嘅軸，唔會用 0 覆蓋未讀到嘅出廠 trim。</p>
+     * 這個 endpoint 只寫已掃描的軸，不會用 0 覆蓋未讀到的出廠 trim。</p>
      */
     public HttpServer.ApiResponse servoCalibrateResponse(Map<String, String> query) {
         HttpServer.ApiResponse boot = bootServoBlocked();
@@ -451,7 +451,7 @@ public final class UbxApi {
         if (sentCount == 0) {
             return HttpServer.ApiResponse.error("trim write failed (direct not ready)");
         }
-        // 官方 tuner 喺呢個位等約 7 秒（log 2026-09-07 09:56:30→09:56:37）。
+        // 官方 tuner 在這個位等約 7 秒（log 2026-09-07 09:56:30→09:56:37）。
         try {
             Thread.sleep(SERVO_TRIM_SETTLE_MS);
         } catch (InterruptedException e) {
@@ -459,8 +459,8 @@ public final class UbxApi {
         }
         int[] homes = new int[ApiValidator.SERVO_COUNT];
         for (int i = 0; i < homes.length; i++) homes[i] = ApiValidator.servoCalHome(i + 1);
-        // 官方 log 係逐粒 cmd05（09:56:37-38），唔係一次過 cmd03/52。
-        // cmd03/52 唔會令新寫入嘅 trim 即時反映到物理角度；cmd05 才會。
+        // 官方 log 是逐粒 cmd05（09:56:37-38），不是一次性 cmd03/52。
+        // cmd03/52 不會令新寫入的 trim 即時反映到物理角度；cmd05 才會。
         int homeSentCount = 0;
         for (int i = 0; i < homes.length; i++) {
             if (dm.chest().setSingleServo((byte) (i + 1), homes[i], (short) time)) homeSentCount++;
@@ -520,7 +520,7 @@ public final class UbxApi {
         return true;
     }
 
-    /** 20 連讀 failed 串接（兩處逐字一樣）：逗號分隔＋記位。恆回 false，caller 掟返入 firstFail。 */
+    /** 20 連讀 failed 串接（兩處逐字一樣）：逗號分隔＋記位。恆回 false，caller 掟回入 firstFail。 */
     private static boolean appendFailed(StringBuilder failed, boolean firstFail, int i) {
         if (!firstFail) failed.append(',');
         failed.append(i);
@@ -558,7 +558,7 @@ public final class UbxApi {
     public HttpServer.ApiResponse servoAngleResponse(Map<String, String> query) {
         HttpServer.ApiResponse boot = bootServoBlocked();
         if (boot != null) return boot;
-        // 單舵機絕對角度實際讀取 (cmd 6)。同 servo/one 同單位，
+        // 單舵機絕對角度實際讀取 (cmd 6)。與 servo/one 與單位，
         // 跟位實測誤差約 1°——注意不是 servo/read 那個 trim/偏差。
         // 讀不到（超時）如實報 ok:false，不編 0。
         // 注意：讀本身會令那顆鬆力（firmware 行為，兩部機證實），要重新上力就行
@@ -594,9 +594,9 @@ public final class UbxApi {
 
     public HttpServer.ApiResponse servoBackAngleResponse(Map<String, String> query) {
         // 單舵機回讀角度實際讀取 (cmd 23 / 0x17，PC 工具「讀角度 6」同款)。
-        // 同 servo/one 同單位。注意不是 servo/read 那個 trim/偏差。
+        // 與 servo/one 與單位。注意不是 servo/read 那個 trim/偏差。
         // 讀不到（超時）如實報 ok:false，不編 0。
-        // 注意：0x17 讀會唔會鬆力未知（0x06 會）——首版純讀唔寫回，實測睇住部機先。
+        // 注意：0x17 讀會不會鬆力未知（0x06 會）——首版純讀不寫回，實測看住部機先。
         int idInt = ApiValidator.requireIntRange(query, "id", ApiValidator.SERVO_ID_MIN, ApiValidator.SERVO_ID_MAX);
         Integer angle = readServoBackLive(idInt);
         if (angle == null) {
@@ -632,10 +632,10 @@ public final class UbxApi {
     }
 
     /**
-     * Best-effort parse of a cmd14 reply payload into a version string.
-     * Layout is UNVERIFIED (first real-device reads decide): skip payload[0]
-     * (cmd echo), trim trailing 0x00, then longest printable ASCII run.
-     * Returns null when nothing string-like is found (caller still has rawHex).
+     * 盡力將 cmd14 的回覆 payload 解析為版本字串。格式尚未驗證（由第一次真機
+     * 讀取決定）：略過 payload[0]（cmd 回聲），去掉結尾的 0x00，再取最長的可
+     * 列印 ASCII 連續片段。若找不到任何類似字串的內容則回傳 null（呼叫端仍有
+     * rawHex）。
      */
     static String parseMotorVersion(byte[] payload) {
         if (payload == null || payload.length < 2) return null;
@@ -653,9 +653,9 @@ public final class UbxApi {
                 curStart = -1;
             }
         }
-        // Single stray printable bytes (e.g. #1 sample "0e 00 01 30 17 04 06"
-        // where 0x30='0' is likely binary, not text) must not become fake
-        // versions: require at least 2 consecutive printable chars.
+        // 單獨一個零星的可列印位元組（例如 #1 範例「0e 00 01 30 17 04 06」中，
+        // 0x30='0' 很可能是二進位而非文字）不得被當成假的版本：至少需要連續 2 個
+        // 可列印字元。
         if (bestLen < 2) return null;
         try {
             return new String(payload, bestStart, bestLen, java.nio.charset.StandardCharsets.US_ASCII).trim();
@@ -664,17 +664,17 @@ public final class UbxApi {
         }
     }
 
-    /** cmd14 short error frame [0e, 01, id] = servo no feedback (same convention
-     *  as cmd13 read / cmd12 trim error frames; seen on 5/6 faulty, 17/18 finger,
-     *  21/22 absent servos). Real-device verified 2026-10-12. */
+    /** cmd14 簡短錯誤幀 [0e, 01, id] = 舵機無回饋（與 cmd13 讀取／cmd12 微調
+     * 的錯誤幀慣例相同；出現在 5/6 故障、17/18 手指、21/22 不存在的舵機）。
+     * 已於 2026-10-12 實機驗證。 */
     static boolean isMotorVersionError(byte[] payload) {
         return payload != null && payload.length == 3 && (payload[0] & 0xFF) == 14 && payload[1] == 1;
     }
 
-    /** Servo model from version-field byte0 (user-confirmed ground truth,
-     *  real-device 2026-10-13: all 8kg servos reply B0=0x53, all 20kg B0=0x30).
-     *  8kg = [2,3,5,6,17,18,19,20]; 20kg = [1,4,7-16]; 21/22 unknown (absent).
-     *  Returns "8kg"/"20kg", or null when undecodable (incl. error frames). */
+    /** 依版本欄位 byte0 判斷舵機型號（使用者確認的基準事實，實機 2026-10-13：
+     * 所有 8kg 舵機回覆 B0=0x53，所有 20kg 回覆 B0=0x30）。8kg =
+     * [2,3,5,6,17,18,19,20]；20kg = [1,4,7-16]；21/22 未知（不存在）。回傳
+     * 「8kg」／「20kg」，無法解碼時回傳 null（含錯誤幀）。 */
     static String motorModel(byte[] payload) {
         if (payload == null || payload.length < 4 || isMotorVersionError(payload)) return null;
         int b0 = payload[3] & 0xFF;
@@ -683,8 +683,8 @@ public final class UbxApi {
         return null;
     }
 
-    /** Hex of the version field (bytes after cmd/status/id), shown until the
-     *  4-byte layout (e.g. "30 17 04 06") is decoded against official data. */
+    /** 版本欄位的十六進位（cmd／status／id 之後的位元組），在 4 位元組格式
+     * （例如「30 17 04 06」）對照官方資料解碼之前顯示。 */
     static String motorVersionFieldHex(byte[] payload) {
         if (payload == null || payload.length < 4) return null;
         StringBuilder sb = new StringBuilder();
@@ -708,9 +708,9 @@ public final class UbxApi {
     }
 
     public HttpServer.ApiResponse servoVersionResponse(java.util.Map<String, String> query) {
-        // Single servo firmware version (chest cmd14 live query, pure read).
-        // Reply layout unverified: response carries both parsed version (best
-        // effort, may be null) and rawHex (authoritative until verified).
+        // 單一舵機韌體版本（胸板 cmd14 即時查詢，純讀取）。回覆格式尚未驗證：回
+        // 應同時帶有解析後的版本（盡力而為，可能為 null）與 rawHex（驗證之前以它
+        // 為準）。
         int idInt = ApiValidator.requireIntRange(query, "id", ApiValidator.SERVO_ID_MIN, ApiValidator.SERVO_ID_MAX);
         byte[] raw = (chestQuery == null) ? null : chestQuery.queryMotorVersionRaw(idInt, 500);
         if (raw == null) {
@@ -735,10 +735,9 @@ public final class UbxApi {
     }
 
     public HttpServer.ApiResponse servoVersionAllResponse() {
-        // One-click read of all 22 servo firmware versions (cmd14, pure read).
-        // First pass single attempt per servo (500ms) with 100ms gaps, then one
-        // retry pass over failed ids only; persistent failures go into failed
-        // with null slots (same shape as servo/read-all).
+        // 一鍵讀取全部 22 個舵機的韌體版本（cmd14，純讀取）。第一輪每個舵機只嘗
+        // 試一次（500ms），間隔 100ms，然後僅對失敗的 id 進行一輪重試；持續失敗
+        // 者放入 failed，對應位置為 null（與 servo/read-all 的形狀相同）。
         String[] versions = new String[ApiValidator.SERVO_COUNT];
         String[] raws = new String[ApiValidator.SERVO_COUNT];
         String[] models = new String[ApiValidator.SERVO_COUNT];
@@ -762,9 +761,9 @@ public final class UbxApi {
                 if (!sleepBetweenServos()) break;
             }
         }
-            // One retry pass over failed ids only (servo bus reads are flaky:
-            // 12/13/14/16 answered one scan and error-framed the next, real-device
-            // 2026-10-13). Keeps the common all-good case at single-pass speed.
+            // 僅對失敗的 id 進行一輪重試（舵機匯流排讀取不穩定：12/13/14/16 在一次掃
+            // 描中有回應，下一次卻回傳錯誤幀，實機 2026-10-13）。使常見的全部正常情
+            // 況維持單輪的速度。
             java.util.ArrayList<Integer> retryIds = new java.util.ArrayList<Integer>();
             for (int i = 1; i <= ApiValidator.SERVO_COUNT; i++) {
                 if (versions[i - 1] == null) retryIds.add(i);
@@ -812,8 +811,8 @@ public final class UbxApi {
     }
 
     public HttpServer.ApiResponse servoHardwareResponse(java.util.Map<String, String> query) {
-        // Single servo hardware info (chest cmd33 live query, pure read).
-        // Reply layout unverified: hw is best-effort (may be null), rawHex authoritative.
+        // 單一舵機硬體資訊（胸板 cmd33 即時查詢，純讀取）。回覆格式尚未驗證：hw
+        // 為盡力而為（可能為 null），以 rawHex 為準。
         int idInt = ApiValidator.requireIntRange(query, "id", ApiValidator.SERVO_ID_MIN, ApiValidator.SERVO_ID_MAX);
         byte[] raw = (chestQuery == null) ? null : chestQuery.queryMotorHardwareRaw(idInt, 500);
         if (raw == null) {
@@ -836,9 +835,8 @@ public final class UbxApi {
     }
 
     public HttpServer.ApiResponse servoHardwareAllResponse() {
-        // One-click read of all 22 servo hardware infos (cmd33, pure read).
-        // First pass single attempt per servo (500ms) with 100ms gaps, then one
-        // retry pass over failed ids only.
+        // 一鍵讀取全部 22 個舵機的硬體資訊（cmd33，純讀取）。第一輪每個舵機只嘗
+        // 試一次（500ms），間隔 100ms，然後僅對失敗的 id 進行一輪重試。
         String[] hws = new String[ApiValidator.SERVO_COUNT];
         String[] raws = new String[ApiValidator.SERVO_COUNT];
         StringBuilder failed = new StringBuilder("[");
@@ -901,11 +899,11 @@ public final class UbxApi {
     }
 
     public HttpServer.ApiResponse servoBackAngleAllResponse() {
-        // 22 連讀回讀角度 (cmd 23 / 0x17)：逐顆單發、無間隔、唔重試、唔寫回。
-        // 實測 20 粒 230ms 全中（16 有數＋5/6/17/18 短 error 幀），唔使等；
-        // 真機 2026-10-14 證實 21/22 都有回授（51/5），故連 21/22 一齊讀。
+        // 22 連讀回讀角度 (cmd 23 / 0x17)：逐顆單發、無間隔、不重試、不寫回。
+        // 實測 20 個 230ms 全中（16 有數＋5/6/17/18 短 error 幀），不必等；
+        // 真機 2026-10-14 證實 21/22 都有回授（51/5），故連 21/22 一起讀。
         // 讀不到那顆記 null 入 failed。
-        // 讀取時請固定好機械人（0x17 會唔會鬆力未知，首版純讀）。
+        // 讀取時請固定好機械人（0x17 會不會鬆力未知，首版純讀）。
         final int n = ApiValidator.SERVO_COUNT;
         Integer[] angles = new Integer[n];
         StringBuilder failed = new StringBuilder("[");
@@ -928,7 +926,7 @@ public final class UbxApi {
     }
 
     public HttpServer.ApiResponse servoAngleAllResponse() {
-        // 22 連讀＋逐顆即寫回（每粒讀寫原子，粒與粒之間隔 100ms）。
+        // 22 連讀＋逐顆即寫回（每個讀寫原子，粒與粒之間隔 100ms）。
         // 背景：純連讀（不寫回）已被兩部機證實會逐顆弄垮出力；但單粒讀＋即寫回
         // 已證實無鬆無動，故連讀版都是同一個原子操作逐顆做。讀不到那顆不寫回、
         // 記 null 入 failed。未知能否全程站穩——實測中。
@@ -965,7 +963,7 @@ public final class UbxApi {
     }
 
     /**
-     * 帶重試的單粒絕對角度實際讀取（3 次 × 250ms；重試之間隔 100ms，同連讀同級，
+     * 帶重試的單粒絕對角度實際讀取（3 次 × 250ms；重試之間隔 100ms，與連讀同級，
      * 不要密 hammer 胸板——見 servoAngleAllResponse 事故 comment）。
      */
     private Integer readServoAbsLive(final int id) {
@@ -976,7 +974,7 @@ public final class UbxApi {
 
     /**
      * 帶重試的單粒回讀角度實際讀取（cmd 23 / 0x17，3 次 × 250ms；重試之間隔
-     * 100ms，同連讀同級，不要密 hammer 胸板）。
+     * 100ms，與連讀同級，不要密 hammer 胸板）。
      */
     private Integer readServoBackLive(final int id) {
         return retryServoLive(100, new ServoRetry<Integer>() {
@@ -1001,7 +999,7 @@ public final class UbxApi {
 
     /**
      * 帶重試的單粒實際讀取。機身還有官方 alpha2services 還佔用 ttyS1，回覆 bytes
-     * 會被搶食，偶發超時屬預期之內，故重試 3 次（官方 ACK 約 10-15ms，
+     * 會被搶吃，偶發超時屬預期之內，故重試 3 次（官方 ACK 約 10-15ms，
      * 250ms timeout 好闊綽；重試之間隔 100ms，不要密 hammer 胸板）。
      */
     private Integer readServoLive(final int id) {
@@ -1011,8 +1009,8 @@ public final class UbxApi {
     }
 
     /**
-     * 單粒 trim 寫入：官方 cmd12 ACK 實測 2–8 秒，唔可以再用 250ms 密集
-     * 重試（會同 EEPROM 寫入互相踩）。呢度一次過等夠；true/false = MCU
+     * 單粒 trim 寫入：官方 cmd12 ACK 實測 2–8 秒，不可以再用 250ms 密集
+     * 重試（會與 EEPROM 寫入互相踩）。這裡一次性等夠；true/false = MCU
      * ACK 語意，null = 超時／發送失敗（可能其實已寫入，前端要重掃驗證）。
      */
     private Boolean writeServoTrimLive(final int id, final int trim) {

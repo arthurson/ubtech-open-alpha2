@@ -22,8 +22,8 @@ public final class SonarCenter {
     public SonarCenter(Context context, LedCenter ledCenter) {
         this.appContext = context.getApplicationContext();
         this.ledCenter = ledCenter;
-        // PIR 預設關：硬件開關胸口讀唔返，開機前可能留住上次開嘅態——主動送一次關
-        // （等 chest ready，最多試 10 秒；失敗淨係記低，唔阻開機）。
+        // PIR 預設關：硬件開關胸口讀不回，開機前可能留住上次開的態——主動送一次關
+        // （等 chest ready，最多試 10 秒；失敗只是記下，不阻開機）。
         try {
             new Thread(new Runnable() {
                 @Override
@@ -61,12 +61,11 @@ public final class SonarCenter {
         return DirectProbes.isChestReady(appContext);
     }
 
-    // Chest sonar trigger threshold in cm, as last set via servo/sonar. Assumption
-    // (unverified on real hardware): chest_configureSonar()'s distance byte IS the
-    // threshold in cm directly (0-100 fits a single byte with room to spare) - kept
-    // here purely so the obstacle-triggered purple-LED logic below knows what
-    // threshold is currently active, and so the front-end chart can draw it as a
-    // reference line against live sonar readings.
+    // 胸板測距儀的觸發門檻（公分），為最近一次經由 servo/sonar 設定的值。假
+    // 設（尚未在真實硬體上驗證）：chest_configureSonar() 的距離位元組「就是」
+    // 直接以公分表示的門檻（0-100 剛好放進單一位元組且綽綽有餘）——保留在這裡，
+    // 純粹是讓下方由障礙物觸發的紫色 LED 邏輯知道目前啟用的是哪個門檻，也讓
+    // 前端圖表可將它畫成對照即時測距讀數的參考線。
     private volatile int sonarThresholdCm = 0; // 預設 0＝關（面板 toggle 用 threshold＞0）
     private volatile boolean sonarLedActive = false;
     // onSonarDistanceReceived() 之前只是用來判斷 triggered 有沒有改變
@@ -88,9 +87,9 @@ public final class SonarCenter {
     /** XiaozhiBridge.HostState／servo/sonar 轉交用：寫 threshold（兼清 stale LED state）。 */
     public void applySonarThreshold(int distanceCm) {
         sonarThresholdCm = distanceCm;
-        sonarLedActive = false; // threshold changed - next frame decides fresh, don't carry over stale LED state
-        // 上面淨係清旗唔夠：已經著緊紫燈嗰陣改大 threshold，下一個 false 幀會
-        // 因 triggered==sonarLedActive 提早 return，紫燈永久唔熄——呢度即熄。
+        sonarLedActive = false; // 門檻已變更——下一幀重新判斷，不要沿用過期的 LED 狀態
+        // 上面只是清旗不夠：已經正在著紫燈的時候改大 threshold，下一個 false 幀會
+        // 因 triggered==sonarLedActive 提早 return，紫燈永久不關——這裡即關。
         ledCenter.applyObstacleIndicator(false);
     }
 
@@ -155,17 +154,17 @@ public final class SonarCenter {
         }, "XiaozhiPirEventPush").start();
     }
 
-    /** Parses raw chest-serial receive frames looking for CHES_SEND_OBSTACLE (command
+    /** 解析原始胸板串口接收幀，尋找 CHES_SEND_OBSTACLE（指令
      *  byte -127 / 0x81, per Alpha2RobotApi#chest_configureSonar javadoc), which the
-     *  chest board sends unprompted once servo/sonar has configured a trigger distance.
-     *  ASSUMPTION (unverified on real hardware, needs confirming from a logged frame):
-     *  bytes[0] is the command byte and bytes[1] is param[0], mirroring the symmetric
-     *  layout sendCommand() uses on the way out (cmd byte + param array). If real
-     *  frames turn out to carry a different header/offset, only this method needs
-     *  adjusting - the purple-LED behaviour and "sonar_obstacle" event stay the same.
+     *  胸板在 servo/sonar 設定好觸發距離後會主動送出）。
+     *  假設（尚未在真實硬體上驗證，需由記錄下來的一幀確認）：
+     *  bytes[0] 是指令位元組，bytes[1] 是 param[0]，對應 sendCommand() 送出時
+     *  使用的對稱格式（指令位元組＋param 陣列）。若真實
+     *  幀其實帶有不同的標頭／偏移，只需調整這個方法——
+     *  紫色 LED 行為與「sonar_obstacle」事件維持不變。
      *  On trigger (param[0] != 0): solid purple (color=5) head+eye LEDs, brightness 9.
-     *  On clear (param[0] == 0): LEDs turned off. Also published as "sonar_obstacle" so
-     *  the front-end chart can plot live triggered/clear state against the threshold
+     *  解除時（param[0] == 0）：LED 關閉。也會以「sonar_obstacle」發布，使
+     *  前端圖表可依門檻繪製即時的觸發／解除狀態
      *  line set via servo/sonar.
      *
      *  結論：這台機 sonar 讀數經獨立 broadcast "com.ubtechinc.sonar.distance"
@@ -176,7 +175,7 @@ public final class SonarCenter {
         if (bytes == null || len < 2) {
             return;
         }
-        int cmd = bytes[0]; // signed byte compare against -127 on purpose - CHES_SEND_OBSTACLE is negative
+        int cmd = bytes[0]; // 刻意以有號位元組與 -127 比較——CHES_SEND_OBSTACLE 為負值
         if (cmd != -127) {
             return;
         }
@@ -184,7 +183,7 @@ public final class SonarCenter {
         EventBus.get().publish("sonar_obstacle",
                 "{\"triggered\":" + triggered + ",\"thresholdCm\":" + sonarThresholdCm + "}");
         if (triggered == sonarLedActive) {
-            return; // avoid re-sending the same LED state on every repeated frame
+            return; // 避免在每個重複的幀上重送相同的 LED 狀態
         }
         sonarLedActive = triggered;
         ledCenter.applyObstacleIndicator(triggered);
@@ -198,15 +197,15 @@ public final class SonarCenter {
         return MainActivity.sentReadyResponse(sent, directChestReady());
     }
 
-    /** 面板入頁同步共用：讀聲納門檻（0＝關；開關掣狀態即 threshold＞0）。 */
+    /** 面板入頁同步共用：讀聲納門檻（0＝關；開關狀態即 threshold＞0）。 */
     public HttpServer.ApiResponse servoSonarGet() {
         return HttpServer.ApiResponse.ok("{\"ok\":true,\"thresholdCm\":" + getSonarThreshold() + "}");
     }
 
-    // 關掉之前記低的開機門檻（toggle 關→開還原用；預設 30，同出廠一致）。
+    // 關掉之前記下的開機門檻（toggle 關→開還原用；預設 30，與出廠一致）。
     private volatile int sonarLastOnThresholdCm = 30;
 
-    /** 映射／開關共用：聲納單鍵 toggle（開緊即關（distance=0），關緊即還原上次門檻）。
+    /** 映射／開關共用：聲納單鍵 toggle（正在開即關（distance=0），正在關即還原上次門檻）。
      *  回 true＝胸口已收指令（taken 照實）。 */
     public synchronized boolean toggleSonar() {
         int cur = sonarThresholdCm;
@@ -249,13 +248,13 @@ public final class SonarCenter {
     }
 
     /** self.sensors.set_pir_enabled 本體 (XiaozhiBridge 轉調)。
-     *  pure-direct: 经 /dev/ttyS1 直发 cmd 72。 */
+     *  pure-direct: 經 /dev/ttyS1 直發 cmd 72。 */
     public McpResult mcpSetPirEnabled(org.json.JSONObject arguments) {
         if (!arguments.has("enabled")) {
             return McpResult.err("enabled is required");
         }
         boolean enabled = arguments.optBoolean("enabled");
-        // pure-direct: 经 /dev/ttyS1 直发 cmd 72。
+        // pure-direct: 經 /dev/ttyS1 直發 cmd 72。
         boolean sent = HardwareDirectManager.get(appContext).chest().setPirEnabled(enabled);
         UbxErrorCode.API_ERROR_CODE code = MainActivity.directCode(sent);
         boolean ready = directChestReady();
@@ -270,18 +269,18 @@ public final class SonarCenter {
     }
 
     /** self.sensors.set_sonar_threshold 本體 (XiaozhiBridge 轉調)。
-     *  pure-direct: 经 /dev/ttyS1 直发 cmd 4。 */
+     *  pure-direct: 經 /dev/ttyS1 直發 cmd 4。 */
     public McpResult mcpSetSonarThreshold(org.json.JSONObject arguments) {
         if (!arguments.has("distance_cm")) {
             return McpResult.err("distance_cm is required");
         }
         int distanceCm = arguments.optInt("distance_cm");
-        // 同 servo/sonar HTTP 一套（0-100），不合即報錯。
+        // 與 servo/sonar HTTP 一套（0-100），不合即報錯。
         if (distanceCm < 0 || distanceCm > 100) {
             return McpResult.err("distance_cm must be between 0 and 100, got: " + distanceCm);
         }
         applySonarThreshold(distanceCm);
-        // pure-direct: 经 /dev/ttyS1 直发 cmd 4。
+        // pure-direct: 經 /dev/ttyS1 直發 cmd 4。
         boolean sent = HardwareDirectManager.get(appContext).chest().configureSonar(distanceCm);
         UbxErrorCode.API_ERROR_CODE code = MainActivity.directCode(sent);
         boolean ready = directChestReady();

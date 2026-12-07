@@ -11,21 +11,21 @@ import android.content.Context;
  * androguard 反編譯 + 人手核對 202_actions_classified.txt 之後轉出來的
  * assets/semantic/semantic_zh.json (2026-09 起 v2 grouped 格式:
  * {"version":2,"lang":"zh","intents":[{"id","type","op","slot","actionId",
- * "a":答案句,"qs":問法陣列}]}, 同 intent 共用同一組答案/動作, 免重複 -
+ * "a":答案句,"qs":問法陣列}]}, 與 intent 共用同一組答案/動作, 免重複 -
  * 詳見該 JSON 檔頭註解/對話 history, 載入邏輯見 SemanticMatcherBase.load())。
  *  2026-09 追加 ZH+157 CHAT (zh.mix.001-157: 電影／名言／歌／潮語打散混合
  *  785 句，每組書面語問法＋5 個繁體原生答案，來自 cn800.txt，已存在
- *  11 句剔除＋湊整 4 句；問法全部係 toTraditional 定點，簡繁輸入都中)。
+ *  11 句剔除＋湊整 4 句；問法全部是 toTraditional 定點，簡繁輸入都中)。
  *  2026-09 日常重建: 508 個舊 CHAT 全刪, 新建 zh.daily.001-200
- *  (每組繁體書面語 5 問法＋5 個答案: 001-040 問候天氣、041-080 飲食、
+ *  (每組繁體書面語 5 問法＋5 個答案: 001-040 問候天氣、041-080 飲吃、
  *  081-120 家庭家居寵物、121-160 工作學習健康、161-200 休閒旅行日常;
- *  同英法西日版一樣，200 日常組動作全 __RANDOM__ (fallback 60 池，
- *  播嗰刻先 resolve，同 fallback 做法一致)。72 ACTION 對齊英文版
- *  改到 86 組 (id/op/actionId 全同英文版一致, slot 清一色 None；問法≥5
- *  (原表同組多行變體保留, 未刪)、答案≥5；笑面併入 express、雙手併入
+ *  與英法西日版一樣，200 日常組動作全 __RANDOM__ (fallback 60 池，
+ *  播那刻先 resolve，與 fallback 做法一致)。72 ACTION 對齊英文版
+ *  改到 86 組 (id/op/actionId 全與英文版一致, slot 清一色 None；問法≥5
+ *  (原表與組多行變體保留, 未刪)、答案≥5；笑面併入 express、雙手併入
   *  handsup.3；答案沿用原有通用句)；13 FUNCTION (要求外的 beginconnect/connect/sleep 已刪)。
- *  cn800 (電影／名言／歌詞／潮語各 200) 啱意境的 119 句按意配入 70 個日常組
- *  答案 (18 句暴力／粗口／陰暗／純英文剔除唔用)；剩低 662 句全入下面
+ *  cn800 (電影／名言／歌詞／潮語各 200) 合意境的 119 句按意配入 70 個日常組
+ *  答案 (18 句暴力／粗口／陰暗／純英文剔除不用)；剩低 662 句全入下面
  *  fallback (舊 265 句池丟棄)；對白尾巴普通話翻譯括號＋潮語解釋括號已剝走，
  *  免 TTS 讀兩次。
  *  2026-09 chinese_5849 (5849 句中英電影對白／名言／歌詞) 重配一次：
@@ -68,7 +68,7 @@ import android.content.Context;
  * library。
  *
  * 命名備註: 2026-09 之前這個 class 叫 IflytekSemanticMatcher - 個名純粹歷史原因
- * (問法資料最初由 iFlytek APK 反編譯還原), 同機身已經永久不再用的 Nuance/iFlytek
+ * (問法資料最初由 iFlytek APK 反編譯還原), 與機身已經永久不再用的 Nuance/iFlytek
  * binder TTS/ASR 引擎完全沒有關係, 僅個名容易誤導。改名為 SemanticMatcherZh
  * 消除這個誤導 (功能行為完全不變)。
  */
@@ -76,11 +76,11 @@ public class SemanticMatcherZh extends SemanticMatcherBase {
     private static final String TAG = "SemanticMatcherZh";
     private static final String ASSET_PATH = "semantic/semantic_zh.json";
 
-    /** fallback 答句池 - cn800.txt 用剩的未配對句全數搬過嚟 (generated, 唔好手改；
+    /** fallback 答句池 - cn800.txt 用剩的未配對句全數搬過來 (generated, 不要手改；
      *  要加減句請改 chinese_raw_lines.json + semantic_zh.json 配對結果再 rerun；
-     *  舊 265 句台詞池唔要；黑幫暴力/粗口/死亡陰暗/中英混雜句已剔除，唔入池)。
-     *  聽唔明就隨機噏一句，動作全部 __RANDOM__ (SemanticCenter 見到會即場由隨機
-     *  filler 池 60 個裡面選一個)，次次唔同 - 同英法西日版的 fallback 做法一致。 */
+     *  舊 265 句台詞池不要；黑幫暴力/粗口/死亡陰暗/中英混雜句已剔除，不入池)。
+     *  聽不明就隨機說一句，動作全部 __RANDOM__ (SemanticCenter 見到會即場由隨機
+     *  filler 池 60 個裡面選一個)，次次不同 - 與英法西日版的 fallback 做法一致。 */
     private static final String[] FALLBACK_QUESTIONS = {
             "坦白說，親愛的，我一點也不在乎。",
             "我會給他一個他無法拒絕的條件。",
@@ -4948,8 +4948,8 @@ public class SemanticMatcherZh extends SemanticMatcherBase {
         super(context, TAG, ASSET_PATH, FALLBACK_QUESTIONS, randomActions());
     }
 
-    /** fallback 動作全部 __RANDOM__：幾多答句就幾多個位，SemanticCenter
-     *  見到呢個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
+    /** fallback 動作全部 __RANDOM__：多少答句就多少個位，SemanticCenter
+     *  見到這個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
     private static String[] randomActions() {
         String[] a = new String[FALLBACK_QUESTIONS.length];
         for (int i = 0; i < a.length; i++) {

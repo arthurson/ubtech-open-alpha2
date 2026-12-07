@@ -10,12 +10,12 @@ handleXiaozhiApi（前三者在 ApiDispatcher，後者在 XiaozhiBridge）的 ca
 set 才比對 spec，只對 handleDirectApi 做 "direct/" 前綴映射——
 handleSystemApi 的 case（如 "discover"、"music/seek"）沒有補 "system/"
 前綴、handleXiaozhiApi 的 case（如 "connect"、"activation_status"）
-沒有補 "xiaozhi/" 前綴，同時 handleApi 同 handleDirectApi 有同名 bare
+沒有補 "xiaozhi/" 前綴，同時 handleApi 與 handleDirectApi 有同名 bare
 case（如 "servo/one"）時，扁平 set 會將兩個 handler 的 case 混在一起
 處理，其中一個因此被錯誤覆蓋。這些缺口本身不會令 CI fail（漏報，
 不是報大），但會生成大量假 "extra" 令人手核對的信心下降，所以這裡
 改為逐個 handler 分開抽取 case、各自補回正確 namespace 前綴，先合併
-去同 spec 比對。同時新增 handleUpload/handleStream (MainActivity,
+去與 spec 比對。同時新增 handleUpload/handleStream (MainActivity,
 "xxx".equals(path) if/else 鏈，不是 switch case) 的獨立抽取——舊版
 完全沒有掃這兩個 method，令 "upload/*"、"stream/*" 一律被當漏報「extra」。
 """
@@ -29,7 +29,7 @@ MAIN = ROOT / "app" / "src" / "main" / "java" / "com" / "open" / "alpha2" / "Mai
 
 spec = yaml.safe_load(open(SPEC, encoding='utf-8'))
 # spec paths 一律 "/api/..." 或 "/upload/..." / "/stream/..." 或 "/", "/blockly.html"；
-# 去除 "/api/" 前綴、"/upload"、"/stream" 前面的斜線，方便同 case name（沒有 "api/" 前綴）比較。
+# 去除 "/api/" 前綴、"/upload"、"/stream" 前面的斜線，方便與 case name（沒有 "api/" 前綴）比較。
 spec_norm = set()
 for p in spec['paths'].keys():
     q = p.lstrip('/')
@@ -37,11 +37,11 @@ for p in spec['paths'].keys():
         spec_norm.add(q[len('api/'):])
     elif q.startswith('upload/') or q.startswith('stream/'):
         spec_norm.add(q)
-    # "" (根 "/") 同 "blockly.html" 沒有對應 case，跳過。
+    # "" (根 "/") 與 "blockly.html" 沒有對應 case，跳過。
 
 
 def extract_method_body(text: str, method_name: str) -> str:
-    """找 `<method_name>(...)  {` 到下一個同縮排 public/private 方法或檔案尾的內容。"""
+    """找 `<method_name>(...)  {` 到下一個與縮排 public/private 方法或檔案尾的內容。"""
     m = re.search(
         r'(?:private|public)\s+HttpServer\.ApiResponse\s+' + re.escape(method_name)
         + r'\(.*?\)\s*\{(.*?)(?:\n    (?:private|public) |\n\}\s*$)',
@@ -60,7 +60,7 @@ xz_text = XZ.read_text(encoding='utf-8')
 main_text = MAIN.read_text(encoding='utf-8')
 
 # 逐個 handler 分開抽取，各自加回 spec 對應的 namespace 前綴：
-# - handleApi: case name 已經同 spec "api/*" 剝皮後一致，沒有前綴。
+# - handleApi: case name 已經與 spec "api/*" 剝皮後一致，沒有前綴。
 # - handleSystemApi: spec 是 "api/system/*"，這裡 case 沒有 "system/"，要補。
 # - handleDirectApi: spec 是 "api/direct/*"，這裡 case 沒有 "direct/"，要補。
 # - handleXiaozhiApi: spec 是 "api/xiaozhi/*"，這裡 case 沒有 "xiaozhi/"，要補。
@@ -72,7 +72,7 @@ handlers = [
 ]
 
 # 少數 handleApi 內的 case 沒有 "/"（例如 "status"），要人手白名單先當 API path，
-# 其餘沒有 "/" 的 case（preset 值好似 "flash"/"breathe" 等）不算。這個白名單
+# 其餘沒有 "/" 的 case（preset 值好像 "flash"/"breathe" 等）不算。這個白名單
 # 僅用在 handleApi（prefix==""）：其餘三個 handler 的 case 一經補正確
 # namespace 前綴（"system/"、"direct/"、"xiaozhi/"）已經天然帶 "/"，不應該
 # 再套用這個為 handleApi 度身訂造的白名單（曾經令 "discover"、"connect" 等
@@ -87,9 +87,9 @@ for name, text, prefix in handlers:
     if prefix == "":
         kept = set(c for c in raw if '/' in c or c in BARE_SINGLETONS)
     else:
-        # 有 prefix 的 handler：僅濾走真是不是 path 的裸值（例如某啲 case
+        # 有 prefix 的 handler：僅濾走真是不是 path 的裸值（例如某些 case
         # 本身是參數枚舉，不是 endpoint）——這類 handler 底下暫時未見過，
-        # 保留全部裸名，加了 prefix 之後一律當 path 看待，交給後面同 spec
+        # 保留全部裸名，加了 prefix 之後一律當 path 看待，交給後面與 spec
         # 比對的步驟決定是否漂移。
         kept = raw
     prefixed = set(prefix + c for c in kept)

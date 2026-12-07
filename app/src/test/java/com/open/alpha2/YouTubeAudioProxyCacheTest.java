@@ -27,7 +27,7 @@ public final class YouTubeAudioProxyCacheTest {
         return true;
     }
 
-    // ---------------------------------------------------------------- fake googlevideo
+    // ---------------------------------------------------------------- 偽造的 googlevideo
     static com.sun.net.httpserver.HttpServer fakeGoogleVideo(final long total, final long latencyMs,
             final AtomicInteger hits, final AtomicInteger open, final long bytesPerSec) throws Exception {
         com.sun.net.httpserver.HttpServer srv =
@@ -65,7 +65,7 @@ public final class YouTubeAudioProxyCacheTest {
                                 try { Thread.sleep(Math.max(1, n * 1000L / bytesPerSec)); } catch (InterruptedException ignored) {}
                             }
                         }
-                    } catch (java.io.IOException gone) { /* proxy hung up */ }
+                    } catch (java.io.IOException gone) { /* 代理端中斷連線 */ }
                     try { o.close(); } catch (Exception ignored) {}
                 } finally { open.decrementAndGet(); ex.close(); }
             }
@@ -74,7 +74,7 @@ public final class YouTubeAudioProxyCacheTest {
         return srv;
     }
 
-    /** 模仿 FFmpeg：讀 n bytes 就斷線（ECONNRESET），回傳讀到嘅內容。 */
+    /** 模仿 FFmpeg：讀 n bytes 就斷線（ECONNRESET），回傳讀到的內容。 */
     static byte[] readPartial(String url, String range, int max) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(5000);
@@ -102,7 +102,7 @@ public final class YouTubeAudioProxyCacheTest {
             String url = proxy.register(base, "UA", ".m4a", null, null);
             long t0 = System.currentTimeMillis();
             boolean ok = true;
-            // 同 log 一樣：0-、162847-、324846-、486171-、各讀 ~160KB 就斷；跟住 probe 檔尾，再 2879-
+            // 與 log 一樣：0-、162847-、324846-、486171-、各讀 ~160KB 就斷；跟住 probe 檔尾，再 2879-
             long[] offs = {0, 162847, 324846, 486171, 647000, 809000, 970000};
             for (long off : offs) {
                 byte[] b = readPartial(url, "bytes=" + off + "-", 160_000);
@@ -118,7 +118,7 @@ public final class YouTubeAudioProxyCacheTest {
             check(hits.get() <= 2, "upstream request 數 <=2（舊行為 = 每跳一次 = 9 次） got " + hits.get());
             check(ms < 1500, "整串 hop 少於 1.5 秒（舊行為 >= 9×150ms 純延遲＋handshake） got " + ms + "ms");
 
-            // 等背景預載完成，再整個檔案由 cache 讀，一次 upstream 都唔應該再打
+            // 等背景預載完成，再整個檔案由 cache 讀，一次 upstream 都不應該再打
             Thread.sleep(800);
             int before = hits.get();
             byte[] all = readPartial(url, "bytes=0-", Integer.MAX_VALUE);
@@ -162,12 +162,12 @@ public final class YouTubeAudioProxyCacheTest {
             byte[] a = readPartial(url, "bytes=0-", 100_000);
             check(a.length == 100_000 && matches(a, 0), "開頭讀取");
             Thread.sleep(1200);
-            // 預載應該被 throttle 喺 ~8MB 附近，唔會下載晒 30MB（暫存檔大小反映已寫入）
+            // 預載應該被 throttle 在 ~8MB 附近，不會下全部載 30MB（暫存檔大小反映已寫入）
             long maxLen = 0;
             java.io.File[] tmps = new java.io.File(System.getProperty("java.io.tmpdir")).listFiles();
             if (tmps != null) for (java.io.File f : tmps) if (f.getName().startsWith("ytproxy-")) maxLen = Math.max(maxLen, f.length());
             System.out.println("       cache file size after idle = " + maxLen);
-            // frontier 係「已寫入 client socket」嘅位置；loopback socket buffer 可以吸收幾 MB，所以會比 8MB 多少少。
+            // frontier 是「已寫入 client socket」的位置；loopback socket buffer 可以吸收幾 MB，所以會比 8MB 多一點點。
             check(maxLen > 0 && maxLen < 20L * 1024 * 1024, "預載有上限（<20MB of 30MB） got " + maxLen);
             long seekTo = 20L * 1024 * 1024 + 12345;
             long t0 = System.currentTimeMillis();
@@ -181,7 +181,7 @@ public final class YouTubeAudioProxyCacheTest {
         }
     }
 
-    /** FFmpeg 由頭行到尾（每 ~160KB 斷線重開），upstream 限速都要全部 byte-exact、而且只開得好少條 upstream 連線。 */
+    /** FFmpeg 由頭行到尾（每 ~160KB 斷線重開），upstream 限速都要全部 byte-exact、而且只開得很少條 upstream 連線。 */
     static void testFullWalkThrottledUpstream() throws Exception {
         System.out.println("[full walk, throttled upstream 600KB/s]");
         final long total = 1_500_000L;

@@ -15,18 +15,18 @@ public final class RingtoneCenter {
     private final Context appContext;
 
     private static final String STOP_CUE_RINGTONE_TITLE = "Proxima";
-    private android.net.Uri stopCueUri; // resolved lazily, cached after the first lookup
+    private android.net.Uri stopCueUri; // 延遲解析，首次查找後快取
     private boolean stopCueLookupDone = false;
-    // Camera shutter cue (played on the robot's own speaker, not the browser) - see
-    // takePhoto()/HttpServer "camera/shutter_sound". "Sirrah" is a built-in Android
-    // system ringtone title, matched the same lazy/cached-by-title way as the
-    // Proxima stop cue above.
+    // 相機快門提示音（在機器人自己的喇叭而非瀏覽器上播放）——見 takePhoto()／
+    // HttpServer 的「camera/shutter_sound」。「Sirrah」是 Android 內建的系統
+    // 鈴聲標題，與上方 Proxima 停止提示音採用同樣的延遲、依標題快取的方式比
+    // 對。
     private static final String SHUTTER_CUE_RINGTONE_TITLE = "Sirrah";
     private android.net.Uri shutterCueUri;
     private boolean shutterCueLookupDone = false;
 
     // PIR alert cue - "Heaven" 是 Android 內建系統鈴聲標題, 和 STOP_CUE/SHUTTER_CUE
-    // 一樣做法 (lazy lookup by title, cache 住那個 content:// Uri)。播放時機見
+    // 一樣做法（依標題延遲查找，快取那個 content:// Uri）。播放時機見
     // MainActivity.registerAlpha2PirAlertListener() - alpha2_pir_state broadcast
     // (RobotEventReceiver.java) 一到 triggered=true 就立刻播, triggered=false 立刻停
     // (跟 sonar 的 purple LED 一樣, 不等整首歌播完)。
@@ -39,16 +39,16 @@ public final class RingtoneCenter {
     }
 
     /**
-     * Plays the "Proxima" system ringtone as the "stop" cue, on STREAM_MUSIC so its
-     * loudness tracks the same media volume that +/- control - not the notification/
-     * ring volume a plain Ringtone.play() would follow instead.
+     * 播放「Proxima」系統鈴聲作為「停止」提示音，使用 STREAM_MUSIC，使其音量
+     * 跟隨 +/- 所控制的同一個媒體音量——而不是普通 Ringtone.play() 會改為跟隨
+     * 的通知／鈴聲音量。
      *
-     * Ringtone/RingtoneManager.getRingtone() always plays on the ringtone's own stream
-     * type (TYPE_NOTIFICATION -> STREAM_NOTIFICATION), which can't be overridden - so
-     * this resolves "Proxima" to a content:// Uri via RingtoneManager (matching by
-     * title, since that's the only stable way to name a specific built-in system sound),
-     * cached after the first lookup, and plays that Uri through a plain MediaPlayer with
-     * setAudioStreamType(STREAM_MUSIC) instead, which does follow the stream we set.
+     * Ringtone／RingtoneManager.getRingtone() 一律在鈴聲自己的串流類型上播放
+     * （TYPE_NOTIFICATION -> STREAM_NOTIFICATION），這無法被覆寫——因此這裡透
+     * 過 RingtoneManager 將「Proxima」解析為 content:// Uri（依標題比對，因
+     * 為那是指名某個特定內建系統音效唯一穩定的方式），在第一次查找後快取，並
+     * 改以普通 MediaPlayer 搭配 setAudioStreamType(STREAM_MUSIC) 播放該 Uri，
+     * 這樣才會跟隨我們所設定的串流。
      */
     public void playStopCue() {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
@@ -64,12 +64,11 @@ public final class RingtoneCenter {
     }
 
     /**
-     * Plays the "Sirrah" system ringtone as the camera shutter cue, out of the robot's
-     * own speaker (this Activity runs on the robot's onboard Android system, not the
-     * phone/browser controlling it - see robotpanel README) rather than synthesizing a
-     * sound in the browser. Same lazy-lookup-by-title-then-cache approach as
-     * playStopCue()/STOP_CUE_RINGTONE_TITLE above - title is the only stable way to
-     * name a specific built-in system sound across devices/Android versions.
+     * 播放「Sirrah」系統鈴聲作為相機快門提示音，從機器人自己的喇叭發出（此
+     * Activity 執行於機器人的機載 Android 系統上，而不是控制它的手機／瀏覽器
+     * ——見 robotpanel 的 README），而不是在瀏覽器中合成音效。與上方
+     * playStopCue()／STOP_CUE_RINGTONE_TITLE 相同的「依標題延遲查找再快取」
+     * 做法——標題是跨裝置／Android 版本指名某個特定內建系統音效唯一穩定的方式。
      */
     public void playShutterCue() {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
@@ -84,10 +83,10 @@ public final class RingtoneCenter {
         playRingtoneUri(shutterCueUri);
     }
 
-    /** Plays the "Heaven" system ringtone as the PIR trigger alert - same lazy
-     *  lookup-by-title-then-cache approach as playStopCue()/playShutterCue() (see
-     *  playStopCue()'s javadoc for why title lookup + STREAM_MUSIC via playRingtoneUri()
-     *  instead of a plain Ringtone.play()). */
+    /** 播放「Heaven」系統鈴聲作為 PIR 觸發警示——與 playStopCue()／
+     * playShutterCue() 同樣採用延遲依標題查找再快取的方式（為何用標題查找，
+     * 並透過 playRingtoneUri() 走 STREAM_MUSIC，而不是單純的 Ringtone.play()，
+     * 見 playStopCue() 的 javadoc）。 */
     public void playPirAlertCue() {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
         if (!pirAlertLookupDone) {
@@ -104,12 +103,11 @@ public final class RingtoneCenter {
     // 共用播放器：記住「目前正在播放的那個」MediaPlayer, 每次開新的之前先停掉舊的。
     private android.media.MediaPlayer currentRingtonePlayer;
 
-    /** Shared playback: STREAM_MUSIC (see playStopCue()'s javadoc for why not a plain
-     *  Ringtone.play()). Stops/releases whatever ringtone was previously playing before
-     *  starting the new one, and keeps a reference so audio/ringtones/stop (or the next
-     *  call to this method) can interrupt it early instead of only ever letting it run
-     *  to completion. No-ops silently if uri is null (title lookup found nothing on this
-     *  device). */
+    /** 共用播放：STREAM_MUSIC（為何不用單純的 Ringtone.play()，見
+     * playStopCue() 的 javadoc）。開始新鈴聲之前，會先停止／釋放先前正在播放
+     * 的任何鈴聲，並保留一個參照，使 audio/ringtones/stop（或下一次呼叫此方
+     * 法）可以提前打斷它，而不是只能讓它播到結束。若 uri 為 null（標題查找在
+     * 此裝置上一無所獲）則靜默地不做任何事。 */
     public synchronized void playRingtoneUri(android.net.Uri uri) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
         stopRingtonePlaybackLocked();
@@ -133,17 +131,17 @@ public final class RingtoneCenter {
                 return true;
             });
             currentRingtonePlayer = player;
-            player.prepareAsync(); // don't block the main thread; starts once ready
+            player.prepareAsync(); // 不要阻塞主執行緒；就緒後啟動
         } catch (Exception e) {
             Log.w(TAG, "Failed to play ringtone cue " + uri, e);
         }
     }
 
-    /** Stops whatever ringtone/notification-sound MediaPlayer is currently playing (if
-     *  any) and releases it. Safe to call when nothing is playing - simply no-ops.
-     *  Must hold the same lock as playRingtoneUri() so a stop() can never race a
-     *  concurrent start(); callers already inside a `synchronized(this)` block (i.e.
-     *  playRingtoneUri() itself) should call the *Locked variant instead of re-entering. */
+    /** 停止目前正在播放的任何鈴聲／通知音效 MediaPlayer（若有）並釋放它。在沒
+     * 有任何播放時呼叫也安全——只是空操作。必須持有與 playRingtoneUri() 相同
+     * 的鎖，使 stop() 永遠不會與並行的 start() 競爭；已經處於
+     * `synchronized(this)` 區塊內的呼叫端（即 playRingtoneUri() 本身）應改呼
+     * 叫 *Locked 變體，而不是重新進入。 */
     public synchronized void stopRingtonePlayback() {
         stopRingtonePlaybackLocked();
     }
@@ -183,21 +181,21 @@ public final class RingtoneCenter {
         return manager;
     }
 
-    /** Scans every ringtone RingtoneManager knows about (notifications + ringtones)
-     *  for one whose title matches exactly (case-insensitive), returning its Uri, or
-     *  null if none match. Title is the only stable way to name a specific built-in
-     *  system sound - resource IDs/file paths vary by OEM and Android version. */
+    /** 掃描 RingtoneManager 所知的每個鈴聲（通知音效＋鈴聲），尋找標題完全相
+     * 符（不分大小寫）的項目，回傳其 Uri；若都不符合則回傳 null。標題是指名
+     * 某個特定內建系統音效唯一穩定的方式——資源 ID／檔案路徑會因 OEM 與
+     * Android 版本而異。 */
     private android.net.Uri findRingtoneByTitle(String title) {
         return findRingtoneByTitle(title, android.media.RingtoneManager.TYPE_ALL);
     }
 
-    /** Same as findRingtoneByTitle(String) but restricted to a single RingtoneManager
-     *  type (TYPE_RINGTONE / TYPE_NOTIFICATION) - used by "audio/ringtones/play_by_title"
-     *  so a phone-ringtone lookup can never accidentally match a notification sound (or
-     *  vice versa) that happens to share the same title. Uses getCachedRingtoneManager()
-     *  (see its javadoc) instead of `new RingtoneManager(this)` per call - the previous
-     *  per-call instantiation leaked a Cursor every time this ran, since nothing ever
-     *  released it (Android's RingtoneManager has no close()/release() of its own to call). */
+    /** 與 findRingtoneByTitle(String) 相同，但限定於單一 RingtoneManager 類型
+     * （TYPE_RINGTONE／TYPE_NOTIFICATION）——供
+     * 「audio/ringtones/play_by_title」使用，使電話鈴聲的查找絕不會意外比對
+     * 到恰好同標題的通知音效（反之亦然）。使用 getCachedRingtoneManager()
+     * （見其 javadoc），而不是每次呼叫都 `new RingtoneManager(this)`——先前每
+     * 次呼叫都建立新實例，會在每次執行時洩漏一個 Cursor，因為沒有任何東西會
+     * 釋放它（Android 的 RingtoneManager 本身沒有可呼叫的 close()／release()）。 */
     private android.net.Uri findRingtoneByTitle(String title, int rmType) {
         android.media.RingtoneManager manager = getCachedRingtoneManager(rmType);
         android.database.Cursor cursor = manager.getCursor();
@@ -205,9 +203,9 @@ public final class RingtoneCenter {
         while (cursor.moveToNext()) {
             String candidateTitle = cursor.getString(android.media.RingtoneManager.TITLE_COLUMN_INDEX);
             if (title.equalsIgnoreCase(candidateTitle)) {
-                // getRingtoneUri() takes the cursor POSITION (0-based row index within
-                // this RingtoneManager's result set), not a raw content-provider id -
-                // Cursor has no getUri(); this is the correct API for it.
+                // getRingtoneUri() 接收的是 cursor 的「位置」（此 RingtoneManager 結果集
+                // 內從 0 起算的列索引），而不是原始的內容提供者 id——Cursor 沒有 getUri()；
+                // 這是對此的正確 API。
                 return manager.getRingtoneUri(position);
             }
             position++;
@@ -217,14 +215,13 @@ public final class RingtoneCenter {
 
     // -- HTTP endpoints (handleApi 轉調，參數校驗照舊經 ApiValidator) ----------
 
-    // -- System ringtones/notification sounds: exposes every ringtone Android
-    // knows about (via RingtoneManager, same mechanism findRingtoneByTitle()
-    // above already uses to look up "Proxima"/"Sirrah" by name) as a numbered
-    // list, so the Blockly page can offer a dropdown without hardcoding titles
-    // that vary by OEM/Android version. "list" returns titles+type; "play"
-    // takes the numbered index back and plays it through the same STREAM_MUSIC
-    // MediaPlayer path as playRingtoneUri() (so it follows the media volume
-    // slider, not the separate ringer/notification volume). -------------------
+    // -- 系統鈴聲／通知音效：列出 Android 所知的所有鈴聲（透過
+    // RingtoneManager，與上方 findRingtoneByTitle() 以名稱查找「Proxima」／
+    // 「Sirrah」所用的機制相同），並編成有編號的清單，讓 Blockly 頁面無需寫
+    // 死標題即可提供下拉選單，因為標題會因 OEM／Android 版本而異。「list」回
+    // 傳標題與類型；「play」接收編號索引，並透過與 playRingtoneUri() 相同的
+    // STREAM_MUSIC MediaPlayer 路徑播放（因此跟隨媒體音量滑桿，而非另外的鈴
+    // 聲／通知音量）。-------------------
     public HttpServer.ApiResponse ringtonesList(Map<String, String> query) {
         String type = ApiValidator.optionalRingtoneType(query);
         int rmType = "notification".equals(type)
@@ -296,8 +293,8 @@ public final class RingtoneCenter {
         return HttpServer.ApiResponse.okTrue();
     }
 
-    /** GamepadCenter 分表鈴聲共用：type phone／notification 分表搵，
-     *  null／其他即全表搵（舊式 ring: 相容）。搵唔到回 false。任意線程可調。 */
+    /** GamepadCenter 分表鈴聲共用：type phone／notification 分表找，
+     *  null／其他即全表找（舊式 ring: 相容）。找不到回 false。任意線程可調。 */
     public synchronized boolean playRingtoneNow(String type, String title) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
         if (title == null || title.trim().isEmpty()) return false;

@@ -27,9 +27,9 @@ public final class AudioCenter {
     private static final String PREF_MUSIC_FILLER_ACTION_ENABLED = "music_filler_action_enabled";
 
     /** 本地音樂暫停旗標：pause 置 true，resume/play/stop/completion 置 false。
-     *  兩個 filler 循環都認呢個旗（見 startMusicFillerActionLoop/startSharedFillerLoop），
-     *  暫停期間唔再觸發隨機動作；music 專用觸發（triggerMusicFillerAction）喺 worker
-     *  thread 播之前會再驗一次，閂埋「pause 同 tick 撞車」嗰條罅。volatile，任一 thread 讀寫。 */
+     *  兩個 filler 循環都認這個旗（見 startMusicFillerActionLoop/startSharedFillerLoop），
+     *  暫停期間不再觸發隨機動作；music 專用觸發（triggerMusicFillerAction）在 worker
+     *  thread 播之前會再驗一次，關埋「pause 與 tick 撞車」那條罅。volatile，任一 thread 讀寫。 */
     private volatile boolean localMusicPaused = false;
     /** 網絡電台收藏：SharedPreferences 存 JSONArray 字串（含 name/country/stationuuid/url/url_resolved），上限見下。 */
     private static final String PREF_RADIO_FAVORITES = "radio_favorites_json";
@@ -47,7 +47,7 @@ public final class AudioCenter {
         this.ubxPlayer = ubxPlayer;
         this.actionDirect = actionDirect;
         this.mainHandler = mainHandler;
-        // disco 熄燈係全域 OFF，要叫 LedCenter 補返 pad/wifi（見 discoLedJob）。
+        // disco 關燈是全域 OFF，要叫 LedCenter 補回 pad/wifi（見 discoLedJob）。
         this.ledCenter = ledCenter;
         // 遺言機制起步：見下面 discoWatchLoop
         try {
@@ -71,12 +71,12 @@ public final class AudioCenter {
 
     private android.media.MediaPlayer currentMusicPlayer;
 
-    /** 已經 onPrepared 嘅 music player（要持 this 鎖讀寫）。
-     *  Android 5.x 嘅 native MediaPlayer 喺 Preparing 狀態下調 getDuration()／
-     *  getCurrentPosition()／seekTo()／pause()／start() 唔會擲 exception，而係直接
+    /** 已經 onPrepared 的 music player（要持 this 鎖讀寫）。
+     *  Android 5.x 的 native MediaPlayer 在 Preparing 狀態下調 getDuration()／
+     *  getCurrentPosition()／seekTo()／pause()／start() 不會擲 exception，而是直接
      *  post MEDIA_ERROR(-38, 0)（INVALID_OPERATION）去 onError，onError 又會 release
-     *  咗個 player——即係「播唔到、error -38」。YouTube 要經 proxy 行網絡先 prepare 完，
-     *  window 好長，前端 status poll 一定撞中。所以所有 state 敏感嘅呼叫都要先睇呢個。 */
+     *  了個 player——即是「播不到、error -38」。YouTube 要經 proxy 行網絡先 prepare 完，
+     *  window 很長，前端 status poll 一定撞中。所以所有 state 敏感的呼叫都要先看這個。 */
     private android.media.MediaPlayer preparedMusicPlayer;
 
     private boolean isMusicPlayerReadyLocked(android.media.MediaPlayer mp) {
@@ -98,19 +98,19 @@ public final class AudioCenter {
 
     /** 目前 YouTube 播放的 videoId（source=="youtube" 時有效）；local 播放時 null。 */
     private volatile String currentYouTubeVideoId;
-    /** resolve 時 YouTube 回報嘅歌長（ms，0＝未知）。
-     *  呢部機嘅 FFmpeg player 播 DASH fragmented m4a（冇 sidx）時，getDuration() 只係「已經 parse 咗
-     *  幾多個 fragment」嘅估算（見到 29954／59907／19969ms 呢啲 10 秒倍數），所以 status 用呢個校正。 */
+    /** resolve 時 YouTube 回報的歌長（ms，0＝未知）。
+     *  這部機的 FFmpeg player 播 DASH fragmented m4a（沒有 sidx）時，getDuration() 只是「已經 parse 了
+     *  多少個 fragment」的估算（見到 29954／59907／19969ms 這些 10 秒倍數），所以 status 用這個校正。 */
     private volatile int currentYouTubeDurationMs;
-    /** 最近一次 YouTube MediaPlayer 錯誤（status 無 track 時帶出，等面板分辨「播完」同「出錯」）。 */
+    /** 最近一次 YouTube MediaPlayer 錯誤（status 無 track 時帶出，等面板分辨「播完」與「出錯」）。 */
     private volatile String lastMusicError;
     private volatile String lastMusicErrorVideoId;
 
     /** 明確停止世代號：經 public stopLocalMusicPlayback() 停親（pad 94 總停鍵、
      *  audio/local_music/stop、語音/MCP stop、轉電台前清場……）即 +1；自然播完
-     *  （onCompletion）同開新歌唔郁。audio/local_music/status 照回，畀 browser
-     *  play-all/random poll loop 分辨「播完」（跟住播下一首）同「俾人停咗」
-     *  （熄 mode，唔接歌）。int 夠用到下次開機（每次停先 +1）。 */
+     *  （onCompletion）與開新歌不動。audio/local_music/status 照回，給 browser
+     *  play-all/random poll loop 分辨「播完」（跟住播下一首）與「被人停了」
+     *  （關 mode，不接歌）。int 夠用到下次開機（每次停先 +1）。 */
     private int musicStopSeq = 0;
 
     // -- Audio Spectrum --------------------------------------
@@ -158,29 +158,29 @@ public final class AudioCenter {
     }
 
     // -- Disco LED --------------------------------------------------
-    // 🪩 播歌嗰陣分開跟：頭係假立體聲 VU 表（左＝低頻量，右＝高頻量，
-    // 各 0-4 粒，青色；真 L/R 攞唔到，mono mix only），
+    // 🪩 播歌的時候分開跟：頭是假立體聲 VU 表（左＝低頻量，右＝高頻量，
+    // 各 0-4 個，青色；真 L/R 取不到，僅單聲道混音），
     // 眼跟人聲（存在感＋樂句起頭，1-7 純隨機）。
     // 後端跑：Visualizer callback（約 10Hz）經 DirectLedController 直推燈
-    // （long 常亮、光度 9 最光），全程唔經 HTTP。
+    // （long 常亮、光度 9 最光），全程不經 HTTP。
     // 24 格 band 真 log 均分（40Hz-16kHz）：左錶/鼓用 0-5，
     // 右錶/高頻用 10-23，眼用人聲 4-19。
-    // 任何經呢個 visualizer 播嘅嘢都閃：本地/電台/小智播歌
-    // 全部入同一個 visualizer（短鈴聲/TTS 唔經呢度，唔閃）。
-    // 熄開關即熄頭+眼（嘴唔郁，留返畀 TTS）；停歌就停手（callback 冇咗）。
+    // 任何經這個 visualizer 播的東西都閃：本地/電台/小智播歌
+    // 全部入同一個 visualizer（短鈴聲/TTS 不經這裡，不閃）。
+    // 關開關即關頭+眼（嘴不動，留回給 TTS）；停歌就停手（callback 沒了）。
     private static final String PREF_DISCO_ENABLED = "music_disco_enabled";
     private volatile double discoBassRecentMax = 0;
     private volatile double discoHighRecentMax = 0;
     private volatile long discoLastFrameAtMs = 0;
     private volatile long discoLastPushAtMs = 0;
     private volatile long discoLastVuPushAtMs = 0;
-    private volatile int discoLastMouthSpeed = -3; // 上次推出嘅嘴速度（-2＝熄，-3＝未知即推）
-    private volatile long discoMouthQuietSinceMs = 0; // 呢轉靜音由幾時開始（連續靜 3 秒先真熄，唔好畀間奏chok熄）
-    // pause 緊：pause() 之後 audio pipeline 仲有幾幀尾音，唔好攞嚟推燈
-    // （否則眼會再閃、咀會續命）。resume／播新歌即清。
+    private volatile int discoLastMouthSpeed = -3; // 上次推出的嘴速度（-2＝關，-3＝未知即推）
+    private volatile long discoMouthQuietSinceMs = 0; // 這轉靜音由幾時開始（連續靜 3 秒才真關，不要給間奏chok關）
+    // pause 中：pause() 之後 audio pipeline 還有幾幀尾音，不要取來推燈
+    // （否則眼會再閃、嘴會續命）。resume／播新歌即清。
     private volatile boolean discoPauseHold = false;
-    private volatile long discoEyeLedAtMs = 0; // 眼上次真係轉色（cadence 用）
-    private volatile int discoLastVuLeft = -1; // 上次推出嘅頭表左右粒數（變先再推）
+    private volatile long discoEyeLedAtMs = 0; // 眼上次真是轉色（cadence 用）
+    private volatile int discoLastVuLeft = -1; // 上次推出的頭表左右粒數（變先再推）
     private volatile int discoLastVuRight = -1;
     private volatile double discoVocalRecentMax = 0;
     private volatile double discoVocalPrev = 0;
@@ -194,19 +194,19 @@ public final class AudioCenter {
     // 節流合流：眼拍子／頭 VU 各自 100ms 閘（頭+眼最多 2 個 ioctl 一轉）。
     private static final long DISCO_PUSH_INTERVAL_MS = 100;
     private static final long DISCO_VU_INTERVAL_MS = 100;
-    private static final long DISCO_EYE_CADENCE_MS = 100; // 眼拍子節奏：同頭一樣行 100ms
+    private static final long DISCO_EYE_CADENCE_MS = 100; // 眼拍子節奏：與頭一樣行 100ms
     private static final double DISCO_VOCAL_FLOOR = 10;
     private static final double DISCO_VOCAL_PRESENCE_RATIO = 0.35;
     private static final int DISCO_BRIGHTNESS = 9;
-    private static final int DISCO_HEAD_EFFECT_MS = 300; // 見下：短命燈效，唔用 MAX
+    private static final int DISCO_HEAD_EFFECT_MS = 300; // 見下：短命燈效，不用 MAX
     private static final int DISCO_EYE_EFFECT_MS = 500;
-    // 燈效自帶過期（p7 runTime）：頭 300ms（100ms refresh 蓋過， steady state 睇落無分別），
-    // 眼 500ms（100ms cadence 蓋過）。點解唔用 MAX：disco 每秒十幾次重寫一個永不過期
-    // 嘅燈效，一首歌幾千個叠落去；舊驅動疑似逐個 allocation 唔放，爆嗰下硬 hang
-    // 成部機（無 ANR、adb 齊死，用嗰陣正常、開過之後隨時發作）。短命＋密 refresh＝
-    // 穩態一樣，stall 嗰陣自然熄唔會凍結，驅動嗰邊亦無嘢累積。
+    // 燈效自帶過期（p7 runTime）：頭 300ms（100ms refresh 蓋過， steady state 看落無分別），
+    // 眼 500ms（100ms cadence 蓋過）。為何不用 MAX：disco 每秒十幾次重寫一個永不過期
+    // 的燈效，一首歌幾千個叠落去；舊驅動疑似逐個 allocation 不放，爆那下硬 hang
+    // 整部機（無 ANR、adb 齊死，用的時候正常、開過之後隨時發作）。短命＋密 refresh＝
+    // 穩態一樣，stall 的時候自然關不會凍結，驅動那邊亦無東西累積。
 
-    /** Disco 開關 - prefs 持久化，預設關（同 filler 預設開唔同：燈亂閃預設唔著）。
+    /** Disco 開關 - prefs 持久化，預設關（與 filler 預設開不同：燈亂閃預設不著）。
      *  映射事件共用讀態（public 純讀，寫經 discoSet／toggleDisco）。 */
     public boolean isDiscoEnabled() {
         try {
@@ -226,7 +226,7 @@ public final class AudioCenter {
         return HttpServer.ApiResponse.ok("{\"ok\":true,\"enabled\":" + enabled + "}");
     }
 
-    /** 映射共用：節奏燈（disco）單鍵 toggle。恒 true（prefs 寫入即算做咗）。 */
+    /** 映射共用：節奏燈（disco）單鍵 toggle。恆 true（prefs 寫入即算做了）。 */
     public synchronized boolean toggleDisco() {
         boolean next = !isDiscoEnabled();
         applyDiscoEnabled(next);
@@ -237,45 +237,45 @@ public final class AudioCenter {
         boolean was = isDiscoEnabled();
         prefs().edit().putBoolean(PREF_DISCO_ENABLED, enabled).apply();
         if (enabled) {
-            discoFailStreak = 0; // 人手重開＝再俾一次機會
+            discoFailStreak = 0; // 人手重開＝再給一次機會
         } else {
-            if (was) discoStopsNow(); // 即停：直接掂驅動（下面排隊嗰 part 照做埋）。
-            discoPushOff(); // 閂＝頭+眼即熄（排緊隊嘅拍會因開關已關而丟走，見下）
+            if (was) discoStopsNow(); // 即停：直接碰驅動（下面排隊那 part 照做埋）。
+            discoPushOff(); // 關＝頭+眼即關（正在排隊的拍會因開關已關而丟走，見下）
         }
     }
 
-    // Disco 推燈獨立線程：Visualizer callback 只做數學＋留低最新色即走，
-    // 唔好喺 callback thread 度做 JNI open/ioctl/close（塞住會拖累成條
-    // audio pipeline）。單線程＋合併：慢嗰陣丟走過時拍，永遠得一個等緊。
-    // 連續失敗（驅動 wedged）就自動熄 disco 熔斷，唔好無限 hammer。
+    // Disco 推燈獨立線程：Visualizer callback 只做數學＋留下最新色即走，
+    // 不要在 callback thread 度做 JNI open/ioctl/close（塞住會拖累整條
+    // audio pipeline）。單線程＋合併：慢的時候丟走過時拍，永遠得一個正在等。
+    // 連續失敗（驅動 wedged）就自動關 disco 熔斷，不要無限 hammer。
     private final java.util.concurrent.ExecutorService discoLedExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Object discoLedLock = new Object();
     private boolean discoLedBusy = false;
-    private int discoPendingHead = -1; // -1＝無等緊；-2＝熄燈（閂 disco 用）
+    private int discoPendingHead = -1; // -1＝無正在等；-2＝關燈（關 disco 用）
     private int discoPendingEye = -1;
-    private int discoPendingMouth = -1; // -1＝無等緊；-2＝熄嘴；>=0＝呼吸速度 ms
-    private int discoPendingHeadColor = -1; // 頭 VU 呢轉嘅色＋左右 mask
+    private int discoPendingMouth = -1; // -1＝無正在等；-2＝關嘴；>=0＝呼吸速度 ms
+    private int discoPendingHeadColor = -1; // 頭 VU 這轉的色＋左右 mask
     private int discoPendingHeadP3 = 0;
     private int discoPendingHeadP4 = 0;
     private boolean discoHeadPending = false;
-    private int discoPendingEyeColor = -1; // 眼拍子機呢轉嘅色＋左右 mask
+    private int discoPendingEyeColor = -1; // 眼拍子機這轉的色＋左右 mask
     private int discoPendingEyeP3 = 0;
     private int discoPendingEyeP4 = 0;
     private boolean discoEyePending = false;
     private volatile int discoFailStreak = 0;
-    // 系統燈（pad/wifi/mute）而家著唔著——跟 disco 燈一齊轉，唔係獨立狀態機。
+    // 系統燈（pad/wifi/mute）現在著不著——跟 disco 燈一起轉，不是獨立狀態機。
     private volatile boolean discoSystemLightsOn = false;
-    // 想要嘅狀態（電平），**由咀推**：mm>=0（有聲，咀呼吸緊）＝著，
-    // mm==-2（停歌／pause／靜 3 秒）＝熄。唔靠 play/stop 事件。
+    // 想要的狀態（電平），**由嘴推**：mm>=0（有聲，嘴呼正在吸）＝著，
+    // mm==-2（停歌／pause／靜 3 秒）＝關。不靠 play/stop 事件。
     private volatile boolean discoSystemLightsLevel = false;
     private static final int DISCO_FAIL_DISABLE_AT = 10;
 
     // -- 遺言機制 ---------------------------------------------------
-    // 之前幾次 hang 機全部靠 adb/logcat 捉，一斷 USB 就咩都無。
-    // 而家 App 自己每 30 秒寫一行心跳去機身 sdcard（/mnt/internal_sd/
+    // 之前幾次 hang 機全部靠 adb/logcat 捉，一斷 USB 就什麼都無。
+    // 現在 App 自己每 30 秒寫一行心跳去機身 sdcard（/mnt/internal_sd/
     // disco-watch.log），異常（熔斷、callback 停）即寫。死完 reboot 照
-    // pull 得返，睇最後幾行就知死前發生咩事。~1ms 一次，唔覺。
+    // pull 得回，看最後幾行就知死前發生什麼事。~1ms 一次，不覺。
     private static final java.io.File DISCO_WATCH_FILE =
             new java.io.File("/mnt/internal_sd/disco-watch.log");
     private static final long DISCO_WATCH_INTERVAL_MS = 30000;
@@ -297,7 +297,7 @@ public final class AudioCenter {
         }
     };
 
-    /** 30 秒心跳＋stall 偵測。邊條 thread 叫都得，絕不 throw。 */
+    /** 30 秒心跳＋stall 偵測。哪條 thread 叫都得，絕不 throw。 */
     private void discoWatchHeartbeat(long now) {
         if (now - discoWatchLastWriteMs < DISCO_WATCH_INTERVAL_MS) return;
         discoWatchLastWriteMs = now;
@@ -312,7 +312,7 @@ public final class AudioCenter {
                     .append(" fails=").append(discoFailStreak)
                     .append(" disco=").append(isDiscoEnabled())
                     .append(" playing=").append(hasPlayer);
-            // 播緊歌但 3 秒收唔到 Visualizer callback＝audio pipeline 塞咗
+            // 正在播歌但 3 秒收不到 Visualizer callback＝audio pipeline 塞了
             if (hasPlayer && discoLastCallbackMs > 0 && cbGap > 3000) {
                 sb.append(" VISUALIZER-STALL ").append(cbGap).append("ms");
             }
@@ -343,17 +343,17 @@ public final class AudioCenter {
         }
     }
 
-    /** disco watch log writer：明確 UTF-8（唔跟平台預設編碼），try-with-resources 用嚟保證寫失敗都閂 fd。 */
+    /** disco watch log writer：明確 UTF-8（不跟平台預設編碼），try-with-resources 用來保證寫失敗都關 fd。 */
     private static java.io.Writer discoWatchWriter(boolean append) throws java.io.IOException {
         return new java.io.OutputStreamWriter(new java.io.FileOutputStream(DISCO_WATCH_FILE, append),
                 java.nio.charset.StandardCharsets.UTF_8);
     }
-    // 頭 VU 左右 0-4 粒對應 mask（左 P4 正序、右 P3 反序，第 5 粒留返畀 wifi）
+    // 頭 VU 左右 0-4 個對應 mask（左 P4 正序、右 P3 反序，第 5 個留回給 wifi）
     private static final int[] DISCO_LEFT_MASK = {0, 1, 3, 7, 15};
     private static final int[] DISCO_RIGHT_MASK = {0, 16, 24, 28, 30};
     private static final int DISCO_HEAD_COLOR = 6; // 頭錶固定青色
 
-    /** 能量轉 0-4 粒：靜音 floor 以下即 0（全滅），否則按 recent 比例 1-4。 */
+    /** 能量轉 0-4 個：靜音 floor 以下即 0（全滅），否則按 recent 比例 1-4。 */
     private static int vuCount(double level, double recent) {
         if (recent <= 0 || level < Math.max(DISCO_SILENCE_MIN, recent * DISCO_SILENCE_RATIO)) {
             return 0;
@@ -364,8 +364,8 @@ public final class AudioCenter {
         return c;
     }
 
-    /** 眼拍子機專用：排一轉眼燈（最新色＋左右 mask，舊拍直接冚）。
-     *  跑喺 Visualizer callback thread，絕不 block。 */
+    /** 眼拍子機專用：排一轉眼燈（最新色＋左右 mask，舊拍直接蓋）。
+     *  跑在 Visualizer callback thread，絕不 block。 */
     private void discoPushEyes(int color, int p3, int p4) {
         Runnable job = null;
         synchronized (discoLedLock) {
@@ -388,8 +388,8 @@ public final class AudioCenter {
         }
     }
 
-    /** 頭 VU 專用：排一轉頭燈（青色＋左右粒數 mask，舊拍直接冚）。
-     *  跑喺 Visualizer callback thread，絕不 block。 */
+    /** 頭 VU 專用：排一轉頭燈（青色＋左右粒數 mask，舊拍直接蓋）。
+     *  跑在 Visualizer callback thread，絕不 block。 */
     private void discoPushHeadVu(int left, int right) {
         Runnable job = null;
         synchronized (discoLedLock) {
@@ -412,7 +412,7 @@ public final class AudioCenter {
         }
     }
 
-    /** 嘴專用：排一個嘴狀態（-2＝熄，>=0＝呼吸速度；變先排）。同條線程做。 */
+    /** 嘴專用：排一個嘴狀態（-2＝關，>=0＝呼吸速度；變先排）。與條線程做。 */
     private void discoPushMouth(int speed) {
         Runnable job = null;
         synchronized (discoLedLock) {
@@ -432,12 +432,12 @@ public final class AudioCenter {
         }
     }
 
-    /** 閂 disco 專用：排一個熄燈（-2），冚過排緊隊嘅拍；同條線程做，唔會打架。
-     *  嘴都一齊熄（TTS 播緊嗰陣唔熄，留返畀佢，下次講嘢會自己再著）。
-     *  連舊拍啲 flag 一齊清——唔清嘅話 pause 嗰刻撞啱有粒舊拍排緊隊，
-     *  job 會先熄後著（有快有慢就係咁嚟）。
-     *  兼做所有 stop 路徑嘅 choke 點：嘴 shadow 一齊 reset 做 -2（無 TTS
-     *  先），否則下首歌有聲嗰陣 target(0)==shadow(0) 永遠唔推，個嘴唔再著。 */
+    /** 關 disco 專用：排一個關燈（-2），蓋過正在排隊的拍；與條線程做，不會打架。
+     *  嘴都一起關（TTS 正在播的時候不關，留回給它，下次說話會自己再著）。
+     *  連舊拍些 flag 一起清——不清的話 pause 那刻撞對有粒舊拍正在排隊，
+     *  job 會先關後開（有快有慢就是這樣來的）。
+     *  兼做所有 stop 路徑的 choke 點：嘴 shadow 一起 reset 做 -2（無 TTS
+     *  先），否則下首歌有聲的時候 target(0)==shadow(0) 永遠不推，個嘴不再著。 */
     private void discoPushOff() {
         Runnable job = null;
         synchronized (discoLedLock) {
@@ -465,21 +465,21 @@ public final class AudioCenter {
         }
     }
 
-    /** pause/stop/播完/出錯嗰陣即刻熄 disco 燈——唔等短命燈效自己過期，
-     *  個嘴（MAX breathing）更加唔會自己熄。得 disco 開緊先郁手；
-     *  閂咗嗰陣啲燈係人哋嘅（音量/TTS/其他），唔好掂。 */
+    /** pause/stop/播完/出錯的時候立即關 disco 燈——不等短命燈效自己過期，
+     *  個嘴（MAX breathing）更加不會自己關。得 disco 正在開時才動手；
+     *  關了的時候些燈是人們的（音量/TTS/其他），不要碰。 */
     private void discoPushOffIfEnabled() {
         if (!isDiscoEnabled()) return;
         discoStopsNow();
         discoPushOff();
     }
 
-    /** 即停本體：直接掂驅動，唔經 disco executor 排隊——條 queue 塞住
-     *  嗰陣排隊版會慢幾秒，直接版同 stop-all 一樣快（stop-all 都係咁直掂）。
+    /** 即停本體：直接碰驅動，不經 disco executor 排隊——條 queue 塞住
+     *  的時候排隊版會慢幾秒，直接版與 stop-all 一樣快（stop-all 都是這樣直碰）。
      *  排隊版照跟尾（清舊拍＋影子），冪等多送無害。
-     *  open 間中會撞正驅動忙碌而失敗（disco 高頻 hammer 緊嗰陣最常見），
-     *  最多補 3 次（隔 50ms）——一次唔得就靜靜放棄，之前咀慢幾秒就係咁嚟。
-     *  三次都唔得先 log（logcat 睇到，唔彈用家）。 */
+     *  open 間中會撞正驅動忙碌而失敗（disco 高頻 hammer 中的時候最常見），
+     *  最多補 3 次（隔 50ms）——一次不得就靜靜放棄，之前嘴慢幾秒就是這樣來的。
+     *  三次都不得先 log（logcat 看到，不彈使用者）。 */
     private void discoStopsNow() {
         for (int attempt = 1; attempt <= 3; attempt++) {
             boolean headOk = false;
@@ -516,7 +516,7 @@ public final class AudioCenter {
     }
 
     private final Runnable discoLedJob = new Runnable() {
-        // pending 值：-1＝無嘢做，-2＝熄燈；頭 VU／眼拍子機／嘴另有 field
+        // pending 值：-1＝無事可做，-2＝關燈；頭 VU／眼拍子機／嘴另有 field
         @Override
         public void run() {
             for (;;) {
@@ -549,8 +549,8 @@ public final class AudioCenter {
                     discoHeadPending = false;
                     discoEyePending = false;
                     discoPendingMouth = -1;
-                    // 熄咗 disco 之後先至排到／之前留低嘅嘢，一律丟走唔打
-                    // （淨係 -2 熄燈本身行得；嘴就睇下 TTS 播唔播緊）。
+                    // 關了 disco 之後才排到／之前留下的東西，一律丟走不打
+                    // （只是 -2 關燈本身行得；嘴就看下 TTS 播不正在播）。
                     if (!isDiscoEnabled()) {
                         if (h != -2) h = -1;
                         if (e != -2) e = -1;
@@ -559,12 +559,12 @@ public final class AudioCenter {
                         if (mm != -2 || LedCenter.isMouthTtsActive()) mm = -1;
                         discoSystemLightsLevel = false;
                     }
-                    // 系統燈（pad v-/v+、wifi、胸口 mute）**跟咀**：咀呼吸緊
-                    // （mm >= 0）＝有聲 → 一齊著；咀熄（mm == -2：停歌／pause／
-                    // 連續靜 3 秒）→ 一齊熄。呢個就係用戶要嘅「有音樂先著燈，
-                    // 跟眼/頭/咀一齊著一齊熄」。
-                    // 用咀做訊號（電平），唔用每幀有冇頭/眼 op（會每幀閃），
-                    // 亦都唔靠 play/stop 事件（會自己行起／pause 漏）。
+                    // 系統燈（pad v-/v+、wifi、胸口 mute）**跟嘴**：嘴呼正在吸
+                    // （mm >= 0）＝有聲 → 一起著；嘴關（mm == -2：停歌／pause／
+                    // 連續靜 3 秒）→ 一起關。這個就是用戶要的「有音樂先開燈，
+                    // 跟眼/頭/嘴一起著一起關」。
+                    // 用嘴做訊號（電平），不用每幀有沒有頭/眼 op（會每幀閃），
+                    // 亦都不靠 play/stop 事件（會自己行起／pause 漏）。
                     if (mm >= 0) discoSystemLightsLevel = true;
                     else if (mm == -2) discoSystemLightsLevel = false;
                     sysFlip = discoSystemLightsLevel != discoSystemLightsOn;
@@ -574,18 +574,18 @@ public final class AudioCenter {
                     }
                 }
                 boolean ok;
-                // 一轉齊推：一批過（一次 open），唔逐個開關 fd——快三倍，
-                // 中間無黑場，驅動負載都細三倍。衰一步即停，唔 hammer。
+                // 一轉齊推：一批過（一次 open），不逐個開關 fd——快三倍，
+                // 中間無黑場，驅動負載都細三倍。衰一步即停，不 hammer。
                 java.util.List<com.ubtechinc.alpha.hardware.DirectLedController.LedOp> ops =
                         new java.util.ArrayList<>(3);
                 if (h == -2 || e == -2) {
-                    // 熄＝全域 OFF，一個就夠（頭眼一齊清）。OFF 係「一鑊清晒」，
-                    // 會連 pad 14/16 同 wifi 12/13 一齊清。
-                    // 系統燈跟頭/眼/咀一齊熄，所以呢度**唔補 pad**。
-                    // 重要：呢度只可以清「已套用」嗰個 flag，**唔可以**清
-                    // discoSystemLightsLevel——因為停歌排嘅 -2 可能仲喺 queue，
-                    // 落一首新歌已經 want(true) 咗，仲照清就會將新歌個指示燈熄咗
-                    // （實機：播緊歌 pad 唔著）。要熄由 stop/pause 路徑自己 want(false)。
+                    // 關＝全域 OFF，一個就夠（頭眼一起清）。OFF 是「一鑊清空」，
+                    // 會連 pad 14/16 與 wifi 12/13 一起清。
+                    // 系統燈跟頭/眼/嘴一起關，所以這裡**不補 pad**。
+                    // 重要：這裡只可以清「已套用」那個 flag，**不可以**清
+                    // discoSystemLightsLevel——因為停歌排的 -2 可能還在 queue，
+                    // 落一首新歌已經 want(true) 了，還照清就會將新歌個指示燈關了
+                    // （實機：正在播歌 pad 不著）。要關由 stop/pause 路徑自己 want(false)。
                     boolean wasSysOn = discoSystemLightsOn;
                     discoSystemLightsOn = false;
                     ops.add(com.ubtechinc.alpha.hardware.DirectLedController.LedOp.off());
@@ -607,15 +607,15 @@ public final class AudioCenter {
                     ops.add(com.ubtechinc.alpha.hardware.DirectLedController.LedOp.mouth(
                             Integer.MAX_VALUE, mm, 0, Integer.MAX_VALUE, 1));
                 }
-                // 系統燈（pad v-/v+、wifi 紅、胸口 mute）跟頭/眼/咀**同一個
-                // batch、同一個 job** 一齊著一齊熄（用戶要求：唔好分開做）。
-                // sysFlip 係電平轉換（discoSystemLightsLevel 由播歌／停歌改），
-                // 唔係每幀有冇頭/眼/咀 op——用後者會令 pad 每幀閃。
+                // 系統燈（pad v-/v+、wifi 紅、胸口 mute）跟頭/眼/嘴**同一個
+                // batch、同一個 job** 一起著一起關（用戶要求：不要分開做）。
+                // sysFlip 是電平轉換（discoSystemLightsLevel 由播歌／停歌改），
+                // 不是每幀有沒有頭/眼/嘴 op——用後者會令 pad 每幀閃。
                 if (sysFlip) {
                     discoSystemLightsOn = discoSystemLightsLevel;
                     ops.addAll(ledCenter.discoSystemLightsOps(discoSystemLightsOn));
-                    // 胸口 mute 燈行 chest 串口（唔喺 /dev/led_eye batch 入面），
-                    // 但時機跟呢個轉變，所以依然係「一齊」。
+                    // 胸口 mute 燈行 chest 串口（不在 /dev/led_eye batch 裡面），
+                    // 但時機跟這個轉變，所以依然是「一起」。
                     ledCenter.discoMuteLed(discoSystemLightsOn);
                 }
                 try {
@@ -644,14 +644,14 @@ public final class AudioCenter {
         }
     };
 
-    /** Disco 拍點：跑喺 Visualizer callback thread（唔係 main）。開關開先推燈；
-     *  眼係左右拍子機（低頻一下左眼行前一格，高頻一下右眼行前一格）。絕不 throw。 */
+    /** Disco 拍點：跑在 Visualizer callback thread（不是 main）。開關開先推燈；
+     *  眼是左右拍子機（低頻一下左眼行前一格，高頻一下右眼行前一格）。絕不 throw。 */
     private void discoOnSpectrumFrame() {
         try {
             // 低／高／人聲頻段（bins 2026-10 起真 log 均分 40Hz-16k，
-            // index 範圍跟住搬，覆蓋頻率同舊版一致：bass ≈40-180Hz、
-            // high ≈490Hz+、vocal ≈110Hz-5.9kHz；門檻係量級數，暫唔郁，
-            // 實機聽落唔對再調，見下）。
+            // index 範圍跟住搬，覆蓋頻率與舊版一致：bass ≈40-180Hz、
+            // high ≈490Hz+、vocal ≈110Hz-5.9kHz；門檻是量級數，暫不動，
+            // 實機聽落不對再調，見下）。
             double bassSum = 0;
             for (int i = 0; i <= 5 && i < MUSIC_SPECTRUM_BANDS; i++) {
                 bassSum += musicSpectrumBands[i];
@@ -686,19 +686,19 @@ public final class AudioCenter {
             double vocalRecent = Math.max(vocal, discoVocalRecentMax * decay);
             discoVocalRecentMax = vocalRecent;
             if (!isDiscoEnabled()) return;
-            // pause 緊唔推（見 discoPauseHold）：尾音幀唔好再點燈。
+            // pause 中不推（見 discoPauseHold）：尾音幀不要再點燈。
             if (discoPauseHold) return;
-            // 頭：假立體聲 VU（左＝低頻粒數，右＝高頻粒數；變先推，靜音即 0/0 熄）
+            // 頭：假立體聲 VU（左＝低頻粒數，右＝高頻粒數；變先推，靜音即 0/0 關）
             int left = vuCount(bass, bassRecent);
             int right = vuCount(high, highRecent);
             boolean vuChanged = left != discoLastVuLeft || right != discoLastVuRight;
             // 眼跟人聲：人聲頻段有存在感先閃——存在期間約 100ms 轉一次，
-            // 樂句起頭（爆發）即閃，唔使等；1-7 純隨機
+            // 樂句起頭（爆發）即閃，不必等；1-7 純隨機
             boolean vocalPresent = vocal >= Math.max(DISCO_VOCAL_FLOOR, vocalRecent * DISCO_VOCAL_PRESENCE_RATIO);
             boolean vocalAttack = vocal - vocalPrev >= Math.max(DISCO_ONSET_MIN, vocalRecent * DISCO_ONSET_RATIO);
             boolean eyeFire = vocalPresent
                     && (vocalAttack || now - discoEyeLedAtMs >= DISCO_EYE_CADENCE_MS);
-            // 分開推出：眼 100ms 閘，頭 VU 100ms 閘（唔好 hammer 驅動）
+            // 分開推出：眼 100ms 閘，頭 VU 100ms 閘（不要 hammer 驅動）
             if (vuChanged && now - discoLastVuPushAtMs >= DISCO_VU_INTERVAL_MS) {
                 discoLastVuPushAtMs = now;
                 discoLastVuLeft = left;
@@ -710,9 +710,9 @@ public final class AudioCenter {
                 discoEyeLedAtMs = now;
                 discoPushEyes(1 + discoRandom.nextInt(7), 255, 255);
             }
-            // 嘴：每幀計一次，有聲即最快呼吸（speed 0，同 TTS 一樣），
-            // 變先推（唔係每幀 hammer 驅動）；連續靜音 3 秒先真熄
-            // （唔好畀間奏／細聲位 chok 熄）；TTS 播緊嗰陣讓路唔郁（佢把聲要個嘴）
+            // 嘴：每幀計一次，有聲即最快呼吸（speed 0，與 TTS 一樣），
+            // 變先推（不是每幀 hammer 驅動）；連續靜音 3 秒才真關
+            // （不要給間奏／小聲位 chok 關）；TTS 正在播的時候讓路不動（它把聲要個嘴）
             if (!LedCenter.isMouthTtsActive()) {
                 double all = 0;
                 for (int i = 0; i < MUSIC_SPECTRUM_BANDS; i++) all += musicSpectrumBands[i];
@@ -736,10 +736,10 @@ public final class AudioCenter {
     }
 
     /** 用 log 刻度起「band index -> FFT bin 範圍」對照表, 範圍 40Hz - 16kHz
-     *  （bins log 均分，每格等闊；舊版 frac 誤寫 (b/24)^2，低頻塞咗 7 格喺
-     *  60Hz 以下，顯示＋disco 低頻解像全歪，2026-10 改返真 log）。
-     *  上限 16k（唔係 Nyquist）係為咗包埋 EQ 最高 band（14kHz）；取樣率低過
-     *  32k 嗰陣自動㩒返 Nyquist，有幾多用幾多。 */
+     *  （bins log 均分，每格等闊；舊版 frac 誤寫 (b/24)^2，低頻塞了 7 格在
+     *  60Hz 以下，顯示＋disco 低頻解像全歪，2026-10 改回真 log）。
+     *  上限 16k（不是 Nyquist）是為了包埋 EQ 最高 band（14kHz）；取樣率低過
+     *  32k 的時候自動按回 Nyquist，有多少用多少。 */
     private void buildMusicSpectrumBinMap(int samplingRate, int binCount) {
         if (samplingRate <= 0 || binCount <= 0) return;
         double minFreq = 40.0;
@@ -783,10 +783,10 @@ public final class AudioCenter {
                             updateMusicSpectrumFromFft(fft, samplingRate);
                         }
                     },
-                    // 全速（約 20Hz／50ms）：愛情蝙蝠俠係鼓機，平均 200ms 一下 kick，
-                    // 半速（10Hz）會 alias 到半拍兼相位亂跳，睇落就係跟唔準。
+                    // 全速（約 20Hz／50ms）：愛情蝙蝠俠是鼓機，平均 200ms 一下 kick，
+                    // 半速（10Hz）會 alias 到半拍兼相位亂跳，看落就是跟不準。
                     android.media.audiofx.Visualizer.getMaxCaptureRate(),
-                    false /* waveform */, true /* fft */);
+                    false /* 波形 */, true /* FFT 頻譜 */);
             v.setEnabled(true);
             musicVisualizer = v;
         } catch (Throwable t) {
@@ -811,21 +811,21 @@ public final class AudioCenter {
 
     // -- Music Equalizer --------------------------------------
     // android.media.audiofx.Equalizer 綁 currentMusicPlayer／currentRadioPlayer
-    // 的 audio session，生命週期同 Visualizer 完全同步（上面 2 處 setup、
+    // 的 audio session，生命週期與 Visualizer 完全同步（上面 2 處 setup、
     // 6 處 release 已勾，本地＋電台共用同一套）。
     // 預設關（flat 無驚喜）；開關＋preset＋自定 levels 經 prefs 持久化，
-    // 下首歌／切本地↔電台自動重套。部機 band 數唔假設係 5（preset 表經
+    // 下首歌／切本地↔電台自動重套。部機 band 數不假設是 5（preset 表經
     // MusicEq resample；單測見 MusicEqTest）。
     private static final String PREF_EQ_ENABLED = "music_eq_enabled";
     private static final String PREF_EQ_PRESET = "music_eq_preset";
     private static final String PREF_EQ_LEVELS = "music_eq_levels"; // 自定 mB csv
     private volatile android.media.audiofx.Equalizer musicEqualizer;
-    /** latch：setup 證實過部機無 EQ 就以後都報 unsupported，唔使每首歌試一次。 */
+    /** latch：setup 證實過部機無 EQ 就以後都報 unsupported，不必每首歌試一次。 */
     private volatile boolean eqUnsupported = false;
 
     private boolean isEqEnabled() {
         try {
-            // 預設開（用戶定案：無開關掣，一開就係標準 preset；要閂經 API）。
+            // 預設開（用戶定案：無開關，一開就是標準 preset；要關經 API）。
             return prefs().getBoolean(PREF_EQ_ENABLED, true);
         } catch (Throwable ignore) {
             return true;
@@ -851,7 +851,7 @@ public final class AudioCenter {
             eq.setEnabled(isEqEnabled());
             musicEqualizer = eq;
         } catch (Throwable t) {
-            // 同 Visualizer 一樣：effect 唔保證每台機都有，無就無 EQ，唔好拖累播歌。
+            // 與 Visualizer 一樣：effect 不保證每台機都有，無就無 EQ，不要拖累播歌。
             Log.w(TAG, "Equalizer unavailable on this device", t);
             musicEqualizer = null;
             eqUnsupported = true;
@@ -886,7 +886,7 @@ public final class AudioCenter {
                 String csv = prefs().getString(PREF_EQ_LEVELS, "");
                 return MusicEq.parseLevelsMb(csv, nBands, nBands);
             } catch (Throwable ignore) {
-                // 自定值壞／數目唔啱（換過機／band 數變）即跌落 normal，唔好唔出聲。
+                // 自定值壞／數目不對（換過機／band 數變）即跌落 normal，不要不出聲。
             }
         }
         int[] db = MusicEq.presetDb(preset);
@@ -930,7 +930,7 @@ public final class AudioCenter {
         }
     }
 
-    /** 未播緊歌都問到 caps：session 0＝global mix，問完即放，唔 enable 唔影響聲。 */
+    /** 未正在播歌都問到 caps：session 0＝global mix，問完即放，不 enable 不影響聲。 */
     private EqCaps probeEqCaps() {
         android.media.audiofx.Equalizer eq = null;
         try {
@@ -1010,7 +1010,7 @@ public final class AudioCenter {
         String levelsParam = query != null ? query.get("levels") : null;
         if (levelsParam != null && !levelsParam.isEmpty()) {
             int[] lv = MusicEq.parseLevelsMb(levelsParam.trim(), 1, 16);
-            // live band 數已知即驗數目（播緊先驗到；未播就照存，下首套嗰陣先 clamp／跌落）。
+            // live band 數已知即驗數目（正在播時才驗到；未播就照存，下首套的時候先 clamp／跌落）。
             EqCaps caps = liveEqCaps();
             if (caps != null && lv.length != caps.bands) {
                 throw new IllegalArgumentException("parameter 'levels' must have " + caps.bands
@@ -1022,7 +1022,7 @@ public final class AudioCenter {
         prefs().edit().putBoolean(PREF_EQ_ENABLED, enabled).apply();
         prefs().edit().putString(PREF_EQ_PRESET, preset).apply();
         if (levelsCsv != null) prefs().edit().putString(PREF_EQ_LEVELS, levelsCsv).apply();
-        // 播緊即時套（未播就下首 setup 自動套，唔使等）。
+        // 正在播即時套（未播就下首 setup 自動套，不必等）。
         boolean applied = false;
         android.media.audiofx.Equalizer eq = musicEqualizer;
         if (eq != null) {
@@ -1043,14 +1043,13 @@ public final class AudioCenter {
         return HttpServer.ApiResponse.ok(eqJson(caps, levels, applied));
     }
 
-    /** Lists every playable audio file directly inside LOCAL_MUSIC_DIR (non-recursive -
-     *  keeps this predictable for a small hand-managed folder rather than silently
-     *  picking up files buried in sub-folders). Filters by extension only (see
-     *  LOCAL_MUSIC_EXTENSIONS) since there's no MediaStore index guaranteed for a
-     *  manually-copied folder on API 22. Returns an empty list (never null) if the
-     *  folder doesn't exist or isn't readable - callers must treat that as a normal
-     *  "no music" case, not a bug. Sorted by filename for a stable, predictable order
-     *  across calls (directory listing order is otherwise filesystem-dependent). */
+    /** 列出 LOCAL_MUSIC_DIR 直接底下所有可播放的音訊檔（不遞迴——讓這個由人手
+     * 動管理的小資料夾保持可預測，而不是悄悄納入埋在子資料夾中的檔案）。僅依
+     * 副檔名過濾（見 LOCAL_MUSIC_EXTENSIONS），因為對手動複製的資料夾，API
+     * 22 上無法保證有 MediaStore 索引。若資料夾不存在或不可讀，回傳空清單
+     * （絕不回傳 null）——呼叫端必須將其視為正常的「沒有音樂」情況，而非錯誤。
+     * 依檔名排序，使各次呼叫的順序穩定、可預測（否則目錄列出順序取決於檔案系
+     * 統）。 */
     public java.util.List<java.io.File> listLocalMusicFiles() {
         java.util.List<java.io.File> result = new java.util.ArrayList<>();
         java.io.File[] files = LOCAL_MUSIC_DIR.listFiles();
@@ -1067,12 +1066,11 @@ public final class AudioCenter {
         return result;
     }
 
-    /** Resolves a human-supplied song name/query to an actual file in LOCAL_MUSIC_DIR -
-     *  mirrors resolveActionId()'s three-tier match (exact filename incl. extension,
-     *  then exact match against the filename without extension, then substring either
-     *  direction) so the XiaoZhi LLM can just say a song's (approximate) name instead
-     *  of needing to know the exact on-disk filename/extension. Returns null if nothing
-     *  matches closely enough, same "don't guess" philosophy as resolveActionId(). */
+    /** 將人類提供的歌名／查詢解析為 LOCAL_MUSIC_DIR 中的實際檔案——沿用
+     * resolveActionId() 的三層比對（含副檔名的完整檔名、再來是不含副檔名的檔
+     * 名完全比對、最後是任一方向的子字串），讓小智 LLM 只需說出歌曲的（大約）
+     * 名稱，而不必知道確切的磁碟檔名／副檔名。若沒有足夠接近的符合項則回傳
+     * null，與 resolveActionId() 相同，秉持「不要亂猜」的原則。 */
     public java.io.File resolveLocalMusicFile(String query) {
         java.util.List<java.io.File> files = listLocalMusicFiles();
         String q = query == null ? "" : query.trim();
@@ -1113,7 +1111,7 @@ public final class AudioCenter {
     private Runnable musicFillerActionLoop;
 
     /** 播歌隨機動作開關 - 讀取 SharedPreferences, 預設 true。每個 loop tick 都即時讀取，
-     *  用戶隨時喺 UI 切換，唔使重播。映射事件共用讀態（public 純讀，寫經
+     *  用戶隨時在 UI 切換，不必重播。映射事件共用讀態（public 純讀，寫經
      *  fillerActionSet／toggleFillerAction）。 */
     public boolean isMusicFillerActionEnabled() {
         return prefs().getBoolean(PREF_MUSIC_FILLER_ACTION_ENABLED, true);
@@ -1121,7 +1119,7 @@ public final class AudioCenter {
 
     /** 啟動「播歌期間不斷動隨機動作」的循環 - 每 MUSIC_FILLER_ACTION_INTERVAL_MS 觸發一次，
      *  再重新 schedule 自己，直到 boundPlayer 不再是 currentMusicPlayer（播完／被停／被取代）
-     *  或用戶暫停。用 mainHandler.postDelayed 排程，唔會阻塞主線程；真正動作播放喺獨立 thread。 */
+     *  或用戶暫停。用 mainHandler.postDelayed 排程，不會阻塞主線程；真正動作播放在獨立 thread。 */
     private void startMusicFillerActionLoop(final android.media.MediaPlayer boundPlayer) {
         Runnable loop = new Runnable() {
             @Override
@@ -1156,8 +1154,8 @@ public final class AudioCenter {
      *  stopLocalMusicPlaybackLocked()/localMusicPause() 呼叫, 也供 onCompletion/onError
      *  這兩個 listener 呼叫 (整首歌自然播完/播壞都應該立即停止動作, 不用等到下一次
      *  loop tick 才發現 currentMusicPlayer 已經不對才罷手)。
-     *  淨停本地循環，共用循環由呼叫方按電台狀態決定（stop 時經 stopSharedFillerLoopIfIdle，
-     *  pause 時電台播緊要留返共用循環畀電台）。 */
+     *  只停本地循環，共用循環由呼叫方按電台狀態決定（stop 時經 stopSharedFillerLoopIfIdle，
+     *  pause 時電台播重要留回共用循環給電台）。 */
     private void stopMusicFillerActionLoop() {
         if (musicFillerActionLoop != null) {
             mainHandler.removeCallbacks(musicFillerActionLoop);
@@ -1166,7 +1164,7 @@ public final class AudioCenter {
     }
 
     // 共用隨機動作循環 — 本地與電台共用同一開關與同一節奏，兩者任一在播即觸發。
-    // 本地暫停（localMusicPaused）不算「在播」：淨係本地播緊（無暫停）或電台播緊先觸發，
+    // 本地暫停（localMusicPaused）不算「在播」：只是本地正在播（無暫停）或電台正在播時才觸發，
     // 否則自然結束（resume 會重啟，見 localMusicResume）。
     private Runnable sharedFillerLoop;
     private synchronized void startSharedFillerLoop() {
@@ -1181,7 +1179,7 @@ public final class AudioCenter {
                     if ((currentMusicPlayer != null && !localMusicPaused) || radioActive) hasActivePlayer = true;
                 }
                 if (hasActivePlayer && isMusicFillerActionEnabled()) {
-                    // 淨本地在播先用可取消版（pause 同 tick 撞車都唔會播）；
+                    // 只本地在播先用可取消版（pause 與 tick 撞車都不會播）；
                     // 電台有份在播就沿用原本行為（電台無暫停概念）。
                     if (!radioActive) triggerMusicFillerAction();
                     else triggerRandomFillerAction();
@@ -1213,7 +1211,7 @@ public final class AudioCenter {
 
     /** onDestroy 共用：停播（上面 MainActivity 會調）、拆 watch loop、
      *  停 disco 線程、放共用頻譜。之前 executor／watch loop／Visualizer
-     *  無人收，process 唔死嗰陣一直漏（特別係 disco executor 條 thread）。 */
+     *  無人收，process 不死的時候一直漏（特別是 disco executor 條 thread）。 */
     public synchronized void shutdown() {
         stopLocalMusicPlaybackLocked();
         stopRadioPlaybackLocked();
@@ -1240,16 +1238,16 @@ public final class AudioCenter {
         currentRadioStationName = null;
     }
 
-    /** Plays a local music file - same STREAM_MUSIC/prepareAsync()/auto-release shape as
-     *  playRingtoneUri(), kept separate so a change to one playback path can't affect the other.
-     *  Stops whatever local music track was previously playing first.
+    /** 播放本地音樂檔——與 playRingtoneUri() 的 STREAM_MUSIC／prepareAsync()／
+     * 自動釋放結構相同，另外獨立出來，使其中一條播放路徑的變動不會影響另一條。
+     * 會先停止先前正在播放的本地音樂曲目。
      *
-     *  隨機動作循環喺 onPrepared（真正 start() 之後）先啟動，而唔係 prepareAsync() 一發出就做：
-     *  播唔到嘅檔案（損壞）唔應該先郁咗動作，「動作」要同「真係有歌聲」同步。 */
+     *  隨機動作循環在 onPrepared（真正 start() 之後）先啟動，而不是 prepareAsync() 一發出就做：
+     *  播不到的檔案（損壞）不應該先動了動作，「動作」要與「真是有歌聲」同步。 */
     public synchronized void playLocalMusicFile(java.io.File file) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return; // 低電量鎖
-        localMusicPaused = false; // 新歌：上首 pause 嘅旗即清，循環照起
-        discoPauseHold = false; // 新歌：上首 pause 嘅 hold 即清，幀到即推
+        localMusicPaused = false; // 新歌：上首 pause 的旗即清，循環照起
+        discoPauseHold = false; // 新歌：上首 pause 的 hold 即清，幀到即推
         stopLocalMusicPlaybackLocked();
         // 共用播放器：播本地時停掉電台，避免兩路同時出聲；動作配樂亦停，免疊聲
         stopRadioPlaybackLocked();
@@ -1266,8 +1264,8 @@ public final class AudioCenter {
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
             player.setDataSource(file.getAbsolutePath());
             player.setOnPreparedListener(mp -> {
-                // 主線程回調：要同 stop／release（工作線程持鎖）互斥，否則可能對一部剛被
-                // release 嘅 player 起 Visualizer／Equalizer 而漏咗（*Locked helper 本身要求持鎖）。
+                // 主線程回調：要與 stop／release（工作線程持鎖）互斥，否則可能對一部剛被
+                // release 的 player 起 Visualizer／Equalizer 而漏了（*Locked helper 本身要求持鎖）。
                 synchronized (AudioCenter.this) {
                     if (currentMusicPlayer != mp) return; // 已被停止／取代
                     preparedMusicPlayer = mp;
@@ -1294,10 +1292,10 @@ public final class AudioCenter {
             player.prepareAsync();
         } catch (Exception e) {
             Log.w(TAG, "Failed to play local music file " + file, e);
-            // 起唔到嗰部 player 要即 release——唔係會漏一個 MediaPlayer
-            // 同佢個 audio session（Visualizer 綁錯 session 會靜晒）。
-            // 注意：呢度唔郁 currentMusicPlayer（佢仲係舊嗰部/null），
-            // 只放咗呢部新起唔到嘅。
+            // 起不到那部 player 要即 release——不是會漏一個 MediaPlayer
+            // 與它個 audio session（Visualizer 綁錯 session 會全部靜）。
+            // 注意：這裡不動 currentMusicPlayer（它還是舊那部/null），
+            // 只放了這部新起不到的。
             if (player != null) {
                 try {
                     player.release();
@@ -1308,17 +1306,17 @@ public final class AudioCenter {
     }
 
     /**
-     * 播放 YouTube Music 解析出嚟的 loopback proxy URL（見 YouTubeMusicController）。
-     * 刻意重用 currentMusicPlayer，而唔係另開一個 player：音樂 tab 的
+     * 播放 YouTube Music 解析出來的 loopback proxy URL（見 YouTubeMusicController）。
+     * 刻意重用 currentMusicPlayer，而不是另開一個 player：音樂 tab 的
      * status／seek／pause／resume／spectrum／EQ／隨機動作全部照用同一套。
-     * 返回 true = prepareAsync 已發出；false = URL 空或 MediaPlayer 起唔到。
+     * 返回 true = prepareAsync 已發出；false = URL 空或 MediaPlayer 起不到。
      */
     public synchronized boolean playYouTubeStream(String url, String title, String videoId) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
         return playYouTubeStream(url, title, videoId, 0);
     }
 
-    /** @param durationSeconds resolve 時攞到嘅歌長（秒，0＝未知），用嚟校正 FFmpeg player 偏短嘅 getDuration()。 */
+    /** @param durationSeconds resolve 時取到的歌長（秒，0＝未知），用來校正 FFmpeg player 偏短的 getDuration()。 */
     public synchronized boolean playYouTubeStream(String url, String title, String videoId,
             int durationSeconds) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
@@ -1335,7 +1333,7 @@ public final class AudioCenter {
         try {
             player = new android.media.MediaPlayer();
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
-            if (url.startsWith("http")) NetLog.out("youtube-play", url); // 本機檔案路徑唔係網絡請求
+            if (url.startsWith("http")) NetLog.out("youtube-play", url); // 本機檔案路徑不是網絡請求
             final long prepareStartMs = System.currentTimeMillis();
             player.setDataSource(url);
             player.setOnPreparedListener(mp -> {
@@ -1360,7 +1358,7 @@ public final class AudioCenter {
                 Log.w(TAG, "YouTube stream playback error: what=" + what + " extra=" + extra
                         + " url=" + url);
                 synchronized (AudioCenter.this) {
-                    // 只記「而家播緊嗰部」嘅錯：舊 player 嘅遲來 callback 唔可以賴到新歌頭上。
+                    // 只記「現在正在播那部」的錯：舊 player 的遲來 callback 不可以賴到新歌頭上。
                     if (currentMusicPlayer == mp) {
                         lastMusicError = "MediaPlayer error (what=" + what + ", extra=" + extra + ")";
                         lastMusicErrorVideoId = videoId;
@@ -1401,7 +1399,7 @@ public final class AudioCenter {
     }
 
     private void stopLocalMusicPlaybackLocked() {
-        localMusicPaused = false; // stop 即乾淨狀態，下首歌由頭嚟過
+        localMusicPaused = false; // stop 即乾淨狀態，下首歌由頭來過
         stopMusicFillerActionLoop();
         stopSharedFillerLoopIfIdle();
         discoPushOffIfEnabled();
@@ -1424,12 +1422,12 @@ public final class AudioCenter {
     /** 本地音樂 OnCompletion/OnError 共用：停 filler loop、（電台沒有播先）放共用
      *  頻譜、release 那部 player、是 current 先清掉（之前兩個 listener 內逐字一樣）。 */
     private void releaseDoneMusicPlayerLocked(android.media.MediaPlayer mp) {
-        localMusicPaused = false; // 自然播完／出錯：唔係暫停，唔留旗
+        localMusicPaused = false; // 自然播完／出錯：不是暫停，不留旗
         stopMusicFillerActionLoop();
         stopSharedFillerLoopIfIdle();
         discoPushOffIfEnabled();
-        // 播完／出錯：如果係「而家播緊嗰部」先熄指示燈。舊 player 嘅 callback
-        // 唔可以熄咗新歌嘅燈。
+        // 播完／出錯：如果是「現在正在播那部」先關指示燈。舊 player 的 callback
+        // 不可以關了新歌的燈。
         
         // 若電台仍在播，保留共用頻譜給電台
         if (currentRadioPlayer == null) {
@@ -1465,7 +1463,7 @@ public final class AudioCenter {
     /** 目前正在播放的電台名 (Radio Browser 的 "name") - 和 currentRadioStationId 一起
      *  存, 純粹提供給 audio/radio/status 直接顯示用, 不用為了取得名稱再打一次 API。 */
     private volatile String currentRadioStationName;
-    /** 上次播過的電台（停咗都留低，radio_toggle 重播用；每次成功開播即覆蓋）。 */
+    /** 上次播過的電台（停了都留下，radio_toggle 重播用；每次成功開播即覆蓋）。 */
     private volatile org.json.JSONObject lastRadioStation;
 
     /** 播放一個電台的直播串流 - 和 playLocalMusicFile()/playRingtoneUri() 一樣的
@@ -1503,7 +1501,7 @@ public final class AudioCenter {
             NetLog.out("radio-play", resolvedUrl);
             player.setDataSource(url);
             player.setOnPreparedListener(mp -> {
-                synchronized (AudioCenter.this) { // 理由同 playLocalMusicFile 嘅 onPrepared
+                synchronized (AudioCenter.this) { // 理由與 playLocalMusicFile 的 onPrepared
                     if (currentRadioPlayer != mp) return; // 已被停止／取代
                     mp.start();
                     // 共用頻譜/隨機動作 — 與本地音樂同一套
@@ -1513,8 +1511,8 @@ public final class AudioCenter {
                 }
             });
             player.setOnCompletionListener(mp -> {
-                // 串流多數無限，但有限長度/轉址 EOS 會走到呢度——
-                // 之前無 completion，清唔到 player＋頻譜＋disco 燈（咀無限呼吸留低）。
+                // 串流多數無限，但有限長度/轉址 EOS 會走到這裡——
+                // 之前無 completion，清不到 player＋頻譜＋disco 燈（嘴無限呼吸留下）。
                 synchronized (AudioCenter.this) {
                     releaseDoneRadioPlayerLocked(mp);
                 }
@@ -1534,8 +1532,8 @@ public final class AudioCenter {
             player.prepareAsync();
         } catch (Exception e) {
             Log.w(TAG, "Failed to play radio stream " + url, e);
-            // 起唔到／setDataSource 炒：currentRadioPlayer 可能已經指向呢部
-            // 爛 player（上面賦值咗），唔清嘅話下次轉台／stop 會撞到個死 reference。
+            // 起不到／setDataSource 炒：currentRadioPlayer 可能已經指向這部
+            // 爛 player（上面賦值了），不清的話下次轉台／stop 會撞到個死 reference。
             if (player != null) {
                 try {
                     player.release();
@@ -1549,7 +1547,7 @@ public final class AudioCenter {
     }
 
     /** 電台 OnCompletion/OnError 共用：release 那部 player、是 current 先清掉、
-     *  （本地沒在播先）放共用頻譜、熄 disco 燈、停 filler（同 releaseDoneMusicPlayerLocked 對稱）。 */
+     *  （本地沒在播先）放共用頻譜、關 disco 燈、停 filler（與 releaseDoneMusicPlayerLocked 對稱）。 */
     private void releaseDoneRadioPlayerLocked(android.media.MediaPlayer mp) {
         mp.release();
         if (currentRadioPlayer == mp) {
@@ -1731,10 +1729,10 @@ public final class AudioCenter {
         }, "XiaozhiAutoRandomAction").start();
     }
 
-    /** 本地音樂專用觸發：同 triggerRandomFillerAction 一樣開獨立 thread 播隨機動作，
-     *  但播之前（resolve 後、play 前各驗一次 localMusicPaused）——閂埋「filler tick
-     *  同用戶按 pause 撞車，中間先排到嘅動作喺企直之後又播返出嚟」嗰條罅。
-     *  電台/TTS 共用嗰條 triggerRandomFillerAction 唔用呢個（電台無暫停概念）。 */
+    /** 本地音樂專用觸發：與 triggerRandomFillerAction 一樣開獨立 thread 播隨機動作，
+     *  但播之前（resolve 後、play 前各驗一次 localMusicPaused）——關埋「filler tick
+     *  與用戶按 pause 撞車，中間先排到的動作在站直之後又播回出來」那條罅。
+     *  電台/TTS 共用那條 triggerRandomFillerAction 不用這個（電台無暫停概念）。 */
     private void triggerMusicFillerAction() {
         new Thread(new Runnable() {
             @Override
@@ -1782,8 +1780,8 @@ public final class AudioCenter {
             // 避免撞名覆蓋另一首已經存在的歌 - 自動加 " (2)"/" (3)" 這類尾綴,
             // 和瀏覽器下載檔案撞名那種做法一致, 用戶預期不會「悄悄蓋掉舊檔」。
             dest = uniqueFileFor(dest);
-            // 先寫 .part（唔喺 LOCAL_MUSIC_EXTENSIONS，唔會出現喺歌單），成功先 rename：
-            // 寫到一半失敗（磁碟滿／斷線）唔會留低一首殘缺嘅「歌」。
+            // 先寫 .part（不在 LOCAL_MUSIC_EXTENSIONS，不會出現在歌單），成功先 rename：
+            // 寫到一半失敗（磁碟滿／斷線）不會留下一首殘缺的「歌」。
             java.io.File tmp = new java.io.File(LOCAL_MUSIC_DIR, dest.getName() + ".part");
             try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp)) {
                 fos.write(body);
@@ -1866,6 +1864,106 @@ public final class AudioCenter {
         return HttpServer.ApiResponse.okTrue();
     }
 
+    /** 下載檔名尾巴嘅 [videoId] 標記（YouTubeMusicController 靠佢認「已下載」）；改名要保留。 */
+    private static final java.util.regex.Pattern VIDEO_ID_MARKER =
+            java.util.regex.Pattern.compile("\\[([A-Za-z0-9_-]{11})\\]\\.[A-Za-z0-9]+$");
+
+    /** 呢個本地檔而家係咪正由 MediaPlayer 開住（改名／刪除前都要擋：開住嘅檔唔好郁）。 */
+    private synchronized boolean isLocalTrackPlaying(String fileName) {
+        return currentMusicPlayer != null && "local".equals(currentMusicSource)
+                && fileName.equals(currentMusicTrackName);
+    }
+
+    /** 本地音樂改名（音樂 tab 嘅 ✏️ 掣）：name＝現有檔名（含副檔名，要完全相同，唔做模糊比對——
+     *  改錯檔比播錯歌嚴重得多），new_name＝新檔名。規則：
+     *  1) 新檔名只取最後一截（沿用 sanitizeUploadFilename，剝走路徑分隔符），唔准空、唔准以「.」開頭、
+     *     唔准有控制字元、最長 200 字元；
+     *  2) 副檔名：新檔名冇副檔名（或尾段唔係支援嘅音訊副檔名，例如「Song v2.0」）就自動補返原本副檔名；
+     *     帶咗支援嘅副檔名就必須同原本一樣（改副檔名唔會轉檔，只會令檔案騙人）；
+     *  3) 原檔名尾有 [videoId] 標記而新檔名冇同一個標記，自動喺副檔名前補返，否則「已下載」清單會認唔到呢首；
+     *  4) 唔會覆蓋：新檔名已存在即報錯（同上載嗰種自動加 (2) 唔同——改名係用戶明確指定名）；
+     *  5) 正在播放嗰首唔准改（MediaPlayer 仲開住個檔），要先停。 */
+    public HttpServer.ApiResponse localMusicRename(Map<String, String> query) {
+        String oldName = ApiValidator.require(query, "name");
+        String rawNew = ApiValidator.require(query, "new_name");
+        java.io.File src = null;
+        for (java.io.File f : listLocalMusicFiles()) {
+            if (f.getName().equals(oldName)) { src = f; break; }
+        }
+        if (src == null) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"file not found\"}");
+        }
+        String safe = sanitizeUploadFilename(rawNew);
+        if (safe.isEmpty() || safe.startsWith(".") || safe.length() > 200) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"invalid file name\"}");
+        }
+        for (int i = 0; i < safe.length(); i++) {
+            if (safe.charAt(i) < 0x20) {
+                return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"invalid file name\"}");
+            }
+        }
+        int oldDot = oldName.lastIndexOf('.');
+        String oldExt = oldDot >= 0 ? oldName.substring(oldDot + 1).toLowerCase(java.util.Locale.US) : "";
+        int dot = safe.lastIndexOf('.');
+        String newExt = dot >= 0 && dot < safe.length() - 1
+                ? safe.substring(dot + 1).toLowerCase(java.util.Locale.US) : "";
+        if (LOCAL_MUSIC_EXTENSIONS.contains(newExt)) {
+            if (!newExt.equals(oldExt)) {
+                return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"cannot change file extension\"}");
+            }
+        } else {
+            safe = safe + oldName.substring(oldDot); // 只打咗歌名：補返原本副檔名（含「.」）
+        }
+        java.util.regex.Matcher oldMarker = VIDEO_ID_MARKER.matcher(oldName);
+        if (oldMarker.find()) {
+            String tag = "[" + oldMarker.group(1) + "]";
+            java.util.regex.Matcher newMarker = VIDEO_ID_MARKER.matcher(safe);
+            if (!(newMarker.find() && newMarker.group(1).equals(oldMarker.group(1)))) {
+                String base = stripExtension(safe).trim();
+                safe = base + " " + tag + safe.substring(safe.lastIndexOf('.'));
+            }
+        }
+        if (safe.equals(oldName)) {
+            return HttpServer.ApiResponse.ok("{\"ok\":true,\"name\":\""
+                    + MainActivity.jsonSafe(safe) + "\",\"unchanged\":true}");
+        }
+        if (isLocalTrackPlaying(oldName)) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"file is playing, stop it first\"}");
+        }
+        java.io.File dest = new java.io.File(LOCAL_MUSIC_DIR, safe);
+        // 只差大細寫（改 "a.mp3" → "A.mp3"）喺大小寫不分嘅檔案系統上 dest.exists() 會指返自己，唔當撞名。
+        if (!safe.equalsIgnoreCase(oldName) && dest.exists()) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"a file with that name already exists\"}");
+        }
+        if (!src.renameTo(dest)) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"rename failed\"}");
+        }
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"name\":\"" + MainActivity.jsonSafe(safe)
+                + "\",\"oldName\":\"" + MainActivity.jsonSafe(oldName) + "\"}");
+    }
+
+    /** 本地音樂刪除（音樂 tab 嘅 🗑️ 掣，前端會先確認）：name＝現有檔名（含副檔名，要完全相同，
+     *  唔做模糊比對——刪錯檔冇得返轉頭）。只會刪 listLocalMusicFiles() 見到嘅檔（LOCAL_MUSIC_DIR
+     *  直接底下、副檔名喺 LOCAL_MUSIC_EXTENSIONS），所以唔會郁到其他檔案或子資料夾；正在播放嗰首唔准刪，
+     *  要先停。 */
+    public HttpServer.ApiResponse localMusicDelete(Map<String, String> query) {
+        String name = ApiValidator.require(query, "name");
+        java.io.File target = null;
+        for (java.io.File f : listLocalMusicFiles()) {
+            if (f.getName().equals(name)) { target = f; break; }
+        }
+        if (target == null) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"file not found\"}");
+        }
+        if (isLocalTrackPlaying(name)) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"file is playing, stop it first\"}");
+        }
+        if (!target.delete()) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"delete failed\"}");
+        }
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"deleted\":\"" + MainActivity.jsonSafe(name) + "\"}");
+    }
+
     // 供瀏覽器音樂 tab 用的播放狀態/進度/音量 endpoint - 純讀/寫
     // currentMusicPlayer 已有狀態，不改播放邏輯。
     public HttpServer.ApiResponse localMusicStatus() {
@@ -1885,16 +1983,16 @@ public final class AudioCenter {
             boolean playing = false;
             int pos = 0;
             int dur = 0;
-            // prepareAsync() 未完成嗰段窗口絕對唔可以調呢幾個 getter：native 層唔會擲
-            // exception，而係 post MEDIA_ERROR(-38,0) 去 onError，個 player 即刻被 release。
-            // 所以未 prepared 就直接用預設值 0/false，唔好碰 MediaPlayer。
+            // prepareAsync() 未完成那段窗口絕對不可以調這幾個 getter：native 層不會擲
+            // exception，而是 post MEDIA_ERROR(-38,0) 去 onError，個 player 立即被 release。
+            // 所以未 prepared 就直接用預設值 0/false，不要碰 MediaPlayer。
             if (isMusicPlayerReadyLocked(mp)) {
                 try {
                     playing = mp.isPlaying();
                     pos = mp.getCurrentPosition();
                     dur = mp.getDuration();
                 } catch (Exception e) {
-                    // 已 release／無效：當冇資料。
+                    // 已 release／無效：當沒有資料。
                 }
             }
             String name = currentMusicTrackName;
@@ -1949,10 +2047,10 @@ public final class AudioCenter {
         return HttpServer.ApiResponse.okTrue();
     }
 
-    // -- Media volume: STREAM_MUSIC, same stream the +/- gesture buttons and
-    // the walkie-talkie/TTS playback all use (see MainActivity
-    // registerGestureController()/startVolumeRepeat()) - so this slider and
-    // the physical +/- pads stay in sync with each other.
+    // -- 媒體音量：STREAM_MUSIC，與 +/- 手勢按鈕及對講機／TTS 播放所使用的是
+    // 同一個串流（見 MainActivity
+    // registerGestureController()/startVolumeRepeat()）——因此這個滑桿與實體
+    // +/- 觸控板彼此保持同步。
     public HttpServer.ApiResponse systemVolumeGet() {
         AudioManager audioManager =
                 (AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
@@ -1977,7 +2075,7 @@ public final class AudioCenter {
         return HttpServer.ApiResponse.ok("{\"ok\":true,\"volume\":" + vol + ",\"max\":" + max + "}");
     }
 
-    /** 語音 FUNCTION 共用：行一格系統音量（同頭頂 +/- pad 的 stepVolume 同語義，
+    /** 語音 FUNCTION 共用：行一格系統音量（與頭頂 +/- pad 的 stepVolume 與語義，
      *  STREAM_MUSIC + SHOW_UI + PLAY_SOUND）。任意線程可調，SemanticCenter 經此行
      *  volumeup/volumedown 真動作，不再得把口。 */
     public void adjustSystemVolume(boolean up) {
@@ -2040,7 +2138,7 @@ public final class AudioCenter {
         return f.getName();
     }
 
-    /** 在已排序歌單中搵 currentMusicTrackName 下標，搵唔到回 -1。 */
+    /** 在已排序歌單中找 currentMusicTrackName 下標，找不到回 -1。 */
     private int indexOfCurrentTrackLocked(java.util.List<java.io.File> files) {
         String cur = currentMusicTrackName;
         if (cur == null) return -1;
@@ -2065,8 +2163,8 @@ public final class AudioCenter {
     }
 
     // 真・暫停/恢復 - MediaPlayer.pause() 之後播放位置一直記住, 之後 start()
-    // 就從那裡繼續, 不用從頭播放。暫停語義同「⏹ 全部停止」嘅動作部分睇齊：
-    // 停 filler 循環＋截停兼播回位動作企返直；resume 先重啟循環再郁。
+    // 就從那裡繼續, 不用從頭播放。暫停語義與「⏹ 全部停止」的動作部分看齊：
+    // 停 filler 循環＋截停兼播回位動作站回直；resume 先重啟循環再動。
     public HttpServer.ApiResponse localMusicPause() {
         synchronized (this) {
             if (currentMusicPlayer == null) {
@@ -2077,7 +2175,7 @@ public final class AudioCenter {
             }
             try {
                 currentMusicPlayer.pause();
-                // pause 即熄燈（唔等過期，個嘴唔會自己熄），兼 hold 住尾音幀唔好再推。
+                // pause 即關燈（不等過期，個嘴不會自己關），兼 hold 住尾音幀不要再推。
                 discoPauseHold = true;
                 discoPushOffIfEnabled();
             } catch (Exception e) {
@@ -2100,7 +2198,7 @@ public final class AudioCenter {
             }
             try {
                 currentMusicPlayer.start();
-                discoPauseHold = false; // resume：有聲第一幀即推返
+                discoPauseHold = false; // resume：有聲第一幀即推回
             } catch (Exception e) {
                 return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\""
                         + MainActivity.jsonSafe(String.valueOf(e.getMessage())) + "\"}");
@@ -2111,8 +2209,8 @@ public final class AudioCenter {
     }
 
     /** pause 共用段（要持有 this 鎖）：先立 localMusicPaused 旗，停本地循環，
-     *  電台無播先停埋共用循環（電台播緊要留返畀電台）。in-flight 嘅 tick/worker
-     *  見旗即收，唔會再觸發新動作。 */
+     *  電台無播先停埋共用循環（電台播重要留回給電台）。in-flight 的 tick/worker
+     *  見旗即收，不會再觸發新動作。 */
     private void pauseMusicFillerLocked() {
         localMusicPaused = true;
         stopMusicFillerActionLoop();
@@ -2121,8 +2219,8 @@ public final class AudioCenter {
         }
     }
 
-    /** resume 共用段（要持有 this 鎖）：淨係之前 pause 過先重啟循環（唔係會疊多條
-     *  loop 一齊 tick），即刻郁一下，再排定時循環。 */
+    /** resume 共用段（要持有 this 鎖）：只是之前 pause 過先重啟循環（不是會疊多條
+     *  loop 一起 tick），立即動一下，再排定時循環。 */
     private void resumeMusicFillerLocked() {
         if (!localMusicPaused) return;
         localMusicPaused = false;
@@ -2133,8 +2231,8 @@ public final class AudioCenter {
         }
     }
 
-    /** pause 後截停兼播回位動作企返直 — 同「⏹ 全部停止」嘅 action/stop 同語義
-     *  （見 ActionDirect.stopActionWithRecovery），fire-and-forget，失敗唔影響 pause 回 ok。 */
+    /** pause 後截停兼播回位動作站回直 — 與「⏹ 全部停止」的 action/stop 與語義
+     *  （見 ActionDirect.stopActionWithRecovery），fire-and-forget，失敗不影響 pause 回 ok。 */
     private void stopPausedMusicAction() {
         try {
             actionDirect.stopActionWithRecovery();
@@ -2143,7 +2241,7 @@ public final class AudioCenter {
         }
     }
 
-    /** GamepadCenter／手柄映射共用：有載入即暫停（同 localMusicPause 同語義，
+    /** GamepadCenter／手柄映射共用：有載入即暫停（與 localMusicPause 與語義，
      *  無 track 即 false）。任意線程可調。 */
     public synchronized boolean pauseLocalMusicNow() {
         if (!isMusicPlayerReadyLocked(currentMusicPlayer)) return false;
@@ -2160,7 +2258,7 @@ public final class AudioCenter {
         return true;
     }
 
-    /** GamepadCenter／手柄映射共用：播緊唔緊（MediaPlayer.isPlaying），
+    /** GamepadCenter／手柄映射共用：正在播正在不（MediaPlayer.isPlaying），
      *  任意線程可調（music_toggle 用）。 */
     public synchronized boolean isLocalMusicPlayingNow() {
         try {
@@ -2170,7 +2268,7 @@ public final class AudioCenter {
         }
     }
 
-    /** GamepadCenter／手柄映射共用：有載入即繼續（同 localMusicResume 同語義，
+    /** GamepadCenter／手柄映射共用：有載入即繼續（與 localMusicResume 與語義，
      *  無 track 即 false）。任意線程可調。 */
     public synchronized boolean resumeLocalMusicNow() {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
@@ -2198,14 +2296,14 @@ public final class AudioCenter {
         return HttpServer.ApiResponse.ok("{\"ok\":true,\"enabled\":" + enabled + "}");
     }
 
-    /** 映射共用：播歌隨機動作單鍵 toggle。恒 true（prefs 寫入即算做咗）。 */
+    /** 映射共用：播歌隨機動作單鍵 toggle。恆 true（prefs 寫入即算做了）。 */
     public synchronized boolean toggleFillerAction() {
         boolean next = !isMusicFillerActionEnabled();
         prefs().edit().putBoolean(PREF_MUSIC_FILLER_ACTION_ENABLED, next).apply();
         return true;
     }
 
-    /** 映射共用：EQ preset 單鍵 toggle（已係該 preset 即返 normal，否則切過去＋開）。 */
+    /** 映射共用：EQ preset 單鍵 toggle（已是該 preset 即回 normal，否則切過去＋開）。 */
     public synchronized boolean toggleEqPreset(String preset) {
         if (preset == null || !MusicEq.isPreset(preset)) return false;
         String cur = eqPreset();
@@ -2221,8 +2319,8 @@ public final class AudioCenter {
         }
     }
 
-    /** 映射共用：播收藏電台（先按 stationuuid，唔啱再按 name 大小寫無關搵；
-     *  搵唔到回 false）。播到即順手記低做上次電台（radio_toggle 重播用）。 */
+    /** 映射共用：播收藏電台（先按 stationuuid，不對再按 name 大小寫無關找；
+     *  找不到回 false）。播到即順手記下做上次電台（radio_toggle 重播用）。 */
     public synchronized boolean playFavoriteNow(String key) {
         if (key == null || key.trim().isEmpty()) return false;
         key = key.trim();
@@ -2248,7 +2346,7 @@ public final class AudioCenter {
     // 語言名比對 (先比對 lastRadioSearchResults, 比對不到就直接當新搜尋詞打
     // API)。多加一個 "status" 供前端面板顯示「目前正在播哪個台」用 (電台沒有
     // 檔名那麼直觀, 用戶自己按「轉台」之後有需要知道結果)。這兩個 endpoint
-    // 內部會打網路, 和 MCP tool 那邊不同 (那邊有外層 try/catch(Exception)
+    // 內部會打網路, 和 MCP tool 那邊不與 (那邊有外層 try/catch(Exception)
     // 包住整個 switch), handleApi() 沒有, 所以這裡自己要包一層 try/catch
     // 把 IOException/JSONException 轉成正常的 {"ok":false,...} 回應,
     // 不可以讓 exception 直接飛出 handleApi()。
@@ -2321,7 +2419,7 @@ public final class AudioCenter {
         return HttpServer.ApiResponse.okTrue();
     }
 
-    /** 映射共用：電台單鍵 toggle（播緊即停，停緊即重播上次電台；無上次回 false）。 */
+    /** 映射共用：電台單鍵 toggle（正在播即停，正在停即重播上次電台；無上次回 false）。 */
     public synchronized boolean toggleRadio() {
         try {
             if (currentRadioPlayer != null) {
@@ -2421,7 +2519,7 @@ public final class AudioCenter {
         return !na.isEmpty() && na.equalsIgnoreCase(nb);
     }
 
-    /** 目前播緊的台是否已收藏（供 radioStatus 回 favorite 旗）。 */
+    /** 目前正在播的台是否已收藏（供 radioStatus 回 favorite 旗）。 */
     public synchronized boolean isRadioFavorite(String stationuuid, String name) {
         java.util.List<org.json.JSONObject> favs = loadRadioFavoritesLocked();
         for (org.json.JSONObject f : favs) {
@@ -2505,7 +2603,7 @@ public final class AudioCenter {
         while (it.hasNext()) {
             org.json.JSONObject f = it.next();
             // 任一命中即刪：uuid 精確相等，或 name 大小寫無關相等（frontend- 臨時
-            // uuid 每次不同，對唔上時靠 name 命中，免刪唔到）。
+            // uuid 每次不同，對不上時靠 name 命中，免刪不到）。
             boolean uuidHit = !u.isEmpty() && u.equals(f.optString("stationuuid"));
             boolean nameHit = !n.isEmpty() && n.equalsIgnoreCase(f.optString("name").trim());
             if (uuidHit || nameHit) {

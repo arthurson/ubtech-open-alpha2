@@ -9,7 +9,7 @@
 let radioStations = [];          // 上次 radioSearch() 取回來的清單 {name, country, stationuuid, url, url_resolved}
 let radioCurrentName = null;     // 目前正在播放的電台名 (由 status 或 play 回來)
 let radioCurrentId = null;
-let radioFavorites = [];         // 收藏清單（機身持久化，經 audio/radio/favorites/*），項形狀同 radioStations
+let radioFavorites = [];         // 收藏清單（機身持久化，經 audio/radio/favorites/*），項形狀與 radioStations
 
 function radioInit() {
   radioRefreshStatus();
@@ -17,8 +17,8 @@ function radioInit() {
   // 共用頻譜/音量/EQ/隨機動作已在 shared 卡，無需額外初始化；狀態由 radioRefreshStatus 同步至 sharedNowPlaying
 }
 
-// 搜尋／播放狀態行（#radioSearchStatus）嘅文字由 t() 拼出，轉語言時要按同一條規則重拼：
-// 所以記住「產生文字嘅函數」而唔係寫死嘅字串。fn 為 null 即清空。
+// 搜尋／播放狀態行（#radioSearchStatus）的文字由 t() 拼出，轉語言時要按同一條規則重拼：
+// 所以記住「產生文字的函數」而不是寫死的字串。fn 為 null 即清空。
 let radioStatusFn = null;
 function radioSetStatus(fn) {
   radioStatusFn = fn || null;
@@ -26,7 +26,7 @@ function radioSetStatus(fn) {
   if (el) el.textContent = radioStatusFn ? radioStatusFn() : "";
 }
 
-// 轉語言（由 setUiLanguage 呼叫）：狀態行、播放中字、收藏、搜尋結果全部就地重畫，唔問後端。
+// 轉語言（由 setUiLanguage 呼叫）：狀態行、播放中字、收藏、搜尋結果全部就地重畫，不問後端。
 function radioApplyUiLanguage() {
   const el = document.getElementById("radioSearchStatus");
   if (el && radioStatusFn) el.textContent = radioStatusFn();
@@ -38,7 +38,7 @@ function radioApplyUiLanguage() {
 
 // ── 收藏 ─────────────────────────────────────────────
 // 後端為準（多瀏覽器共用同一份機身收藏）；本機不另做 localStorage 鏡像
-// （連到機械人＝連到後端，離線根本開唔到面板）。
+// （連到機械人＝連到後端，離線根本開不到面板）。
 function radioLoadFavorites() {
   if (!Alpha2Api.audioRadioFavoritesList) return;
   Alpha2Api.audioRadioFavoritesList().then(function (res) {
@@ -88,12 +88,12 @@ function radioAddFavorite(st) {
 
 function radioRemoveFavorite(st) {
   const params = {};
-  // uuid 夠穩就帶埋（frontend- 臨時 uuid 後端會退回 name 比對，帶咗無妨）。
+  // uuid 夠穩就帶埋（frontend- 臨時 uuid 後端會退回 name 比對，帶了無妨）。
   if (st.stationuuid) params.stationuuid = st.stationuuid;
   if (st.name) params.name = st.name;
   Alpha2Api.audioRadioFavoritesRemove(params).then(function (res) {
     if (!res || !res.ok) {
-      // 後端話搵唔到（例如大小寫／臨時 uuid 唔啱）：照 reload 一次對齊。
+      // 後端話找不到（例如大小寫／臨時 uuid 不對）：照 reload 一次對齊。
       radioLoadFavorites();
       return;
     }
@@ -103,7 +103,7 @@ function radioRemoveFavorite(st) {
   }).catch(function () {});
 }
 
-// 收藏直播：有 url_resolved 即經 play_url 免搜尋（機械人無外網搜唔到都播到 http 台）；
+// 收藏直播：有 url_resolved 即經 play_url 免搜尋（機械人無外網搜不到都播到 http 台）；
 // 無位址先退回按名搜播。
 function radioPlayFavorite(fav) {
   if (!fav) return;
@@ -231,7 +231,7 @@ function radioSearchFrontendFallback(q) {
     }
     const base = mirrors[mirrorIdx++];
     const url = base + "/json/stations/search?name=" + encodeURIComponent(q) + "&order=random&reverse=true&hidebroken=true&limit=50";
-    // 對外留痕（同後端 NetLog 同形）：瀏覽器直連哪個 mirror，event log 看到。
+    // 對外留痕（與後端 NetLog 與形）：瀏覽器直連哪個 mirror，event log 看到。
     if (typeof appendLog === "function" && typeof nowTimeStr === "function") {
       appendLog({ type: "net_connect", time: nowTimeStr(), data: { purpose: "radio-search", url: base } });
     }

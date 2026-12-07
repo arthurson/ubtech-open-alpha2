@@ -48,14 +48,14 @@ components:
             description: 事件類型
             enum:
               # 2026-09-14 全面重新對照 EventBus.get().publish(...) 實際 call
-              # site (含常量形式如 XiaozhiClient.EVT_STATE) 補齊：修正咗幾個
-              # 同代碼唔對應嘅名 (bt->bt_connection, wifi->wifi_result,
+              # site (含常量形式如 XiaozhiClient.EVT_STATE) 補齊：修正了幾個
+              # 與代碼不對應的名 (bt->bt_connection, wifi->wifi_result,
               # mcp_tool_call->xiaozhi_mcp, xiaozhi_status->xiaozhi_state)，
-              # 刪咗 sonar_distance (代碼冇呢個 event type, 只係 sonar payload
-              # 入面一個 field key, 見下面 examples 已改用 sonar_obstacle) 同
+              # 刪了 sonar_distance (代碼沒有這個 event type, 只是 sonar payload
+              # 裡面一個 field key, 見下面 examples 已改用 sonar_obstacle) 與
               # xiaozhi_chat (代碼從未 publish 過，已經拆做
               # xiaozhi_llm/tts/stt/alert/custom/system 六個獨立 event，一併補
-              # 齊)，加埋十幾個代碼一直有 publish 但呢度冇列嘅 event。
+              # 齊)，加埋十幾個代碼一直有 publish 但這裡沒有列的 event。
               - accel
               - action_stop
               - actions_pack
@@ -92,6 +92,9 @@ components:
               - robot_interrupted
               - robot_uuid
               - semantic_match
+              - servo_upgrade_done
+              - servo_upgrade_progress
+              - servo_upgrade_result
               - sonar_obstacle
               - tts_end
               - vosk_download
@@ -138,6 +141,16 @@ components:
           payload:
             type: alpha2_pir_state
             data: { triggered: true, raw: -109 }
+        - name: chest_rcv
+          summary: 胸板原始幀（Event Log 面板會按 cmd 顯示中／英名，例：0x8D 過熱警示 / Overheat warning）
+          payload:
+            type: chest_rcv
+            data: { hex: "f8 8f 08 00 00 8d 02 97 ed" }
+        - name: head_rcv
+          summary: 頭板原始幀（只原樣 publish，不解析）
+          payload:
+            type: head_rcv
+            data: { hex: "f8 8f 07 05 00 33 3a ed" }
         - name: volume
           payload:
             type: volume_changed

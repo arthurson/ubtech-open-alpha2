@@ -12,17 +12,17 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * 解壓外來 zip（動作包、Vosk 模型）嘅共用實作：zip-slip 防護（entry 必須解到目標目錄之內，否則跳過）
+ * 解壓外來 zip（動作包、Vosk 模型）的共用實作：zip-slip 防護（entry 必須解到目標目錄之內，否則跳過）
  * ＋ 壓縮炸彈／寫滿磁碟保護。
  *
- * <p>以前兩個 controller 各有一份幾乎一樣嘅解壓代碼，只擋路徑跳出，冇任何大小限制：一個細細個
- * zip 可以解成幾十 GB 寫滿 sdcard。呢度嘅限制全部用「實際寫入嘅 byte 數」計（唔信 zip header 自報
- * 嘅大小，header 可以呃人），並且跳過咗嘅 entry 都照計（解壓本身食 CPU）：</p>
+ * <p>以前兩個 controller 各有一份幾乎一樣的解壓代碼，只擋路徑跳出，沒有任何大小限制：一個細細個
+ * zip 可以解成幾十 GB 寫滿 sdcard。這裡的限制全部用「實際寫入的 byte 數」計（不信 zip header 自報
+ * 的大小，header 可以呃人），並且跳過了的 entry 都照計（解壓本身吃 CPU）：</p>
  * <ul>
  *   <li>entry 數量上限、單一檔案大小上限、解壓後總大小上限；</li>
- *   <li>開始前同寫入途中定期檢查可用空間，低過保留量即停（唔好令 sdcard 被填滿）；</li>
- *   <li>取消時拋 {@code IOException("cancelled")}（controller 靠呢個字串分辨取消同錯誤）；</li>
- *   <li>任何失敗都刪走正寫緊嗰個半截檔案。</li>
+ *   <li>開始前與寫入途中定期檢查可用空間，低過保留量即停（不要令 sdcard 被填滿）；</li>
+ *   <li>取消時拋 {@code IOException("cancelled")}（controller 靠這個字串分辨取消與錯誤）；</li>
+ *   <li>任何失敗都刪走正正在寫那個半截檔案。</li>
  * </ul>
  * 純 java.*，可 JVM 單元測試（SafeUnzipTest）。
  */
@@ -52,7 +52,7 @@ final class SafeUnzip {
     }
 
     private static final long MB = 1024L * 1024L;
-    /** 寫咗咁多 byte 先重新探測一次可用空間（探測係 syscall，唔使每個 chunk 做）。 */
+    /** 寫了這麼多 byte 先重新探測一次可用空間（探測是 syscall，不必每個 chunk 做）。 */
     static final long SPACE_CHECK_INTERVAL = 4 * MB;
 
     /** 動作包：實測 379 entries／71 MB／最大單檔 2.1 MB；上限留 ~7 倍餘裕，防 GB 級炸彈。 */
@@ -99,7 +99,7 @@ final class SafeUnzip {
                 File f = new File(dir, e.getName());
                 String canon = f.getCanonicalPath();
                 if (!canon.equals(dirCanon) && !canon.startsWith(dirCanon + File.separator)) {
-                    // 擋絕對路徑／.. 跳出：唔寫，但解壓出嚟嘅 byte 照計（防止用被跳過嘅 entry 食 CPU）。
+                    // 擋絕對路徑／.. 跳出：不寫，但解壓出來的 byte 照計（防止用被跳過的 entry 吃 CPU）。
                     copy(zis, null, buf, lim, total, sinceSpaceCheck, dir, space, cancel);
                     continue;
                 }
@@ -122,7 +122,7 @@ final class SafeUnzip {
                             } catch (IOException ignore) {
                             }
                         }
-                        if (!ok) f.delete(); // 失敗／超限／取消：唔好留低半截大檔
+                        if (!ok) f.delete(); // 失敗／超限／取消：不要留下半截大檔
                     }
                 }
             }

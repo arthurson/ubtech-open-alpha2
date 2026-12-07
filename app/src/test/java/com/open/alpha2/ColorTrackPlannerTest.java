@@ -3,12 +3,12 @@ package com.open.alpha2;
 /**
  * ColorTrackPlanner 單元測試＋閉環模擬 (零依賴，不用 JUnit)。
  *
- * 同 ColorTrackTest 一樣經 `scripts/test-apivalidator.py` 用純 javac/java 跑
+ * 與 ColorTrackTest 一樣經 `scripts/test-apivalidator.py` 用純 javac/java 跑
  *（ColorTrackPlanner／ColorTrackLogic 只用 java.*）。
  *
- * 閉環模擬係「玩具機器人」：幾何（位置／朝向／頭 yaw）、相機（視角／覆蓋率）、
- * 步態租約／收步、.ubx 播放時長同每步位移都係假設數值，**唔係實測**。
- * 用途係揪邏輯 bug（抖動、盲行、撞標、播步同步態互撞），唔係預測真機表現；
+ * 閉環模擬是「玩具機器人」：幾何（位置／朝向／頭 yaw）、相機（視角／覆蓋率）、
+ * 步態租約／收步、.ubx 播放時長與每步位移都是假設數值，**不是實測**。
+ * 用途是揪邏輯 bug（抖動、盲行、撞標、播步同步態互撞），不是預測真機表現；
  * 真機門檻（turnDb／sideDb／halfFovDeg）要自己量。
  */
 public final class ColorTrackPlannerTest {
@@ -35,7 +35,7 @@ public final class ColorTrackPlannerTest {
         }
     }
 
-    // ── helpers ──
+    // ── 輔助函式 ──
     private static ColorTrackPlanner.Params params() {
         return new ColorTrackPlanner.Params();
     }
@@ -83,7 +83,7 @@ public final class ColorTrackPlannerTest {
     private static void unitTests() {
         ColorTrackPlanner.Params p = params();
 
-        // ① 身體方位：頭已向左 30°（headOffset=-1），色喺畫面中間 → 身體要轉左（原本淨睇 dx 會當 0）。
+        // ① 身體方位：頭已向左 30°（headOffset=-1），色在畫面中間 → 身體要轉左（原本只看 dx 會當 0）。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             ColorTrackPlanner.Input i = idle(0f, -1.0f, 0.06f);
@@ -95,13 +95,13 @@ public final class ColorTrackPlannerTest {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             eqs("turn_right", feed(pl, idle(0.1f, 0.5f, 0.06f), p, T0, 2), "bearing.headRight.turn");
         }
-        // 頭偏左＋畫面偏右互相抵消：身體已對正 → 唔轉，遠就行前。
+        // 頭偏左＋畫面偏右互相抵消：身體已對正 → 不轉，遠就行前。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             eqs("hold_fwd", feed(pl, idle(0.4f, -0.4f, 0.06f), p, T0, 2), "bearing.cancel.forward");
         }
 
-        // ② 確認幀：單幀假 blob 唔出手；中間斷一幀重新計。
+        // ② 確認幀：單幀假 blob 不出手；中間斷一幀重新計。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             eqs("none", pl.step(idle(0f, 0f, 0.05f), p, T0).type, "confirm.single");
@@ -115,7 +115,7 @@ public final class ColorTrackPlannerTest {
             eqs("hold_fwd", pl.step(idle(0f, 0f, 0.05f), p, T0 + 3 * DT).type, "confirm.afterBreak.second");
         }
 
-        // ③ 大／細轉同方向。
+        // ③ 大／細轉與方向。
         for (int sgn = -1; sgn <= 1; sgn += 2) {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             String small = feed(pl, idle(0.5f * sgn, 0f, 0.05f), p, T0, 2);
@@ -124,7 +124,7 @@ public final class ColorTrackPlannerTest {
             String big = feed(pl2, idle(1.0f * sgn, 0f, 0.05f), p, T0, 2);
             eqs(sgn < 0 ? "turn_left_big" : "turn_right_big", big, "tier.turnBig" + sgn);
         }
-        // 大細轉之間跳動（邊界）都算同一家族，照樣 2 幀確認出手。
+        // 大小轉之間跳動（邊界）都算同一家族，照樣 2 幀確認出手。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             pl.step(idle(0.88f, 0f, 0.05f), p, T0);
@@ -132,7 +132,7 @@ public final class ColorTrackPlannerTest {
             eqs("turn_right_big", t, "tier.familyConfirm");
         }
 
-        // ④ 橫移：細帶、大帶、太遠唔橫移、sideDb=0 關閉、邊界 inclusive。
+        // ④ 橫移：細帶、大帶、太遠不橫移、sideDb=0 關閉、邊界 inclusive。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             eqs("side_right", feed(pl, idle(0.20f, 0f, 0.06f), p, T0, 2), "side.small");
@@ -148,10 +148,10 @@ public final class ColorTrackPlannerTest {
             eqs("hold_fwd", feed(pl5, idle(0.15f, 0f, 0.06f), p, T0, 2), "side.edgeSideDb");
             ColorTrackPlanner pl6 = new ColorTrackPlanner();
             eqs("side_right_big", feed(pl6, idle(0.35f, 0f, 0.06f), p, T0, 2), "side.edgeTurnDb");
-            // 夠近（coverage 大過 closeCoverage）細偏差照橫移，唔係企定。
+            // 夠近（coverage 大過 closeCoverage）細偏差照橫移，不是站定。
             ColorTrackPlanner pl7 = new ColorTrackPlanner();
             eqs("side_right", feed(pl7, idle(0.2f, 0f, 0.30f), p, T0, 2), "side.nearStillSide");
-            // 橫移門檻自動校正：bigSideDb<sideDb 當同值。
+            // 橫移門檻自動校正：bigSideDb<sideDb 當與值。
             ColorTrackPlanner.Params bad = params();
             bad.sideDb = 0.3f;
             bad.bigSideDb = 0.1f;
@@ -159,18 +159,18 @@ public final class ColorTrackPlannerTest {
             eqs("side_right_big", feed(pl8, idle(0.32f, 0f, 0.06f), bad, T0, 2), "side.normalizeBig");
         }
 
-        // ⑤ 近距離滯後：>=0.12 企定；0.10（仍喺 0.09-0.12 帶內）維持企定；<0.09 先再前進。
+        // ⑤ 近距離滯後：>=0.12 站定；0.10（仍在 0.09-0.12 帶內）維持站定；<0.09 先再前進。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             eqs("none", feed(pl, idle(0f, 0f, 0.13f), p, T0, 3), "near.close.none");
             eqs("none", feed(pl, idle(0f, 0f, 0.10f), p, T0 + 5 * DT, 3), "near.hyst.stillNear");
             eqs("hold_fwd", feed(pl, idle(0f, 0f, 0.08f), p, T0 + 10 * DT, 2), "near.hyst.resume");
-            // 從來冇近過：0.10 係「未夠近」→ 前進。
+            // 從來沒有近過：0.10 是「未夠近」→ 前進。
             ColorTrackPlanner pl2 = new ColorTrackPlanner();
             eqs("hold_fwd", feed(pl2, idle(0f, 0f, 0.10f), p, T0, 2), "near.neverNear.forward");
         }
 
-        // ⑥ 後退：預設關；開咗（gait／ubx）；門檻自動校正。
+        // ⑥ 後退：預設關；開了（gait／ubx）；門檻自動校正。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             eqs("none", feed(pl, idle(0f, 0f, 0.5f), p, T0, 3), "back.disabledByDefault");
@@ -189,7 +189,7 @@ public final class ColorTrackPlannerTest {
             eqs("none", feed(pl4, idle(0f, 0f, 0.14f), bl, T0, 3), "back.normalizedAboveClose");
         }
 
-        // ⑦ ubx 引擎：前進係 step_fwd。
+        // ⑦ ubx 引擎：前進是 step_fwd。
         {
             ColorTrackPlanner.Params u = params();
             u.gait = false;
@@ -197,7 +197,7 @@ public final class ColorTrackPlannerTest {
             eqs("step_fwd", feed(pl, idle(0f, 0f, 0.05f), u, T0, 2), "ubx.forwardStep");
         }
 
-        // ⑧ 步後安定＋出手保護＋忙碌：播緊／收步中唔決策；完結後 300ms 內唔決策。
+        // ⑧ 步後安定＋出手保護＋忙碌：正在播／收步中不決策；完結後 300ms 內不決策。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             long t = T0;
@@ -205,31 +205,31 @@ public final class ColorTrackPlannerTest {
             eqs("none", pl.step(in(true, 0.5f, 0f, 0.05f, ColorTrackPlanner.WALK_FINISHING, false), p, t + 100).type, "busy.finishing");
             // 剛完結：settle 內（<300ms）連續餵都 none。
             eqs("none", feed(pl, idle(0.5f, 0f, 0.05f), p, t + 200, 2), "settle.within");
-            // 過咗 settle：先累計確認幀。
+            // 過了 settle：先累計確認幀。
             long t2 = t + 100 + 300 + 1;
             eqs("none", pl.step(idle(0.5f, 0f, 0.05f), p, t2).type, "settle.after.first");
             eqs("turn_right", pl.step(idle(0.5f, 0f, 0.05f), p, t2 + DT).type, "settle.after.second");
-            // 出手後 400ms 內保護：紙面狀態仲係閒置都唔再出命令。
+            // 出手後 400ms 內保護：紙面狀態還是閒置都不再出命令。
             eqs("none", feed(pl, idle(0.5f, 0f, 0.05f), p, t2 + DT + 50, 2), "cmdGuard.blocks");
         }
 
-        // ⑨ gait 行緊：續租、夠近即放、掃唔到放、偏出確認放、起步寬限、速度。
+        // ⑨ gait 正在行：續租、夠近即放、掃不到放、偏出確認放、起步寬限、速度。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             // 先經閒置出手，建立 walkStartMs。
             long t = T0;
-            feed(pl, idle(0f, 0f, 0.05f), p, t, 2); // hold_fwd issued at t+DT
+            feed(pl, idle(0f, 0f, 0.05f), p, t, 2); // hold_fwd 於 t+DT 時發出
             long tw = t + 2 * DT; // 之後 walking 狀態
             ColorTrackPlanner.Input w = in(true, 0f, 0f, 0.05f, ColorTrackPlanner.WALK_FWD, false);
             eqs("hold_fwd", pl.step(w, p, tw).type, "gait.hold.continues");
-            // 夠近：即放（唔等確認）。
+            // 夠近：即放（不等確認）。
             eqs("release", pl.step(in(true, 0f, 0f, 0.12f, ColorTrackPlanner.WALK_FWD, false), p, tw + DT).type, "gait.close.release");
         }
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             feed(pl, idle(0f, 0f, 0.05f), p, T0, 2);
             long tw = T0 + 2 * DT;
-            // 起步寬限 1200ms 內：就算偏出都唔因方位放。
+            // 起步寬限 1200ms 內：就算偏出都不因方位放。
             ColorTrackPlanner.Input off = in(true, 0.6f, 0f, 0.05f, ColorTrackPlanner.WALK_FWD, false);
             eqs("hold_fwd", pl.step(off, p, tw).type, "gait.grace.ignoresBearing1");
             eqs("hold_fwd", pl.step(off, p, tw + DT).type, "gait.grace.ignoresBearing2");
@@ -246,7 +246,7 @@ public final class ColorTrackPlannerTest {
             eqs("hold_fwd", pl2.step(off, p, ta + 2 * DT).type, "gait.offCenter.resetByRecenter");
         }
         {
-            // 掃唔到：前 2 幀照續租（保租約），第 3 幀放。
+            // 掃不到：前 2 幀照續租（保租約），第 3 幀放。
             ColorTrackPlanner pl = new ColorTrackPlanner();
             feed(pl, idle(0f, 0f, 0.05f), p, T0, 2);
             long tw = T0 + 2 * DT;
@@ -256,7 +256,7 @@ public final class ColorTrackPlannerTest {
             eqs("release", pl.step(lost, p, tw + 2 * DT).type, "gait.lost.3.release");
         }
         {
-            // 後退行緊：coverage 跌穿 back×0.85 即放。
+            // 後退正在行：coverage 跌穿 back×0.85 即放。
             ColorTrackPlanner.Params bp = params();
             bp.backCoverage = 0.4f;
             ColorTrackPlanner pl = new ColorTrackPlanner();
@@ -291,13 +291,13 @@ public final class ColorTrackPlannerTest {
             ok(Math.abs(c4.speed - 2.0f) < 1e-4f, "speed.clampedTo2");
         }
 
-        // ⑩ 搜索：掃唔到連續 6 幀先轉，朝最後見到方向，最多 searchSteps 步；重見目標重置。
+        // ⑩ 搜索：掃不到連續 6 幀先轉，朝最後見到方向，最多 searchSteps 步；重見目標重置。
         {
             ColorTrackPlanner.Params sp = params();
             sp.searchSteps = 2;
             ColorTrackPlanner pl = new ColorTrackPlanner();
-            // 見過目標喺左邊（bearing=-0.2，<turnDb，所以先行前；只係記低方向）。
-            pl.step(idle(-0.2f, 0f, 0.13f), sp, T0); // 近：none，亦記低 lastSide=-1
+            // 見過目標在左邊（bearing=-0.2，<turnDb，所以先行前；只是記下方向）。
+            pl.step(idle(-0.2f, 0f, 0.13f), sp, T0); // 近：none，亦記下 lastSide=-1
             ColorTrackPlanner.Input lost = in(false, 0f, 0f, 0f, ColorTrackPlanner.WALK_NONE, false);
             String r = "none";
             long t = T0 + DT;
@@ -334,7 +334,7 @@ public final class ColorTrackPlannerTest {
                 if (!x.equals("none")) any = x;
             }
             eqs("none", any, "search.offByDefault");
-            // 從來冇見過（lastSide=0）：唔搜（唔知轉邊邊）。
+            // 從來沒有見過（lastSide=0）：不搜（不知轉邊邊）。
             ColorTrackPlanner pl4 = new ColorTrackPlanner();
             String any4 = "none";
             for (int k = 0; k < 40; k++) {
@@ -354,7 +354,7 @@ public final class ColorTrackPlannerTest {
             pl.reset();
             eqs("none", pl.lastCommand(), "state.reset.lastCommand");
             ok(pl.lastSide() == 0, "state.reset.lastSide");
-            // reset 後 settle／guard 清零：可即刻決策（冇殘留忙碌）。
+            // reset 後 settle／guard 清零：可立即決策（沒有殘留忙碌）。
             eqs("none", pl.step(idle(0.5f, 0f, 0.05f), p, T0 + 2 * DT).type, "state.reset.first");
             eqs("turn_right", pl.step(idle(0.5f, 0f, 0.05f), p, T0 + 3 * DT).type, "state.reset.second");
         }
@@ -372,13 +372,13 @@ public final class ColorTrackPlannerTest {
         final int NR = ColorTrackPlanner.FALL_NOT_READY;
         final int DN = ColorTrackPlanner.FALL_DOWN;
 
-        // ① 未武裝：想行都唔行（唔識偵測跌倒就唔郁）。
+        // ① 未武裝：想行都不行（不懂偵測跌倒就不動）。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             eqs("none", feed(pl, inFall(NR, ColorTrackPlanner.WALK_NONE, false, 0f, 0.05f), p, T0, 6), "fall.notReady.noStart");
             eqs("none", feed(pl, inFall(NR, ColorTrackPlanner.WALK_NONE, false, 0.6f, 0.05f), p, T0 + 6 * DT, 6), "fall.notReady.noTurn");
         }
-        // ② 返到 OK 之後要多等 POST_FALL_SETTLE_MS，先累計確認幀。
+        // ② 回到 OK 之後要多等 POST_FALL_SETTLE_MS，先累計確認幀。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             long t = T0;
@@ -392,12 +392,12 @@ public final class ColorTrackPlannerTest {
                 if (!r.equals("none")) any = r;
             }
             eqs("none", any, "fall.settleAfterArm.within1.4s");
-            // 過咗 1.5 秒：先 2 幀確認。
+            // 過了 1.5 秒：先 2 幀確認。
             long after = ok0 + 1500 + 1;
             eqs("none", pl.step(okIn, p, after).type, "fall.settleAfterArm.firstConfirm");
             eqs("hold_fwd", pl.step(okIn, p, after + DT).type, "fall.settleAfterArm.thenStarts");
         }
-        // ③ 行緊步態時跌倒：即刻 release；之後唔再發命令；收步中唔 release 多次。
+        // ③ 正在行步態時跌倒：立即 release；之後不再發命令；收步中不 release 多次。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             feed(pl, idle(0f, 0f, 0.05f), p, T0, 2); // 起步 hold_fwd
@@ -410,7 +410,7 @@ public final class ColorTrackPlannerTest {
             pl.step(inFall(DN, ColorTrackPlanner.WALK_NONE, false, 0f, 0.05f), p, tw + 3 * DT);
             ok(pl.totalFalls() == 1, "fall.down.stillOneFall");
         }
-        // ④ 閒置時跌倒：待決嘅確認幀作廢；起身後要多等先繼續。
+        // ④ 閒置時跌倒：待決的確認幀作廢；起身後要多等先繼續。
         {
             ColorTrackPlanner pl = new ColorTrackPlanner();
             pl.step(inFall(OK, ColorTrackPlanner.WALK_NONE, false, 0.6f, 0.05f), p, T0); // 轉向確認第 1 幀
@@ -423,7 +423,7 @@ public final class ColorTrackPlannerTest {
             eqs("none", pl.step(okIn, p, after).type, "fall.afterRecovery.firstConfirm");
             eqs("turn_right", pl.step(okIn, p, after + DT).type, "fall.afterRecovery.resumes");
         }
-        // ⑤ fallGuard=false：完全唔睇 fall。
+        // ⑤ fallGuard=false：完全不看 fall。
         {
             ColorTrackPlanner.Params off = params();
             off.fallGuard = false;
@@ -431,7 +431,7 @@ public final class ColorTrackPlannerTest {
             eqs("hold_fwd", feed(pl, inFall(DN, ColorTrackPlanner.WALK_NONE, false, 0f, 0.05f), off, T0, 2), "fall.guardOff.ignoresDown");
             ok(pl.totalFalls() == 0, "fall.guardOff.noCount");
         }
-        // ⑥ 跌夠 maxFalls 次放棄（窗口內）；放棄後唔再郁；reset 清返。
+        // ⑥ 跌夠 maxFalls 次放棄（窗口內）；放棄後不再動；reset 清回。
         {
             ColorTrackPlanner.Params g = params();
             g.maxFalls = 3;
@@ -449,7 +449,7 @@ public final class ColorTrackPlannerTest {
             pl.reset();
             ok(pl.totalFalls() == 0, "fall.giveUp.resetClears");
         }
-        // ⑦ 跌倒隔得耐（超過 120 s 窗口）唔累計。
+        // ⑦ 跌倒隔得耐（超過 120 s 窗口）不累計。
         {
             ColorTrackPlanner.Params g = params();
             g.maxFalls = 2;
@@ -487,7 +487,7 @@ public final class ColorTrackPlannerTest {
         int headSwaps;
         int falls;
         boolean gaveUp;
-        /** 非 OK 跌倒狀態下發出咗「唔係 none／release／give_up」嘅命令（唔准）。 */
+        /** 非 OK 跌倒狀態下發出了「不是 none／release／give_up」的命令（不准）。 */
         int commandsWhileDown;
         long firstCommandMs = -1;
         double finalDist;
@@ -515,7 +515,7 @@ public final class ColorTrackPlannerTest {
         long lastServoMs = -1000;
         boolean pulledHome = false;
         // 步態
-        int gaitState = 0;               // 0 無、1 行緊、2 收步中
+        int gaitState = 0;               // 0 無、1 正在行、2 收步中
         boolean gaitBack = false;
         long gaitStartT = 0, lastHoldT = 0, finishT = 0;
         float gaitSpeed = 1f;
@@ -524,10 +524,10 @@ public final class ColorTrackPlannerTest {
         String ubxType = "";
         double ubxTotalMs = 0;
         double ubxTurnDeg = 0, ubxLatM = 0, ubxFwdM = 0;
-        // 跌倒注入（相對模擬開始嘅 ms）；起身流程：躺低 LYING_MS → 起身動作 GETUP_MS → 返正常
+        // 跌倒注入（相對模擬開始的 ms）；起身流程：躺下 LYING_MS → 起身動作 GETUP_MS → 回正常
         long[] fallAtMs = new long[0];
         int fallIdx = 0;
-        int fallPhase = 0;               // 0 正常、1 躺低、2 起身動作播緊
+        int fallPhase = 0;               // 0 正常、1 躺下、2 起身動作正在播
         long phaseUntil = 0;
         long notReadyMs = 0;             // 開頭幾耐未武裝（NOT_READY）
         static final long LYING_MS = 3000, GETUP_MS = 5000;
@@ -535,14 +535,14 @@ public final class ColorTrackPlannerTest {
         // 規劃器
         final ColorTrackPlanner pl = new ColorTrackPlanner();
         final Result r = new Result();
-        // 假設嘅物理常數
+        // 假設的物理常數
         static final double GAIT_V = 0.04;      // m/s（speed 1.0）
         static final long LEAD_IN_MS = 2000;
         static final long LEASE_MS = 1500;
         static final long FINISH_MS = 1500;
         static final double K_COV = 0.03;       // coverage = K/d^2（d=0.5 m 即 0.12）
         static final double TURN_NORMAL_DEG = 18, TURN_BIG_DEG = 30;
-        static final double LEFT_WEAKNESS = 0.8; // 左轉效果較弱（左右唔對稱）
+        static final double LEFT_WEAKNESS = 0.8; // 左轉效果較弱（左右不對稱）
         static final double SIDE_STEP_M = 0.07;
 
         Sim(boolean gait, boolean headFollow, ColorTrackPlanner.Params pp, long seed, double tx, double ty, double th0) {
@@ -554,7 +554,7 @@ public final class ColorTrackPlannerTest {
             this.tx = tx;
             this.ty = ty;
             this.th = th0;
-            // 起始：頭已經追住目標（追蹤進行中，最多 ±45°＝PAN 範圍），否則目標一開始喺鏡頭外。
+            // 起始：頭已經追住目標（追蹤進行中，最多 ±45°＝PAN 範圍），否則目標一開始在鏡頭外。
             if (headFollow) {
                 double b = Math.toDegrees(bearingRightRad());
                 psiDeg = Math.max(-45, Math.min(45, b));
@@ -601,20 +601,20 @@ public final class ColorTrackPlannerTest {
                 phaseUntil = now + LYING_MS;
                 gaitState = 0;
                 ubxLeftMs = 0;
-                th += Math.toRadians((rnd.nextDouble() - 0.5) * 40); // 跌完朝向亂咗
+                th += Math.toRadians((rnd.nextDouble() - 0.5) * 40); // 跌完朝向亂了
                 r.falls++;
             } else if (fallPhase == 1 && now >= phaseUntil) {
                 fallPhase = 2;
                 phaseUntil = now + GETUP_MS;
             } else if (fallPhase == 2 && now >= phaseUntil) {
                 fallPhase = 0;
-                actionStarted(now); // 起身動作收尾：頭喺 home
+                actionStarted(now); // 起身動作收尾：頭在 home
             }
-            // 頭動力學（一階）：目標 = 命令位置；被拉返 home 時較慢。
+            // 頭動力學（一階）：目標 = 命令位置；被拉回 home 時較慢。
             double tau = pulledHome ? 0.35 : 0.15;
             double target = curPan - 120;
             psiDeg += (target - psiDeg) * (1 - Math.exp(-dt / tau));
-            // 租約：冇續租超過 LEASE_MS 自動收步。
+            // 租約：沒有續租超過 LEASE_MS 自動收步。
             if (gaitState == 1 && now - lastHoldT > LEASE_MS) {
                 gaitState = 2;
                 finishT = now;
@@ -651,9 +651,9 @@ public final class ColorTrackPlannerTest {
         }
 
         void startUbx(String type, long now) {
-            if (gaitState != 0) r.violations++; // 步態行緊／收步中唔可以播 .ubx
-            if (fallPhase != 0) r.violations++; // 跌低／起身中唔可以播 .ubx
-            if (ubxLeftMs > 0) r.violations++;  // 唔可以疊
+            if (gaitState != 0) r.violations++; // 步態正在行／收步中不可以播 .ubx
+            if (fallPhase != 0) r.violations++; // 跌低／起身中不可以播 .ubx
+            if (ubxLeftMs > 0) r.violations++;  // 不可以疊
             double noise = 0.85 + 0.3 * rnd.nextDouble();
             ubxType = type;
             ubxTurnDeg = 0;
@@ -712,7 +712,7 @@ public final class ColorTrackPlannerTest {
             else if (gaitState == 2) walkState = ColorTrackPlanner.WALK_FINISHING;
             boolean otherPlaying = ubxLeftMs > 0 || fallPhase == 2;
 
-            // 頭追蹤（同 Center：死區 0.10、stepDeg 17、tilt 唔模擬）。
+            // 頭追蹤（與 Center：死區 0.10、stepDeg 17、tilt 不模擬）。
             if (headFollow && found && !headBusy() && Math.abs(dx) > 0.10f && now - lastServoMs >= 150) {
                 float mag = (Math.abs(dx) - 0.10f) / 0.90f;
                 int delta = Math.max(1, Math.round(mag * 17));
@@ -749,7 +749,7 @@ public final class ColorTrackPlannerTest {
                 r.firstCommandMs = now - startT;
             }
 
-            // 頭搜索（同 Center：行路跟＋頭追蹤開住、掃唔到、頭有空）。
+            // 頭搜索（與 Center：行路跟＋頭追蹤開住、掃不到、頭有空）。
             if (headFollow && headSearch && !found && !headBusy() && now - lastServoMs >= 150) {
                 int np = pl.headSearchPan(curPan, 8, 75, 165, 120);
                 if (np != curPan) {
@@ -770,14 +770,14 @@ public final class ColorTrackPlannerTest {
                 case ColorTrackPlanner.HOLD_BACK: {
                     boolean back = c.type.equals(ColorTrackPlanner.HOLD_BACK);
                     if (gaitState == 0) {
-                        if (!found) r.unsafeHolds++; // 唔識見目標就起步＝盲行
+                        if (!found) r.unsafeHolds++; // 不懂見目標就起步＝盲行
                         gaitState = 1;
                         gaitBack = back;
                         gaitStartT = now;
                         r.holdStarts++;
                         actionStarted(now);
                     } else if (gaitState == 1 && gaitBack != back) {
-                        r.violations++; // 唔可以邊行邊轉方向
+                        r.violations++; // 不可以邊行邊轉方向
                     }
                     if (gaitState == 1) {
                         lastHoldT = now;
@@ -843,7 +843,7 @@ public final class ColorTrackPlannerTest {
     }
 
     private static void fallSimulationTests() {
-        // ① 行路途中跌 2 次（窗口內 <3）：收步、唔亂發命令、起身後自動繼續並到達。
+        // ① 行路途中跌 2 次（窗口內 <3）：收步、不亂發命令、起身後自動繼續並到達。
         for (long seed = 1; seed <= 5; seed++) {
             Sim s = fallSim(seed, 2.0, 0.0, params(), new long[] { 12000, 30000 }, 0);
             Result r = s.run(500, 3.0);
@@ -854,7 +854,7 @@ public final class ColorTrackPlannerTest {
             ok(r.violations == 0, tag + ".noViolations(" + r.violations + ")");
             ok(r.reached, tag + ".stillReaches(d=" + String.format(java.util.Locale.US, "%.2f", r.finalDist) + ")");
         }
-        // ② 2 分鐘內跌 3 次：第 3 次放棄，之後完全唔郁。
+        // ② 2 分鐘內跌 3 次：第 3 次放棄，之後完全不動。
         {
             Sim s = fallSim(3, 2.0, 0.0, params(), new long[] { 20000, 50000, 80000 }, 0);
             Result r = s.run(300, 3.0);
@@ -866,7 +866,7 @@ public final class ColorTrackPlannerTest {
             for (int k = 0; k < 100; k++) { s.plant(now, 150); s.frame(now); now += 150; }
             ok(Math.hypot(s.x - x0, s.y - y0) < 1e-9, "sim.fall.giveUp.staysStill");
         }
-        // ③ 跌倒隔得耐（>120 s 窗口）唔累計：3 次但每次相隔 >120 s 唔放棄。
+        // ③ 跌倒隔得耐（>120 s 窗口）不累計：3 次但每次相隔 >120 s 不放棄。
         {
             Sim s = fallSim(4, 2.2, 0.0, params(), new long[] { 20000, 150000, 280000 }, 0);
             // 永不判「到達」（stableS 極大），跑足 400 s，令三次跌倒都發生（包括到達之後）。
@@ -874,7 +874,7 @@ public final class ColorTrackPlannerTest {
             ok(r.falls == 3 && !r.gaveUp, "sim.fall.window.farApartNoGiveUp(falls=" + r.falls + ",gaveUp=" + r.gaveUp + ")");
             ok(r.commandsWhileDown == 0 && r.violations == 0, "sim.fall.window.safe");
         }
-        // ④ 開頭未武裝（NOT_READY 6 s）：6 s 內冇任何命令，武裝後（再多等 1.5 s）先行，最終到達。
+        // ④ 開頭未武裝（NOT_READY 6 s）：6 s 內沒有任何命令，武裝後（再多等 1.5 s）先行，最終到達。
         {
             Sim s = fallSim(5, 2.0, 0.0, params(), new long[0], 6000);
             Result r = s.run(400, 3.0);
@@ -882,7 +882,7 @@ public final class ColorTrackPlannerTest {
                     "sim.fall.notReady.noCommandBeforeArmed(first=" + r.firstCommandMs + ")");
             ok(r.reached && r.violations == 0, "sim.fall.notReady.thenReaches");
         }
-        // ⑤ fallGuard=false：唔受 NOT_READY 限制（開頭即行）。
+        // ⑤ fallGuard=false：不受 NOT_READY 限制（開頭即行）。
         {
             ColorTrackPlanner.Params pg = params();
             pg.fallGuard = false;
@@ -890,7 +890,7 @@ public final class ColorTrackPlannerTest {
             Result r = s.run(400, 3.0);
             ok(r.firstCommandMs >= 0 && r.firstCommandMs < 3000, "sim.fall.guardOff.startsImmediately(first=" + r.firstCommandMs + ")");
         }
-        // ⑥ ubx 引擎一樣受保護（跌倒中唔播步）。
+        // ⑥ ubx 引擎一樣受保護（跌倒中不播步）。
         for (long seed = 1; seed <= 3; seed++) {
             ColorTrackPlanner.Params pu = params();
             Sim s = new Sim(false, true, pu, seed, 1.6, 0.0, 0.0);
@@ -901,7 +901,7 @@ public final class ColorTrackPlannerTest {
     }
 
     private static void simulationTests() {
-        // 多個初始條件 × 多個 seed，gait 同 ubx 引擎各跑一次。
+        // 多個初始條件 × 多個 seed，gait 與 ubx 引擎各跑一次。
         double[][] starts = {
             // tx, ty, th0(rad)
             { 2.0, 0.0, 0.0 },                                   // 正前 2.0 m
@@ -924,17 +924,17 @@ public final class ColorTrackPlannerTest {
                     String info = "final d=" + String.format(java.util.Locale.US, "%.2f", r.finalDist)
                             + " b=" + String.format(java.util.Locale.US, "%.1f", r.finalBearingDeg) + "deg turns=" + r.turns
                             + " sides=" + r.sides + " holds=" + r.holdStarts + " steps=" + r.ubxSteps;
-                    // 兩種引擎都要：唔播步同步態互撞、唔盲行起步、轉向次數有界（唔抖）。
+                    // 兩種引擎都要：不播步同步態互撞、不盲行起步、轉向次數有界（不抖）。
                     ok(r.violations == 0, tag + ".noViolations(" + r.violations + ")");
                     ok(r.unsafeHolds == 0, tag + ".noBlindStart(" + r.unsafeHolds + ")");
                     ok(r.turns <= 10, tag + ".turnsBounded(" + r.turns + ")");
                     if (gait) {
-                        // gait：一定要收斂，release 後收步少量漂移，唔可以撞落目標
+                        // gait：一定要收斂，release 後收步少量漂移，不可以撞落目標
                         //（d=0.5 m 即「夠近」，容 0.35 m 以內為撞）。
                         ok(r.reached, tag + ".reached(" + info + ")");
                         ok(r.minDist >= 0.35, tag + ".noCollision(min=" + String.format(java.util.Locale.US, "%.2f", r.minDist) + ")");
                     } else {
-                        // ubx：13 s 盲行步（假設每步 0.30 m）喺近標處會衝過頭，到達率只記錄。
+                        // ubx：13 s 盲行步（假設每步 0.30 m）在近標處會衝過頭，到達率只記錄。
                         ubxTotal++;
                         if (r.reached) ubxReached++;
                     }
@@ -944,7 +944,7 @@ public final class ColorTrackPlannerTest {
         System.out.println("  [sim] ubx engine reached " + ubxReached + "/" + ubxTotal
                 + " scenarios (blind 13 s steps overshoot; gait engine must reach all)");
 
-        // ubx 引擎同 gait 比：13 s 盲行步會喺 0.9 m 近標處衝過頭——量度並記錄，唔當失敗（係 gait 引擎存在嘅原因）。
+        // ubx 引擎與 gait 比：13 s 盲行步會在 0.9 m 近標處衝過頭——量度並記錄，不當失敗（是 gait 引擎存在的原因）。
         {
             ColorTrackPlanner.Params pu = params();
             Result ru = runScenario(false, true, 0.9, 0.0, 0.0, 7, pu);
@@ -961,13 +961,13 @@ public final class ColorTrackPlannerTest {
             ok(r.reached && r.violations == 0, "sim.gait.noHeadFollow.seed" + seed);
         }
 
-        // 左右唔對稱轉向（左轉較弱，LEFT_WEAKNESS）：左邊起始亦收斂（上面 left70 已含；呢度加 seed 壓力）。
+        // 左右不對稱轉向（左轉較弱，LEFT_WEAKNESS）：左邊起始亦收斂（上面 left70 已含；這裡加 seed 壓力）。
         for (long seed = 10; seed < 20; seed++) {
             Result r = runScenario(true, true, 1.6 * Math.cos(Math.toRadians(55)), 1.6 * Math.sin(Math.toRadians(55)), 0.0, seed, params());
             ok(r.reached && r.violations == 0 && r.turns <= 10, "sim.gait.asymLeft.seed" + seed);
         }
 
-        // 後退（backCoverage=0.25）：目標太近（d=0.3 m，cov=0.33）要退返出嚟，而且唔可以越退越近。
+        // 後退（backCoverage=0.25）：目標太近（d=0.3 m，cov=0.33）要退回出來，而且不可以越退越近。
         {
             ColorTrackPlanner.Params pb = params();
             pb.backCoverage = 0.25f;
@@ -977,7 +977,7 @@ public final class ColorTrackPlannerTest {
             ok(r.violations == 0, "sim.backOff.noViolations");
         }
 
-        // 行緊途中目標消失：gait 必須喺 2.5 s 內收步，而且收步期間唔播 .ubx、唔再起步。
+        // 正在行途中目標消失：gait 必須在 2.5 s 內收步，而且收步期間不播 .ubx、不再起步。
         {
             Sim s = new Sim(true, true, params(), 5, 2.2, 0.0, 0.0);
             long now = 1000;
@@ -1011,23 +1011,23 @@ public final class ColorTrackPlannerTest {
             ok(s.r.violations == 0, "sim.lost.noViolations");
         }
 
-        // 從未見過目標（身後 180°）：冇任何動作（唔盲轉、唔盲行）。
+        // 從未見過目標（身後 180°）：沒有任何動作（不盲轉、不盲行）。
         {
             Sim s = new Sim(true, true, params(), 9, -2.0, 0.0, 0.0);
             Result r = s.run(60, 3.0);
             ok(r.holdStarts == 0 && r.turns == 0 && r.sides == 0 && r.ubxSteps == 0, "sim.neverSeen.noMotion");
         }
 
-        // 搜索：先見過目標，之後被擋走（目標移到身體左側 100°，視野外）→ 開咗 searchSteps 會朝左轉搵返。
+        // 搜索：先見過目標，之後被擋走（目標移到身體左側 100°，視野外）→ 開了 searchSteps 會朝左轉找回。
         {
             ColorTrackPlanner.Params ps = params();
             ps.searchSteps = 4;
             Sim s = new Sim(true, true, ps, 11, 2.0, 0.0, 0.0);
-            // 先跑幾幀令 planner 見過目標（偏左少少令 lastSide=-1）。
+            // 先跑幾幀令 planner 見過目標（偏左一點點令 lastSide=-1）。
             s.ty = 0.6;
             long now = 1000;
             for (int k = 0; k < 4; k++) { s.plant(now, 150); s.frame(now); now += 150; }
-            // 突然機身被推轉：目標而家喺身後左 120°（視野外）。
+            // 突然機身被推轉：目標現在在身後左 120°（視野外）。
             s.th = -Math.toRadians(120);
             boolean found = false;
             for (int k = 0; k < 600 && !found; k++) {

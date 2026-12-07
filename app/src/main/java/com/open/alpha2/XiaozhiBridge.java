@@ -63,7 +63,7 @@ public final class XiaozhiBridge {
     private final SonarCenter sonarCenter;
     // YouTube Music MCP tool 轉調對象：由 ApiDispatcher 建（單例），建好後經
     // setYouTubeMusic() 補上（xiaozhiBridge 起得比 apiDispatcher 早）；補上前
-    // call 呢幾個 tool 回 "not ready"。
+    // call 這幾個 tool 回 "not ready"。
     private volatile YouTubeMusicController youTubeMusic;
     private XiaozhiConfig xiaozhiConfig;
 
@@ -101,7 +101,7 @@ public final class XiaozhiBridge {
     public void shutdown() {
         if (!shutdownGuard.compareAndSet(false, true)) return;
         // 先停 mic enforcer（否則 app 結束前仍每輪 speech_SetMIC(true) 搶 mic），
-        // 再喺背景 thread 將 mic 還返機器人（唔喺 main thread 做 binder 呼叫）。
+        // 再在背景 thread 將 mic 還回機器人（不在 main thread 做 binder 呼叫）。
         stopXiaozhiMicHoldEnforcer();
         final boolean releaseMic = xiaozhiMicHeld;
         xiaozhiMicHeld = false;
@@ -144,12 +144,12 @@ public final class XiaozhiBridge {
         xiaozhiAudioController.stopPlayback();
     }
 
-    /** PIR 入口用：連線先至值得送 detect text。 */
+    /** PIR 入口用：連線才值得送 detect text。 */
     public boolean isConnected() {
         return xiaozhiClient != null && xiaozhiClient.isOpen();
     }
 
-    /** 同 MainActivity.releaseMicForAudioIo() 一字不差的副本 (speech_SetMIC(true) +
+    /** 與 MainActivity.releaseMicForAudioIo() 一字不差的副本 (speech_SetMIC(true) +
      *  300ms) - startXiaozhiMic 專用。 */
     private void releaseMicForAudioIo() {
         robot.speech_SetMIC(true);
@@ -169,7 +169,7 @@ public final class XiaozhiBridge {
 
     /** 斷線清理共用核：關閉 autoMode、停 mic、關閉嘴燈、（可選）斷 socket。
      *  胸燈由各 call site 自己處理（mute 鍵行 setChestMuteLed(!wasOpen)，其餘行 false），
-     *  這裡不含，等時序同以前逐字一樣。 */
+     *  這裡不含，等時序與以前逐字一樣。 */
     private void teardownSession(boolean disconnectSocket) {
         xiaozhiAutoMode.set(false);
         xiaozhiReconnectAttempts.set(0);
@@ -200,7 +200,7 @@ public final class XiaozhiBridge {
     /** speech/stop -> 新 TTS race guard：等上次 stop 起碼
      *  SpeechCenter.STOP_TO_TTS_MIN_GAP_MS 先開始播，否則 Nuance teardown 未完成
      *  會拋 IllegalStateException（見那個 const 的 comment）。
-     *  speakActivationCode() 同 self.robot.speak MCP tool 共用（之前兩份逐字一樣）。 */
+     *  speakActivationCode() 與 self.robot.speak MCP tool 共用（之前兩份逐字一樣）。 */
     private void awaitTtsGap() {
         long sinceStopMs = System.currentTimeMillis() - hostState.getLastSpeechStopAtMs();
         if (sinceStopMs >= 0 && sinceStopMs < SpeechCenter.STOP_TO_TTS_MIN_GAP_MS) {
@@ -219,8 +219,8 @@ public final class XiaozhiBridge {
     // 行為分別消失, 所以保留獨立實現。 --
 
     /** self.robot.servo_set_one/all 共用的 time_ms 範圍驗：正確返回 null，錯誤返回 err
-     *  McpResult（兩個 servo tool 共用）。範圍經 ApiValidator（同 servo/one HTTP、
-     *  spec/MCP 單一來源）；error 字面由常數砌出，同舊字面逐字一樣。 */
+     *  McpResult（兩個 servo tool 共用）。範圍經 ApiValidator（與 servo/one HTTP、
+     *  spec/MCP 單一來源）；error 字面由常數砌出，與舊字面逐字一樣。 */
     private static SonarCenter.McpResult checkServoTimeMs(int timeMs) {
         if (timeMs < ApiValidator.SERVO_TIME_MIN_MS || timeMs > ApiValidator.SERVO_TIME_MAX_MS) {
             return SonarCenter.McpResult.err("time_ms must be between "
@@ -238,8 +238,8 @@ public final class XiaozhiBridge {
     }
 
     /** self.robot.servo_set_one 本體。
-     *  pure-direct: 经 /dev/ttyS1 直发。
-     *  同 servo/one HTTP 一套範圍（id 1-22、angle 0-255、
+     *  pure-direct: 經 /dev/ttyS1 直發。
+     *  與 servo/one HTTP 一套範圍（id 1-22、angle 0-255、
      *  time 20-32767），不合即報錯，不靜默 clamp。 */
     private SonarCenter.McpResult mcpServoSetOne(org.json.JSONObject arguments) {
         int mcpId = arguments.optInt("id", -1);
@@ -262,7 +262,7 @@ public final class XiaozhiBridge {
         return directServoResult(sent, directChestReady());
     }
 
-    /** self.robot.servo_set_all 本體。pure-direct: 经 /dev/ttyS1 直发，无需等待。 */
+    /** self.robot.servo_set_all 本體。pure-direct: 經 /dev/ttyS1 直發，無需等待。 */
     private SonarCenter.McpResult mcpServoSetAll(org.json.JSONObject arguments) {
         String anglesCsv = arguments.optString("angles", "");
         if (anglesCsv.isEmpty()) {
@@ -290,7 +290,7 @@ public final class XiaozhiBridge {
         int timeMs = arguments.optInt("time_ms", 1000);
         SonarCenter.McpResult timeErr = checkServoTimeMs(timeMs);
         if (timeErr != null) return timeErr;
-        // pure-direct: 经 /dev/ttyS1 直发。
+        // pure-direct: 經 /dev/ttyS1 直發。
         boolean sentAll = HardwareDirectManager.get(appContext).chest().setAllServos(angles, (short) timeMs);
         return directServoResult(sentAll, directChestReady());
     }
@@ -298,24 +298,24 @@ public final class XiaozhiBridge {
     private static final String PREF_XIAOZHI_DEVICE_ID = "xiaozhi_device_id";
 
     /** 相機解析度 (用戶指定) - take_photo 特意用小於一般 camera/snapshot 預覽的
-     *  解析度, 因為這張照片只係要 inline 回傳俾 LLM 「看」, 不是給人單獨
+     *  解析度, 因為這張照片只是要 inline 回傳給 LLM 「看」, 不是給人單獨
      *  看的照片, 小一點可以讓 tools/call 回包細一點, 也夠 LLM 辨識到大致內容。 */
     private static final int XIAOZHI_PHOTO_WIDTH = 480;
     private static final int XIAOZHI_PHOTO_HEIGHT = 360;
 
-    // 最近一張 self.camera.take_photo 影到嘅 JPEG（image_to_text 兼容 shim
-    // 直接拎呢張重發，唔使再影）。單一 device 永遠得一張最新，take_photo
+    // 最近一張 self.camera.take_photo 影到的 JPEG（image_to_text 兼容 shim
+    // 直接取這張重發，不必再影）。單一 device 永遠得一張最新，take_photo
     // 成功即覆蓋。
     private volatile byte[] lastPhotoJpeg;
-    // 上一張相嘅 vision 上傳回包原文 ({"success":true,"uuid":"...",...})——
-    // take_photo 成功嗰陣存低，image_to_text 成段重用 (uuid 鎖死，唔再上傳)；
+    // 上一張相的 vision 上傳回包原文 ({"success":true,"uuid":"...",...})——
+    // take_photo 成功的時候存低，image_to_text 成段重用 (uuid 鎖死，不再上傳)；
     // 新一張相會先清 null (見 takePhotoEnvelope)。null = 上一程行 inline
-    // (冇 vision URL / 上傳失敗)，image_to_text 照樣行 inline。
+    // (沒有 vision URL / 上傳失敗)，image_to_text 照樣行 inline。
     private volatile String lastVisionResponse;
-    // 最近一次成功影相嘅時間 (ms)——take_photo 去重窗用，見 takePhotoEnvelope。
+    // 最近一次成功影相的時間 (ms)——take_photo 去重窗用，見 takePhotoEnvelope。
     private volatile long lastPhotoAtMs = 0;
-    // take_photo 快門期間禁 TTS-start filler（見 capturePhoto）：企定先影，
-    // 影嗰幾秒就算小智緊接著講嘢都唔觸發新動作，影完清旗郁返。volatile，MCP
+    // take_photo 快門期間禁 TTS-start filler（見 capturePhoto）：站定先影，
+    // 影那幾秒就算小正在智接著說話都不觸發新動作，影完清旗動回。volatile，MCP
     // tool thread 寫、ws 讀 thread（TtsStateListener）讀。
     private volatile boolean suppressFillerForPhoto = false;
 
@@ -325,37 +325,37 @@ public final class XiaozhiBridge {
     // context 未必 ready), 由 handleXiaozhiApi() 開關
     // (見 handleXiaozhiApi() 的 javadoc)。
     private XiaozhiClient xiaozhiClient;
-    // PHASE 2: mic-capture-encode + decode-playback for XiaoZhi voice chat - separate
-    // instance from audioController/audioPlaybackController below (different sample
-    // rate/purpose/lifecycle, see XiaozhiAudioController's class javadoc). Constructed
-    // eagerly (no Activity context needed, unlike xiaozhiClient) but only ever
-    // start()ed from handleXiaozhiApi()'s "mic/start", gated on
-    // XiaozhiClient.isAudioSupported().
+    // 第二階段：小智語音聊天的麥克風擷取編碼與解碼播放——與下方的
+    // audioController／audioPlaybackController 是獨立實例（取樣率／用途／生
+    // 命週期不同，見 XiaozhiAudioController 的類別 javadoc）。提早建構（不像
+    // xiaozhiClient 那樣需要 Activity context），但只會由 handleXiaozhiApi()
+    // 的「mic/start」呼叫 start()，並以 XiaozhiClient.isAudioSupported() 作
+    // 為閘門。
     private final XiaozhiAudioController xiaozhiAudioController = new XiaozhiAudioController();
 
-    // PHASE 3: tracks the OTA/device-activation flow (check_version -> speak code ->
-    // poll activate -> hand off to XiaozhiClient.connect()) that must run *before*
-    // XiaozhiClient's WebSocket connects for a not-yet-bound device. See
-    // XiaozhiOtaClient's class javadoc for why this step exists at all. A single
-    // in-flight activation at a time is enough for this app's UI (one "連接" button);
+    // 第三階段：追蹤 OTA／裝置啟用流程（check_version -> 念出驗證碼 ->
+    // 輪詢 activate -> 交接給 XiaozhiClient.connect()），對尚未綁定的裝置，這必須在
+    // XiaozhiClient 的 WebSocket 連線「之前」執行。為何需要這一步，見
+    // XiaozhiOtaClient 的類別 javadoc。同一時間只有單一
+    // 進行中的啟用，就足以應付本應用程式的 UI（一個「連接」按鈕）；
     // AtomicReference gives handleXiaozhiApi's "connect"/"activation_status" endpoints
-    // a consistent snapshot to read without needing a separate lock.
+    // 讓讀取者取得一致的快照，而不需要另外的鎖。
     private final java.util.concurrent.atomic.AtomicReference<XiaozhiActivationStatus> xiaozhiActivationStatus =
             new java.util.concurrent.atomic.AtomicReference<>(XiaozhiActivationStatus.idle());
-    // PHASE 4 (小智常開/auto mode): when true, MainActivity keeps the mic listening
+    // 第四階段（小智常開／auto 模式）：為 true 時，MainActivity 讓麥克風持續聆聽，
     // continuously - re-issuing mic/start every time TTS playback finishes (see
-    // XiaozhiClient.TtsStateListener's javadoc for why this has to be driven
-    // device-side) - instead of requiring the person to press the mic button before
+    // XiaozhiClient.TtsStateListener 的 javadoc，了解為何這必須由
+    // 裝置端驅動）——而不是要求使用者在此之前先按麥克風按鈕，
     // every utterance. Toggled by "xiaozhi/auto_mode"; also drives auto-connect (see
-    // that endpoint) so switching this on from a cold/disconnected state is a single
-    // action rather than "connect, wait, then separately press mic".
+    // 該端點），使從冷啟動／未連線狀態開啟它只需單一
+    // 動作，而不是「連線、等待，再另外按麥克風」。
     private final java.util.concurrent.atomic.AtomicBoolean xiaozhiAutoMode =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
-    /** Tracks consecutive unexpected-disconnect reconnect attempts for
-     *  xiaozhiScheduleReconnect()'s backoff - reset to 0 on any successful (re)connect
-     *  (see runXiaozhiActivationFlow()'s success path) so a stable connection later
-     *  doesn't inherit a long delay from an earlier flaky period. */
+    /** 追蹤連續的非預期斷線重連嘗試次數，供 xiaozhiScheduleReconnect() 的退避
+     * 使用——任何一次成功的（重新）連線都會重設為 0（見
+     * runXiaozhiActivationFlow() 的成功路徑），使之後穩定的連線不會從較早不
+     * 穩定的時期繼承很長的延遲。 */
     private final java.util.concurrent.atomic.AtomicInteger xiaozhiReconnectAttempts =
             new java.util.concurrent.atomic.AtomicInteger(0);
     /** xiaozhiScheduleReconnect() 意外斷線之後有 5 秒 backoff delay,
@@ -382,13 +382,13 @@ public final class XiaozhiBridge {
     private volatile boolean xiaozhiMicHeld = false;
     private volatile boolean xiaozhiMicHoldEnforced = false;
     private Thread xiaozhiMicHoldEnforcerThread;
-    /** Published on EventBus whenever xiaozhiMicHeld changes - payload
-     *  {"held":true/false}, consumed by app-xiaozhi.js to drive the mic LED. */
+    /** 每當 xiaozhiMicHeld 變更時發布到 EventBus——payload 為
+     * {"held":true/false}，由 app-xiaozhi.js 消費以驅動麥克風 LED。 */
     private static final String XIAOZHI_MIC_STATE_EVENT = "xiaozhi_mic_state";
 
     // listTools() (見 xiaozhiMcpBridge()) 每次被 call 都會存下一份
     // 完整、未過濾的 tool 清單到這裡 - 給 "mcp_tools/list" HTTP endpoint (MCP 設定
-    // card 用) 讀, 讓這個 card 可以顯示全部 tool 連同已 disable 的那些。初始為 null
+    // card 用) 讀, 讓這個 card 可以顯示全部 tool 連與已 disable 的那些。初始為 null
     // (未連過 XiaoZhi/未收過 tools/list 之前), HTTP handler 要處理這個情況 (fallback
     // 直接 call 一次 listTools() 逼它起回一份清單, 因為這個 card 應該在用戶未連接之前
     // 也看得到有哪些 tool 可以 enable/disable)。
@@ -399,7 +399,7 @@ public final class XiaozhiBridge {
     // 自己點燈, 我們在這裡補上: 按一下 → toggle 燈 (亮=muted 視覺狀態), 放開不理。
     private static final byte CHEST_MUTE_LED_CMD = 68; // 0x44, 實機掃描確認
     private volatile boolean chestMuteLedOn = false;
-    // 播歌指示燈嗰一份（disco 開住播歌）。同 chestMuteLedOn OR 埋先真係點燈。
+    // 播歌指示燈那一份（disco 開住播歌）。與 chestMuteLedOn OR 埋才真是點燈。
     private volatile boolean musicIndicatorMuteLit = false;
     // 實機 log：每次按鍵送出去的全部是 68[00] - press 事件重複
     // 觸發導致 toggle 兩次又變回原狀。加 400ms 防抖: 太接近的第二次 press 當作同一次。
@@ -437,7 +437,7 @@ public final class XiaozhiBridge {
                 teardownSession(true);
                 Log.i(TAG, "mute key -> xiaozhi DISCONNECT");
             } else {
-                // 連線 - 同 "connect" case 一致: 搶 activation gate, 背景執行
+                // 連線 - 與 "connect" case 一致: 搶 activation gate, 背景執行
                 // OTA/activation flow; 完成後 CONNECTED hook 會再確認 LED。
                 // 開關語意是「連線並隨時語音對話」，連線完成後 auto_mode 會立即
                 // startXiaozhiMic() 取得 mic (見 runXiaozhiActivationFlow() 的
@@ -460,7 +460,7 @@ public final class XiaozhiBridge {
         ledCenter.postPadLed(() -> {
             try {
                 // 同一盞燈亦有播歌指示燈一份（見 applyMuteLedByMusic），要 OR 埋，
-                // 唔好因為小智狀態一變就順手熄咗個播歌指示。
+                // 不要因為小智狀態一變就順手關了個播歌指示。
                 final boolean want = on || musicIndicatorMuteLit;
                 for (int i = 0; i < 6; i++) {
                     sendChestMuteLedImage(want);
@@ -479,10 +479,10 @@ public final class XiaozhiBridge {
         return chestMuteLedOn || musicIndicatorMuteLit;
     }
 
-    /** 播歌指示燈要著呢盞 mute 燈（用戶要求：disco 開住播歌就 v-/v+/mute 一齊著）。
-     *  同一盞實體燈有兩個主人：小智連線態 + 播歌指示燈，實際點唔點 = OR，
-     *  所以歌停只要再報一次 false 就會自動還原做「已連線」燈，唔會誤熄。
-     *  單發一次（唔使 6 次重發：呢個係狀態轉換，唔係實體鍵怕匯流排塞）。 */
+    /** 播歌指示燈要著這盞 mute 燈（用戶要求：disco 開住播歌就 v-/v+/mute 一起著）。
+     *  同一盞實體燈有兩個主人：小智連線態 + 播歌指示燈，實際點不點 = OR，
+     *  所以歌停只要再報一次 false 就會自動還原做「已連線」燈，不會誤關。
+     *  單發一次（不必 6 次重發：這個是狀態轉換，不是實體鍵怕匯流排塞）。 */
     public void applyMuteLedByMusic(boolean litByMusic) {
         musicIndicatorMuteLit = litByMusic;
         final boolean want = chestMuteLedOn || litByMusic;
@@ -502,7 +502,7 @@ public final class XiaozhiBridge {
         byte[] frame = {(byte) 0xF8, (byte) 0x8F, 0x08, 0x00, 0x00,
                 CHEST_MUTE_LED_CMD, data, (byte) sum, (byte) 0xED};
         try {
-            // pure-direct: 经 /dev/ttyS1 直发。
+            // pure-direct: 經 /dev/ttyS1 直發。
             boolean sent = HardwareDirectManager.get(appContext).chest().sendRaw(frame);
             Log.i(TAG, "mute LED " + (on ? "ON" : "OFF") + " -> " + MainActivity.directCode(sent).name());
         } catch (Throwable t) {
@@ -510,16 +510,16 @@ public final class XiaozhiBridge {
         }
     }
 
-    /** GamepadCenter 映射共用：小智連線單鍵 toggle（連緊即斷，閒置即起激活流程；
-     *  激活緊回 false）。同下面 connect／disconnect endpoint 同一套動作。 */
+    /** GamepadCenter 映射共用：小智連線單鍵 toggle（正在連即斷，閒置即起激活流程；
+     *  激正在活回 false）。與下面 connect／disconnect endpoint 同一套動作。 */
     public synchronized boolean toggleConnection() {
         try {
             if (xiaozhiClient.isOpen()) {
-                // disconnect() 會送 close frame（socket 寫入）。呢個方法經手柄／鍵盤映射呼叫，
-                // 實體鍵嗰條路喺主線程（MainActivity.dispatchKeyEvent）——直接做會拋
-                // NetworkOnMainThreadException，而且喺 closeQuietly() 之前拋，teardown 做一半
-                // （mic 已停、autoMode 已關，socket 仲開住）。同 mute 鍵路徑一樣丟去背景 executor
-                // （單線程，teardown 排喺 LED 指令前，次序同以前一樣）。
+                // disconnect() 會送 close frame（socket 寫入）。這個方法經手柄／鍵盤映射呼叫，
+                // 實體鍵那條路在主線程（MainActivity.dispatchKeyEvent）——直接做會拋
+                // NetworkOnMainThreadException，而且在 closeQuietly() 之前拋，teardown 做一半
+                // （mic 已停、autoMode 已關，socket 還開住）。與 mute 鍵路徑一樣丟去背景 executor
+                // （單線程，teardown 排在 LED 指令前，次序與以前一樣）。
                 ledCenter.postPadLed(() -> teardownSession(true));
                 setChestMuteLed(false);
                 return true;
@@ -537,9 +537,8 @@ public final class XiaozhiBridge {
     public HttpServer.ApiResponse handleXiaozhiApi(String path, Map<String, String> query, String method, String body) {
         switch (path) {
             case "supported":
-                // Reported separately from "connected" state so the browser UI can grey
-                // out/hide the audio (Opus) controls specifically without also hiding
-                // text-only chat.
+                // 與「connected」狀態分開回報，使瀏覽器 UI 能專門將音訊（Opus）控制項變
+                // 灰／隱藏，而不會連純文字聊天一併隱藏。
                 return HttpServer.ApiResponse.ok("{\"ok\":true,"
                         + "\"sdkInt\":" + Build.VERSION.SDK_INT + ","
                         + "\"audioSupported\":" + XiaozhiClient.isAudioSupported() + "}");
@@ -592,7 +591,7 @@ public final class XiaozhiBridge {
                         // lastFullMcpToolList, 下次不用再強制)。
                         xiaozhiMcpBridge().listTools();
                         fullList = lastFullMcpToolList;
-                        if (fullList == null) fullList = new org.json.JSONArray(); // listTools 沒建到清單：回空，唔好 NPE
+                        if (fullList == null) fullList = new org.json.JSONArray(); // listTools 沒建到清單：回空，不要 NPE
                     }
                     java.util.Set<String> disabledNames = xiaozhiConfig.getMcpDisabledToolNames();
                     org.json.JSONArray toolsWithState = new org.json.JSONArray();
@@ -634,34 +633,28 @@ public final class XiaozhiBridge {
                 if (!xiaozhiActivationInFlight.compareAndSet(false, true)) {
                     return HttpServer.ApiResponse.error("activation already in progress - check xiaozhi/activation_status");
                 }
-                // PHASE 3: the OTA/device-activation handshake (see XiaozhiOtaClient's
-                // class javadoc) can take anywhere from a couple seconds (already
-                // bound - checkVersion() alone) to however long it takes the person to
-                // walk over to a browser and type a code into xiaozhi.me (activation
-                // polling) - far too long to hold this HTTP request open. So unlike
-                // Phase 1/2's synchronous xiaozhiClient.connect(), this kicks off a
-                // background thread and returns immediately; the browser is expected
-                // to poll "xiaozhi/activation_status" to follow progress (see
-                // XiaozhiActivationStatus's class javadoc for why polling rather than
-                // an EventBus push).
+                // 第三階段：OTA／裝置啟用握手（見 XiaozhiOtaClient 的類別 javadoc）所需
+                // 時間可能短則幾秒（已綁定——只需 checkVersion()），長則要等使用者走到瀏
+                // 覽器前在 xiaozhi.me 輸入驗證碼（啟用輪詢）——遠遠長到無法讓這個 HTTP 請
+                // 求一直開著。因此不同於第一／二階段同步的 xiaozhiClient.connect()，這裡
+                // 會啟動背景執行緒並立即返回；預期瀏覽器會輪詢
+                // 「xiaozhi/activation_status」來追蹤進度（為何用輪詢而非 EventBus 推送，
+                // 見 XiaozhiActivationStatus 的類別 javadoc）。
                 xiaozhiActivationStatus.set(XiaozhiActivationStatus.checking());
                 launchActivationFlow();
                 return HttpServer.ApiResponse.ok("{\"ok\":true,\"message\":\"activation started - poll xiaozhi/activation_status\"}");
             }
 
             case "disconnect":
-                // Tear down any in-progress mic/speaker session first - an open
-                // XiaozhiAudioController capture thread holding the mic across a
-                // WebSocket disconnect would otherwise leak the mic open with nowhere
-                // for encoded frames to go (sendAudioFrame() would just throw
-                // "not connected" repeatedly until the next mic/stop). Also clears
-                // auto_mode - otherwise a subsequent xiaozhi/connect would immediately
-                // re-trigger mic/start per the "auto_mode" case's connect-completion
-                // logic, surprising someone who explicitly asked to disconnect.
-                // Uses stopXiaozhiMic() (not just stopCapture()/stopPlayback() directly)
-                // so mic ownership is actually handed back to alpha2services'
-                // wake-word engine (speech_SetMIC(false)) and the mic LED/hold-enforcer
-                // thread are torn down too - see stopXiaozhiMic()'s javadoc.
+                // 先拆掉任何進行中的麥克風／喇叭工作階段——開著的 XiaozhiAudioController
+                // 擷取執行緒若在 WebSocket 斷線後仍佔著麥克風，會使麥克風一直開著洩漏，
+                // 而編碼後的幀無處可去（sendAudioFrame() 會反覆拋出「not connected」，直
+                // 到下一次 mic/stop）。同時清除 auto_mode——否則之後的 xiaozhi/connect 會
+                // 依「auto_mode」分支的連線完成邏輯立刻重新觸發 mic/start，讓明確要求斷
+                // 線的人感到意外。使用 stopXiaozhiMic()（而不是直接呼叫 stopCapture()／
+                // stopPlayback()），使麥克風所有權確實交還給 alpha2services 的喚醒詞引擎
+                // （speech_SetMIC(false)），麥克風 LED／保持強制執行緒也一併拆除——見
+                // stopXiaozhiMic() 的 javadoc。
                 teardownSession(true);
                 // mute 鍵 LED = 小智連線指示燈 - web UI 斷線都要關燈。
                 setChestMuteLed(false);
@@ -680,11 +673,10 @@ public final class XiaozhiBridge {
                 boolean enabled = ApiValidator.requireBoolean(query, "enabled");
                 xiaozhiAutoMode.set(enabled);
                 if (enabled) {
-                    // Auto-connect + auto-mic in one action - if a session isn't
-                    // already open/activating, kick off the same activation flow the
-                    // "connect" endpoint uses; mic/start happens once that finishes
-                    // (see runXiaozhiActivationFlow()'s CONNECTED branch) rather than
-                    // racing it here.
+                    // 自動連線＋自動開麥合為一個動作——若尚未有開啟／啟用中的工作階段，就啟動
+                    // 「connect」端點所用的同一套啟用流程；mic/start 在該流程結束後才進行
+                    // （見 runXiaozhiActivationFlow() 的 CONNECTED 分支），而不是在這裡與它
+                    // 競爭。
                     if (!xiaozhiClient.isOpen()) {
                         // 見 xiaozhiActivationInFlight field javadoc: 用
                         // compareAndSet 原子操作來判斷並保留這個 gate, 不再依靠
@@ -719,10 +711,10 @@ public final class XiaozhiBridge {
                 if (!xiaozhiClient.isOpen()) {
                     return HttpServer.ApiResponse.error("not connected - call xiaozhi/connect first");
                 }
-                // Typed text bypasses the mic entirely - no startCapture()/Opus
-                // involved, so this works even on devices where isAudioSupported() is
-                // false (see XiaozhiClient.isAudioSupported()'s API-21 gate, which only
-                // applies to the Opus mic/speaker path, not plain JSON text messages).
+                // 輸入的文字完全繞過麥克風——不涉及 startCapture()／Opus，因此即使在
+                // isAudioSupported() 為 false 的裝置上也能運作（見
+                // XiaozhiClient.isAudioSupported() 的 API-21 閘門，它只適用於 Opus 麥克
+                // 風／喇叭路徑，不適用於純 JSON 文字訊息）。
                 String sendError = sendDetectText(text);
                 if (sendError != null) {
                     return HttpServer.ApiResponse.error("failed to send text: " + sendError);
@@ -750,7 +742,7 @@ public final class XiaozhiBridge {
      *
      * 官方 xiaozhi.me 對沒有標記的 "detect" 訊息會拒絕長文字 (錯誤 "detect is only
      *  for wake words, do not send long texts")；送出訊息要多附 "source":"text"
-     *  同 "session_id" (見 XiaozhiClient.sendListenDetectText())，server 就不會
+     *  與 "session_id" (見 XiaozhiClient.sendListenDetectText())，server 就不會
      *  誤當 wake-word 驗長度，所以不用切段，一次送完。
      *
      *  小智常開時 mic 一直開著持續送 Opus binary frame，detect JSON 在 audio
@@ -779,11 +771,11 @@ public final class XiaozhiBridge {
                 Thread.currentThread().interrupt();
             }
         }
-        // The reply audio needs an open AudioTrack + Opus decoder. Only
-        // startXiaozhiMic() opens them, and stopXiaozhiMic() above closes them.
-        // Without this, a typed text outside auto mode gets a silent reply
-        // (onIncomingOpusFrame() drops each frame while playback is closed).
-        // startPlayback() is a no-op when playback is already open.
+        // 回覆音訊需要已開啟的 AudioTrack 與 Opus 解碼器。只有 startXiaozhiMic()
+        // 會開啟它們，而上方的 stopXiaozhiMic() 會關閉它們。沒有這一步的話，在
+        // auto 模式之外輸入文字會得到無聲的回覆（播放關閉時，
+        // onIncomingOpusFrame() 會丟棄每一幀）。當播放已開啟時，startPlayback()
+        // 為空操作。
         if ("xiaozhi".equals(xiaozhiConfig.getTtsEngine()) && XiaozhiClient.isAudioSupported()) {
             XiaozhiAudioController.StartResult playback = xiaozhiAudioController.startPlayback(5000);
             if (playback.error != null) {
@@ -816,11 +808,10 @@ public final class XiaozhiBridge {
         return null;
     }
 
-    /** Starts the mic capture + playback pair - shared by the "mic/start" HTTP
-     *  endpoint, "auto_mode" turning on against an already-connected session, and the
-     *  TTS-stop auto-continue path (see XiaozhiClient.TtsStateListener's javadoc). All
-     *  three need the exact same start sequence and error handling, so this is the one
-     *  place it's implemented. */
+    /** 啟動麥克風擷取＋播放這一對——由「mic/start」HTTP 端點、對已連線工作階段
+     * 開啟的「auto_mode」，以及 TTS 停止後的自動接續路徑（見
+     * XiaozhiClient.TtsStateListener 的 javadoc）共用。三者需要完全相同的啟
+     * 動順序與錯誤處理，所以這是唯一實作它的地方。 */
     private HttpServer.ApiResponse startXiaozhiMic() {
         if (!XiaozhiClient.isAudioSupported()) {
             return HttpServer.ApiResponse.error("voice chat is not supported on this Android version (requires 5.0/API 21+)");
@@ -829,7 +820,7 @@ public final class XiaozhiBridge {
             return HttpServer.ApiResponse.error("not connected - call xiaozhi/connect first");
         }
         // alpha2services wake-word 引擎持續佔用 mic，這部機 HAL 不支援多 process
-        // 同時開 mic input，直接開 AudioRecord 會收不到聲。同 handleMicStream()
+        // 同時開 mic input，直接開 AudioRecord 會收不到聲。與 handleMicStream()
         // (Speech/Mic tab 獨立 mic 串流) 一樣，先用 releaseMicForAudioIo() 拿
         // mic 擁有權 (speech_SetMIC(true) + 300ms 避 race)，先開 AudioRecord。
         releaseMicForAudioIo();
@@ -841,23 +832,22 @@ public final class XiaozhiBridge {
         }
         // 後開者得 mic (單 input HAL)：vosk 的 recorder 一日不停，這裡開
         // playback/capture 就撞 HAL（開不到／讀垃圾／整條 recognizer thread 崩潰
-        // FATAL，見實測）。先停 vosk 再開自己，同 VoskApi.voskStart 經
+        // FATAL，見實測）。先停 vosk 再開自己，與 VoskApi.voskStart 經
         // yieldMicToVosk 停小智對稱。不自動重開——vosk_state event 會通知前端
         // 轉灰燈，用戶手動回去按開始。
         if (vosk != null && vosk.isListening()) {
             vosk.stopListening();
             Log.i(TAG, "vosk stopped to yield mic to xiaozhi");
         }
-        // Playback is started alongside capture (not lazily on first incoming frame)
-        // so the AudioTrack is already open and prebuffering by the time the server's
-        // reply audio starts arriving - opening it reactively on the first
-        // onIncomingOpusFrame() would add a full AudioTrack-init delay (which
-        // AudioPlaybackController's own findings show can matter) to the very start of
-        // the robot's reply.
+        // 播放與擷取一同啟動（而不是在第一個傳入幀時才延遲啟動），使 AudioTrack
+        // 在伺服器的回覆音訊開始到達時已經開啟並在預緩衝——若改為在第一個
+        // onIncomingOpusFrame() 時才被動開啟，會在機器人回覆的最開頭增加完整的
+        // AudioTrack 初始化延遲（AudioPlaybackController 自己的發現顯示這可能很
+        // 要緊）。
         XiaozhiAudioController.StartResult playbackResult =
                 xiaozhiAudioController.startPlayback(5000);
         if (playbackResult.error != null) {
-            signalListenStopQuietly(); // listen-start 已送出：唔補 stop，server 會一直等 audio
+            signalListenStopQuietly(); // listen-start 已送出：不補 stop，server 會一直等 audio
             robot.speech_SetMIC(false);
             return HttpServer.ApiResponse.error("failed to start playback: " + playbackResult.error);
         }
@@ -898,7 +888,7 @@ public final class XiaozhiBridge {
         return HttpServer.ApiResponse.okTrue();
     }
 
-    /** startXiaozhiMic() 喺 listen-start 之後失敗時補一個 listen-stop（失敗唔重要，連線可能剛斷）。 */
+    /** startXiaozhiMic() 在 listen-start 之後失敗時補一個 listen-stop（失敗不重要，連線可能剛斷）。 */
     private void signalListenStopQuietly() {
         try {
             xiaozhiClient.sendListenStop();
@@ -907,9 +897,8 @@ public final class XiaozhiBridge {
         }
     }
 
-    /** Stops the mic capture + playback pair - shared by the "mic/stop" HTTP endpoint
-     *  and "auto_mode" turning off. See startXiaozhiMic()'s javadoc for why this is
-     *  factored out. */
+    /** 停止麥克風擷取＋播放這一對——由「mic/stop」HTTP 端點與關閉「auto_mode」
+     * 共用。為何將此抽出，見 startXiaozhiMic() 的 javadoc。 */
     private void stopXiaozhiMic() {
         stopXiaozhiMicHoldEnforcer();
         xiaozhiAudioController.stopCapture();
@@ -926,9 +915,8 @@ public final class XiaozhiBridge {
             try {
                 xiaozhiClient.sendListenStop();
             } catch (java.io.IOException e) {
-                // Not fatal - the mic/AudioTrack are already released above
-                // regardless of whether this final courtesy message reaches the
-                // server (e.g. the connection may have just dropped).
+                // 非致命——不論這則最後的禮貌性訊息是否送達伺服器（例如連線可能剛好斷了），
+                // 麥克風／AudioTrack 都已在上方釋放。
                 Log.w(TAG, "Failed to signal listen-stop: " + e.getMessage());
             }
         }
@@ -947,9 +935,9 @@ public final class XiaozhiBridge {
 
     /** 後開者得 mic 的 vosk 方向：vosk/start 調用（見 VoskApi.voskStart）。
      *  小智開著（連線 and/or 拿著 mic）就整條 session 踢斷——不止停 mic，
-     *  同 "disconnect" case / mute 鍵斷線同一個清理順序（關閉 autoMode、停 mic、
+     *  與 "disconnect" case / mute 鍵斷線同一個清理順序（關閉 autoMode、停 mic、
      *  關閉嘴燈、斷線、關閉胸燈），等 vosk 先開到 recorder（單 input HAL）。
-     *  同 startXiaozhiMic() 停 vosk 對稱。不自動幫小智重開（對稱那邊停完
+     *  與 startXiaozhiMic() 停 vosk 對稱。不自動幫小智重開（對稱那邊停完
      *  vosk 都不自動重開，要開用戶自己按 mute 鍵/auto_mode）。
      *  順序重要：先關 autoMode 再斷線——DisconnectListener 靠它決定是否
      *  自動重連；用戶主動 disconnect() 本身不會觸發 listener（見 XiaozhiClient）。
@@ -969,7 +957,7 @@ public final class XiaozhiBridge {
      *  持續每 MainActivity.MIC_HOLD_ENFORCER_INTERVAL_MS 重新呼叫一次 speech_SetMIC(true),
      *  防止 firmware 內部從旁奪回 mic (見 startMicHoldEnforcer() javadoc 的原因)
      *  在小智語音對話進行的那段時間也不會被悄悄搶走。獨立於 Mic tab 那條
-     *  enforcer thread, 因為兩者的生命週期不同 (這個跟隨 xiaozhiMicHeld, 不跟
+     *  enforcer thread, 因為兩者的生命週期不與 (這個跟隨 xiaozhiMicHeld, 不跟
      *  micHeldByApp)。 */
     private void startXiaozhiMicHoldEnforcer() {
         if (xiaozhiMicHoldEnforcerThread != null) return;
@@ -1006,12 +994,12 @@ public final class XiaozhiBridge {
         }
     }
 
-    /** PHASE 3: runs the full OTA/activation handshake on a background thread (started
-     *  from handleXiaozhiApi's "connect" case), publishing progress into
-     *  xiaozhiActivationStatus at each stage so "xiaozhi/activation_status" polls can
-     *  follow along. On success, hands off to the existing XiaozhiClient.connect() path
-     *  exactly as Phase 1/2 did - this method's only job is to arrive at a real
-     *  websocket url/token, not to duplicate XiaozhiClient's own connection logic. */
+    /** 第三階段：在背景執行緒上執行完整的 OTA／啟用握手（由 handleXiaozhiApi
+     * 的「connect」分支啟動），在每個階段將進度發布到
+     * xiaozhiActivationStatus，讓「xiaozhi/activation_status」的輪詢可以跟上。
+     * 成功後，與第一／二階段完全相同地交接給現有的 XiaozhiClient.connect()
+     * 路徑——此方法唯一的工作是取得真正的 websocket url／token，而不是重複
+     * XiaozhiClient 自己的連線邏輯。 */
     private void runXiaozhiActivationFlow(String deviceId) {
         // 這個 try/finally 包住整個 method body，保證無論如何 exit，
         // xiaozhiActivationInFlight 這個 gate 一定會釋放——釋放不到會永久鎖死
@@ -1052,7 +1040,7 @@ public final class XiaozhiBridge {
                 String message = checkResult.activationMessage;
                 xiaozhiActivationStatus.set(XiaozhiActivationStatus.awaitingCode(code, message));
                 // 配對碼經 EventBus -> WebSocketServer -> 前端 event log 推送一次，
-                // 同 HTTP polling 並存 (不衝突，前端防重複邏輯獨立處理 polling 那邊)。
+                // 與 HTTP polling 並存 (不衝突，前端防重複邏輯獨立處理 polling 那邊)。
                 EventBus.get().publish("xiaozhi_activation",
                         "{\"code\":\"" + MainActivity.jsonSafe(code) + "\",\"message\":\""
                                 + MainActivity.jsonSafe(message != null ? message : "") + "\"}");
@@ -1083,10 +1071,9 @@ public final class XiaozhiBridge {
 
             xiaozhiActivationStatus.set(XiaozhiActivationStatus.connecting());
             xiaozhiClient.setMcpBridge(xiaozhiMcpBridge());
-            // PHASE 2: wires XiaozhiAudioController as the sink for incoming Opus
-            // binary frames - set here (not just once at construction) so a reconnect
-            // after disconnect() re-establishes the sink cleanly rather than depending
-            // on it having survived from a previous session.
+            // 第二階段：將 XiaozhiAudioController 接成傳入 Opus 二進位幀的接收端——在
+            // 這裡設定（而不是只在建構時設定一次），使斷線後的重新連線能乾淨地重新建
+            // 立接收端，而不是依賴它從前一個工作階段存活下來。
             xiaozhiClient.setAudioSink(new XiaozhiClient.AudioSink() {
                 @Override
                 public void onIncomingOpusFrame(byte[] opusData) {
@@ -1100,9 +1087,9 @@ public final class XiaozhiBridge {
                     xiaozhiAudioController.onIncomingOpusFrame(opusData);
                 }
             });
-            // PHASE 4 (小智常開/auto mode): re-wired on every (re)connect for the same
-            // reason as setAudioSink() above - see XiaozhiClient.TtsStateListener's
-            // javadoc for what this drives.
+            // 第四階段（小智常開／auto 模式）：每次（重新）連線都會重新接上，理由與上方 setAudioSink() 相同——
+            // 它驅動什麼，見 XiaozhiClient.TtsStateListener 的
+            // javadoc。
             // 嘴部 LED 同步 - 沿用本地 TTS 已有的
             // startMouthLedForTts()/stopMouthLedForTts() (MouthLedData breathing 效果),
             // 但這裡要對應 XiaoZhi 自己那套 tts state (start/sentence_start/stop, 見
@@ -1116,12 +1103,12 @@ public final class XiaozhiBridge {
                 public void onTtsState(String stateValue) {
                     if ("start".equals(stateValue)) {
                         LedCenter.startMouthLedForTts();
-                        // random 動作要同 tts 一齊發生，不是說完再做：在 "start"
-                        // (開講那刻) 即觸發，等動作同說話同步。實際邏輯在
+                        // random 動作要與 tts 一起發生，不是說完再做：在 "start"
+                        // (開講那刻) 即觸發，等動作與說話同步。實際邏輯在
                         // AudioCenter.triggerRandomFillerAction()，播本地音樂都用同一個 helper。
-                        // 例外：take_photo 快門期間（capturePhoto 立咗旗）唔觸發，
-                        // 等影完先郁返，否則快門嗰下郁緊會鬆郁朦。
-                        // The user can also turn the gesture off with
+                        // 例外：take_photo 快門期間（capturePhoto 立了旗）不觸發，
+                        // 等影完才動回，否則快門那下正在動會鬆動朦。
+                        // 使用者也可以關閉該手勢，透過
                         // xiaozhi/filler_action/set?enabled=false (persistent).
                         if (!suppressFillerForPhoto && xiaozhiConfig.isTtsFillerActionEnabled()) {
                             audioCenter.triggerRandomFillerAction();
@@ -1150,14 +1137,14 @@ public final class XiaozhiBridge {
                     LedCenter.stopMouthLedForTts();
                     // 一斷線即 set 為 idle()，等 UI/guard 即時反映真實狀態——否則會停留
                     // 在斷線前的 CONNECTED，直到 5 秒 backoff 後重連 thread 才更新，
-                    // 中間手動按「連線」會同自動重連撞在一起 (見 field javadoc)。
+                    // 中間手動按「連線」會與自動重連撞在一起 (見 field javadoc)。
                     xiaozhiActivationStatus.set(XiaozhiActivationStatus.idle());
                     if (xiaozhiAutoMode.get()) {
                         xiaozhiScheduleReconnect(effectiveDeviceId);
                     }
                 }
             });
-            // OTA／配對可能喺 shutdown() 之後先完成：唔好再建立新連線（shutdown 已經斷咗線）。
+            // OTA／配對可能在 shutdown() 之後才完成：不要再建立新連線（shutdown 已經斷了線）。
             if (shutdownGuard.get()) {
                 Log.i(TAG, "XiaoZhi activation: shutdown before connect, aborting");
                 xiaozhiActivationStatus.set(XiaozhiActivationStatus.idle());
@@ -1173,10 +1160,10 @@ public final class XiaozhiBridge {
             // comment)。
             xiaozhiReconnectAttempts.set(0);
             if (xiaozhiAutoMode.get()) {
-                // 小智常開 was already on when this activation flow was kicked off
-                // (see handleXiaozhiApi's "auto_mode" case) - now that the session is
-                // actually connected, start listening immediately rather than waiting
-                // for the first TTS-stop event, which won't exist yet on a fresh
+                // 小智常開在此啟用流程啟動時就已開啟
+                // （見 handleXiaozhiApi 的「auto_mode」分支）——現在工作階段
+                // 已真正連線，立即開始聆聽，而不是等待
+                // 第一個 TTS-stop 事件，而在全新的
                 // connection.
                 startXiaozhiMic();
             }
@@ -1191,7 +1178,7 @@ public final class XiaozhiBridge {
         } finally {
             // 見這個 method 開頭那個 try 和 xiaozhiActivationInFlight field 的
             // javadoc: 不論上面如何 exit, 這個 gate 一定會被釋放, 下次 connect
-            // (手動按鍵或者自動重連) 先可以再次通過。
+            // (手動按鍵或者自動重連) 才可以再次通過。
             xiaozhiActivationInFlight.set(false);
         }
     }
@@ -1214,7 +1201,7 @@ public final class XiaozhiBridge {
         }
         new Thread(new Runnable() {
             @Override public void run() {
-                // Model 載入中（VoskController 建構時已在背景載入上次那粒）就等，
+                // Model 載入中（VoskController 建構時已在背景載入上次那個）就等，
                 // 等到 READY 即啟動；中途轉換了模式／load 失敗了／久等不 ready 就結束。
                 for (int i = 0; i < 45; i++) {
                     if (!XiaozhiConfig.BOOT_VOICE_VOSK.equals(xiaozhiConfig.getBootVoiceMode())) {
@@ -1249,7 +1236,7 @@ public final class XiaozhiBridge {
                     Log.w(TAG, "boot voice vosk skipped: model not ready in time");
                     return;
                 }
-                // 同 VoskApi.voskStart 同順序：先讓小智讓 mic（開機正常時是 no-op），再起聽。
+                // 與 VoskApi.voskStart 與順序：先讓小智讓 mic（開機正常時是 no-op），再起聽。
                 yieldMicToVosk();
                 String err = vosk.startListening();
                 if (err != null) {
@@ -1263,7 +1250,7 @@ public final class XiaozhiBridge {
 
     /**
      * 開app自動連接小智（開機語音模式＝xiaozhi 時才執行，見 maybeBootVoice；
-     * 開關沒開/已連線/已有 activation 在執行都直接返回，由開機延遲任務同
+     * 開關沒開/已連線/已有 activation 在執行都直接返回，由開機延遲任務與
      * connectivity 恢復兩處觸發，不會重複連。
      */
     public void maybeAutoConnect(String why) {
@@ -1303,7 +1290,7 @@ public final class XiaozhiBridge {
         mainHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
-                // shutdown() 之後唔再開新 activation（否則會喺 Activity 已銷毀後重新建立連線）。
+                // shutdown() 之後不再開新 activation（否則會在 Activity 已銷毀後重新建立連線）。
                 if (shutdownGuard.get()) return;
                 // 用戶可能在這段 delay 期間自己手動關掉了開關 - 這種情況下不應該
                 // 重連, 尊重用戶的意圖。
@@ -1318,7 +1305,7 @@ public final class XiaozhiBridge {
         }, delayMs);
     }
 
-    /** 讀出小智配對碼：行 Android 內置 TTS (同小智頁選 "Android"
+    /** 讀出小智配對碼：行 Android 內置 TTS (與小智頁選 "Android"
      *  同一條路)——配對時刻未連 server，用不到雲端聲，只可以用本地讀。
      *  機身 TTS 無 alpha2services 會靜音，所以不用。
      *  讀不到 (engine 未 ready) 就只靠前端顯示個碼 (xiaozhi_activation event)。 */
@@ -1337,33 +1324,28 @@ public final class XiaozhiBridge {
             LedCenter.stopMouthLedForTts();
             Log.w(TAG, "Failed to speak XiaoZhi activation code via Android TTS");
         }
-        // Not awaited synchronously (unlike the HTTP "speech/tts" endpoint, which
-        // returns as soon as playback is *requested*, not finished) - this method
-        // itself also returns as soon as playback is requested; the activation flow
-        // continues into pollActivation() immediately rather than blocking on TTS
-        // playback completion, since there's no strict ordering requirement between
-        // "finished speaking" and "started polling the server".
+        // 不同步等待（不同於 HTTP 的「speech/tts」端點，它在播放「被請求」時就返
+        // 回，而非播完）——此方法本身也在播放被請求時就返回；啟用流程會立即繼續進
+        // 入 pollActivation()，而不是阻塞等待 TTS 播放完成，因為「說完話」與「開
+        // 始輪詢伺服器」之間沒有嚴格的順序要求。
     }
 
-    /** Stable per-install device identifier for the "Device-Id" handshake header -
-     *  xiaozhi-esp32's own firmware uses the device's WiFi MAC address here, and
-     *  unlike an arbitrary opaque token, the xiaozhi.me OTA server actually validates
-     *  this header's *format* server-side (confirmed by a real "Invalid MAC address"
-     *  HTTP 400 rejection when this was first tried as a plain UUID string) - so
-     *  whatever this returns must look like a MAC address (six colon-separated hex
-     *  byte pairs), not just be unique/stable.
+    /** 「Device-Id」握手標頭使用的、每次安裝穩定不變的裝置識別碼——
+     * xiaozhi-esp32 自家韌體在此使用裝置的 WiFi MAC 位址，而且不同於任意的不
+     * 透明權杖，xiaozhi.me OTA 伺服器確實會在伺服器端驗證此標頭的「格式」
+     * （首次嘗試用純 UUID 字串時，收到了真實的「Invalid MAC address」HTTP
+     * 400 拒絕而確認）——因此此處回傳的任何值都必須長得像 MAC 位址（六組以冒
+     * 號分隔的十六進位位元組），而不只是唯一／穩定。
      *
-     *  Tries the device's real WiFi MAC first (this app targets down to API 19, and
-     *  WifiInfo.getMacAddress() only started being locked to the placeholder
-     *  "02:00:00:00:00:00" from API 23/Android 6.0 onward for privacy - on this
-     *  robot's actual API 22 hardware it should still return the genuine address).
-     *  Falls back to a synthetic-but-stable MAC-shaped value derived from a persisted
-     *  UUID when the real MAC is unavailable or comes back as that known placeholder -
-     *  same "just needs to be stable across app restarts" reasoning as before, just
-     *  reshaped to pass the server's format check. The locally-administered bit (0x02
-     *  in the first octet) is set on the synthetic address, matching the IEEE
-     *  convention for non-hardware-assigned MACs and avoiding any (extremely unlikely
-     *  but needless) collision with a real vendor-assigned address space. */
+     * 首先嘗試裝置真實的 WiFi MAC（本應用程式支援低至 API 19，而
+     * WifiInfo.getMacAddress() 自 API 23／Android 6.0 起為了隱私才開始被鎖定
+     * 為佔位值「02:00:00:00:00:00」——在這台機器人實際的 API 22 硬體上，它應
+     * 仍會回傳真實位址）。當真實 MAC 不可用，或回傳的是那個已知的佔位值時，
+     * 退而使用由持久化 UUID 衍生、外形像 MAC 但穩定的合成值——與之前一樣只需
+     * 「在應用程式重啟之間保持穩定」的理由，只是改變形狀以通過伺服器的格式檢
+     * 查。合成位址上設定了本地管理位元（第一個八位元組的 0x02），符合 IEEE
+     * 對非硬體指派 MAC 的慣例，也避免與真實廠商指派的位址空間發生任何（極不
+     * 可能但沒必要的）碰撞。 */
     private String getXiaozhiDeviceId() {
         String realMac = getWifiMacAddress();
         if (realMac != null) {
@@ -1380,8 +1362,8 @@ public final class XiaozhiBridge {
         return generated;
     }
 
-    /** Returns the device's real WiFi MAC address if available and not the
-     *  known Android-6.0+ privacy placeholder, otherwise null. */
+    /** 若可取得，且不是 Android 6.0 以上已知的隱私佔位值，則回傳裝置真實的
+     * WiFi MAC 位址，否則回傳 null。 */
     private String getWifiMacAddress() {
         try {
             WifiManager wm = (WifiManager) appContext.getSystemService(Context.WIFI_SERVICE);
@@ -1402,8 +1384,8 @@ public final class XiaozhiBridge {
         for (int i = 0; i < 6; i++) {
             bytes[i] = (byte) (msb >>> (8 * (7 - i)));
         }
-        bytes[0] = (byte) (bytes[0] | 0x02); // set locally-administered bit
-        bytes[0] = (byte) (bytes[0] & ~0x01); // clear multicast bit
+        bytes[0] = (byte) (bytes[0] | 0x02); // 設定本地管理位元
+        bytes[0] = (byte) (bytes[0] & ~0x01); // 清除多點傳播位元
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < bytes.length; i++) {
             if (i > 0) sb.append(':');
@@ -1412,31 +1394,31 @@ public final class XiaozhiBridge {
         return sb.toString();
     }
 
-    /** Result of xiaozhiTakePhotoAndExplain() - exactly one of text/error is set. */
+    /** xiaozhiTakePhotoAndExplain() 的結果——text／error 恰好設定其中一個。 */
     // ---------------- Camera vision (MCP self.camera.*) --------------------
     //
     // 官方鏈路 (對照 mcp_server.cc ParseCapabilities + esp32_camera.cc Explain):
-    // initialize 嘅 params.capabilities.vision 會帶 url/token (XiaozhiClient 記低)，
-    // take_photo 影完 POST multipart (question + file/camera.jpg) 上呢個 URL，
-    // server 回 {"success":true,"filename":"...","text":"..."}，LLM 憑呢段 text
-    // 即刻講得出見到乜 (唔使再問，console 亦會顯示縮圖)。
-    // 冇 vision URL (自架 server 未配 vision) / 上傳失敗先至跌返落 inline
-    // (text+image 雙 block，MCP 標準形)，唔好直接當死。
+    // initialize 的 params.capabilities.vision 會帶 url/token (XiaozhiClient 記下)，
+    // take_photo 影完 POST multipart (question + file/camera.jpg) 上這個 URL，
+    // server 回 {"success":true,"filename":"...","text":"..."}，LLM 憑這段 text
+    // 立即講得出見到什麼 (不必再問，console 亦會顯示縮圖)。
+    // 沒有 vision URL (自架 server 未配 vision) / 上傳失敗才跌回落 inline
+    // (text+image 雙 block，MCP 標準形)，不要直接當死。
 
     /** 共用拍攝本體：set 解像度＋start＋takePicture＋stopIfIdle。
      *  成功回 jpeg（順手寫入 lastPhotoJpeg）；失敗掟 JSONException 帶原因
-     *  （PhotoResult.fail() 係 package-private，外包只能讀 jpeg／error
-     *  兩個 public field，所以這裡自己掟，唔經 factory）。
-     *  Throws JSONException only on failure (caller converts to error text). */
+     *  （PhotoResult.fail() 是 package-private，外包只能讀 jpeg／error
+     *  兩個 public field，所以這裡自己掟，不經 factory）。
+     *  僅在失敗時拋出 JSONException（呼叫端轉為錯誤文字）。 */
     private byte[] capturePhoto() throws org.json.JSONException {
         // 沿用 XiaoZhi 語音對話同一個 cameraController 實例 (整個 app 只有一個相機
         // 硬件, camera/snapshot 這類其他功能都共用它) - setRequestedResolution()
         // 只影響下一次 start(), 不會影響目前正在使用的其他 session (見
         // CameraController 的 requestedWidth/Height javadoc)。
         cameraController.setRequestedResolution(XIAOZHI_PHOTO_WIDTH, XIAOZHI_PHOTO_HEIGHT);
-        // B 方案（企直再影）：先截停＋等回位動作播完先開機影；成個 capture 期間
-        // 立旗禁 TTS-start filler（見上面 TtsStateListener），保證快門嗰下唔郁。
-        // 調用方已喺 MCP tool thread（唔係 ws read loop），block 十幾秒無問題；
+        // B 方案（站直再影）：先截停＋等回位動作播完才開機影；成個 capture 期間
+        // 立旗禁 TTS-start filler（見上面 TtsStateListener），保證快門那下不動。
+        // 調用方已在 MCP tool thread（不是 ws read loop），block 十幾秒無問題；
         // 超時都照影（快門重要過姿勢，見 ActionDirect.stopAndRecoverBlocking）。
         suppressFillerForPhoto = true;
         try {
@@ -1488,37 +1470,37 @@ public final class XiaozhiBridge {
         return result;
     }
 
-    /** Backs the self.camera.take_photo MCP tool: 影一張，官方 vision 鏈路上傳。
-     *  Runs synchronously on the MCP tool-call thread (already off the WebSocket
+    /** 支撐 self.camera.take_photo MCP 工具：拍一張，經官方 vision 鏈路上傳。
+     *  在 MCP 工具呼叫執行緒上同步執行（已脫離 WebSocket
      *  read-loop thread per callTool()'s own threading, matching how other blocking
-     *  robot actions in this switch behave) - camera capture can take a few seconds,
-     *  which is acceptable for a tool call the LLM is explicitly waiting on.
-     *  Throws JSONException only if envelope building fails (caller converts).
+     *  讀取執行緒，與此 switch 中其他機器人動作的行為一致）——相機拍攝可能需要數秒，
+     *  對於 LLM 明確在等待的工具呼叫而言可以接受。
+     *  僅在信封建構失敗時拋出 JSONException（呼叫端轉換）。
      *
      *  正常路 (對照 esp32_camera.cc Explain): capture -> POST multipart 去
-     *  initialize 攞返嚟嘅 vision URL (question + file/camera.jpg)。實測：
+     *  initialize 取回來的 vision URL (question + file/camera.jpg)。實測：
      *  有 question 就 server 直接回 {"success":true,"filename":"...","text":"<成段描述>"}，
-     *  影完即講得；冇 question 就只回 {"success":true,"uuid":"..."} 叫行第二程。
-     *  所以呢度 question 留空嗰陣自動補預設問句，等次次都係一次過有描述，
-     *  唔使再問。冇 vision URL / 上傳失敗先至跌返落 inline
-     *  (自架 server 用)，唔好直接當死。 */
+     *  影完即講得；沒有 question 就只回 {"success":true,"uuid":"..."} 叫行第二程。
+     *  所以這裡 question 留空的時候自動補預設問句，等次次都是一次性有描述，
+     *  不必再問。沒有 vision URL / 上傳失敗才跌回落 inline
+     *  (自架 server 用)，不要直接當死。 */
     private org.json.JSONObject takePhotoEnvelope(String question)
             throws org.json.JSONException {
         if (question == null || question.isEmpty()) {
-            // LLM 成日空參數 call (take_photo({}))，噉會跌入 uuid 兩步模式；
-            // 補一句等同 8 月嗰次 "眼前有啲咩？"，直接攞描述。
+            // LLM 經常空參數 call (take_photo({}))，這樣會跌入 uuid 兩步模式；
+            // 補一句等與 8 月那次 "眼前有些什麼？"，直接取描述。
             question = "請詳細描述眼前影像。";
         }
         byte[] jpeg;
         String visionText;
         // 單一相機硬件：server 重試/前端重送導致兩個 take_photo 並行，會撞
         // CameraController (takePicture 重疊)＋兩個上傳，server 直接掟線。
-        // 排隊逐個做，第二個等第一個做完先影 (影到嘅係最新畫面，啱)。
+        // 排隊逐個做，第二個等第一個做完才影 (影到的是最新畫面，對)。
         synchronized (photoLock) {
-            // server 成日將同一個 take_photo 連送兩次 (相隔幾百 ms，見 logcat
-            // id:3/id:4)，第二個排隊等第一個影完唔使再影——直接回同一份 (同
-            // 一張相、同一個 uuid，LLM 唔使追)。8 秒內先算重複：正常再影
-            // (LLM 行完一轉 TTS 先) 一定隔得耐過呢個數。
+            // server 經常將同一個 take_photo 連送兩次 (相隔幾百 ms，見 logcat
+            // id:3/id:4)，第二個排隊等第一個影完不必再影——直接回同一份 (與
+            // 一張相、同一個 uuid，LLM 不必追)。8 秒內才算重複：正常再影
+            // (LLM 行完一轉 TTS 先) 一定隔得耐過這個數。
             if (lastVisionResponse != null
                     && System.currentTimeMillis() - lastPhotoAtMs < 8000) {
                 Log.i("XiaozhiVision", "take_photo 去重：回 8 秒內嗰份，唔再影");
@@ -1526,7 +1508,7 @@ public final class XiaozhiBridge {
             }
             jpeg = capturePhoto();
             lastPhotoAtMs = System.currentTimeMillis();
-            // 新相 = 新一輪：舊個 vision 回包作廢先，免 image_to_text 攞返上一張嘅 uuid。
+            // 新相 = 新一輪：舊個 vision 回包作廢先，免 image_to_text 取回上一張的 uuid。
             lastVisionResponse = null;
             visionText = tryVisionUpload(jpeg, question);
             if (visionText != null) {
@@ -1543,12 +1525,12 @@ public final class XiaozhiBridge {
         return imageResult(caption, jpeg);
     }
 
-    /** Backs the self.camera.image_to_text MCP tool: 兼容 shim——唔再影，唔再
+    /** 支撐 self.camera.image_to_text MCP 工具：相容 shim——不再拍，不再
      *  上傳。單一 device 永遠得一張最新 (lastPhotoJpeg) 配一個 vision 回包
-     *  (lastVisionResponse)：take_photo 上傳成功嗰陣已經存低，呢度成段原樣
-     *  回傳，uuid 長期不變，LLM 唔使追。uuid 參數照收嚟 log，但唔用嚟揀相
-     *  (得一張，冇得揀)。未影過相就回 null，caller 回 error text
-     *  叫 LLM 先 call take_photo。上一程行 inline (冇 vision URL) 嘅話呢度
+     *  (lastVisionResponse)：take_photo 上傳成功的時候已經存低，這裡整段原樣
+     *  回傳，uuid 長期不變，LLM 不必追。uuid 參數照收來 log，但不用來選相
+     *  (得一張，沒有得選)。未影過相就回 null，caller 回 error text
+     *  叫 LLM 先 call take_photo。上一程行 inline (沒有 vision URL) 的話這裡
      *  照樣 inline。 */
     private org.json.JSONObject imageToTextEnvelope(String uuid)
             throws org.json.JSONException {
@@ -1569,10 +1551,10 @@ public final class XiaozhiBridge {
     // 單一相機硬件：take_photo 並行會撞，見 takePhotoEnvelope。
     private final Object photoLock = new Object();
 
-    /** vision endpoint 回嘅 message 叫 LLM 去 call image_to_text，但呢個 tool
-     *  已經收埋 (見 listTools 過濾)，叫極都唔會有；實測 LLM 會跟住呢句兜圈甚至
+    /** vision endpoint 回的 message 叫 LLM 去 call image_to_text，但這個 tool
+     *  已經收埋 (見 listTools 過濾)，叫極都不會有；實測 LLM 會跟住這句兜圈甚至
      *  亂答。直接改寫做落指令：保留 success/uuid 等機器欄位等握手照行，message
-     *  換成「詳細描述眼前影像」，等 LLM 影完即講。唔係 JSON 就原文加一句。 */
+     *  換成「詳細描述眼前影像」，等 LLM 影完即講。不是 JSON 就原文加一句。 */
     private static String rewriteVisionMessage(String visionText) {
         try {
             org.json.JSONObject o = new org.json.JSONObject(visionText);
@@ -1583,8 +1565,8 @@ public final class XiaozhiBridge {
         }
     }
 
-    /** 純文字 tools/call 回包 (vision 上傳成功用) - 同 callTool() 尾段手砌嗰個
-     *  形狀一致，唔經 image block。 */
+    /** 純文字 tools/call 回包 (vision 上傳成功用) - 與 callTool() 尾段手砌那個
+     *  形狀一致，不經 image block。 */
     private static org.json.JSONObject textResult(String text, boolean isError)
             throws org.json.JSONException {
         org.json.JSONArray content = new org.json.JSONArray();
@@ -1600,9 +1582,9 @@ public final class XiaozhiBridge {
 
     /** 有 vision URL 就 POST 上去 (對照 esp32_camera.cc Explain)，成功回 server
      *  段 response text ({"success":true,"uuid":"...","message":"..."}，
-     *  成段照傳返俾 LLM，佢再經 image_to_text 握手完成後就會描述)。冇 URL /
-     *  上傳失敗就回 null，caller 跌返落 inline。唔拋 exception - 失敗只係
-     *  log，唔好搞死成個 tools/call。 */
+     *  成段照傳回給 LLM，它再經 image_to_text 握手完成後就會描述)。沒有 URL /
+     *  上傳失敗就回 null，caller 跌回落 inline。不拋 exception - 失敗只是
+     *  log，不要搞死整個 tools/call。 */
     private String tryVisionUpload(byte[] jpeg, String question) {
         String url = xiaozhiClient != null ? xiaozhiClient.getVisionUrl() : null;
         if (url == null || url.isEmpty()) {
@@ -1630,7 +1612,7 @@ public final class XiaozhiBridge {
 
     /** 對照 esp32_camera.cc Explain() 逐字搬: multipart 兩 part (question +
      *  file/camera.jpg)，headers Device-Id / Client-Id / Authorization。
-     *  用 chunked streaming，唔使預先計 Content-Length。 */
+     *  用 chunked streaming，不必預先計 Content-Length。 */
     private static String postPhotoToVision(String urlStr, String token,
             String deviceId, String clientId, byte[] jpeg, String question)
             throws Exception {
@@ -1639,8 +1621,8 @@ public final class XiaozhiBridge {
         java.net.HttpURLConnection conn =
                 (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
         try {
-            // 嚴格 TLS（系統 CA ∪ 內建 Mozilla CA）：呢條連線帶 Bearer token 同相機相片，唔可以 trust-all。
-            // 唔係 HTTPS／驗證失敗即拋 → 上面 catch 會跌返 inline。唔跟 redirect，免得 token 同相片被轉去第三方。
+            // 嚴格 TLS（系統 CA ∪ 內建 Mozilla CA）：這條連線帶 Bearer token 與相機相片，不可以 trust-all。
+            // 不是 HTTPS／驗證失敗即拋 → 上面 catch 會跌回 inline。不跟 redirect，免得 token 與相片被轉去第三方。
             BundledCaSsl.apply(conn);
             conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("POST");
@@ -1702,14 +1684,14 @@ public final class XiaozhiBridge {
         }
     }
 
-    /** Builds the MCP bridge XiaozhiClient uses to answer tools/list and tools/call.
+    /** 建構 XiaozhiClient 用來回應 tools/list 與 tools/call 的 MCP 橋接。
      *
-     *  PHASE 1 SCOPE: exposes a deliberately small, safe starter set of tools
-     *  (play a named action, stop action playback, speak via TTS) rather than the full
-     *  AIDL surface from AIDL_REFERENCE.md - MCP tool calls originate from a remote LLM
-     *  the operator doesn't directly control turn-by-turn, so starting narrow and
-     *  expanding later (once real usage patterns are seen) is safer than exposing
-     *  everything (LED raw params, serial port raw commands, etc.) up front. */
+     *  第一階段範圍：刻意只開放一小組安全的入門工具
+     *  （播放指定動作、停止動作播放、透過 TTS 說話），而非 AIDL_REFERENCE.md 中完整的
+     *  AIDL 介面——MCP 工具呼叫來自操作者無法逐輪直接控制的遠端 LLM，
+     *  因此先從窄範圍開始，待看到真實使用模式後再
+     *  擴充，比一開始就公開所有東西
+     *  （LED 原始參數、串口原始指令等）更安全。 */
 
     private XiaozhiClient.McpBridge xiaozhiMcpBridge() {
         return new XiaozhiClient.McpBridge() {
@@ -1721,13 +1703,12 @@ public final class XiaozhiBridge {
                 // callTool() 分發維持手寫（fuzzy match / 硬件直驅無法由 spec 推導）。
                 org.json.JSONArray tools = McpToolsGenerated.buildTools();
 
-                // Bug fix: "nextCursor":"" was always present, and the
-                // xiaozhi.me server treats *presence* of nextCursor as "there is a next
-                // page" regardless of its value being empty - it immediately re-issues
-                // tools/list with that cursor, which this bridge answered identically
-                // every time -> infinite tools/list loop, and the session never reaches tools/call, so no
-                // action ever plays. The full tool set fits in a single page, so
-                // nextCursor must be omitted entirely here to signal "no more pages".
+                // 缺陷修正：「"nextCursor":""」過去一律存在，而 xiaozhi.me 伺服器把
+                // nextCursor 的「存在」視為「還有下一頁」，即使其值為空——它會立刻以該
+                // cursor 重新發出 tools/list，而這個橋接每次都回答同樣的內容 -> 無限的
+                // tools/list 迴圈，工作階段永遠到不了 tools/call，所以沒有任何動作會播放。
+                // 完整的工具集可放進單一頁面，因此必須在此完全省略 nextCursor，以表示
+                // 「沒有更多頁」。
                 //
                 // MCP 設定 card 的 enable/disable 在這裡一次性生效 -
                 // tools 已由 McpToolsGenerated.buildTools() 起好，
@@ -1744,13 +1725,13 @@ public final class XiaozhiBridge {
                         if (disabledNames.contains(toolName)) {
                             continue;
                         }
-                        // self.camera.image_to_text 唔再暴露俾 server：實測兩步握手
-                        // (take_photo 上傳攞 uuid → image_to_text) 嘅第二步成日
-                        // 攞到新 uuid / 亂描述；官方 ESP32 根本冇呢個 tool，
-                        // take_photo 上傳一次 server 就識直接報內容。收埋佢，
-                        // 等 LLM 影完即講，唔使第二程。handler 照留
-                        // (見 callTool switch)，LLM 攞住舊 list 照 call 都有
-                        // 穩定回包，唔會 unknown tool。
+                        // self.camera.image_to_text 不再暴露給 server：實測兩步握手
+                        // (take_photo 上傳取 uuid → image_to_text) 的第二步整天
+                        // 取到新 uuid / 亂描述；官方 ESP32 根本沒有這個 tool，
+                        // take_photo 上傳一次 server 就識直接報內容。收埋它，
+                        // 等 LLM 影完即講，不必第二程。handler 照留
+                        // (見 callTool switch)，LLM 取住舊 list 照 call 都有
+                        // 穩定回包，不會 unknown tool。
                         if ("self.camera.image_to_text".equals(toolName)) {
                             continue;
                         }
@@ -1846,7 +1827,7 @@ public final class XiaozhiBridge {
                             String question = arguments.optString("question", "");
                             try {
                                 // 相 inline 回傳（text＋image 雙 block），LLM 即時見到，
-                                // 唔經 vision/explain side-channel。
+                                // 不經 vision/explain side-channel。
                                 return takePhotoEnvelope(question);
                             } catch (org.json.JSONException e) {
                                 isError = true;
@@ -1855,7 +1836,7 @@ public final class XiaozhiBridge {
                             break;
                         }
                         case "self.camera.image_to_text": {
-                            // 兼容 shim：回傳最近一張相（唔再影），uuid 參數唔用。
+                            // 兼容 shim：回傳最近一張相（不再影），uuid 參數不用。
                             try {
                                 org.json.JSONObject imgEnv = imageToTextEnvelope(
                                         arguments.optString("uuid", ""));
@@ -1881,9 +1862,9 @@ public final class XiaozhiBridge {
                             }
                             // beta5：機身已無 alpha2services，robot.speech_startTTS()
                             // 恆回 NOT_INIT（死路，之前 LLM 叫親都失敗）——轉行
-                            // Android TTS（同 SemanticCenter 對話管線／speakActivationCode
+                            // Android TTS（與 SemanticCenter 對話管線／speakActivationCode
                             // 同一部機，speakAndroidTts）：卡有選語言／聲就跟卡，
-                            // 否則用英文（沿用舊 en_us 語義）。gap＋嘴 LED 同舊路一致。
+                            // 否則用英文（沿用舊 en_us 語義）。gap＋嘴 LED 與舊路一致。
                             awaitTtsGap();
                             LedCenter.startMouthLedForTts();
                             boolean spoken = ttsCenter != null

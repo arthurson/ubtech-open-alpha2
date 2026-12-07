@@ -33,21 +33,21 @@ public final class TtsCenter {
 
     /** TTS 卡選擇中的具體聲音 (TextToSpeech.Voice.getName()，空=
      *  用引擎該語言預設聲)。Google TTS 每個語言有多把聲（男女／網絡／裝置），
-     *  前端選完語言再選聲；這個名綁死引擎＋語言，轉引擎／轉語言時一齊清
+     *  前端選完語言再選聲；這個名綁死引擎＋語言，轉引擎／轉語言時一起清
      *  （見 setTtsEngine/setTtsLang），不要將舊聲套到新語言上。 */
     private static final String PREF_ANDROID_TTS_VOICE = "android_tts_voice";
 
     /** TTS 跟隨 Vosk 語言包開關（語音 tab「自動跟隨 Vosk」；false＝手動＝
      *  現況不變，true＝對話 TTS／空參數 speech/tts 自動跟當前 Vosk 模型走）。
-     *  prefs 持久化，預設關。開嗰陣手動語言／聲音選擇保留但唔用（轉返手動
-     *  即刻還原），唔使清。 */
+     *  prefs 持久化，預設關。開的時候手動語言／聲音選擇保留但不用（轉回手動
+     *  立即還原），不必清。 */
     private static final String PREF_ANDROID_TTS_FOLLOW_VOSK = "android_tts_follow_vosk";
 
     /** TTS 音高／語速預設值 (TextToSpeech.setPitch/setSpeechRate，1.0＝正常)。
      *  speech/tts_prosody/set 寫入；speech/tts 無帶 pitch/rate 時用它，
      *  對話管線 speakAndroidTts() 亦用它。範圍見 ApiValidator.TTS_PROSODY_MIN/MAX。
-     *  TextToSpeech 嘅 pitch/rate 係實例狀態，所以每次 speak 前都重設一次，
-     *  唔會令一次 speech/tts 嘅值漏落下一句。 */
+     *  TextToSpeech 的 pitch/rate 是實例狀態，所以每次 speak 前都重設一次，
+     *  不會令一次 speech/tts 的值漏落下一句。 */
     private static final String PREF_ANDROID_TTS_PITCH = "android_tts_pitch";
     private static final String PREF_ANDROID_TTS_RATE = "android_tts_rate";
 
@@ -67,13 +67,13 @@ public final class TtsCenter {
 
     // Android system TTS (機身唯一還用得到的 TTS，直接用，不經 ISpeechInterface)。
     // 語言／聲選擇經下面 setTtsVoice() 等 endpoint 方法。
-    // volatile: initAndroidTts() reassigns this from an HTTP worker thread when
-    // switching engines, and it's read from other worker threads on every speech/tts
-    // call - a plain field could let one thread see a stale/half-published reference.
+    // volatile：initAndroidTts() 在切換引擎時會從 HTTP 工作執行緒
+    // 重新指派它，而每次 speech/tts 呼叫又會從其他工作執行緒讀取它——
+    // 普通欄位可能讓某個執行緒看到過期／只發布一半的參照。
     private volatile TextToSpeech androidTts;
     private volatile boolean androidTtsReady = false;
-    private volatile String androidTtsEnginePkg = ""; // package of the engine androidTts is currently bound to
-    /** 每次 initAndroidTts() +1；onInit callback 用來識別自己係咪過期（見 initAndroidTts）。 */
+    private volatile String androidTtsEnginePkg = ""; // androidTts 目前所綁定引擎的套件名稱
+    /** 每次 initAndroidTts() +1；onInit callback 用來識別自己是否過期（見 initAndroidTts）。 */
     private final java.util.concurrent.atomic.AtomicInteger ttsInitGen =
             new java.util.concurrent.atomic.AtomicInteger();
 
@@ -95,7 +95,7 @@ public final class TtsCenter {
         if (tts != null) {
             tts.stop();
         }
-        // stop() 行 onStop 唔行 onDone——呢度補熄咀燈，唔靠 listener 一定到。
+        // stop() 行 onStop 不行 onDone——這裡補關嘴燈，不靠 listener 一定到。
         LedCenter.stopMouthLedForTts();
     }
 
@@ -184,8 +184,8 @@ public final class TtsCenter {
         return sortedOptions(options);
     }
 
-    /** Fires TextToSpeech.Engine.ACTION_CHECK_TTS_DATA at whichever engine androidTts
-     *  is currently bound to, and blocks (with a timeout) for the result -同 Android
+    /** 對 androidTts 目前所綁定的任何引擎發出 TextToSpeech.Engine.ACTION_CHECK_TTS_DATA，
+     *  並（附逾時地）阻塞等待結果——與 Android
      *  自己「文字轉語音輸出」設定畫面建立「已安裝」清單所用的 intent 一樣。Result
      *  extras 用 lang-COUNTRY-variant 3 個字母 ISO code (例如 "eng-USA"), 不是
      *  BCP-47 - iso3ToIso1Language()/iso3ToIso1Country() 轉做 2 個字母先起
@@ -278,7 +278,7 @@ public final class TtsCenter {
     private static volatile Map<String, String> iso3LanguageMap;
     private static volatile Map<String, String> iso3CountryMap;
 
-    /** Lazily builds (一次過, cache 落 static field) 一個由 ISO-639-2 3 個字母語言
+    /** Lazily builds (一次性, cache 落 static field) 一個由 ISO-639-2 3 個字母語言
      *  code 到 ISO-639-1 2 個字母 code 的反查表, 因為 java.util.Locale 沒有這個方向
      *  的直接 API - 只有正向的 Locale.getISO3Language() (由一個已經是 2 個字母
      *  的 Locale 出發)。用 Locale.getAvailableLocales() (這個 JVM 支援的全部
@@ -366,8 +366,8 @@ public final class TtsCenter {
 
     /** 列出指定語言（BCP-47 tag，空＝不過濾，整個引擎）的全部具體聲音。
      *  用 getVoices()（API 21+，這個 APK 要行 API 19，守門＋Throwable 全接，
-     *  舊機回空清單不崩；同 checkTtsDataViaGetVoices 同一假設）。
-     *  配對規則：locale 完全等於要求先排頭，其次同 language（zh-HK 要 zh 把聲
+     *  舊機回空清單不崩；與 checkTtsDataViaGetVoices 同一假設）。
+     *  配對規則：locale 完全等於要求先排頭，其次與 language（zh-HK 要 zh 把聲
      *  頂上，不要返回；Google TTS 每個語言多把聲就是靠這層撈出來）。 */
     private List<TtsVoiceOption> listAndroidTtsVoices(String langTag) {
         List<TtsVoiceOption> out = new ArrayList<>();
@@ -431,14 +431,14 @@ public final class TtsCenter {
         Collections.sort(exact, byName);
         Collections.sort(langOnly, byName);
         Collections.sort(rest, byName);
-        // 同語言先（完全配對行先），不合語言的不回（前端選了中文不應該見到英文聲）。
+        // 與語言先（完全配對行先），不合語言的不回（前端選了中文不應該見到英文聲）。
         out.addAll(exact);
         out.addAll(langOnly);
         if (req == null) out.addAll(rest);
         return out;
     }
 
-    /** 以名找聲＋setVoice。return true＝已切聲（連 locale 一齊換，不用再
+    /** 以名找聲＋setVoice。return true＝已切聲（連 locale 一起換，不用再
      *  setLanguage）；false＝找不到／不支援（caller 跌回 setLanguage 路）。 */
     private boolean applyVoiceByName(TextToSpeech tts, String voiceName) {
         if (tts == null || voiceName == null || voiceName.isEmpty()) return false;
@@ -515,19 +515,18 @@ public final class TtsCenter {
         return result;
     }
 
-    /** (Re)binds androidTts to a specific TTS engine and wires up the same
-     *  OnInitListener/UtteranceProgressListener behaviour every time - called once from
-     *  MainActivity.onCreate() with enginePackage=null (device default) and again from
-     *  speech/set_tts_engine whenever the user switches engines. The old instance
-     *  (if any) is stopped and shut down first, since Android
-     *  has no API to rebind an existing TextToSpeech to a different engine in place -
-     *  switching means tearing down and constructing a fresh one bound to the new
-     *  engine's Service. androidTtsReady is set false for the duration of the rebind so
-     *  speak() calls that land mid-switch fail fast (see the "speech/tts" case below)
-     *  instead of silently going to whichever instance happened to still be assigned. */
+    /** （重新）將 androidTts 綁定到特定的 TTS 引擎，並每次都接上相同的
+     * OnInitListener／UtteranceProgressListener 行為——由
+     * MainActivity.onCreate() 以 enginePackage=null（裝置預設）呼叫一次，之
+     * 後每當使用者切換引擎時，由 speech/set_tts_engine 再次呼叫。舊實例（若
+     * 有）會先被停止並關閉，因為 Android 沒有 API 可在原地將既有的
+     * TextToSpeech 重新綁定到不同引擎——切換就意味著拆掉並建構一個綁定到新引
+     * 擎 Service 的全新實例。重新綁定期間，androidTtsReady 會設為 false，使
+     * 在切換中途到達的 speak() 呼叫能快速失敗（見下方「speech/tts」分支），
+     * 而不是悄悄交給碰巧仍被指派的任何實例。 */
     // synchronized：HTTP worker thread 同時切引擎時序列化「拆舊起新」——否則兩條 thread 讀到同一個
-    // old，各自 new 一個，其中一個實例冇人 shutdown（洩漏）；加 generation 令遲到嘅舊 onInit
-    // callback 唔可以覆蓋新一輪嘅 androidTtsReady／androidTtsEnginePkg。
+    // old，各自 new 一個，其中一個實例沒有人 shutdown（洩漏）；加 generation 令遲到的舊 onInit
+    // callback 不可以覆蓋新一輪的 androidTtsReady／androidTtsEnginePkg。
     public synchronized void initAndroidTts(String enginePackage) {
         final int gen = ttsInitGen.incrementAndGet();
         TextToSpeech old = androidTts;
@@ -536,41 +535,36 @@ public final class TtsCenter {
             old.stop();
             old.shutdown();
         }
-        // Holder so initListener can reference the instance being constructed even if
-        // onInit() fires synchronously (before the constructor returns and "created"/
-        // the androidTts field get assigned) - some OEM engines do call back inline on
-        // failure rather than always posting asynchronously.
+        // 使用持有者，讓 initListener 即使在 onInit() 同步觸發時（在建構子返回、
+        // 「created」／androidTts 欄位被指派之前），仍能參照正在建構的實例——某些
+        // OEM 引擎在失敗時確實會當場回呼，而不是一律非同步投遞。
         final TextToSpeech[] holder = new TextToSpeech[1];
         TextToSpeech.OnInitListener initListener = status -> {
             if (gen != ttsInitGen.get()) {
-                // 已有更新嘅 initAndroidTts() 接管（呢個實例已被後繼 shutdown），忽略遲到 callback。
+                // 已有更新的 initAndroidTts() 接管（這個實例已被後繼 shutdown），忽略遲到 callback。
                 Log.w(TAG, "stale Android TTS init callback ignored (gen " + gen + ")");
                 return;
             }
             androidTtsReady = (status == TextToSpeech.SUCCESS);
             if (androidTtsReady) {
-                // Use the REQUESTED enginePackage, not getDefaultEngine() - user-
-                // confirmed bug on real hardware: getDefaultEngine() reports the
-                // device's system-wide default TTS engine (a Settings-level concept),
-                // NOT "which engine this particular TextToSpeech instance is bound
-                // to". After switching to Pico via the 3-arg constructor below,
-                // getDefaultEngine() kept reporting com.google.android.tts (the
-                // system default, unchanged) - so androidTtsEnginePkg silently stayed
-                // wrong after every switch, and checkTtsDataSync() went on querying
-                // the OLD engine's languages while the UI showed the NEW engine's name
-                // (visible in logcat: ACTION_CHECK_TTS_DATA fired with
-                // cmp=.../CheckVoiceData targeting com.google.android.tts right after
-                // switching to com.svox.pico). If enginePackage is null (device-default
-                // request, e.g. the very first init in onCreate()), fall back to
-                // getDefaultEngine() since there's no explicit request to trust instead.
+                // 使用「被請求的」enginePackage，而不是 getDefaultEngine()——真實硬體上由
+                // 使用者確認的缺陷：getDefaultEngine() 回報的是裝置全系統預設的 TTS 引擎
+                // （設定層級的概念），而「不是」這個特定 TextToSpeech 實例綁定到哪個引擎。
+                // 透過下方三參數建構子切換到 Pico 之後，getDefaultEngine() 仍持續回報
+                // com.google.android.tts（系統預設，未變）——因此每次切換後
+                // androidTtsEnginePkg 都悄悄維持錯誤，而 checkTtsDataSync() 繼續查詢「舊」
+                // 引擎的語言，UI 卻顯示「新」引擎的名稱（可見於 logcat：切換到
+                // com.svox.pico 之後，ACTION_CHECK_TTS_DATA 的 cmp=.../CheckVoiceData 仍
+                // 指向 com.google.android.tts）。若 enginePackage 為 null（裝置預設的請
+                // 求，例如 onCreate() 中的第一次初始化），則退而使用 getDefaultEngine()，
+                // 因為沒有明確的請求可供信任。
                 androidTtsEnginePkg = (enginePackage != null && !enginePackage.isEmpty())
                         ? enginePackage
                         : (holder[0] != null ? holder[0].getDefaultEngine() : "");
             } else {
-                // status == LANG_MISSING_DATA/ERROR usually means this engine has no
-                // usable voice data on this device, or (if enginePackage was invalid)
-                // the package doesn't exist / isn't a TTS engine - either way, this app
-                // can't fix that without bundling engine/voice data itself.
+                // status == LANG_MISSING_DATA／ERROR 通常表示此引擎在這台裝置上沒有可用
+                // 的語音資料，或（若 enginePackage 無效）該套件不存在／不是 TTS 引擎——無
+                // 論哪種，本應用程式都無法自行修好，除非自己附帶引擎／語音資料。
                 Log.e(TAG, "Android TTS init failed, status=" + status + ", engine="
                         + (enginePackage != null ? enginePackage : "(default)"));
             }
@@ -579,17 +573,17 @@ public final class TtsCenter {
                 ? new TextToSpeech(activity, initListener, enginePackage)
                 : new TextToSpeech(activity, initListener);
         holder[0] = created;
-        // Unlike onServerPlayEnd (robot-side TTS), Android system TTS reports per-
-        // utterance completion only through this listener, not through onInit - needed
-        // to know when to stop the mouth LED breathing effect started in speech/tts's
-        // engine=android branch. "panel_tts" is the utteranceId passed to speak() there;
-        // onStart/onDone/onError all fire on whichever id is currently in flight since
-        // QUEUE_FLUSH means only one utterance is ever in flight from this app at a time.
+        // 不同於 onServerPlayEnd（機器人端 TTS），Android 系統 TTS 只透過這個監
+        // 聽器回報逐段語音的完成，而不是透過 onInit——需要它才能知道何時停止在
+        // speech/tts 的 engine=android 分支中啟動的嘴部 LED 呼吸效果。
+        // 「panel_tts」是當時傳給 speak() 的 utteranceId；由於 QUEUE_FLUSH 表示
+        // 本應用程式同一時間只會有一段語音在進行，onStart／onDone／onError 都會
+        // 對目前進行中的任何 id 觸發。
         created.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override
             public void onStart(String utteranceId) {
-                // no-op: the mouth LED is already started right before speak() is
-                // called, not here, so it lights up without waiting for this callback's
+                // 空操作：嘴部 LED 已在 speak() 被呼叫之前啟動，而不是在這裡，
+                // 因此它不必等待此回呼的
                 // round-trip.
                 // Vosk 聆聽中就暫停回去，不要將自己的聲音再識別回去造成無限迴音。
                 // mic 照樣 hold 住（pause 不放 recorder），播完 onDone 延遲 resume
@@ -635,10 +629,10 @@ public final class TtsCenter {
 
             @Override
             public void onStop(String utteranceId, boolean interrupted) {
-                // TextToSpeech.stop() 走呢度，唔經 onDone——淨係熄咀燈，
-                // 唔 publish tts_end（唔好令排隊緊嘅下一句自己走出嚟），
-                // vosk resume 留返原本 stop 流程搞。無呢個 override 嗰陣
-                // speech/stop 之後個旗長期 true（咀無限呼吸＋disco 咀永遠讓路）。
+                // TextToSpeech.stop() 走這裡，不經 onDone——只是關嘴燈，
+                // 不 publish tts_end（不要令正在排隊的下一句自己走出來），
+                // vosk resume 留回原本 stop 流程搞。無這個 override 的時候
+                // speech/stop 之後個旗長期 true（嘴無限呼吸＋disco 嘴永遠讓路）。
                 LedCenter.stopMouthLedForTts();
             }
         });
@@ -647,13 +641,13 @@ public final class TtsCenter {
 
     /**
      * 經 Android 內置 TTS 讀一句 (供語意配對答案等不經 speech/tts
-     * endpoint 的內部調用)。同 speech/tts engine=android 分支同一個語義:
+     * endpoint 的內部調用)。與 speech/tts engine=android 分支同一個語義:
      * locale 參數現在只是 fallback —— TTS 卡有明確選擇
      * (PREF_ANDROID_TTS_LANG 非空) 就優先用卡的選擇，對話 TTS 即時跟卡走；
      * 卡留空 ("沿用引擎目前語言") 先用傳入的自動判斷值。
-     * 跟隨 Vosk 開嗰陣（見 PREF_ANDROID_TTS_FOLLOW_VOSK）：有效語言改跟
-     * 當前 Vosk 模型走（引擎現有聲裡面揀最啱嗰個，經 resolveFollowLocale；
-     * 舊手動聲唔跟），揀唔到先跌回下面手動邏輯，唔靜音。
+     * 跟隨 Vosk 開的時候（見 PREF_ANDROID_TTS_FOLLOW_VOSK）：有效語言改跟
+     * 當前 Vosk 模型走（引擎現有聲裡面選最對那個，經 resolveFollowLocale；
+     * 舊手動聲不跟），選不到先跌回下面手動邏輯，不靜音。
      * 嘗試切 locale (不支援就記 warning 照用引擎現有語言讀, 不靜音),
      * QUEUE_FLUSH 單句播放。嘴 LED 由 UtteranceProgressListener 負責關,
      * 呼叫方開始前點亮、失敗時自己關即可。
@@ -666,10 +660,10 @@ public final class TtsCenter {
             Log.w(TAG, "speakAndroidTts: Android TTS not ready, drop: " + text);
             return false;
         }
-        // 自動跟隨 Vosk：有效語言跟當前模型走，舊手動聲唔跟（聲綁死舊語言）。
+        // 自動跟隨 Vosk：有效語言跟當前模型走，舊手動聲不跟（聲綁死舊語言）。
         java.util.Locale followLocale = ttsFollowVosk() ? resolveFollowLocale() : null;
         // TTS 卡優先：有明確選擇就用它，否則用傳入的自動判斷值。
-        // 跟隨開＋解到聲就唔行呢度（上面已經有有效語言）。
+        // 跟隨開＋解到聲就不行這裡（上面已經有有效語言）。
         java.util.Locale effective = locale;
         if (followLocale == null) {
             try {
@@ -683,7 +677,7 @@ public final class TtsCenter {
             effective = followLocale;
         }
         locale = effective;
-        // 卡有選具體聲就用聲（setVoice 連 locale 一齊換）；跟隨開就唔用聲，
+        // 卡有選具體聲就用聲（setVoice 連 locale 一起換）；跟隨開就不用聲，
         // 找不到先跌回下面 setLanguage。
         boolean voiced = false;
         if (followLocale == null) {
@@ -733,11 +727,11 @@ public final class TtsCenter {
     // -- HTTP endpoints (handleApi 轉調，參數校驗照舊經 ApiValidator) ----------
 
     /** speech/tts engine=android 分支本體。回 null = 已送去讀；回字串 = 錯誤訊息。
-     *  voice（可空）＝ Voice.getName()：有就優先 setVoice（連 locale 一齊換，
+     *  voice（可空）＝ Voice.getName()：有就優先 setVoice（連 locale 一起換，
      *  不要求 lang 相符）；找不到先跌回 lang 路。空就照舊只用 lang。
-     *  跟隨 Vosk 開＋lang／voice 都無帶（前端自動模式個測試掣就係咁送）：
-     *  改跟當前 Vosk 模型解出嚟個聲讀；解唔到就沿用引擎目前語言（唔報錯）。
-     *  明確帶咗 lang／voice（Blockly／curl）一律優先，唔受跟隨影響。
+     *  跟隨 Vosk 開＋lang／voice 都無帶（前端自動模式個測試按鈕就是這樣送）：
+     *  改跟當前 Vosk 模型解出來個聲讀；解不到就沿用引擎目前語言（不報錯）。
+     *  明確帶了 lang／voice（Blockly／curl）一律優先，不受跟隨影響。
      *  pitch／rate（可 null）：null＝用 speech/tts_prosody 預設值。 */
     public String speakPanelTts(String text, String lang, String voice, Float pitch, Float rate) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
@@ -779,8 +773,8 @@ public final class TtsCenter {
         try {
             androidTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "panel_tts");
         } catch (Throwable t) {
-            // speak 掟（engine 死／未 ready 競爭）唔會行 onDone/onError，
-            // 唔清旗個咀無限呼吸。上面 speakAndroidTts 有同款 guard。
+            // speak 掟（engine 死／未 ready 競爭）不會行 onDone/onError，
+            // 不清旗個嘴無限呼吸。上面 speakAndroidTts 有同款 guard。
             Log.w(TAG, "speakPanelTts speak failed", t);
             LedCenter.stopMouthLedForTts();
         }
@@ -824,15 +818,15 @@ public final class TtsCenter {
     public HttpServer.ApiResponse setTtsEngine(Map<String, String> query) {
         String enginePkg = ApiValidator.require(query, "engine");
         initAndroidTts(enginePkg);
-        // 轉引擎＝舊聲作廢（個名綁死舊引擎），一齊清，不要套到新引擎上。
+        // 轉引擎＝舊聲作廢（個名綁死舊引擎），一起清，不要套到新引擎上。
         try {
             prefs().edit().putString(PREF_ANDROID_TTS_VOICE, "").apply();
         } catch (Throwable ignore) {
         }
         // 這個切換本身是 async (initAndroidTts() 拆舊起新一個
-        // TextToSpeech instance, 再等 OnInitListener 先真正 ready) -
+        // TextToSpeech instance, 再等 OnInitListener 才真正 ready) -
         // 這裡的 "ok" 只是說已經觸發了切換, 不代表立即可以講話, 前端
-        // 應該延遲少少先再 poll speech/cur_tts_engine。
+        // 應該延遲一點點先再 poll speech/cur_tts_engine。
         return HttpServer.ApiResponse.okTrue();
     }
 
@@ -847,7 +841,7 @@ public final class TtsCenter {
     public HttpServer.ApiResponse setTtsLang(Map<String, String> query) {
         String lang = ApiValidator.optional(query, "lang", "");
         prefs().edit().putString(PREF_ANDROID_TTS_LANG, lang == null ? "" : lang).apply();
-        // 轉語言＝舊聲作廢（不同語言不同聲），一齊清。
+        // 轉語言＝舊聲作廢（不同語言不同聲），一起清。
         try {
             prefs().edit().putString(PREF_ANDROID_TTS_VOICE, "").apply();
         } catch (Throwable ignore) {
@@ -868,7 +862,7 @@ public final class TtsCenter {
 
     // TTS 卡聲音選擇的後端 pref (Voice.getName()，空=用該語言
     // 預設聲)。前端選完語言再載入該語言的聲來選；對話管線 speakAndroidTts()
-    // 同 speech/tts 都會用（經 applyVoiceByName，找不到跌回語言路）。
+    // 與 speech/tts 都會用（經 applyVoiceByName，找不到跌回語言路）。
     // lang 參數（可空）：有就只回該語言的聲；空就回整個引擎（前端不用，留給診斷）。
     public HttpServer.ApiResponse ttsVoices(Map<String, String> query) {
         String lang = ApiValidator.optional(query, "lang", "");
@@ -901,8 +895,8 @@ public final class TtsCenter {
     // 關＝手動（現況不變：卡語言／聲選擇＋傳入 locale 原樣行）；
     // 開＝自動（speakAndroidTts 有效語言跟當前 Vosk 模型走、
     // speech/tts 空參數一樣跟；明確帶 lang／voice 照樣優先）。
-    // 解算讀 live 狀態（vosk.getDialogueLang＋引擎現有聲），唔使喺 vosk 切包
-    // 當時寫任何嘢——開機自動載入／下載自動載入呢啲唔經 vosk/load 嘅路都一樣跟到。
+    // 解算讀 live 狀態（vosk.getDialogueLang＋引擎現有聲），不必在 vosk 切包
+    // 當時寫任何東西——開機自動載入／下載自動載入這些不經 vosk/load 的路都一樣跟到。
 
     /** 跟隨開關現狀（prefs，預設關＝手動）。 */
     public boolean ttsFollowVosk() {
@@ -913,8 +907,8 @@ public final class TtsCenter {
         }
     }
 
-    /** 當前 Vosk 模型解出嚟應該用邊個 TTS locale（引擎現有聲裡面揀）。
-     *  解唔到（無 vosk／引擎無對應聲）回 null，呼叫方跌回手動邏輯，唔靜音。 */
+    /** 當前 Vosk 模型解出來應該用哪個 TTS locale（引擎現有聲裡面選）。
+     *  解不到（無 vosk／引擎無對應聲）回 null，呼叫方跌回手動邏輯，不靜音。 */
     private java.util.Locale resolveFollowLocale() {
         String vlang = null;
         try {
@@ -931,7 +925,7 @@ public final class TtsCenter {
     }
 
     /** Vosk 對話語言→偏好 TTS primary language 順序。zh 行先 cmn（vosk small-cn
-     *  係普通話，唔係粵語），再 zh，最後 yue（有中文聲好過無）；其餘一對一。 */
+     *  是普通話，不是粵語），再 zh，最後 yue（有中文聲好過無）；其餘一對一。 */
     private static String[] ttsLangPrefsFor(String vlang) {
         if ("zh".equals(vlang)) return new String[]{"cmn", "zh", "yue"};
         if ("en".equals(vlang)) return new String[]{"en"};
@@ -946,8 +940,8 @@ public final class TtsCenter {
         return null;
     }
 
-    /** 引擎現有語言裡面揀最啱當前 Vosk 模型嗰個 tag（BCP-47，連 region 保留，
-     *  例如 es-ES 唔係齋 es，engine 先 match 到）。揀唔到回 null。 */
+    /** 引擎現有語言裡面選最對當前 Vosk 模型那個 tag（BCP-47，連 region 保留，
+     *  例如 es-ES 不是齋 es，engine 先 match 到）。選不到回 null。 */
     private String bestTtsTagForVoskLang(String vlang) {
         String[] prefs = ttsLangPrefsFor(vlang);
         if (prefs == null) return null;
@@ -972,9 +966,9 @@ public final class TtsCenter {
         return null;
     }
 
-    /** 跟隨現狀 JSON（cur＋set 成功都回呢個，等前端一次 round trip refresh）。
-     *  voskLang＝當前模型對話語言（無 vosk 就 null）；effectiveLang＝解到嘅
-     *  TTS tag（未開／解唔到就空字串）。 */
+    /** 跟隨現狀 JSON（cur＋set 成功都回這個，等前端一次 round trip refresh）。
+     *  voskLang＝當前模型對話語言（無 vosk 就 null）；effectiveLang＝解到的
+     *  TTS tag（未開／解不到就空字串）。 */
     public String ttsFollowStatusJson() {
         boolean enabled = ttsFollowVosk();
         String vlang = null;
@@ -1021,7 +1015,7 @@ public final class TtsCenter {
 
     float ttsRatePref() { return floatPref(PREF_ANDROID_TTS_RATE); }
 
-    /** 每次 speak 前設定 pitch／rate；引擎唔支援就記 warning 照讀，唔靜音。 */
+    /** 每次 speak 前設定 pitch／rate；引擎不支援就記 warning 照讀，不靜音。 */
     private static void applyProsody(TextToSpeech tts, float pitch, float rate) {
         try {
             if (tts.setPitch(pitch) != TextToSpeech.SUCCESS) {
@@ -1043,7 +1037,7 @@ public final class TtsCenter {
         return HttpServer.ApiResponse.ok(ttsProsodyJson());
     }
 
-    /** pitch／rate 都係可選，無帶就保留舊值。 */
+    /** pitch／rate 都是可選，無帶就保留舊值。 */
     public HttpServer.ApiResponse setTtsProsody(Map<String, String> query) {
         Float pitch = ApiValidator.optionalTtsProsody(query, "pitch");
         Float rate = ApiValidator.optionalTtsProsody(query, "rate");

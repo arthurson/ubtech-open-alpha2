@@ -12,7 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 胸口 MCU 同步查詢：韌體版本 (cmd 51)、電池固件版本 (cmd 57) 同 SN/UUID (cmd 55)，pure-direct。
+ * 胸口 MCU 同步查詢：韌體版本 (cmd 51)、電池固件版本 (cmd 57) 與 SN/UUID (cmd 55)，pure-direct。
  *
  * 擁有關係：
  * - MainActivity.onDirectChestFrame() 收到胸串口幀先處理心跳/避障/mute/PIR/
@@ -58,30 +58,30 @@ public final class ChestQuery {
     private volatile Integer servoValue = null;
     private volatile boolean servoError = false;
     // trim 寫入 (cmd 12) 回覆 latch。回覆 09 05 00 0c 00 <id>
-    // = OK，01 <id> = 該軸無回授（同 0d 一樣，本機 5/6 號即此例）。
+    // = OK，01 <id> = 該軸無回授（與 0d 一樣，本機 5/6 號即此例）。
     private volatile CountDownLatch trimLatch;
     private volatile int trimExpectId = -1;
     private volatile Boolean trimOk = null;
     // 單舵機絕對角度實際讀取 (cmd 6 / 0x06) latch。實機 verified
     // 格式：查詢 f8 8f 08 00 00 06 <id> <sum> ed；回覆
-    // f8 8f 0b 00 00 06 00 <id> <hi> <lo> <sum> ed（BE16，同 servo/one 同單位，
+    // f8 8f 0b 00 00 06 00 <id> <hi> <lo> <sum> ed（BE16，與 servo/one 與單位，
     // 跟位誤差約 1°——注意不是 cmd 13 那個 trim/偏差）。只認領等待中那顆 id。
     private volatile CountDownLatch absAngleLatch;
     private volatile int absAngleExpectId = -1;
     private volatile Integer absAngleValue = null;
-    // relaxAllNoWait 發完就走、唔等回覆：喺呢個時間點之前到嘅 cmd6 回覆幀照樣認領並丟棄
-    //（elapsedRealtime），免得落去舊版本 fallback 被誤食。
+    // relaxAllNoWait 發完就走、不等回覆：在這個時間點之前到的 cmd6 回覆幀照樣認領並丟棄
+    //（elapsedRealtime），免得落去舊版本 fallback 被誤吞。
     private volatile long absAngleDrainUntilMs = 0;
     /**
      * cmd6 廣播 id 試驗值：-1＝關（預設，逐顆發）。實機用 debug/serial/send 試過
      * f8 8f 08 00 00 06 <id> <sum> ed（id=0x00 sum=0e／0xFE sum=0c／0xFF sum=0d），
-     * 確認全身舵機都脫力先填入嚟（0–255）。
+     * 確認全身舵機都脫力先填入來（0–255）。
      */
     static final int RELAX_BROADCAST_ID = -1;
     /**
-     * 跌倒時只放鬆呢啲舵機：右臂 1/2/3、左臂 4/5/6、右指 17、左指 18、頭 19/20；
-     * 雙腳（7–16）唔放鬆，保持上力。因為廣播會連腳一齊鬆，所以只要呢個名單唔係全部，
-     * 廣播就自動唔用。要改放鬆範圍就改呢個陣列。
+     * 跌倒時只放鬆這些舵機：右臂 1/2/3、左臂 4/5/6、右指 17、左指 18、頭 19/20；
+     * 雙腳（7–16）不放鬆，保持上力。因為廣播會連腳一起鬆，所以只要這個名單不是全部，
+     * 廣播就自動不用。要改放鬆範圍就改這個陣列。
      */
     static final int[] RELAX_IDS = {1, 2, 3, 4, 5, 6, 17, 18, 19, 20};
 
@@ -90,29 +90,29 @@ public final class ChestQuery {
         return false;
     }
     // 單舵機回讀角度 (cmd 23 / 0x17) latch。PC 工具「讀角度 6」同款問法
-    // （官方 flag 在 0x06／0x17 之間切，問法同 0x06 鏡像）：查詢
+    // （官方 flag 在 0x06／0x17 之間切，問法與 0x06 鏡像）：查詢
     // f8 8f 08 00 00 17 <id> <sum> ed；預期回覆
-    // f8 8f 0b 00 00 17 00 <id> <hi> <lo> <sum> ed（BE16，同 servo/one 同單位）。
-    // 未實測：回覆形狀／讀會唔會鬆舵機／有無短 error 幀，一律先按 0x06 處理，
+    // f8 8f 0b 00 00 17 00 <id> <hi> <lo> <sum> ed（BE16，與 servo/one 與單位）。
+    // 未實測：回覆形狀／讀會不會鬆舵機／有無短 error 幀，一律先按 0x06 處理，
     // 實測後補。只認領等待中那顆 id。
     private volatile CountDownLatch backAngleLatch;
     private volatile int backAngleExpectId = -1;
     private volatile Integer backAngleValue = null;
     // 改舵機 ID (cmd 10 / 0x0a) latch。查詢
     // f8 8f 09 05 00 0a <舊id> <新id> <sum> ed；預期回覆
-    // payload [10, status, ...]（status 0 = OK，同 cmd12/升級 ACK 同一套語義）。
-    // 只認領等待中那次（單發唔重試，見 modifyServoId）。
+    // payload [10, status, ...]（status 0 = OK，與 cmd12/升級 ACK 同一套語義）。
+    // 只認領等待中那次（單發不重試，見 modifyServoId）。
     private volatile CountDownLatch modifyIdLatch;
     private volatile Boolean modifyIdOk = null;
-    // Motor firmware version read (cmd 14 / 0x0e) latch. Query
-    // f8 8f 08 05 00 0e <id> <sum> ed; reply shape UNVERIFIED
-    // (first real-device read will show raw bytes in logcat + API rawHex).
-    // Claim any payload[0]==14 while waiting and keep the raw payload.
+    // 馬達韌體版本讀取（cmd 14 / 0x0e）鎖存器。查詢 f8 8f 08 05 00 0e <id>
+    // <sum> ed；回覆格式尚未驗證（首次實機讀取時，原始位元組會顯示在 logcat
+    // 與 API 的 rawHex 中）。等待期間認領任何 payload[0]==14 的資料，並保留
+    // 原始 payload。
     private volatile CountDownLatch motorVerLatch;
     private volatile byte[] motorVerPayload = null;
-    // Motor hardware info read (cmd 33 / 0x21) latch. Query
-    // f8 8f 08 05 00 21 <id> <sum> ed; reply shape UNVERIFIED.
-    // Claim any payload[0]==33 while waiting and keep the raw payload.
+    // 馬達硬體資訊讀取（cmd 33 / 0x21）鎖存器。查詢 f8 8f 08 05 00 21 <id>
+    // <sum> ed；回覆格式尚未驗證。等待期間認領任何 payload[0]==33 的資料，並
+    // 保留原始 payload。
     private volatile CountDownLatch motorHwLatch;
     private volatile byte[] motorHwPayload = null;
     // 電池固件版本 (cmd 57 POWER_INFO / 0x39, payload [3]) latch。官方
@@ -140,7 +140,7 @@ public final class ChestQuery {
      */
     public boolean onFrame(byte[] frame, byte[] payload, int plen) {
         // UUID/SN 回覆 latch (cmd 55)。放在版本 latch 之前優先處理,
-        // 避免版本查詢的 fallback 誤食 uuid 幀 (uuid 幀 plen 好長, 不是 sonar ack /
+        // 避免版本查詢的 fallback 誤吞 uuid 幀 (uuid 幀 plen 很長, 不是 sonar ack /
         // obstacle, 舊 fallback 條件會當它是版本回覆)。
         if (chestUuidLatch != null && chestUuidLatch.getCount() > 0) {
             boolean isUuid = isUuidFrame(frame, frame.length)
@@ -153,7 +153,7 @@ public final class ChestQuery {
             }
         }
         // 舵機實際讀取回覆 latch (cmd 13)。只認領等待中那顆 id，
-        // 其他 id 的回覆交還（return false），免得 20 連讀時食錯幀。
+        // 其他 id 的回覆交還（return false），免得 20 連讀時吞錯幀。
         if (servoLatch != null && servoLatch.getCount() > 0
                 && plen >= 3 && payload[0] == 13) {
             int rid = payload[2] & 0xFF;
@@ -193,14 +193,14 @@ public final class ChestQuery {
             }
             return false;
         }
-        // relaxAllNoWait 嘅回覆：冇人等，直接吞咗（見 absAngleDrainUntilMs）。
+        // relaxAllNoWait 的回覆：沒有人等，直接吞了（見 absAngleDrainUntilMs）。
         if (absAngleLatch == null && plen >= 5 && payload[0] == 6
                 && android.os.SystemClock.elapsedRealtime() < absAngleDrainUntilMs) {
             return true;
         }
         // 絕對角度回覆 latch (cmd 6)。只認領等待中那顆 id，
-        // 其他交還（return false），免得 20 連讀時食錯幀。注意放在版本
-        // fallback 之前——06 回覆 plen=5 會被舊 fallback 誤食。
+        // 其他交還（return false），免得 20 連讀時吞錯幀。注意放在版本
+        // fallback 之前——06 回覆 plen=5 會被舊 fallback 誤吞。
         if (absAngleLatch != null && absAngleLatch.getCount() > 0
                 && plen >= 5 && payload[0] == 6) {
             int rid = payload[2] & 0xFF;
@@ -215,8 +215,8 @@ public final class ChestQuery {
             return false;
         }
         // 回讀角度回覆 latch (cmd 23 / 0x17)。只認領等待中那顆 id，
-        // 其他交還（return false）。同 0x06 一樣放版本 fallback 之前——
-        // plen=5 回覆一樣會被舊 fallback 誤食。
+        // 其他交還（return false）。與 0x06 一樣放版本 fallback 之前——
+        // plen=5 回覆一樣會被舊 fallback 誤吞。
         if (backAngleLatch != null && backAngleLatch.getCount() > 0
                 && plen >= 5 && payload[0] == 23) {
             int rid = payload[2] & 0xFF;
@@ -230,24 +230,24 @@ public final class ChestQuery {
             }
             return false;
         }
-        // motor firmware version reply latch (cmd 14). Claim only while waiting;
-        // shape unverified so keep raw payload (copy) for the API layer to parse.
+        // 馬達韌體版本回覆鎖存器（cmd 14）。僅在等待時認領；格式尚未驗證，因此保
+        // 留原始 payload（複本）供 API 層解析。
         if (motorVerLatch != null && motorVerLatch.getCount() > 0
                 && plen >= 1 && (payload[0] & 0xFF) == 14) {
             motorVerPayload = java.util.Arrays.copyOf(payload, plen);
             motorVerLatch.countDown();
             return true;
         }
-        // motor hardware info reply latch (cmd 33). Claim only while waiting;
-        // shape unverified so keep raw payload (copy) for the API layer.
+        // 馬達硬體資訊回覆鎖存器（cmd 33）。僅在等待時認領；格式尚未驗證，因此保
+        // 留原始 payload（複本）供 API 層使用。
         if (motorHwLatch != null && motorHwLatch.getCount() > 0
                 && plen >= 1 && (payload[0] & 0xFF) == 33) {
             motorHwPayload = java.util.Arrays.copyOf(payload, plen);
             motorHwLatch.countDown();
             return true;
         }
-        // modify servo id reply latch (cmd 10). Claim only while waiting.
-        // Shape unverified: treat as [10, status, ...] (status 0 = OK), same as cmd12.
+        // 修改舵機 id 回覆鎖存器（cmd 10）。僅在等待時認領。格式尚未驗證：視為
+        // [10, status, ...]（status 0 = 正常），與 cmd12 相同。
         if (modifyIdLatch != null && modifyIdLatch.getCount() > 0
                 && plen >= 2 && (payload[0] & 0xFF) == 10) {
             if (payload[1] == 0) {
@@ -258,16 +258,16 @@ public final class ChestQuery {
             modifyIdLatch.countDown();
             return true;
         }
-        // 電池版本 latch (cmd 57)：只認等待中嗰次，keep payload（[57, 3, …]），
-        // 解析交 parseBatteryVersion。要放喺版本 latch fallback 之前，
-        // 否則 57 回覆會俾版本 fallback 誤食。
+        // 電池版本 latch (cmd 57)：只認等待中那次，keep payload（[57, 3, …]），
+        // 解析交 parseBatteryVersion。要放在版本 latch fallback 之前，
+        // 否則 57 回覆會被版本 fallback 誤吞。
         if (batteryVerLatch != null && batteryVerLatch.getCount() > 0
                 && plen >= 2 && (payload[0] & 0xFF) == RobotWire.CHEST_POWER_INFO) {
             batteryVerPayload = java.util.Arrays.copyOf(payload, plen);
             batteryVerLatch.countDown();
             return true;
         }
-        // 版本 latch：完整帧优先（isVersionFrame 认 F8 8F），否则按 payload fallback
+        // 版本 latch：完整幀優先（isVersionFrame 認 F8 8F），否則按 payload fallback
         if (chestVersionLatch != null && chestVersionLatch.getCount() > 0) {
             boolean isVer = isVersionFrame(frame, frame.length, RobotWire.CHEST_READ_VERSION);
             boolean isFallback = false;
@@ -366,7 +366,7 @@ public final class ChestQuery {
         // 嘗試按標準幀解析
         for (int i = 0; i + 5 < n; i++) {
             if ((bytes[i] & 0xFF) == 0xF8 && (bytes[i + 1] & 0xFF) == 0x8F) {
-                if (bytes[i + 5] == RobotWire.CHEST_READ_VERSION /* 同 HEADER_READ_VERSION 同值 51 */) {
+                if (bytes[i + 5] == RobotWire.CHEST_READ_VERSION /* 與 HEADER_READ_VERSION 與值 51 */) {
                     int lenByte = bytes[i + 2] & 0xFF;
                     int pl = lenByte - 7;
                     if (pl < 0) pl = 0;
@@ -466,8 +466,8 @@ public final class ChestQuery {
      * @return 解碼後版本字串，失敗回 null
      */
     public String queryFirmwareVersion(long timeoutMs) {
-        // pure-direct: 经 /dev/ttyS1 直发 cmd 51（旧 robot.chest_readFirmwareVersion 走 binder，已停用）。
-        // 此方法已保证不在主 thread。
+        // pure-direct: 經 /dev/ttyS1 直發 cmd 51（舊 robot.chest_readFirmwareVersion 走 binder，已停用）。
+        // 此方法已保證不在主 thread。
         if (!chestReady()) {
             Log.w(TAG, "queryFirmwareVersion: chest not ready (pure-direct)");
             return null;
@@ -480,7 +480,7 @@ public final class ChestQuery {
         Log.i(TAG, "chest_readFirmwareVersion direct send -> " + sent);
         if (!sent) {
             chestVersionLatch = null;
-            // Fallback：用标准长式 raw 帧直接发送 (F8 8F 07 00 00 33 3A ED)
+            // Fallback：用標准長式 raw 幀直接發送 (F8 8F 07 00 00 33 3A ED)
             try {
                 byte[] rawFrame = new byte[]{(byte)0xF8,(byte)0x8F,0x07,0x00,0x00,0x33,0x3A,(byte)0xED};
                 CountDownLatch latch2 = new CountDownLatch(1);
@@ -553,9 +553,9 @@ public final class ChestQuery {
      * 官方 Alpha2Services VersionCollector 同款問法（iz：cmd 57 [3]，
      * 回覆 parseBatteryVersion 解析）。必須在非主 thread 調用。
      *
-     * timeoutMs = 總等待預算。實測智能電池 UART 閒置一排會瞓：首問多數冇
-     * 回覆，之後 2-3 秒內 poke 多幾下就瞓醒（醒咗之後一問即回）。所以
-     * 期間每隔 ~0.9s 補發一次，醒即收工；唔會死等一發。
+     * timeoutMs = 總等待預算。實測智能電池 UART 閒置一排會睡：首問多數沒有
+     * 回覆，之後 2-3 秒內 poke 多幾下就睡醒（醒了之後一問即回）。所以
+     * 期間每隔 ~0.9s 補發一次，醒即收工；不會死等一發。
      * @return 解碼後版本字串，失敗／超時回 null
      */
     public String queryBatteryVersion(long timeoutMs) {
@@ -601,15 +601,15 @@ public final class ChestQuery {
 
     /**
      * 解電池版本回覆 payload。實測真機 shape：payload = [57, 00(status), 03,
-     * ASCII 版本…]（例如 39 00 03 "V1.5"）；官方 parseBatteryVersion 收嘅
-     * 係剝咗 cmd 嘅形 [00, 03, …]（bArr[1]==3 → 版本由 bArr[2] 起）。兩種
+     * ASCII 版本…]（例如 39 00 03 "V1.5"）；官方 parseBatteryVersion 收的
+     * 是剝了 cmd 的形 [00, 03, …]（bArr[1]==3 → 版本由 bArr[2] 起）。兩種
      * 都算同一個 start 檢查；非此形狀就掃最長可打印段兜底，最後 hex 兜底。
      */
     private static String parseBatteryVersion(byte[] payload, int plen) {
         if (payload == null || plen <= 0) return null;
         int start = 0;
         if (plen >= 3 && (payload[2] & 0xFF) == 3) start = 3;      // 本 app 形（含 cmd）
-        else if (plen >= 2 && (payload[1] & 0xFF) == 3) start = 2; // 官方形（剝咗 cmd）
+        else if (plen >= 2 && (payload[1] & 0xFF) == 3) start = 2; // 官方形（剝了 cmd）
         // 掃 start..plen 最長可打印連續段
         int bestStart = -1, bestLen = 0, curStart = -1;
         for (int i = start; i <= plen; i++) {
@@ -692,7 +692,7 @@ public final class ChestQuery {
      * 單舵機絕對角度實際讀取 (cmd 6 / 0x06)，實機 verified。
      * 發送 f8 8f 08 00 00 06 &lt;id&gt; &lt;sum&gt; ed，阻塞等回覆
      * f8 8f 0b 00 00 06 00 &lt;id&gt; &lt;hi&gt; &lt;lo&gt; &lt;sum&gt; ed
-     *（BE16 unsigned，同 servo/one 同單位；跟位實測誤差約 1°）。
+     *（BE16 unsigned，與 servo/one 與單位；跟位實測誤差約 1°）。
      * 注意不是 cmd 13 那個 trim/偏差（那個不跟位）。發送沿用實測過的 00 00
      * 頭原幀（不用 port.send 的 05 00 頭，cmd 6 未驗證過那個形）。
      * @return 即時角度；null = 超時（暫未知有無短 error 幀，有待實測補）。
@@ -706,7 +706,7 @@ public final class ChestQuery {
 
     private Integer queryServoAbsAngleLocked(int id, long timeoutMs) {
         if (id < ApiValidator.SERVO_ID_MIN || id > ApiValidator.SERVO_ID_MAX) return null;
-        // 舵機已關：唔發 RX 查詢（呢條 raw 幀唔經 DirectChestController，要喺度自己攔）。
+        // 舵機已關：不發 RX 查詢（這條 raw 幀不經 DirectChestController，要在這裡自己攔）。
         if (!com.ubtechinc.alpha.hardware.ServoEnableMask.isEnabled(id)) return null;
         if (!chestReady()) {
             Log.w(TAG, "queryServoAbsAngle: chest not ready (pure-direct)");
@@ -749,14 +749,14 @@ public final class ChestQuery {
     }
 
     /**
-     * 跌倒專用快速放鬆：對每顆啟用中嘅舵機發一發 cmd6（firmware 行為：讀會令該顆脫力），
-     * <b>唔等回覆</b>、唔攞 servoQueryLock，只喺幀與幀之間留 {@code gapMs} 畀胸板 MCU 消化。
-     * 舊 relaxAllServos 逐顆阻塞等回覆（每顆最多 150ms＋重試 150ms），最壞要幾秒；呢個版本
-     * 理論上 22 顆 × gapMs 就夠。回傳成功寫出嘅幀數（只代表有發出去，唔代表舵機已確認脫力——
-     * 所以呼叫方會再補發一輪）。唔可以喺主 thread 叫（會 sleep）。
+     * 跌倒專用快速放鬆：對每顆啟用中的舵機發一發 cmd6（firmware 行為：讀會令該顆脫力），
+     * <b>不等回覆</b>、不取 servoQueryLock，只在幀與幀之間留 {@code gapMs} 給胸板 MCU 消化。
+     * 舊 relaxAllServos 逐顆阻塞等回覆（每顆最多 150ms＋重試 150ms），最壞要幾秒；這個版本
+     * 理論上 22 顆 × gapMs 就夠。回傳成功寫出的幀數（只代表有發出去，不代表舵機已確認脫力——
+     * 所以呼叫方會再補發一輪）。不可以在主 thread 叫（會 sleep）。
      *
-     * @param gapMs 幀間隔（毫秒，0＝連發）；實機如果見到有舵機冇鬆，加大呢個值。
-     * @param failedOut 收集 sendRaw 失敗嘅 id（CSV）
+     * @param gapMs 幀間隔（毫秒，0＝連發）；實機如果見到有舵機沒有鬆，加大這個值。
+     * @param failedOut 收集 sendRaw 失敗的 id（CSV）
      */
     public int relaxAllNoWait(long gapMs, boolean tryBroadcast, StringBuilder failedOut) {
         if (!chestReady()) {
@@ -764,7 +764,7 @@ public final class ChestQuery {
             return 0;
         }
         absAngleDrainUntilMs = android.os.SystemClock.elapsedRealtime() + 1000;
-        // 實驗：一幀廣播放鬆全部（repo／文件冇任何廣播 id 嘅記載，要實機驗證先打開）。
+        // 實驗：一幀廣播放鬆全部（repo／文件沒有任何廣播 id 的記載，要實機驗證先打開）。
         if (tryBroadcast && RELAX_BROADCAST_ID >= 0
                 && RELAX_IDS.length >= com.ubtechinc.alpha.hardware.ServoEnableMask.COUNT) {
             try {
@@ -819,11 +819,11 @@ public final class ChestQuery {
 
     /**
      * 單舵機回讀角度 (cmd 23 / 0x17)，PC 工具「讀角度 6」同款問法。
-     * 發送 f8 8f 08 00 00 17 &lt;id&gt; &lt;sum&gt; ed（00 00 頭原幀，同 0x06
-     * 一字不差只換 cmd byte；0x06 用呢個形實測得，0x17 未驗證過），阻塞等回覆
+     * 發送 f8 8f 08 00 00 17 &lt;id&gt; &lt;sum&gt; ed（00 00 頭原幀，與 0x06
+     * 一字不差只換 cmd byte；0x06 用這個形實測得，0x17 未驗證過），阻塞等回覆
      * f8 8f 0b 00 00 17 00 &lt;id&gt; &lt;hi&gt; &lt;lo&gt; &lt;sum&gt; ed
-     *（BE16 unsigned，同 servo/one 同單位；跟 0x06 一樣唔保證）。
-     * 注意：0x17 讀會唔會鬆舵機（0x06 會）未知——首版純讀唔寫回，實測睇住部機先。
+     *（BE16 unsigned，與 servo/one 與單位；跟 0x06 一樣不保證）。
+     * 注意：0x17 讀會不會鬆舵機（0x06 會）未知——首版純讀不寫回，實測看住部機先。
      * @return 即時角度；null = 超時（回覆形狀／短 error 幀如與 0x06 不同，logcat 有原幀可對）。
      * 此方法已保證不在主 thread。
      */
@@ -835,7 +835,7 @@ public final class ChestQuery {
 
     private Integer queryServoBackAngleLocked(int id, long timeoutMs) {
         if (id < ApiValidator.SERVO_ID_MIN || id > ApiValidator.SERVO_ID_MAX) return null;
-        // 舵機已關：唔發 RX 查詢（呢條 raw 幀唔經 DirectChestController，要喺度自己攔）。
+        // 舵機已關：不發 RX 查詢（這條 raw 幀不經 DirectChestController，要在這裡自己攔）。
         if (!com.ubtechinc.alpha.hardware.ServoEnableMask.isEnabled(id)) return null;
         if (!chestReady()) {
             Log.w(TAG, "queryServoBackAngle: chest not ready (pure-direct)");
@@ -882,7 +882,7 @@ public final class ChestQuery {
      * 發送 f8 8f 0a 05 00 0c &lt;id&gt; &lt;hi&gt; &lt;lo&gt; &lt;sum&gt; ed，
      * 阻塞等 MCU 回覆。
      * @return TRUE = MCU 回 OK；FALSE = 該軸回 error 幀（ definitive NAK，
-     * 如本機 5/6 號）；null = 超時／發送失敗（機身官方 service 爭食回覆 bytes
+     * 如本機 5/6 號）；null = 超時／發送失敗（機身官方 service 爭吃回覆 bytes
      * 時常見，調用方應該重試）。注意寫入掉電保持（chest EEPROM）——調用方
      * 必須經用戶明確寫入動作。此方法已保證不在主 thread。
      */
@@ -934,15 +934,15 @@ public final class ChestQuery {
 
     /**
      * UUID/SN 直讀回覆是否為 cmd 55 幀 (CHEST_READ_SID_EEPROM)。
-     * 同 isVersionFrame 的掃描邏輯, 認標準 F8 8F 長式幀的 cmd byte (i+5)。
+     * 與 isVersionFrame 的掃描邏輯, 認標準 F8 8F 長式幀的 cmd byte (i+5)。
      * 已剝頭只剩 payload 的情況由外層 fallback (payload[0]==55) 覆蓋。
      */
     /**
-     * Modify servo ID (cmd 10, payload [oldId][newId]).
-     * Wire frame: F8 8F 09 05 00 0A old new SUM ED (SUM includes LEN).
-     * Single shot, no retry: if the first send succeeded but the ACK was lost,
-     * a retry would address a stale old ID. Caller reports timeout as unknown.
-     * @return TRUE = MCU ACK OK; FALSE = MCU NAK; null = timeout/send fail.
+     * 修改舵機 ID（cmd 10，payload [oldId][newId]）。
+     * 線上幀：F8 8F 09 05 00 0A old new SUM ED（SUM 包含 LEN）。
+     * 單次傳送，不重試：若第一次傳送成功但 ACK 遺失，重試就會對到過期的舊 ID。
+     * 呼叫端將逾時回報為未知。
+     * @return TRUE = MCU ACK 正常；FALSE = MCU NAK；null = 逾時／傳送失敗。
      */
     public Boolean modifyServoId(int oldId, int newId, long timeoutMs) {
         if (oldId < ApiValidator.SERVO_ID_MIN || oldId > ApiValidator.SERVO_ID_MAX) return null;
@@ -986,12 +986,11 @@ public final class ChestQuery {
     }
 
     /**
-     * Read single servo firmware version (cmd 14, payload [id]).
-     * Pure read, touches no EEPROM. Reply shape is UNVERIFIED - this method
-     * returns the raw reply payload (copy) and lets the caller parse/display
-     * rawHex + best-effort ASCII. First real-device reads should be checked
-     * against logcat RX frames before trusting the parsed string.
-     * @return raw reply payload (payload[0]==14), or null on timeout/send fail.
+     * 讀取單一舵機的韌體版本（cmd 14，payload [id]）。
+     * 純讀取，不碰 EEPROM。回覆格式尚未驗證——此方法回傳原始回覆 payload（複
+     * 本），讓呼叫端解析／顯示 rawHex 加上盡力而為的 ASCII。第一次真機讀取應
+     * 先對照 logcat 的 RX 幀，再信任解析出的字串。
+     * @return 原始回覆 payload（payload[0]==14），逾時／傳送失敗則為 null。
      */
     public byte[] queryMotorVersionRaw(int id, long timeoutMs) {
         if (id < ApiValidator.SERVO_ID_MIN || id > ApiValidator.SERVO_ID_MAX) return null;
@@ -1035,11 +1034,10 @@ public final class ChestQuery {
     }
 
     /**
-     * Read single servo hardware info (cmd 33, payload [id]).
-     * Pure read, touches no EEPROM. Reply shape is UNVERIFIED - this method
-     * returns the raw reply payload (copy) and lets the caller parse/display
-     * rawHex + best-effort ASCII.
-     * @return raw reply payload (payload[0]==33), or null on timeout/send fail.
+     * 讀取單一舵機的硬體資訊（cmd 33，payload [id]）。
+     * 純讀取，不碰 EEPROM。回覆格式尚未驗證——此方法回傳原始回覆 payload（複
+     * 本），讓呼叫端解析／顯示 rawHex 加上盡力而為的 ASCII。
+     * @return 原始回覆 payload（payload[0]==33），逾時／傳送失敗則為 null。
      */
     public byte[] queryMotorHardwareRaw(int id, long timeoutMs) {
         if (id < ApiValidator.SERVO_ID_MIN || id > ApiValidator.SERVO_ID_MAX) return null;
@@ -1268,7 +1266,7 @@ public final class ChestQuery {
         // 機身已無 alpha2services, requestRobotUUID broadcast 永遠無人回覆
         // "com.ubtechinc.robot_uuid.info", UI 會永久停在「查詢中」。
         // 改走 pure-direct: 經 /dev/ttyS1 直發 cmd 55 讀 chest EEPROM,
-        // 同步等回覆 (HttpServer worker thread, 可阻塞, 同版本查詢一樣),
+        // 同步等回覆 (HttpServer worker thread, 可阻塞, 與版本查詢一樣),
         // 讀到即經 EventBus 發 robot_uuid (舊 WS 路徑, 前端不用改) +
         // HTTP response 順手附帶 uuid (新 fallback, 前端直接用, 不用等 WS)。
         // 舊 broadcast 照發 (向後相容, 有朝一日裝回 alpha2services 都不會壞)。
@@ -1282,8 +1280,8 @@ public final class ChestQuery {
             return HttpServer.ApiResponse.ok(
                     "{\"ok\":true,\"uuid\":\"" + MainActivity.jsonSafe(uuid) + "\"}");
         }
-        // 分辨 timeout (完全無回幀) 同 parse 失敗 (有回幀但洗不出
-        // 字串), 後者連 raw hex 一齊回, 等 logcat/前端可以直接對。
+        // 分辨 timeout (完全無回幀) 與 parse 失敗 (有回幀但洗不出
+        // 字串), 後者連 raw hex 一起回, 等 logcat/前端可以直接對。
         String diag = "";
         try {
             byte[] uuidRaw = getLastUuidRaw();
@@ -1338,15 +1336,15 @@ public final class ChestQuery {
         System.arraycopy(payload, 0, frame, 6, payload.length);
         frame[6 + payload.length] = (byte) sum;
         frame[7 + payload.length] = (byte) 0xED;
-        // pure-direct: 经 /dev/ttyS1 直发（旧 robot.chest_sendRawData 走 binder，已停用）。
+        // pure-direct: 經 /dev/ttyS1 直發（舊 robot.chest_sendRawData 走 binder，已停用）。
         boolean sent = HardwareDirectManager.get(appContext).chest().sendRaw(frame);
         UbxErrorCode.API_ERROR_CODE code = MainActivity.directCode(sent);
         Log.d(TAG, "set_uuid -> " + maskUuid(v) + " (" + sn.length + "B) " + code.name());
-        // 寫完不要即刻 request_uuid —— alpha2services/firmware
-        // 會 cache 開機讀到的 SN, 即刻讀回來多數是舊值, 經 robot_uuid event
-        // 覆蓋前端頭先樂觀顯示的新值, 看來好似寫入失敗 (見 app-accel.js
+        // 寫完不要立即 request_uuid —— alpha2services/firmware
+        // 會 cache 開機讀到的 SN, 立即讀回來多數是舊值, 經 robot_uuid event
+        // 覆蓋前端剛才樂觀顯示的新值, 看來好像寫入失敗 (見 app-accel.js
         // uuidWriteNew() 已經樂觀顯示新值 + 提示要重啟, 那個才是正確流程)。
-        // 直接不再叫 request, 等用戶重啟後先 request_uuid 讀新值。
+        // 直接不再叫 request, 等用戶重啟後才 request_uuid 讀新值。
         // 記下今次寫入長度, 下次讀回截尾用 (見 truncateUuidTail
         // 規則 1) - 只在發送成功先記。
         if (code == UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED) {

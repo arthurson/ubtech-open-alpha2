@@ -9,17 +9,17 @@ package com.ubtechinc.alpha.hardware.ubx;
  * </pre>
  *
  * <ul>
- *   <li><b>放手即停</b>：{@link #release()} 喚醒等待，馬上由「當前指令姿勢」按偏差大細
- *       線性收返 home（servo 由實際位置接手，唔會突跳）；收步時間 =
+ *   <li><b>放手即停</b>：{@link #release()} 喚醒等待，馬上由「當前指令姿勢」按偏差大小
+ *       線性收回 home（servo 由實際位置接手，不會突跳）；收步時間 =
  *       偏差 × blendMsPerUnit，夾入 [blendMinMs, blendMaxMs]。</li>
- *   <li><b>變速</b>：{@link #setSpeed} 即時生效，逐格縮放時長（平滑過渡，唔會一格跳）；
+ *   <li><b>變速</b>：{@link #setSpeed} 即時生效，逐格縮放時長（平滑過渡，不會一格跳）；
  *       範圍 1.0–2.0（實機 300ms 步態下限，實際最快約 1.33x）。另有每格最快限速
  *       minMsPerUnit 保護舵機。</li>
  *   <li><b>租約（lease）</b>：leaseMs &gt; 0 時，超過該時間未 {@link #beat()} 視為放手
  *       （遠端 key-up 遺失／網頁死機兜底）；leaseMs == 0 即無租約，只靠 release。</li>
- *   <li><b>硬停</b>：線程被 interrupt（{@code UbxPlayer.stop()}）即時結束，唔送收步，
- *       舵機保持末位姿——同播 .ubx 時 stop 語義一致。</li>
- *   <li><b>送出失敗</b>連續 5 次即放棄（串口閂咗），唔會死循環。</li>
+ *   <li><b>硬停</b>：線程被 interrupt（{@code UbxPlayer.stop()}）即時結束，不送收步，
+ *       舵機保持末位姿——與播 .ubx 時 stop 語義一致。</li>
+ *   <li><b>送出失敗</b>連續 5 次即放棄（串口關了），不會死循環。</li>
  * </ul>
  */
 public final class GaitWalker implements Runnable {
@@ -39,13 +39,13 @@ public final class GaitWalker implements Runnable {
 
     /**
      * 實機按住連行：兩次送出之間最短間隔（ms）。1.0x 步態格 400ms；快過 300ms
-     * 實機會唔穩，所以 2.0x（理論 200ms）都會俾呢個下限壓住，實際最快約 1.33x。
+     * 實機會不穩，所以 2.0x（理論 200ms）都會被這個下限壓住，實際最快約 1.33x。
      */
     public static final int WALK_MIN_UPDATE_MS = 300;
     /**
      * 實機按住連行：步態每格 move 時間 ÷ 送出間隔。略 &gt; 1 令舵機未到位已接住下一格，
-     * 唔會喺每格尾停一停等命令（送出有抖動時最明顯）。但過大會令舵機尚未到上一格目標
-     * 已收到下一格（方向可能相反），喺循環接駁位（尤其是 wrap 點）出現彈跳；1.05f 已足夠
+     * 不會在每格尾停一停等命令（送出有抖動時最明顯）。但過大會令舵機尚未到上一格目標
+     * 已收到下一格（方向可能相反），在循環接駁位（尤其是 wrap 點）出現彈跳；1.05f 已足夠
      * 覆蓋送出抖動，同時大幅減少接駁位彈跳。
      */
     public static final float WALK_MOVE_OVERLAP = 1.05f;
@@ -62,7 +62,7 @@ public final class GaitWalker implements Runnable {
     private final Object lock = new Object();
 
     private volatile float targetSpeed;
-    private volatile int minUpdateMs;      // 0＝唔限制（預設，單元測試用）
+    private volatile int minUpdateMs;      // 0＝不限制（預設，單元測試用）
     private volatile float moveOverlap = 1.0f;
     private volatile long leaseMs;
     private volatile long lastBeatMs;
@@ -73,17 +73,17 @@ public final class GaitWalker implements Runnable {
     private volatile int frameIdx = -1;
     private volatile String endReason = "";
 
-    // 只喺 walker 線程讀寫
+    // 只在 walker 線程讀寫
     private int[] cmdPose;
     private int[] prevPose;
     private boolean sentAny;
     private int sendFails;
     private boolean lastEmitOk;
-    /** 步態期間連續送失敗「欠咗」嘅時間（ms）：下一格成功送出時加落 move 時間，等舵機有時間行埋兩格距離。 */
+    /** 步態期間連續送失敗「欠了」的時間（ms）：下一格成功送出時加落 move 時間，等舵機有時間行埋兩格距離。 */
     private int carryMs;
 
     /**
-     * @param startPose 已知嘅當前指令姿勢（20 軸）；未知傳 null（當 home）
+     * @param startPose 已知的當前指令姿勢（20 軸）；未知傳 null（當 home）
      * @param speed     起步速度倍率（夾入 1.0–2.0）
      * @param leaseMs   0＝無租約；&gt;0＝超時未 beat 即自動放手
      */
@@ -106,8 +106,8 @@ public final class GaitWalker implements Runnable {
     public void setLeaseMs(long ms) { leaseMs = Math.max(0L, ms); }
 
     /**
-     * 週期送出（起步／步態格）嘅最短間隔：格時長低過呢個值就拉長，連同遲到追拍都唔會令
-     * 兩次送出靠近過呢個值。收步（放手）唔受限，確保放手即刻有反應。0＝唔限制。
+     * 週期送出（起步／步態格）的最短間隔：格時長低過這個值就拉長，連與遲到追拍都不會令
+     * 兩次送出靠近過這個值。收步（放手）不受限，確保放手立即有反應。0＝不限制。
      */
     public void setMinUpdateMs(int ms) {
         minUpdateMs = Math.max(0, Math.min(GaitProgram.MAX_FRAME_MS, ms));
@@ -121,7 +121,7 @@ public final class GaitWalker implements Runnable {
     /** 租約續期（按住期間遠端定時叫）。 */
     public void beat() { lastBeatMs = nowMs(); }
 
-    /** 放手：喚醒等待、即刻收步。可重覆叫。 */
+    /** 放手：喚醒等待、立即收步。可重覆叫。 */
     public void release() {
         synchronized (lock) {
             releaseReq = true;
@@ -191,8 +191,8 @@ public final class GaitWalker implements Runnable {
                     * prog.minMsPerUnit);
             if (guard > dur) dur = guard;
             if (dur < minUpdateMs) dur = minUpdateMs;
-            // move 時間略長過送出間隔（moveOverlap）：舵機持續郁，唔喺格尾停低等下一格
-            // 上一格送出失敗（串口忙）→ 舵機仲喺舊目標，今格要行兩格距離：move 時間補返欠嘅時間，
+            // move 時間略長過送出間隔（moveOverlap）：舵機持續動，不在格尾停下等下一格
+            // 上一格送出失敗（串口忙）→ 舵機還在舊目標，今格要行兩格距離：move 時間補回欠的時間，
             // 否則同一個 400ms 內行雙倍幅度，實機即「彈」一下
             int move = clampMs(Math.round(dur * (double) moveOverlap) + (long) carryMs);
             if (!emit(prog.cycle[i], move)) return;
@@ -207,7 +207,7 @@ public final class GaitWalker implements Runnable {
         }
         if (endReason.isEmpty()) endReason = releaseReq ? "released" : "lease";
 
-        // 3) 收步：由當前指令姿勢回 home（冇送過任何嘢就唔使收）
+        // 3) 收步：由當前指令姿勢回 home（沒有送過任何東西就不必收）
         phase = PHASE_STANDING;
         if (!sentAny) return;
         int dev = Math.max(GaitProgram.maxDelta(cmdPose, prog.home),
@@ -266,7 +266,7 @@ public final class GaitWalker implements Runnable {
 
     /**
      * 收步期間等舵機行完：已放手（releaseReq）則不再等收步完成，盡快結束線程
-     * （放手即停；舵機已收到 home 指令會繼續郁返企定，唔會半途停）；否則只認 interrupt。
+     * （放手即停；舵機已收到 home 指令會繼續動回站定，不會半途停）；否則只認 interrupt。
      */
     private void sleepQuiet(long deadline) throws InterruptedException {
         while (true) {
@@ -281,8 +281,8 @@ public final class GaitWalker implements Runnable {
     }
 
     /**
-     * 下一格到期時刻：延遲 &lt;= 一格內自動追返，超過就重新對時（唔連發補拍）。
-     * 追拍後亦唔會早過 sentAt + minUpdateMs，所以兩次送出間隔恆 &gt;= minUpdateMs。
+     * 下一格到期時刻：延遲 &lt;= 一格內自動追回，超過就重新對時（不連發補拍）。
+     * 追拍後亦不會早過 sentAt + minUpdateMs，所以兩次送出間隔恆 &gt;= minUpdateMs。
      */
     private long advance(long next, int dur, long sentAt) {
         long n = next + dur;

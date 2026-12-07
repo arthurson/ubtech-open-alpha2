@@ -1,13 +1,13 @@
 package com.open.alpha2;
 
 /**
- * 音樂 EQ 純算法／查表（零依賴：只用 java.*，唔掂 android.*）。
+ * 音樂 EQ 純算法／查表（零依賴：只用 java.*，不碰 android.*）。
  *
- * 同 ColorTrackLogic 一樣獨立一檔：AudioCenter 拖住成個播歌 closure，
- * `scripts/test-apivalidator.py` 純 javac runner 編唔到；呢檔 MusicEqTest 直接測。
+ * 與 ColorTrackLogic 一樣獨立一檔：AudioCenter 拖住整個播歌 closure，
+ * `scripts/test-apivalidator.py` 純 javac runner 編不到；這檔 MusicEqTest 直接測。
  *
- * Preset 表係 5-band 參考（常見 60/230/910/3600/14000Hz，dB 整數）：
- * 值係通用樂感經驗值（唔係量度標準），部機 band 數唔係 5 就線性 resample。
+ * Preset 表是 5-band 參考（常見 60/230/910/3600/14000Hz，dB 整數）：
+ * 值是通用樂感經驗值（不是量度標準），部機 band 數不是 5 就線性 resample。
  */
 public final class MusicEq {
     private MusicEq() {}
@@ -34,7 +34,7 @@ public final class MusicEq {
         return false;
     }
 
-    /** Preset dB 表（5-band；custom 無表，回 null——用家存嘅 levels）。 */
+    /** Preset dB 表（5-band；custom 無表，回 null——使用者存的 levels）。 */
     public static int[] presetDb(String name) {
         if (name == null) return null;
         if (name.equals(NORMAL)) return new int[] { 0, 0, 0, 0, 0 };
@@ -49,8 +49,8 @@ public final class MusicEq {
     }
 
     /**
-     * dB 表 resample 到目標 band 數（線性插值＋四捨五入；同數即 clone）。
-     * 部機唔係 5-band（如 3／6／7）照播到，唔使為咗 EQ 寫死 band 數。
+     * dB 表 resample 到目標 band 數（線性插值＋四捨五入；與數即 clone）。
+     * 部機不是 5-band（如 3／6／7）照播到，不必為了 EQ 寫死 band 數。
      */
     public static int[] resampleDb(int[] srcDb, int nBands) {
         if (srcDb == null || srcDb.length == 0 || nBands <= 0) return null;
@@ -73,7 +73,7 @@ public final class MusicEq {
 
     /**
      * 解析前端 levels 參數（逗號分隔 mB 整數，如 "0,300,-200,100,0"）。
-     * 唔啱即拋 IllegalArgumentException（handleApi 照收，同 zoom 嗰啲一致）。
+     * 不對即拋 IllegalArgumentException（handleApi 照收，與 zoom 那些一致）。
      */
     public static int[] parseLevelsMb(String csv, int minCount, int maxCount) {
         if (csv == null || csv.trim().isEmpty()) {

@@ -13,11 +13,11 @@ import java.io.File;
  * <p>固定單一 URL（allowlist，不收任意 URL，防 SSRF）：
  * {@code https://github.com/arthurson/ubtech-open-alpha2/releases/download/beta/actions.zip}。
  * 流程：後端直落 zip 到 sdcard 頂層 → 舊 {@code /sdcard/actions} 改名
- * {@code /sdcard/actions-backup}（舊 backup 先成個刪走）→ unzip 到 sdcard
+ * {@code /sdcard/actions-backup}（舊 backup 先整個刪走）→ unzip 到 sdcard
  * （staging 先解再搬，兼容 zip 內有／無頂層 {@code actions/} 兩種打法）→
  * 驗收 {@code actions/actionInfo.txt} → 清 {@link ActionDirect} 緩存。
  *
- * <p>狀態機同 {@link VoskController} 下載那套一致（idle／downloading／unzipping／
+ * <p>狀態機與 {@link VoskController} 下載那套一致（idle／downloading／unzipping／
  * done／error／cancelled），前端 poll {@code action/pack/status}（或聽
  * {@code actions_pack} event）顯示進度。heavy 工自己開 thread，public 方法
  * thread-safe。
@@ -38,7 +38,7 @@ public final class ActionsPackController {
     private final Context appContext;
     private final ActionDirect actionDirect;
 
-    // 下載狀態機（同 VoskController DL 那套獨立：下載中其他功能照行，不干擾）。
+    // 下載狀態機（與 VoskController DL 那套獨立：下載中其他功能照行，不干擾）。
     private volatile String packState = "idle";
     private volatile int packProgress = -1; // 0-100，-1＝未知（unzip 中／長度不明）
     private volatile long packBytes = 0;
@@ -52,7 +52,7 @@ public final class ActionsPackController {
         this.actionDirect = actionDirect;
     }
 
-    /** 下載根＝sdcard 頂層（同 VoskController.downloadRoot 一致）。 */
+    /** 下載根＝sdcard 頂層（與 VoskController.downloadRoot 一致）。 */
     private static File downloadRoot() {
         File ext = null;
         try {
@@ -75,7 +75,7 @@ public final class ActionsPackController {
         if ("downloading".equals(packState) || "unzipping".equals(packState)) {
             return "already downloading (" + packProgress + "%)";
         }
-        // 單通道：Vosk 模型下載緊就唔開得（見 DownloadGate，實驗 tab 資源下載卡）。
+        // 單通道：Vosk 模型正在下載就不開得（見 DownloadGate，實驗 tab 資源下載卡）。
         if (!DownloadGate.tryAcquire("actions", "actions.zip")) {
             return "another download in progress (" + DownloadGate.describe() + ")";
         }
@@ -189,7 +189,7 @@ public final class ActionsPackController {
                 }
                 // 用 int 版 getContentLength（API 1 已有）：actions.zip 遠細過 2GB；
                 // getContentLengthLong 要 API 24+，這個 APK 要行 API 21/22，
-                // 直接 call 會拋 NoSuchMethodError（同 vosk 熔斷保 API 19 同一類）。
+                // 直接 call 會拋 NoSuchMethodError（與 vosk 熔斷保 API 19 同一類）。
                 long total = -1;
                 try {
                     total = conn.getContentLength();
@@ -257,7 +257,7 @@ public final class ActionsPackController {
             } catch (Throwable ignore) {
             }
             unzipToDir(src, staging);
-            // 驗 staging：有頂層 actions/ 就用佢，否則 staging 本身要有 actionInfo.txt。
+            // 驗 staging：有頂層 actions/ 就用它，否則 staging 本身要有 actionInfo.txt。
             File nested = new File(staging, ACTIONS_DIR_NAME);
             File srcDir;
             if (nested.isDirectory()
@@ -269,7 +269,7 @@ public final class ActionsPackController {
                 throw new java.io.IOException("unzip ok but actionInfo.txt not found"
                         + " (need actions/actionInfo.txt in zip)");
             }
-            // 舊 actions 改名 backup（舊 backup 先成個刪走；改名失敗即死，不再 unzip 覆蓋）。
+            // 舊 actions 改名 backup（舊 backup 先整個刪走；改名失敗即死，不再 unzip 覆蓋）。
             if (actionsDir.exists()) {
                 deleteRecursive(backupDir);
                 boolean renamed;
@@ -284,7 +284,7 @@ public final class ActionsPackController {
                 }
                 renamedToBackup = true;
             } else {
-                // 舊 actions 本來就無，殘留 backup 照留，不刪（唔關今次事）。
+                // 舊 actions 本來就無，殘留 backup 照留，不刪（不關今次事）。
                 renamedToBackup = false;
             }
             // staging 搬去 actions。
@@ -339,8 +339,8 @@ public final class ActionsPackController {
                 zipTmp.delete();
             } catch (Throwable ignore) {
             }
-            // 失敗還原：已經搬走舊 actions 但新包爛／搬唔到，就搬返 backup 轉頭，
-            // 免動作 tab 無嘢播（backup 本身搬唔返就如實報錯）。
+            // 失敗還原：已經搬走舊 actions 但新包爛／搬不到，就搬回 backup 轉頭，
+            // 免動作 tab 無東西播（backup 本身搬不回就如實報錯）。
             if (renamedToBackup) {
                 try {
                     if (!actionsDir.exists()
@@ -370,7 +370,7 @@ public final class ActionsPackController {
         }
     }
 
-    /** staging 搬唔到（rename 跨卷失敗）先逐個搬：建目錄＋rename／copy。 */
+    /** staging 搬不到（rename 跨卷失敗）先逐個搬：建目錄＋rename／copy。 */
     private static boolean moveDirContents(File from, File to) {
         try {
             if (!to.exists() && !to.mkdirs()) return false;
@@ -393,7 +393,7 @@ public final class ActionsPackController {
                         ok = false;
                     }
                     if (!ok) {
-                        // rename 唔到就 copy＋刪（同卷內應該唔會行到呢度）。
+                        // rename 不到就 copy＋刪（與卷內應該不會行到這裡）。
                         java.io.InputStream in = null;
                         java.io.OutputStream out = null;
                         try {
@@ -457,7 +457,7 @@ public final class ActionsPackController {
 
     /**
      * zip-slip safe＋壓縮炸彈／磁碟保護，見 SafeUnzip（entry 數／單檔／總量上限、可用空間保留量）。
-     * 超限會拋 IOException，走同一條失敗路徑（staging 先解再搬，所以唔會破壞現有動作包）。
+     * 超限會拋 IOException，走同一條失敗路徑（staging 先解再搬，所以不會破壞現有動作包）。
      */
     private void unzipToDir(File zip, File dir) throws java.io.IOException {
         SafeUnzip.extract(zip, dir, SafeUnzip.ACTIONS, new SafeUnzip.Cancel() {

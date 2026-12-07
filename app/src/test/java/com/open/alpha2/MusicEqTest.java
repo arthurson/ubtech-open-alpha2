@@ -3,8 +3,8 @@ package com.open.alpha2;
 /**
  * MusicEq 單元測試 (零依賴，不用 JUnit)。
  *
- * 同 ApiValidatorTest／ColorTrackTest 一樣經 `scripts/test-apivalidator.py`
- * 純 javac/java 跑。`./gradlew assembleDebug` 完全唔受影響。
+ * 與 ApiValidatorTest／ColorTrackTest 一樣經 `scripts/test-apivalidator.py`
+ * 純 javac/java 跑。`./gradlew assembleDebug` 完全不受影響。
  */
 public final class MusicEqTest {
     private static int passed = 0;
@@ -79,12 +79,12 @@ public final class MusicEqTest {
         eq(5, MusicEq.presetDb("rock").length, "table.len");
         eq(true, MusicEq.presetDb("custom") == null, "table.customNull");
         eq(true, MusicEq.presetDb("nope") == null, "table.unknownNull");
-        // 表唔可以俾出面改（回 clone）：改完再攞要一樣。
+        // 表不可以給外面改（回 clone）：改完再取要一樣。
         int[] a = MusicEq.presetDb("bass");
         a[0] = 999;
         eq(6, MusicEq.presetDb("bass")[0], "table.clone");
 
-        // ── resample ──
+        // ── 重新取樣 ──
         eqArr(new int[] { 0, 0, 0, 0, 0 }, MusicEq.resampleDb(new int[] { 0, 0, 0, 0, 0 }, 5), "rs.identity");
         int[] rsId = MusicEq.resampleDb(new int[] { 1, 2, 3, 4, 5 }, 5);
         eq(true, rsId != null && rsId.length == 5 && rsId[2] == 3, "rs.sameLen");
@@ -100,7 +100,7 @@ public final class MusicEqTest {
         eq(true, MusicEq.resampleDb(null, 5) == null, "rs.null");
         eq(true, MusicEq.resampleDb(new int[] { 1 }, 0) == null, "rs.zero");
 
-        // ── parse ──
+        // ── 解析 ──
         eqArr(new int[] { 0, 300, -200 }, MusicEq.parseLevelsMb("0,300,-200", 1, 16), "parse.ok");
         eqArr(new int[] { 0, 300 }, MusicEq.parseLevelsMb(" 0 , 300 ", 1, 16), "parse.spaces");
         throwsIllegal(new Runnable() { public void run() { MusicEq.parseLevelsMb(null, 1, 16); } }, "parse.null");

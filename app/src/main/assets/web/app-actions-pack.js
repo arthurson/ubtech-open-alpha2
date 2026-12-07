@@ -1,8 +1,8 @@
 // Open Alpha2 — client logic (app-actions-pack.js)
-// 實驗 tab 資源下載卡入面嘅動作包區：固定 actions.zip，後端直落＋自動 unzip
+// 實驗 tab 資源下載卡裡面的動作包區：固定 actions.zip，後端直落＋自動 unzip
 // 到 sdcard，舊 /sdcard/actions 改名 /sdcard/actions-backup。
 // 後端見 ActionsPackController＋action/pack/download|status|cancel；
-// 同 Vosk 共用單一下載通道（見 DownloadGate），每次只准一邊郁。
+// 與 Vosk 共用單一下載通道（見 DownloadGate），每次只准一邊動。
 // 全部檔案共用 window/global scope（沒有用 ES module），載入順序由 index.html 的
 // <script src="..."> 順序決定。
 
@@ -11,7 +11,7 @@ var actionsPackDlTimer = null;
 // 最近一次 status（語言切換當時重畫狀態行用，不用再問後端）。
 var actionsPackLastStatus = null;
 
-// 動作包落緊／解緊：Vosk 嗰邊撳鍵要一齊鎖（後端閘先係真擋）。
+// 動作包正在落／正在解：Vosk 那邊按鍵要一起鎖（後端閘才是真擋）。
 function actionsPackActive() {
   const st = actionsPackLastStatus && actionsPackLastStatus.state;
   return st === "downloading" || st === "unzipping";
@@ -102,7 +102,7 @@ function actionsPackRenderStatus(res) {
   }
   const cancelBtn = document.getElementById("actionsPackCancelBtn");
   if (cancelBtn) cancelBtn.style.display = active ? "" : "none";
-  // 跨鎖 Vosk 撳鍵（單通道，見 syncResourceDownloadButtons＋DownloadGate）。
+  // 跨鎖 Vosk 按鍵（單通道，見 syncResourceDownloadButtons＋DownloadGate）。
   try {
     if (typeof syncResourceDownloadButtons === "function") syncResourceDownloadButtons();
   } catch (e) {}

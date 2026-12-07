@@ -20,20 +20,20 @@ public final class ActionDirect {
     /** 一鍵全停之後補播的「蹲下站起」回位動作。 */
     public static final String STOP_RECOVERY_ACTION_ID = "1510818174706";
 
-    /** 官方 Alpha2Services v1.1.7.3 `robotStandup()` 20 軸企姿（raw 0-255；
-     *  官方 smali 係 signed byte：-51→205、-111→145、-121→135、-79→177。
-     *  #19 官方原文係 -6→250，呢度跟 app 安全範圍改為 120。
-     *  同 {@link IkPose#BOOT_POSE}／web app-ik.js {@code IK_BOOT_POSE} 一致，改要三邊一齊改。 */
+    /** 官方 Alpha2Services v1.1.7.3 `robotStandup()` 20 軸站姿（raw 0-255；
+     *  官方 smali 是 signed byte：-51→205、-111→145、-121→135、-79→177。
+     *  #19 官方原文是 -6→250，這裡跟 app 安全範圍改為 120。
+     *  與 {@link IkPose#BOOT_POSE}／web app-ik.js {@code IK_BOOT_POSE} 一致，改要三哪一起改。 */
     private static final int[] OFFICIAL_BOOT_STANDUP_POSE = {
             120, 205, 120, 120, 35, 120, 120, 63, 145, 135,
             120, 120, 177, 95, 105, 120, 120, 120, 120, 120
     };
-    /** 官方 STANDUP_TOTAL_TIME（robotStandup 嘅 move 時間）。 */
+    /** 官方 STANDUP_TOTAL_TIME（robotStandup 的 move 時間）。 */
     private static final int OFFICIAL_BOOT_STANDUP_TIME_MS = 2000;
 
-    // actionInfo.txt 行格式（GBK 编码）：<fileId>##<nameCn>##<nameEn>##<type>，
-    // 与旧 AIDL getActionList 行顺序不同（彼为 id/type/nameCn/nameEn），此处重排，
-    // 前端收到的 JSON 形状与以前完全一致，app-actions.js 无需改动。
+    // actionInfo.txt 行格式（GBK 編碼）：<fileId>##<nameCn>##<nameEn>##<type>，
+    // 與舊 AIDL getActionList 行顺序不與（彼為 id/type/nameCn/nameEn），此處重排，
+    // 前端收到的 JSON 形狀與以前完全一致，app-actions.js 無需改動。
     private static final String ACTION_DIR = "/sdcard/actions";
     private static final String ACTION_INFO = "/sdcard/actions/actionInfo.txt";
 
@@ -41,11 +41,11 @@ public final class ActionDirect {
     private final UbxPlayer ubxPlayer;
 
     private List<String[]> actionInfoCache; // 每项 [fileId, nameCn, nameEn, type]
-    /** Cached parse of assets/web/xiaozhi_actions.json (203 動作, id/nameCn/nameEn) -
-     *  loaded once lazily on first use rather than at onCreate(), since it's only
-     *  needed if/when the XiaoZhi tab's play_action tool schema is actually requested.
-     *  null until first load attempt; an empty (but non-null) list means the load was
-     *  attempted and failed/produced nothing. */
+    /** assets/web/xiaozhi_actions.json 的解析快取（203 個動作，含 id/nameCn/nameEn）──
+     *  於首次使用時才延遲載入，而非在 onCreate() 載入，因為
+     *  只有在實際請求小智分頁的 play_action 工具結構時才會用到。
+     *  首次載入嘗試前為 null；空（但非 null）的清單表示載入
+     *  已嘗試但失敗，或沒有產生任何內容。 */
     private volatile java.util.List<org.json.JSONObject> xiaozhiActionsCache;
     private volatile java.io.File lastPlayedFile;
 
@@ -143,27 +143,27 @@ public final class ActionDirect {
         return result;
     }
 
-    /** Picks a random id from the "隨機短/隨機長/ACT*" action groups in
-     *  xiaozhi_actions.json plus the head-gesture extras below - these are the
+    /** 從「隨機短／隨機長／ACT*」動作群組中隨機挑選一個 id，
+     *  再加上下方的頭部手勢額外項目——這些是
      *  robot's own pre-recorded filler-movement actions (隨機組 30 entries:
-     *  隨機長1-10、隨機短1-10 x 2 sets of ids, with duplicate names for the same
-     *  name e.g. two "隨機短2" entries - both are valid, harmless to include
-     *  twice in the pool; ACT 家族 26 entries: ACT0-9 基本小動作＋ACT2-1～
-     *  ACT13-3), meant for exactly this "play something to look alive" use case
-     *  rather than reacting to any specific emotion/content. Groups matched by
-     *  nameCn prefix rather than a hardcoded id list so this keeps working if
-     *  xiaozhi_actions.json is regenerated with different ids; gesture extras
-     *  are explicit ids (user-verified silent).
+     *  隨機長1-10、隨機短1-10 各 2 組 id，同一名稱有重複，
+     *  例如兩個「隨機短2」條目——兩者皆有效，重複納入
+     *  池中也無妨；ACT 家族 26 個條目：ACT0-9 基本小動作＋ACT2-1～
+     *  ACT13-3），正是為了「播放些動作讓它看起來有生氣」這個用途，
+     *  而非回應任何特定情緒／內容。群組依
+     *  nameCn 前綴比對而非寫死 id 清單，這樣即使
+     *  xiaozhi_actions.json 重新產生而 id 不同，也能繼續運作；手勢額外項目
+     *  為明確指定的 id（使用者已驗證為靜音）。
      *
-     *  兩類唔入池 (見下面兩個表)：
-     *  - 有聲效動作：播嗰陣韌體會自己出 MP3/音效 (同 TTS 打架，亦唔適合 fallback
-     *    亂答嗰陣突然響)。repo 同機身檔都無標記邊個有聲，靠實機人耳驗，
+     *  兩類不入池 (見下面兩個表)：
+     *  - 有聲效動作：播的時候韌體會自己出 MP3/音效 (與 TTS 打架，亦不適合 fallback
+     *    亂答的時候突然響)。repo 與機身檔都無標記哪個有聲，靠實機人耳驗，
      *    有新發現加 id 入 SOUND_ACTION_IDS 即可。
-     *  - Neuron 起身動作 (BackStand/FrontStand)：未經機身實測，驚佢瞓喺度
-     *    突然起身撞到嘢；本身唔喺隨機組，呢度硬剔純粹防將來 JSON 再生嗰陣
+     *  - Neuron 起身動作 (BackStand/FrontStand)：未經機身實測，驚它睡在這裡
+     *    突然起身撞到東西；本身不在隨機組，這裡硬剔純粹防將來 JSON 再生的時候
      *    入錯池。
-     *  Returns null (never throws) if the group is empty for any reason -
-     *  caller must handle that as a normal "nothing to play" case, not a bug. */
+     *  若該群組因任何原因為空則回傳 null（絕不拋出例外）——
+     *  呼叫端必須將其視為正常的「無可播放內容」情況，而非錯誤。 */
     public String resolveRandomActionId() {
         java.util.List<org.json.JSONObject> actions = loadXiaozhiActions();
         java.util.List<String> pool = new java.util.ArrayList<>();
@@ -199,17 +199,17 @@ public final class ActionDirect {
     }
 
     /** 隨機池頭部動作加料：低頭／否定／揮右手／揮左手 (全部已驗證無聲效) -
-     *  用戶指定可當 random 用。顯式 id，唔靠名 (再生 JSON 改名都唔怕)。
-     *  ACT0-9 同 ACT2-1～ACT13-3 行上面字頭規則，唔使逐個列。 */
+     *  用戶指定可當 random 用。顯式 id，不靠名 (再生 JSON 改名都不怕)。
+     *  ACT0-9 與 ACT2-1～ACT13-3 行上面字頭規則，不必逐個列。 */
     private static final String[] EXTRA_RANDOM_IDS = {
             "1464835936012", "1464835936013", "1464835936017", "1464835936018",
     };
 
     /** 有聲效動作 id 表：桌面 UBX 目錄（alpha2/UBX/actions）有同名子目錄
-     *  （入面有 mp3）者即播嗰陣韌體會自己出聲，共 87 個（全部已對過 203 catalog）。
-     *  語意管線共用：SemanticCenter 播之前先 resolve 做真實 id 再查呢個表，
-     *  有聲就成句 TTS 對白唔講（免同動作音效搶喇叭）；隨機 filler 池本身已驗證
-     *  全 silent，唔使查但照行同一個判斷無妨。有新動作加落機先對一次 UBX 目錄。 */
+     *  （裡面有 mp3）者即播的時候韌體會自己出聲，共 87 個（全部已對過 203 catalog）。
+     *  語意管線共用：SemanticCenter 播之前先 resolve 做真實 id 再查這個表，
+     *  有聲就整句 TTS 對白不說（免與動作音效搶了叭）；隨機 filler 池本身已驗證
+     *  全 silent，不必查但照行同一個判斷無妨。有新動作加落機先對一次 UBX 目錄。 */
     private static final String[] SOUND_ACTION_IDS = {
             "1464835936108",
             "1464835936109",
@@ -300,8 +300,8 @@ public final class ActionDirect {
             "1524573159187",
     };
 
-    /** 查一個真實 action id 播嗰陣會唔會自己出聲（上面 SOUND_ACTION_IDS）。
-     *  null/空字串一律當無聲（fail-safe：照講嘢）。 */
+    /** 查一個真實 action id 播的時候會不會自己出聲（上面 SOUND_ACTION_IDS）。
+     *  null/空字串一律當無聲（fail-safe：照說話）。 */
     public static boolean isSoundAction(String id) {
         if (id == null || id.isEmpty()) return false;
         for (String sid : SOUND_ACTION_IDS) {
@@ -310,26 +310,24 @@ public final class ActionDirect {
         return false;
     }
 
-    /** Neuron 起身動作：id 或者中英文名對得上就係 (Blockly 側叫
-     *  「Neuron 企身動作」，未經機身實測)。 */
+    /** Neuron 起身動作：id 或者中英文名對得上就是 (Blockly 側叫
+     *  「Neuron 站起身動作」，未經機身實測)。 */
     static boolean isNeuronAction(String id, String nameCn) {
         if ("BackStand".equals(id) || "FrontStand".equals(id)) return true;
         return "仰躺站立".equals(nameCn) || "趴著站立".equals(nameCn);
     }
 
-    /** Resolves a human-supplied action name (Chinese or English, as passed by the
-     *  XiaoZhi LLM to self.robot.play_action) to the actual on-device action id from
-     *  xiaozhi_actions.json. Tried in order, first match wins:
-     *  1. Exact id match (in case the caller *does* pass a raw id - still valid).
-     *  2. Exact match against nameCn or nameEn (case-insensitive for nameEn).
-     *  3. Substring match either direction (query contains the action name, or the
-     *     action name contains the query) - handles the LLM paraphrasing slightly,
-     *     catching the common case of extra/missing words around a name that
-     *     otherwise matches exactly.
-     *  Returns null if nothing matches closely enough - deliberately does not fall
-     *  back to a "best guess" at low confidence, since a wrong action executing on
-     *  physical hardware is worse than a clear "not found" the LLM can react to (see
-     *  the "raise_left_hand" bug this whole mechanism exists to prevent). */
+    /** 將人類提供的動作名稱（中文或英文，由小智 LLM 傳給
+     * self.robot.play_action）解析為 xiaozhi_actions.json 中實際的裝置端動作
+     * id。依序嘗試，第一個符合者勝出：
+     * 1. id 完全相符（以防呼叫端確實傳入原始 id——仍然有效）。
+     * 2. 與 nameCn 或 nameEn 完全相符（nameEn 不分大小寫）。
+     * 3. 任一方向的子字串比對（查詢包含動作名稱，或動作名稱包含查詢）——可應
+     *    付 LLM 略微改寫的情況，涵蓋名稱前後多字或少字、但其餘部分完全吻合的
+     *    常見情形。
+     * 若沒有任何足夠接近的符合項則回傳 null——刻意不在低信心下退而「猜個最佳
+     * 答案」，因為在實體硬體上執行錯誤的動作，比回覆 LLM 能夠因應的明確「找
+     * 不到」更糟（見整個機制所要防止的「raise_left_hand」錯誤）。 */
     public String resolveActionId(String query) {
         java.util.List<org.json.JSONObject> actions = loadXiaozhiActions();
         if (query == null) return null;
@@ -357,7 +355,7 @@ public final class ActionDirect {
         return null;
     }
 
-    /** 动作名/ID 解析：fileId > nameEn > nameCn，另支持同目錄 xxx.ubx。
+    /** 動作名/ID 解析：fileId > nameEn > nameCn，另支持與目錄 xxx.ubx。
      *  帶 / 的路徑只准 /sdcard/actions 內 .ubx（canonical 鎖死）。 */
     private java.io.File resolveActionFile(String name) {
         if (name == null) return null;
@@ -413,12 +411,12 @@ public final class ActionDirect {
         return HttpServer.ApiResponse.ok(sb.toString());
     }
 
-    /** 動作喺唔喺度（跌倒看門狗查 BackStand／FrontStand 用；id／中英文名皆可）。 */
+    /** 動作在不在這裡（跌倒看門狗查 BackStand／FrontStand 用；id／中英文名皆可）。 */
     public boolean hasAction(String nameOrId) {
         return resolveActionFile(nameOrId) != null;
     }
 
-    /** UbxPlayer 有無播緊嘢（ColorTrackCenter 行路跟用：播緊行路動作嗰陣唔發頭舵機＋唔疊新步）。 */
+    /** UbxPlayer 有無正在播東西（ColorTrackCenter 行路跟用：正在播行路動作的時候不發頭舵機＋不疊新步）。 */
     public boolean isPlaying() {
         try {
             return ubxPlayer.isPlaying();
@@ -437,7 +435,7 @@ public final class ActionDirect {
         } catch (Exception e) {
             return HttpServer.ApiResponse.error("parse failed: " + e.getMessage());
         }
-        ubxPlayer.stop(); // 抢占：播新自动停旧
+        ubxPlayer.stop(); // 搶佔：播新自動停舊
         if (!ubxPlayer.play(ubx, f.getName(), dm.chest(), f)) {
             return HttpServer.ApiResponse.error("cannot start: " + ubxPlayer.lastError());
         }
@@ -447,9 +445,9 @@ public final class ActionDirect {
     }
 
     /**
-     * 内部共用：pure-direct 播指定动作（fileId/中英文名/xxx.ubx 皆可），抢占式——
-     * 先停当前再播，与原厂 playActionName 打断语义一致。供手势总停、MCP tool、
-     * 语义动作、随机 filler 共用，HTTP action/play 另有「正在播先報錯」守卫故不经此。
+     * 內部共用：pure-direct 播指定動作（fileId/中英文名/xxx.ubx 皆可），搶佔式——
+     * 先停當前再播，與原廠 playActionName 打斷語義一致。供手勢總停、MCP tool、
+     * 語義動作、随機 filler 共用，HTTP action/play 另有「正在播先報錯」守卫故不經此。
      */
     public UbxErrorCode.API_ERROR_CODE playActionDirect(String nameOrId) {
         java.io.File f = resolveActionFile(nameOrId);
@@ -474,18 +472,18 @@ public final class ActionDirect {
 
     /**
      * 官方 v1.1.7.3 開機起身序列（參考 AlphaMainSeviceImpl.initThread）：
-     *   1. robotStandup() 固定企姿 20 軸 raw + 2000ms——零檔案依賴，一開機就企。
-     *   2. 之後先發官方開機握手：cmd 0x01 START（狀態查詢＋電源初始化，回 0x8A
+     *   1. robotStandup() 固定站姿 20 軸 raw + 2000ms——零檔案依賴，一開機就站。
+     *   2. 之後才發官方開機握手：cmd 0x01 START（狀態查詢＋電源初始化，回 0x8A
      *      DC 狀態）＋ cmd 0x35[2] 查「充電時播放」（queryChargePlay 原文）。
-     *      （官方次序就係企姿先，ChestStartThread 嗰兩條係 5s+ 之後先出，
-     *      呢度等 2.2s 企姿 move 行完先補，唔阻住個 2s move。）
+     *      （官方次序就是站姿先，ChestStartThread 那兩條是 5s+ 之後才出，
+     *      這裡等 2.2s 站姿 move 行完才補，不阻住個 2s move。）
      *
      * 官方 robotStandup 用 cmd 0x34(52)。5-mic 本 repo 真機直驅實測 0x34 有
-     * ACK 唔郁，故 5-mic 用同一 payload 行 cmd 0x03；2-mic 照官方用 cmd 0x34
+     * ACK 不動，故 5-mic 用同一 payload 行 cmd 0x03；2-mic 照官方用 cmd 0x34
      *（DirectChestController.setAllServos 內部按 HardwareVersion 分流）。
      *
-     * 企姿發唔出（串口閂咗）短重試 3 次；一 send 得出即返 true——官方係
-     * fire-and-forget，冇 ACK 可等，調用方唔好當 false 係「MCU 冇做」。
+     * 站姿發不出（串口關了）短重試 3 次；一 send 得出即回 true——官方是
+     * fire-and-forget，沒有 ACK 可等，調用方不要當 false 是「MCU 沒有做」。
      */
     public boolean officialBootStandup() {
         HardwareDirectManager dm = HardwareDirectManager.get(appContext);
@@ -507,17 +505,17 @@ public final class ActionDirect {
             }
         }
         if (!sent) return false;
-        // 等 2s 企姿 move 行完先發官方開機握手（同官方一樣係之後先出）。
+        // 等 2s 站姿 move 行完才發官方開機握手（與官方一樣是之後才出）。
         try {
             Thread.sleep(OFFICIAL_BOOT_STANDUP_TIME_MS + 200L);
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
-            return true; // 企姿已經發出，握手唔發都唔改變結果
+            return true; // 站姿已經發出，握手不發都不改變結果
         }
         dm.chest().sendStart();
         dm.chest().queryChargePlay();
         // START／掃描可能令胸板重播上次動作（例如死機前最後一格 IK）。
-        // 再送企姿兩次，確保開機最終停喺企姿，唔會「自己做返之前既動作」。
+        // 再送站姿兩次，確保開機最終停在站姿，不會「自己做回之前既動作」。
         for (int i = 0; i < 2; i++) {
             try {
                 Thread.sleep(i == 0 ? 600L : 1200L);
@@ -534,8 +532,8 @@ public final class ActionDirect {
     }
 
     /**
-     * 内部共用：一键全停（动作部分）——截停 UbxPlayer 后补播 STOP_RECOVERY_ACTION_ID
-     * 蹲下站起回位。回位播不播到不影响返回值。供 0x5e 手势（含拍头双 pad）、
+     * 內部共用：一鍵全停（動作部分）——截停 UbxPlayer 後补播 STOP_RECOVERY_ACTION_ID
+     * 蹲下站起回位。回位播不播到不影響返回值。供 0x5e 手勢（含拍頭雙 pad）、
      * MCP stop_action、HTTP action/stop 共用。
      */
     public UbxErrorCode.API_ERROR_CODE stopActionWithRecovery() {
@@ -552,15 +550,15 @@ public final class ActionDirect {
     }
 
     /**
-     * 小智影相專用（B 方案：企直再影）——截停＋播回位企直，並等到播完（或超時）
-     * 先返，等調用方影嗰下唔郁。調用方已喺 MCP tool thread（唔係 ws read loop），
-     * block 幾秒無問題。超時／起唔到都照回（快門重要過姿勢），調用方直接影。
+     * 小智影相專用（B 方案：站直再影）——截停＋播回位站直，並等到播完（或超時）
+     * 先回，等調用方影那下不動。調用方已在 MCP tool thread（不是 ws read loop），
+     * block 幾秒無問題。超時／起不到都照回（快門重要過姿勢），調用方直接影。
      */
     public boolean stopAndRecoverBlocking(long timeoutMs) {
         stopActionWithRecovery();
         long deadline = System.currentTimeMillis() + Math.max(1000, timeoutMs);
         try {
-            // 回位動作起播有少少遲（parse＋起 thread），先等一陣，唔係會誤判已定。
+            // 回位動作起播有一點點遲（parse＋起 thread），先等一會兒，不是會誤判已定。
             Thread.sleep(300);
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
@@ -610,7 +608,7 @@ public final class ActionDirect {
     }
 
     /** self.robot.stop_action 本體 (XiaozhiBridge 轉調)。
-     *  pure-direct：一键全停+蹲下站起回位，和 HTTP action/stop 同语义。 */
+     *  pure-direct：一鍵全停+蹲下站起回位，和 HTTP action/stop 與語義。 */
     public SonarCenter.McpResult mcpStopAction() {
         UbxErrorCode.API_ERROR_CODE code = stopActionWithRecovery();
         return new SonarCenter.McpResult(!MainActivity.isOk(code), String.valueOf(code));

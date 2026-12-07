@@ -6,14 +6,14 @@ import android.content.Context;
  * 西班牙文語意配對引擎 - 和 SemanticMatcherZh (中文版)／SemanticMatcherEn
  * (英文版) 同一套語意配對機制, 專門處理西班牙文。
  *
- * 資料來源: assets/semantic/semantic_es.json (v2 grouped 格式, 同中英文版同一個
- * schema - 見 SemanticMatcherBase.load())。86 ACTION (同其他語言同 op/actionId)
+ * 資料來源: assets/semantic/semantic_es.json (v2 grouped 格式, 與中英文版同一個
+ * schema - 見 SemanticMatcherBase.load())。86 ACTION (與其他語言與 op/actionId)
  * ＋200 日常 CHAT (es.daily.001-200，每組 5 問法＋口語答案 5 句，生活話題，
  * 中性西語 tuteo，日版覆盖為參照)。每個 intent 內:
  *   qs       - 用戶問法 (例如 "Hola", "Fiesta", "Háblame de amor")
  *   a        - 候選答案句 (隨機選一句做 TTS)
- *   type     - 全部 CHAT（第一版唔接動作，全部用已驗證 silent filler action id）
- *   actionId - filler 動作 id（思考／開心／贊同等silent 動作，同 TTS 一齊播唔打架；
+ *   type     - 全部 CHAT（第一版不接動作，全部用已驗證 silent filler action id）
+ *   actionId - filler 動作 id（思考／開心／贊同等silent 動作，與 TTS 一起播不打架；
  *              有聲判斷照行 SemanticCenter／ActionDirect.isSoundAction() 同一套）。
  *
  * 這個 class 只負責「文字 -> 配對結果」, 不負責執行 TTS/動作 - 跟著這個 project
@@ -33,11 +33,11 @@ public class SemanticMatcherEs extends SemanticMatcherBase {
     private static final String TAG = "SemanticMatcherEs";
     private static final String ASSET_PATH = "semantic/semantic_es.json";
 
-    /** fallback 答句池 - spanish800.txt 用剩的未配對句全數搬過嚟 (generated, 唔好手改；
+    /** fallback 答句池 - spanish800.txt 用剩的未配對句全數搬過來 (generated, 不要手改；
      *  要加減句請改 spanish_raw_lines.json + semantic_es.json 配對結果再 rerun；
-     *  粗口/性暗示/貶損類俚語已剔除，唔入池)。
-     *  聽唔明就隨機噏一句，動作全部 __RANDOM__ (SemanticCenter 見到會即場由隨機
-     *  filler 池 60 個裡面選一個)，次次唔同 - 同中日版的 fallback 做法一致。 */
+     *  粗口/性暗示/貶損類俚語已剔除，不入池)。
+     *  聽不明就隨機說一句，動作全部 __RANDOM__ (SemanticCenter 見到會即場由隨機
+     *  filler 池 60 個裡面選一個)，次次不同 - 與中日版的 fallback 做法一致。 */
     private static final String[] FALLBACK_QUESTIONS = {
             "La vida no es lo que uno vivió, sino la que uno recuerda para contarla.",
             "A veces la verdad es tan increíble que la mentira suena más convincente.",
@@ -703,8 +703,8 @@ public class SemanticMatcherEs extends SemanticMatcherBase {
         super(context, TAG, ASSET_PATH, FALLBACK_QUESTIONS, randomActions());
     }
 
-    /** fallback 動作全部 __RANDOM__：幾多答句就幾多個位，SemanticCenter
-     *  見到呢個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
+    /** fallback 動作全部 __RANDOM__：多少答句就多少個位，SemanticCenter
+     *  見到這個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
     private static String[] randomActions() {
         String[] a = new String[FALLBACK_QUESTIONS.length];
         for (int i = 0; i < a.length; i++) {

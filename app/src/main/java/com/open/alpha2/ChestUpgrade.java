@@ -14,10 +14,10 @@ import java.util.Map;
 /**
  * 胸口固件升級 (48/49/50 協議，逐 byte 對過官方 upgrade APK 反彙編：
  * EmbeddedModelUpgradeTask sendData/sendPageData/getCommandParam/sendUpgradeEnd
- *＋Alpha2SerialProtocol parseData/toByteBuffer＋handlePacket，不再係估)。
+ *＋Alpha2SerialProtocol parseData/toByteBuffer＋handlePacket，不再是估)。
  *
  * 胸串口經 appContext 拿 HardwareDirectManager；
- * 查詢側 latch 共用 ChestQuery (升級開始前要一齊清)。
+ * 查詢側 latch 共用 ChestQuery (升級開始前要一起清)。
  * 進度經 EventBus chest_upgrade_progress / chest_upgrade_done 發布，
  * 前端輪詢 chest/upgrade/status。另帶 chest/page 調試讀頁
  * (chestPageResponse)——讀同一個升級鏡像檔。
@@ -27,21 +27,21 @@ public final class ChestUpgrade {
 
     /** 升級用固件檔（上載／燒錄同一路徑，見 handleChestUpload／startChestUpgradeFrom）。 */
     public static final String FIRMWARE_PATH = "/sdcard/AlphaII_CHEST_kernel.bin";
-    /** 完整 flash 鏡像大小（256KB，含 bootloader）。app staging 更新只寫 app 區、唔會更新 bootloader，
-     *  所以呢種鏡像一律拒收；常量只用嚟識別並畀出明確錯誤訊息。 */
+    /** 完整 flash 鏡像大小（256KB，含 bootloader）。app staging 更新只寫 app 區、不會更新 bootloader，
+     *  所以這種鏡像一律拒收；常量只用來識別並給出明確錯誤訊息。 */
     public static final long FIRMWARE_SIZE = 262144L;
     /** V352 staging app-update 小鏡像上限（0x0801F000..0x0803B000 共 0x1C000＝114688 bytes；此值或以下走 staging 更新，超限 MCU 經 48 回覆拒收）。 */
     public static final long FIRMWARE_SMALL_MAX = 0x1C000L;
     public static final int PAGE_SIZE = 128;
 
-    /** 合法固件大小：只收 app 小鏡像 1..114688 bytes（見 FIRMWARE_SMALL_MAX），而且要係 4 嘅倍數：
-     *  MCU 按 word 寫 staging，END 睇「最後 24 byte」有冇 ChestLar2s，唔係 4 倍數會令尾巴視窗移位而被拒
-     *  （bytes staged but NOT applied）。256KB 全鏡像含 bootloader，staging 更新食唔到，唔收。 */
+    /** 合法固件大小：只收 app 小鏡像 1..114688 bytes（見 FIRMWARE_SMALL_MAX），而且要是 4 的倍數：
+     *  MCU 按 word 寫 staging，END 看「最後 24 byte」有沒有 ChestLar2s，不是 4 倍數會令尾巴視窗移位而被拒
+     *  （位元組已暫存但尚未套用）。256KB 全鏡像含 bootloader，staging 更新吃不到，不收。 */
     public static boolean isAcceptedFirmwareSize(long len) {
         return len > 0 && len <= FIRMWARE_SMALL_MAX && (len & 3) == 0;
     }
 
-    /** 固件大小不合時嘅明確原因（null＝合法）。上載同升級啟動共用。 */
+    /** 固件大小不合時的明確原因（null＝合法）。上載與升級啟動共用。 */
     public static String firmwareSizeError(long len) {
         if (isAcceptedFirmwareSize(len)) return null;
         if (len == FIRMWARE_SIZE) {
@@ -81,7 +81,7 @@ public final class ChestUpgrade {
         this.chestQuery = chestQuery;
     }
 
-    /** Delegates to ChestQuery.chestReady(). */
+    /** 委派給 ChestQuery.chestReady()。 */
     private boolean chestReady() {
         return chestQuery.chestReady();
     }
@@ -90,26 +90,26 @@ public final class ChestUpgrade {
      * 認領升級 ACK 幀 (48/49/50)，由 MainActivity.onDirectChestFrame 最優先調用
      * (升級 ACK > UUID latch > 版本 latch，順序不變)。
      * 官方語義（upgrade APK handlePacket＋findTargetPacket＋sendCommand 反彙編實證）：
-     * 回覆 [ID INDEX CMD PARAM...]，配對要 (id,cmd,index) 三元齊（INDEX 係 1..127
-     * 請求 tag，唔係頁號）；PARAM[0]==0 先係接受（!=0 即拒收，官方自動重發——同
-     * servo/cmd13 那套 [cmd 00 ...]=OK 一致，我哋舊 code 呢度本來就啱，唔使改）。
-     * 上次假 success 嘅真正根因：請求誤用 ID=5／INDEX=0（05 00 LAP 頭）行咗 LAP
-     * parser＋END status 冇驗——而家請求行返 ID=1＋滾動 INDEX，回覆嚴格配對，
-     * 唔啱一律唔認帳（大聲超時失敗，好過靜靜報 success）。
-     * @param frame 完整原始幀（取 ID／回聲 index／status 用；MainActivity 原樣傳入，呢度唔郁解析區）
+     * 回覆 [ID INDEX CMD PARAM...]，配對要 (id,cmd,index) 三元齊（INDEX 是 1..127
+     * 請求 tag，不是頁號）；PARAM[0]==0 才是接受（!=0 即拒收，官方自動重發——與
+     * servo/cmd13 那套 [cmd 00 ...]=OK 一致，我們舊 code 這裡本來就對，不必改）。
+     * 上次假 success 的真正根因：請求誤用 ID=5／INDEX=0（05 00 LAP 頭）行了 LAP
+     * parser＋END status 沒有驗——現在請求行回 ID=1＋滾動 INDEX，回覆嚴格配對，
+     * 不對一律不認帳（大聲超時失敗，好過靜靜報 success）。
+     * @param frame 完整原始幀（取 ID／回聲 index／status 用；MainActivity 原樣傳入，這裡不動解析區）
      * @param payload 已剝頭 payload（短式判 cmd 用）
-     * @return true = 已認領／已消耗 (調用方應直接 return；唔啱配對都照吞，唔好漏落 ChestQuery 誤食）。
+     * @return true = 已認領／已消耗 (調用方應直接 return；不對配對都照吞，不要漏落 ChestQuery 誤吞）。
      */
     public boolean onAckFrame(byte[] frame, byte[] payload, int plen) {
         // local copy + null-check（abort 會置 null，check-then 用 race 會 NPE）。
         java.util.concurrent.CountDownLatch latch = chestUpgradeLatch;
         if (latch == null || latch.getCount() <= 0) return false;
-        // 官方幀优先：由原始幀直接解析（唔經 stripSerialFrame——佢唔識 ID=01 長式，
-        // 會將升級回覆誤判做短式，payload[0] 變 0x01 乜都認唔到）。
+        // 官方幀優先：由原始幀直接解析（不經 stripSerialFrame——它不懂 ID=01 長式，
+        // 會將升級回覆誤判做短式，payload[0] 變 0x01 什麼都認不到）。
         int[] reply = parseUpgradeReply(frame);
         if (reply != null) {
             if (reply[0] != 48 && reply[0] != 49 && reply[0] != 50) return false;
-            // 48/49/50 一律消耗（唔好漏落 ChestQuery 版本 fallback 誤食）；係咪等緊嗰粒另計。
+            // 48/49/50 一律消耗（不要漏落 ChestQuery 版本 fallback 誤吞）；是否正在等那個另計。
             if (reply[0] != (chestUpgradeExpectedCmd & 0xFF)
                     || reply[3] != 1
                     || reply[1] != chestUpgradeExpectedIndex) {
@@ -119,7 +119,7 @@ public final class ChestUpgrade {
                 return true;
             }
             chestUpgradeAckStatus = reply[2];
-            // 診斷用：START／END／首個 page 回覆印原文（驗 ID／INDEX 回聲形狀，落機對官方用；平時唔洗版）。
+            // 診斷用：START／END／首個 page 回覆印原文（驗 ID／INDEX 回聲形狀，落機對官方用；平時不洗版）。
             if (reply[0] == 48 || reply[0] == 50 || !upgradeFirstReplyLogged) {
                 upgradeFirstReplyLogged = true;
                 Log.i(TAG, "chest upgrade ack cmd=" + reply[0] + " id=" + reply[3] + " index=" + reply[1]
@@ -128,8 +128,8 @@ public final class ChestUpgrade {
             latch.countDown();
             return true;
         }
-        // 後備：非長式幀先用已剝頭 payload 判 cmd；48/49/50 照消耗但唔認帳
-        //（短式本無 index，認唔到回聲；等超時大聲失敗，好過靜認錯）。
+        // 後備：非長式幀先用已剝頭 payload 判 cmd；48/49/50 照消耗但不認帳
+        //（短式本無 index，認不到回聲；等超時大聲失敗，好過靜認錯）。
         if (plen < 1) return false;
         byte cmd = payload[0];
         if (cmd != 48 && cmd != 49 && cmd != 50) return false;
@@ -139,15 +139,15 @@ public final class ChestUpgrade {
 
     /** 由原始幀解析官方升級回覆 [ID INDEX CMD PARAM...]，回 {cmd, index, status, id}
      *  （status＝首 param byte，無 param 即 0＝接受；官方 param==null 照收）。
-     *  唔係完整長式幀回 null。 */
+     *  不是完整長式幀回 null。 */
     private static int[] parseUpgradeReply(byte[] frame) {
         if (frame == null) return null;
         int n = frame.length;
         for (int i = 0; i + 5 < n; i++) {
             if ((frame[i] & 0xFF) == 0xF8 && (frame[i + 1] & 0xFF) == 0x8F) {
                 int len = frame[i + 2] & 0xFF;
-                if (i + len + 1 > n) continue; // 唔係完整幀，試下一個 F8 8F
-                if (frame[i + len] != (byte) 0xED) continue; // 尾錯，唔係長式
+                if (i + len + 1 > n) continue; // 不是完整幀，試下一個 F8 8F
+                if (frame[i + len] != (byte) 0xED) continue; // 尾錯，不是長式
                 int plen = len - 7;
                 if (plen < 0) continue;
                 int id = frame[i + 3] & 0xFF;
@@ -248,9 +248,9 @@ public final class ChestUpgrade {
     /** 真正升級線程：48(4B 長度)->49*N頁([長度16]+128B)->50(16B MD5)，ID=1＋INDEX 1..127 滾動，
      *  回覆 status==0 先接受（官方 upgrade APK 反彙編同款）；加入重啟後首頁即失敗的復位。
      *  固件側機制（V352 靜態分析實證）：48 擦暫存區 0x0801F000（上限 0x1C000，拒收回 1/2）；
-     *  49 逐 word 寫入＋讀回驗證＋餵 MD5；50 對 MD5，並睇最後 24 byte——有 `ChestLar2s`
+     *  49 逐 word 寫入＋讀回驗證＋餵 MD5；50 對 MD5，並看最後 24 byte——有 `ChestLar2s`
      *  即寫旗標 0x5AA55AA5 到 0x0803B000，bootloader 下次上電先搬去 app 區。
-     *  所以燒完必須斷電重開先會寫入固件，僅 reboot Android（胸板一路有電）不足以生效；
+     *  所以燒完必須斷電重開才會寫入固件，僅 reboot Android（胸板一路有電）不足以生效；
      *  重啟後電源鍵指示燈將依序顯示藍色 → 紅色 → 綠色，綠燈持續亮起即表示更新完成，
      *  方可再次關機並重新開機；面板成功提示已寫明此流程（chest_upgrade_done_power）。 */
     private void doChestUpgradeFrom(final java.io.File file, final int startPage) {
@@ -267,10 +267,10 @@ public final class ChestUpgrade {
         resetState();
         try { Thread.sleep(400); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
         try {
-            // pure-direct: 升级经 /dev/ttyS1 直发 48/49/50。
+            // pure-direct: 升級經 /dev/ttyS1 直發 48/49/50。
             if (!chestReady()) { throw new Exception("chest not ready (pure-direct)"); }
             // 48 START — 若連續3次仍拒收，嘗試先發 END 清狀態再重試。
-            // 每次嘗試用新 index（官方每次 sendCommand 都攞新 index；遲到舊回覆唔會認錯）。
+            // 每次嘗試用新 index（官方每次 sendCommand 都取新 index；遲到舊回覆不會認錯）。
             chestUpgradeStatus = "sending start";
             boolean startOk = false;
             for (int retry = 0; retry < 3; retry++) {
@@ -359,8 +359,8 @@ public final class ChestUpgrade {
         if (chestUpgradeInProgress) return "already running";
         java.io.File f = new java.io.File(FIRMWARE_PATH);
         if (!f.exists()) return "file not found: " + FIRMWARE_PATH;
-        // 硬驗大小：只收 4 byte 對齊嘅 1..114688 app 小鏡像；256KB 全鏡像（含 bootloader）同其他
-        // （adb 誤 push／上載損毀）直接拒，唔好照燒。
+        // 硬驗大小：只收 4 byte 對齊的 1..114688 app 小鏡像；256KB 全鏡像（含 bootloader）與其他
+        // （adb 誤 push／上載損毀）直接拒，不要照燒。
         String sizeErr = firmwareSizeError(f.length());
         if (sizeErr != null) return sizeErr;
         // staging 更新：48 START 會擦 staging 並重設寫入指標＋MD5，續傳必然 END MD5 失敗，直接拒。
@@ -371,7 +371,7 @@ public final class ChestUpgrade {
             int pct = getBatteryPercentForUpgrade();
             return "power not enough (" + pct + "%), need >=50%";
         }
-        // pure-direct: 就绪即直驱串口可用，不再 waitChestReady()/binder。
+        // pure-direct: 就绪即直驅串口可用，不再 waitChestReady()/binder。
         if (!chestReady()) {
             resetState();
             try { Thread.sleep(800); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
@@ -391,7 +391,7 @@ public final class ChestUpgrade {
         return null;
     }
     public String getChestUpgradeStatusJson() {
-        // 順手帶機上固件檔資訊（前端升級前驗檔用：存在＋合法大小先畀燒）。
+        // 順手帶機上固件檔資訊（前端升級前驗檔用：存在＋合法大小先給燒）。
         java.io.File f = new java.io.File(FIRMWARE_PATH);
         boolean fileExists = f.isFile();
         long fileSize = fileExists ? f.length() : 0;
@@ -429,7 +429,7 @@ public final class ChestUpgrade {
         // 大小不合直接 400 不寫入（壞 bin 留在這裡、下次升級拿錯檔即變磚；
         // 下次升級拿錯檔即變磚；magic 無文件記載不驗，靠升級時 MCU ACK 把關）。
         // V352 app-update 小鏡像：1..114688 bytes、4 byte 對齊（staging 0x0801F000..0x0803B000）；
-        // 256KB 全鏡像含 bootloader，app 更新食唔到，直接拒。
+        // 256KB 全鏡像含 bootloader，app 更新吃不到，直接拒。
         String sizeErr = firmwareSizeError(body.length);
         if (sizeErr != null) {
             return HttpServer.ApiResponse.badRequest(sizeErr);

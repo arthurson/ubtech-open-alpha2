@@ -46,43 +46,42 @@ public final class MicCenter {
      *  自動再搶一次回來」。見 micHoldEnforcer 這條背景 thread。 */
     private volatile boolean micHoldEnforced = false;
     private Thread micHoldEnforcerThread;
-    // Each part is a complete, independently-decodable WAV file. multipart/mixed (not
-    // x-mixed-replace, which specifically means "each part replaces the last" - fine
-    // for MJPEG video frames but wrong for audio chunks that should all play in
-    // sequence) is the correct MIME semantics here, though the client-side JS still
-    // parses the boundary manually since fetch()+ReadableStream is used rather than
-    // relying on any browser-native multipart handling.
+    // 每個部分都是完整、可獨立解碼的 WAV 檔。此處正確的 MIME 語意是
+    // multipart/mixed（而非 x-mixed-replace，後者明確表示「每個部分取代前一
+    // 個」——適用於 MJPEG 視訊幀，但不適用於應依序全部播放的音訊區塊），不過
+    // 用戶端 JS 仍手動解析邊界，因為使用的是 fetch()＋ReadableStream，而非依
+    // 賴任何瀏覽器原生的 multipart 處理。
     private static final String MIC_BOUNDARY = "opensdktestpanelaudio";
     /**
-     * Releases alpha2services' hold on the shared audio hardware before this app opens
-     * its own AudioRecord/AudioTrack. alpha2services' own speech/wakeup engine
-     * (IflyteckASR5mic) holds the mic input open continuously for wake-word detection,
-     * and this hardware's audio HAL (AudioHardwareTiny) does not support concurrent
-     * input/output streams from multiple processes - confirmed from logcat on both
-     * sides: mic recording failed outright with "status -38" (AudioPolicyManager:
-     * "startInput failed: other input already started"), and AudioTrack construction
-     * for speaker playback failed with state=0/STATE_UNINITIALIZED while
-     * alpha2services' own audio pipeline was active. speech_SetMIC(true) is the release
-     * call - true means "release the mic/audio hardware to this app" (matching the
+     * 在本應用程式開啟自己的 AudioRecord／AudioTrack 之前，釋放 alpha2services 對共用音訊硬體的佔用。alpha2services 自己的語音／喚醒引擎
+     * （IflyteckASR5mic）為了偵測喚醒詞，會持續開著麥克風輸入，
+     * 而此硬體的音訊 HAL（AudioHardwareTiny）不支援多個程序同時使用
+     * 輸入／輸出串流——已由兩邊的 logcat 確認：麥克風錄音直接失敗，出現「status -38」（AudioPolicyManager：
+     * 「startInput failed: other input already started」），而在 alpha2services 自己的音訊管線運作期間，
+     * 喇叭播放的 AudioTrack 建構失敗，state=0／STATE_UNINITIALIZED。
+     * speech_SetMIC(true) 即是釋放呼叫——true 表示「將麥克風／音訊硬體釋放給本應用程式」（與
+     * 
+     * 
+     * 
      * Speech tab's manual "釋放麥克風給 App" button), not "false".
      *
-     * setWakeState() dispatches asynchronously (an AIDL call into alpha2services, which
+     * setWakeState() 以非同步方式派送（對 alpha2services 的 AIDL 呼叫，依 logcat 它自己內部會再 sendBroadcast）——它不會阻塞到硬體真正空閒為止。真正避免這個拒絕競態的是這裡的短暫 sleep，而不是單靠呼叫 speech_SetMIC()。
      * itself does a sendBroadcast internally per logcat) - it does not block until the
-     * hardware is actually free. The short sleep here is what actually avoids the
-     * rejection race, not just calling speech_SetMIC() alone.
+     * 
+     * 
      *
-     * IMPORTANT side effect confirmed from logcat (2026-08-23 session): alpha2services'
-     * own AlphaMainSeviceImpl reacts to this same setWakeState(true) call by internally
-     * broadcasting LED_ACTION control_type:2 ("stop ear led"), turning the head/eye LED
-     * back off - entirely outside this app's control, and racing against whatever LED
-     * state the browser had just asked for (e.g. the green "listening" cue - see
-     * app-mic.js's setListenLed()). Depending on scheduling this broadcast could land
-     * either before or after this app's own LED call, which is why the green LED "有時
-     * 亮,有時不亮" (sometimes lit, sometimes not) - a pure race, not a code bug in the
-     * LED call itself. The fix is ordering: setHeadEyeLedLong() below is called from
-     * handleMicStream() only *after* this method (and its sleep) returns, guaranteeing
-     * this app's LED command is always the last one sent and therefore always wins the
-     * race, rather than leaving the browser to fire its own LED call at roughly the
+     * 重要副作用（已由 logcat 2026-08-23 工作階段確認）：alpha2services 自己的
+     * AlphaMainSeviceImpl 對同一個 setWakeState(true) 呼叫的反應，是在內部廣播
+     * LED_ACTION control_type:2（「stop ear led」），把頭部／眼睛 LED
+     * 重新關掉——完全不在本應用程式的控制之內，並與瀏覽器剛要求的任何 LED
+     * 狀態競爭（例如綠色「聆聽中」提示——見
+     * app-mic.js 的 setListenLed()）。視排程而定，這個廣播可能
+     * 落在本應用程式自己的 LED 呼叫之前或之後，這就是綠色 LED「有時
+     * 亮，有時不亮」的原因——純粹是競態，而非 LED 呼叫本身的程式缺陷。修法在於順序：下方的 setHeadEyeLedLong() 由
+     * handleMicStream() 在此方法（及其 sleep）返回「之後」才呼叫，
+     * 確保本應用程式的 LED 指令永遠是最後送出的，因此永遠贏得
+     * 競態，而不是讓瀏覽器在客戶端派送 speech_SetMIC(true) 的
+     * 大約同一時間，自行發出它的 LED 呼叫。
      * same time speech_SetMIC(true) is dispatched from the client side.
      */
     private void releaseMicForAudioIo() {
@@ -150,7 +149,7 @@ public final class MicCenter {
                     + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
             out.write(msg);
             out.flush();
-            // 早退唔經下面 finally——呢度補熄頭先著嘅綠燈，唔係會長著唔熄。
+            // 早退不經下面 finally——這裡補關剛才著的綠燈，不是會長亮不關。
             DirectLedController.stopHead5Mic();
             DirectLedController.stopEye5Mic();
             return;
@@ -164,21 +163,19 @@ public final class MicCenter {
                 + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
         out.flush();
 
-        // Capacity 2 rather than camera's 1: audio chunks must all be delivered in
-        // order (dropping one produces an audible gap/glitch, unlike a skipped video
-        // frame which is imperceptible), so this queue absorbs a little jitter instead
-        // of discarding outright. Kept deliberately short (~1s at CHUNK_MS=500) since
-        // this is meant to feel like a live walkie-talkie - a large buffer would trade
-        // away responsiveness for smoothness, and if the client falls this far behind
-        // something is already wrong (dead connection, GC pause) where further
-        // buffering would just add latency without fixing the underlying stall.
+        // 容量為 2，而不是相機的 1：音訊區塊必須全部依序送達（丟掉一個會產生可聞
+        // 的空隙／雜音，不像被跳過的視訊幀幾乎察覺不到），因此這個佇列吸收一點抖
+        // 動，而不是直接丟棄。刻意保持很短（在 CHUNK_MS=500 時約 1 秒），因為這
+        // 是要讓人感覺像即時對講機——大的緩衝區會以流暢度換掉回應性，而且若用戶端
+        // 落後到這種程度，就表示已有問題（連線死掉、GC 暫停），此時再多緩衝只會
+        // 增加延遲，卻無法修好底層的停滯。
         final java.util.concurrent.ArrayBlockingQueue<AudioController.Chunk> queue =
                 new java.util.concurrent.ArrayBlockingQueue<>(2);
         AudioController.ChunkListener listener = new AudioController.ChunkListener() {
             @Override
             public void onChunk(AudioController.Chunk chunk) {
                 if (!queue.offer(chunk)) {
-                    queue.poll(); // drop the oldest to make room, keep chunks in order
+                    queue.poll(); // 丟棄最舊的以騰出空間，維持區塊順序
                     queue.offer(chunk);
                 }
             }
@@ -189,14 +186,14 @@ public final class MicCenter {
                 AudioController.Chunk chunk;
                 try {
                     // 靜音不自動斷開。stream connection 本身斷了
-                    // (用家關掉瀏覽器分頁/收起 tab) 會由下面 out.write() 拋出
+                    // (使用者關掉瀏覽器分頁/收起 tab) 會由下面 out.write() 拋出
                     // IOException 讓 loop 自然跳出, 不用靠這裡的逾時判斷。
                     //
                     // Trade-off: 如果 AudioController.readLoop() 本身真的故障
                     // (AudioRecord.read() 持續讀錯, 見 AudioController 那邊 n<0
                     // 那段), readLoop() 會自己 release 掉 AudioRecord 並停止, 但
                     // 不會再有新 chunk 送進來, 這裡的 take() 會永久阻塞, 這條 HTTP
-                    // thread 唯一釋放方法是用家自己在瀏覽器裡按「停止聽」
+                    // thread 唯一釋放方法是使用者自己在瀏覽器裡按「停止聽」
                     // (讓 fetch abort, socket close, out.write() 才會拋出 IOException
                     // 讓 loop 跳出)。這是刻意換來的代價 - 為了完全消除「靜音
                     // 就自動還機」這個不想要的行為, 不會再有任何逾時自動釋放。
@@ -218,26 +215,26 @@ public final class MicCenter {
             boolean wasLastListener = audioController.hasNoListeners();
             audioController.stopIfIdle();
             if (wasLastListener) {
-                // Give the mic back to alpha2services' own wake-word engine now that
-                // nobody is listening to the mic stream - otherwise voice wakeup would
-                // stay silently disabled until someone went to the Speech tab and
-                // manually re-enabled it, same as it used to require to enable it.
-                // false = "交還麥克風給機器人" (hand back to the robot), matching
-                // setMic(false) in app-speech.js - true is the opposite, "release to app".
+                // 既然沒有人在收聽麥克風串流，就把麥克風還給 alpha2services 自己的喚醒詞引擎——否則語音喚醒會一直悄悄保持停用，直到有人到語音分頁手動重新啟用，與過去需要手動啟用時相同。
+                // 
+                // 
+                // 
+                // false =「交還麥克風給機器人」（交回給機器人），與 app-speech.js 中的
+                // setMic(false) 一致——true 則相反，即「釋放給應用程式」。
                 //
-                // 例外: 如果用家在 TTS tab 按了「釋放麥克風給 App」(micHeldByApp),
+                // 例外: 如果使用者在 TTS tab 按了「釋放麥克風給 App」(micHeldByApp),
                 // 就代表他想長期由 app 持有 mic - 這個 stream 斷開 (背景化分頁/
                 // 網路短暫中斷都會觸發這個 finally) 不應該把 mic 悄悄還給機器人,
-                // 否則個「釋放」狀態就會被這裡無聲覆蓋, 要用家自己再按一次先頂得住。
+                // 否則個「釋放」狀態就會被這裡無聲覆蓋, 要使用者自己再按一次先頂得住。
                 if (!micHeldByApp) {
                     robot.speech_SetMIC(false);
                 }
-                // Safety net: turn the green "listening" LED back off here too, not
-                // just relying on the browser's stopMicListen() sending preset=stop -
-                // if this stream connection just drops (backgrounded tab, network
-                // blip, browser closed) rather than being stopped via the button, the
-                // browser-side call never happens and the LED would otherwise stay
-                // stuck on indefinitely. pure-direct: 经 JNI 直关。
+                // 安全網：也在這裡把綠色「聆聽中」LED 關回去，而不是只依賴
+                // 瀏覽器的 stopMicListen() 送出 preset=stop——
+                // 若這條串流連線只是斷掉（分頁轉入背景、網路
+                // 瞬斷、瀏覽器關閉），而不是經由按鈕停止，
+                // 瀏覽器端的呼叫就不會發生，LED 否則會
+                // 無限期一直亮著。pure-direct：經 JNI 直關。
                 DirectLedController.stopHead5Mic();
                 DirectLedController.stopEye5Mic();
             }
@@ -273,7 +270,7 @@ public final class MicCenter {
         }
         return micStateResponse();
     }
-    // -- Walkie-talkie: browser mic -> robot speaker test endpoints.
+    // -- 對講機：瀏覽器麥克風 -> 機器人喇叭的測試端點。
     public HttpServer.ApiResponse testTone() {
         releaseMicForAudioIo();
         AudioPlaybackController.StartResult result =

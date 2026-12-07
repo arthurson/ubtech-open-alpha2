@@ -47,10 +47,9 @@ public final class XiaozhiConfig {
     /** 舊版小智 tab「開app自動連接」boolean（已由上面三態取代）。key 保留只為
      *  開機遷移：未存過新值、舊值是 true 就當 xiaozhi 並寫回去，之後不再讀。 */
     public static final String PREF_XIAOZHI_AUTO_CONNECT = "xiaozhi_auto_connect";
-    /** Random filler gesture at XiaoZhi TTS "start" (see XiaozhiBridge
-     *  TtsStateListener). Default true keeps the old behaviour. false = the TTS
-     *  start lights the mouth LED only, the robot does not move. See
-     *  filler_action/get|set. */
+    /** 小智 TTS「start」時的隨機填充手勢（見 XiaozhiBridge TtsStateListener）。
+     * 預設為 true，維持舊行為。false = TTS 開始時只點亮嘴部 LED，機器人不動。
+     * 見 filler_action/get|set。 */
     public static final String PREF_XIAOZHI_TTS_FILLER_ACTION_ENABLED = "xiaozhi_tts_filler_action_enabled";
 
     /** OTA 自架設定快照 (activation / vision 讀一次取齊，不用逐個 key 查)。 */
@@ -130,7 +129,7 @@ public final class XiaozhiConfig {
         }
     }
 
-    /** XiaoZhi TTS filler gesture switch, default true. */
+    /** 小智 TTS 填充手勢開關，預設為 true。 */
     public boolean isTtsFillerActionEnabled() {
         try {
             return prefs().getBoolean(PREF_XIAOZHI_TTS_FILLER_ACTION_ENABLED, true);

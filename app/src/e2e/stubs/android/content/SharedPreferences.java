@@ -1,6 +1,6 @@
 package android.content;
 
-/** 測試用 stub：只含 PanelAuth 用到嘅方法。 */
+/** 測試用 stub：只含 PanelAuth 用到的方法。 */
 public interface SharedPreferences {
     String getString(String key, String defValue);
 

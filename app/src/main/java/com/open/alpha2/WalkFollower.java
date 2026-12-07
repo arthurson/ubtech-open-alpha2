@@ -6,30 +6,30 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 追蹤「行路跟」共用執行層：{@link ColorTrackCenter}（顏色）同 {@link FaceTrackCenter}（人臉）
+ * 追蹤「行路跟」共用執行層：{@link ColorTrackCenter}（顏色）與 {@link FaceTrackCenter}（人臉）
  * 各自偵測，每個偵測幀調一次 {@link #update}，其餘（頭追蹤、頭位置估計、頭搜索、規劃、
- * WalkCenter 連續步態／.ubx 執行、行路參數同狀態輸出）全部喺度，兩邊行為一致。
+ * WalkCenter 連續步態／.ubx 執行、行路參數與狀態輸出）全部在這裡，兩邊行為一致。
  *
- * <p>決策本體喺純 Java 嘅 {@link ColorTrackPlanner}（名保留，已唔限於顏色）；
+ * <p>決策本體在純 Java 的 {@link ColorTrackPlanner}（名保留，已不限於顏色）；
  * 本類負責量度播放狀態、發舵機、執行命令。
  *
  * <h3>頭位置模型</h3>
- * 每個步態／.ubx 動作每格都命令頭 19/20 去 home，所以起步即當頭喺 {@link #HOME_PULL_MS} 內返 home，
- * 行路期間唔發頭指令（會同動作搶）。相機幀係頭仲行緊嗰陣拍嘅，dx 係相對「實際」頭位置，
+ * 每個步態／.ubx 動作每格都命令頭 19/20 去 home，所以起步即當頭在 {@link #HOME_PULL_MS} 內回 home，
+ * 行路期間不發頭指令（會與動作搶）。相機幀是頭還正在行的時候拍的，dx 是相對「實際」頭位置，
  * 所以用「命令值＋servo 行進時間」線性插值估計實際位置，再折算成身體方位。
  *
  * <h3>跌倒保護</h3>
  * 行路跟開住（fallRecover，預設 true）就經 {@link FallMonitor} 臨時確保跌倒看門狗開住
- *（唔寫偏好設定，結束即還原），並每幀讀佢嘅狀態：未武裝（未見過企直）／睇唔到加速度計就唔行；
- * 跌低、起身中即收步並停晒所有指令（頭亦唔郁），由 {@link FallRecoveryCenter} 播 BackStand／FrontStand
- * 起身；起身企穩後多等 {@link ColorTrackPlanner#POST_FALL_SETTLE_MS} 自動繼續跟；
+ *（不寫偏好設定，結束即還原），並每幀讀它的狀態：未武裝（未見過站直）／看不到加速度計就不行；
+ * 跌低、起身中即收步並全部停所有指令（頭亦不動），由 {@link FallRecoveryCenter} 播 BackStand／FrontStand
+ * 起身；起身站穩後多等 {@link ColorTrackPlanner#POST_FALL_SETTLE_MS} 自動繼續跟；
  * {@link ColorTrackPlanner#FALL_WINDOW_MS} 內跌夠 maxFalls 次就放棄（關 walkFollow，要人手重開）。
  *
  * <h3>距離代理（coverage）</h3>
- * 由 caller 提供，須「越近越大、約同距離平方成反比」：顏色用色塊／全圖；人臉用估算臉框面積。
- * 兩者尺度唔同，所以 closeCoverage／sideMinCoverage 預設值由 caller 經建構子傳入。
+ * 由 caller 提供，須「越近越大、約與距離平方成反比」：顏色用色塊／全圖；人臉用估算臉框面積。
+ * 兩者尺度不同，所以 closeCoverage／sideMinCoverage 預設值由 caller 經建構子傳入。
  *
- * <p>線程：update 由 caller 嘅偵測線程調（單線程）；config／start／stop 由 HTTP 線程調——
+ * <p>線程：update 由 caller 的偵測線程調（單線程）；config／start／stop 由 HTTP 線程調——
  * 參數全部 volatile，planner 自帶 synchronized。
  */
 public final class WalkFollower {
@@ -49,44 +49,44 @@ public final class WalkFollower {
     public static final String DEFAULT_WALK_FWD = "1508999860568"; // 前進
     public static final String DEFAULT_WALK_LEFT = "1464835936047"; // 左轉
     public static final String DEFAULT_WALK_RIGHT = "1464835936041"; // 右轉
-    /** 大轉（3.0／3.3 s，擺幅較大；每步轉幾多度未量，轉得細過普通轉可用 walkLeftBig／walkRightBig 對調）。 */
+    /** 大轉（3.0／3.3 s，擺幅較大；每步轉多少度未量，轉得細過普通轉可用 walkLeftBig／walkRightBig 對調）。 */
     public static final String DEFAULT_WALK_LEFT_BIG = "1508999477476"; // 向左轉
     public static final String DEFAULT_WALK_RIGHT_BIG = "1508999731737"; // 右轉
-    /** 橫移（右移 40／左移 46，同 GamepadCenter 手掣左右一致；一步 2.75 s）。 */
+    /** 橫移（右移 40／左移 46，與 GamepadCenter 手按鈕左右一致；一步 2.75 s）。 */
     public static final String DEFAULT_WALK_SIDE_LEFT = "1464835936046"; // 左移
     public static final String DEFAULT_WALK_SIDE_RIGHT = "1464835936040"; // 右移
-    /** 大橫移：同橫移同一個姿勢連續重複 3 次（4.85／4.55 s）。 */
+    /** 大橫移：與橫移同一個姿勢連續重複 3 次（4.85／4.55 s）。 */
     public static final String DEFAULT_WALK_SIDE_LEFT_BIG = "1508999547240"; // 向左移動
     public static final String DEFAULT_WALK_SIDE_RIGHT_BIG = "1508999801028"; // 右移
-    /** ubx 引擎後退（16.65 s；gait 引擎用 walk_back.json 連續步態，唔用呢個）。 */
+    /** ubx 引擎後退（16.65 s；gait 引擎用 walk_back.json 連續步態，不用這個）。 */
     public static final String DEFAULT_WALK_BACK = "1510818256622"; // 後退
     /** 行路引擎：gait＝WalkCenter 連續步態做前進後退（可隨時平滑收步）；ubx＝舊式播一步 .ubx（13 s 盲行）。 */
     public static final String DEFAULT_WALK_ENGINE = "gait";
     /** 橫移死區（bearing 超過先橫移，須細過 turnDb 先有效；0＝關閉橫移）。 */
     public static final float DEFAULT_SIDE_DB = 0.15f;
-    /** 大橫移死區（須 >= sideDb 同細過 turnDb 先有效）。 */
+    /** 大橫移死區（須 >= sideDb 與細過 turnDb 先有效）。 */
     public static final float DEFAULT_BIG_SIDE_DB = 0.25f;
     /** 大轉死區（bearing 單位，1＝半個鏡頭視角；頭偏移計埋所以可以大過 1）。 */
     public static final float DEFAULT_BIG_TURN_DB = 0.9f;
-    /** 後退覆蓋率（0＝唔後退；開咗會自動校正到 >= closeCoverage×1.3）。 */
+    /** 後退覆蓋率（0＝不後退；開了會自動校正到 >= closeCoverage×1.3）。 */
     public static final float DEFAULT_BACK_COVERAGE = 0f;
     /** 鏡頭水平半視角（度；未量，假設 30°，且假設 1 舵機單位≈1°——實測後請校正）。 */
     public static final float DEFAULT_HALF_FOV_DEG = 30f;
     /** gait 前進最高速倍率（遠時用，近時降到 1.0）；預設 1.0＝恆速。 */
     public static final float DEFAULT_WALK_SPEED = 1.0f;
-    /** 掃唔到時身體朝最後見到方向轉幾多步（0＝唔搜，預設；盲轉有風險故 opt-in）。 */
+    /** 掃不到時身體朝最後見到方向轉多少步（0＝不搜，預設；盲轉有風險故 opt-in）。 */
     public static final int DEFAULT_SEARCH_STEPS = 0;
-    /** 掃唔到時頭朝最後見到方向掃（只喺行路跟＋頭追蹤開住時有效；最多 50 幀然後回 home）。 */
+    /** 掃不到時頭朝最後見到方向掃（只在行路跟＋頭追蹤開住時有效；最多 50 幀然後回 home）。 */
     public static final boolean DEFAULT_HEAD_SEARCH = true;
-    /** 行路跟期間確保跌倒看門狗開住，並按佢嘅狀態暫停／繼續（false＝唔保護，跌低都照發命令）。 */
+    /** 行路跟期間確保跌倒看門狗開住，並按它的狀態暫停／繼續（false＝不保護，跌低都照發命令）。 */
     public static final boolean DEFAULT_FALL_RECOVER = true;
-    /** 2 分鐘內跌夠幾多次就放棄行路跟（1-10）。 */
+    /** 2 分鐘內跌夠多少次就放棄行路跟（1-10）。 */
     public static final int DEFAULT_MAX_FALLS = 3;
-    /** 步態／.ubx 起步後頭被拉返 home 嘅時間（頭位置估計用）。 */
+    /** 步態／.ubx 起步後頭被拉回 home 的時間（頭位置估計用）。 */
     private static final int HOME_PULL_MS = 1000;
-    /** gait 行緊時偵測間隔上限（須細過 WalkCenter 租約 1500 ms，否則每次都過期＝起停起停）。 */
+    /** gait 正在行時偵測間隔上限（須細過 WalkCenter 租約 1500 ms，否則每次都過期＝起停起停）。 */
     public static final int MAX_WALK_INTERVAL_MS = 500;
-    /** 舵機指令最小間隔 ms：10fps 下唔好每幀 hammer 胸板串口（見 UbxApi 連讀間隔註解）。 */
+    /** 舵機指令最小間隔 ms：10fps 下不要每幀 hammer 胸板串口（見 UbxApi 連讀間隔註解）。 */
     private static final long SERVO_MIN_GAP_MS = 150;
 
     private final UbxApi ubxApi;
@@ -145,10 +145,10 @@ public final class WalkFollower {
     private volatile String lastWalk = "";
     private volatile long walkMoves = 0;
     private volatile String lastDecision = "";
-    /** 最近一幀嘅步態狀態（ColorTrackPlanner.WALK_*）；walkingNow＝前進／後退行緊（未收步）。 */
+    /** 最近一幀的步態狀態（ColorTrackPlanner.WALK_*）；walkingNow＝前進／後退正在行（未收步）。 */
     private volatile int walkStateNow = ColorTrackPlanner.WALK_NONE;
     private volatile boolean walkingNow = false;
-    /** update() 同 onStop／onShutdown／walkFollow 切換互斥：stop 返回後唔會有在途一幀再起步。 */
+    /** update() 與 onStop／onShutdown／walkFollow 切換互斥：stop 返回後不會有在途一幀再起步。 */
     private final Object updateLock = new Object();
 
     /**
@@ -163,10 +163,10 @@ public final class WalkFollower {
 
     public void setActionDirect(ActionDirect actionDirect) { this.actionDirect = actionDirect; }
 
-    /** MainActivity 接線用：後補 WalkCenter（比 Center 起得遲；未注入時 gait 引擎退返 ubx 引擎）。 */
+    /** MainActivity 接線用：後補 WalkCenter（比 Center 起得遲；未注入時 gait 引擎退回 ubx 引擎）。 */
     public void setWalkCenter(WalkCenter walkCenter) { this.walkCenter = walkCenter; }
 
-    /** MainActivity 接線用：後補跌倒看門狗（起得比 Center 遲；未注入且 fallRecover 開住＝唔識偵測跌倒，唔行）。 */
+    /** MainActivity 接線用：後補跌倒看門狗（起得比 Center 遲；未注入且 fallRecover 開住＝不懂偵測跌倒，不行）。 */
     public void setFallMonitor(FallMonitor fallMonitor) {
         synchronized (fallLock) {
             if (fallHeld && this.fallMonitor != null) {
@@ -185,14 +185,14 @@ public final class WalkFollower {
     public long lastMoveMs() { return lastMoveMs; }
     public boolean walkingNow() { return walkingNow; }
 
-    /** 當前生效間隔：行路 gait 行緊要靠每幀續租（租約 1500 ms），間隔過慢會每次過期＝起停起停。 */
+    /** 當前生效間隔：行路 gait 行重要靠每幀續租（租約 1500 ms），間隔過慢會每次過期＝起停起停。 */
     public int clampIntervalMs(int base) {
         return (walkingNow && base > MAX_WALK_INTERVAL_MS) ? MAX_WALK_INTERVAL_MS : base;
     }
 
-    // ───────────────────────── config ─────────────────────────
+    // ───────────────────────── 設定 ─────────────────────────
 
-    /** 行路動作名驗收：非空、≤64 字、唔准帶路徑（/ \ ..）；唔合格即保留現值。 */
+    /** 行路動作名驗收：非空、≤64 字、不准帶路徑（/ \ ..）；不合格即保留現值。 */
     private static String optionalActionName(Map<String, String> query, String key, String current) {
         if (query == null) return current;
         String v = query.get(key);
@@ -211,8 +211,8 @@ public final class WalkFollower {
     /** 讀行路相關可選參數並套用（缺席即保留現值；非法值由 ApiValidator 拋 IllegalArgumentException）。 */
     public void applyConfig(Map<String, String> query) {
         if (query == null) return;
-        // 兩段式：先將所有參數驗證／解析落局部變量（任何一個非法即拋，現值一個都唔改），
-        // 全部過晒先一次過套用——之前逐個賦值，後面嘅參數非法會令前面嘅已經生效（半套用）。
+        // 兩段式：先將所有參數驗證／解析落局部變量（任何一個非法即拋，現值一個都不改），
+        // 全部全部過先一次性套用——之前逐個賦值，後面的參數非法會令前面的已經生效（半套用）。
         final float nTurnDb = ApiValidator.optionalFloatRange(query, "turnDb", 0.0, 0.8, turnDb);
         final float nCloseCoverage = ApiValidator.optionalFloatRange(query, "closeCoverage", 0.02, 0.6, closeCoverage);
         final String nWalkFwd = optionalActionName(query, "walkFwd", walkFwd);
@@ -269,15 +269,15 @@ public final class WalkFollower {
         maxFalls = nMaxFalls;
         if (hasWalkFollow) {
             boolean was = walkFollow;
-            // 同 update() 互斥：等在途一幀做完先切，之後嘅幀見到嘅已經係新狀態
-            //（planner 亦唔係線程安全，reset 同 step 唔可以齊行）。
+            // 與 update() 互斥：等在途一幀做完才切，之後的幀見到的已經是新狀態
+            //（planner 亦不是線程安全，reset 與 step 不可以齊行）。
             synchronized (updateLock) {
                 walkFollow = nWalkFollow;
                 if (was != nWalkFollow) planner.reset();
-                // 重新開（包括跌太多次放棄之後人手重開）：跌倒計數同放棄原因清零。
+                // 重新開（包括跌太多次放棄之後人手重開）：跌倒計數與放棄原因清零。
                 if (!was && nWalkFollow) fallStop = "";
             }
-            // 中途關行路跟：gait 行緊就平滑收步（唔使等租約過期）。
+            // 中途關行路跟：gait 正在行就平滑收步（不必等租約過期）。
             if (was && !nWalkFollow) releaseGaitIfWalking();
         }
         syncFallHold();
@@ -286,7 +286,7 @@ public final class WalkFollower {
     /**
      * 行路跟＋fallRecover＋Center 運行中就向 FallMonitor acquire（臨時確保看門狗開住），否則 release。
      * 由 HTTP 線程（config／start／stop）或放棄時由偵測線程調；acquire 失敗只記 fallError
-     *（之後 fallLevel 會係 NOT_READY，所以唔會行）。
+     *（之後 fallLevel 會是 NOT_READY，所以不會行）。
      */
     private void syncFallHold() {
         synchronized (fallLock) {
@@ -312,7 +312,7 @@ public final class WalkFollower {
         }
     }
 
-    // ───────────────────────── lifecycle ─────────────────────────
+    // ───────────────────────── 生命週期 ─────────────────────────
 
     /** Center.start：決策狀態清零；頭位置估計由現時命令值起步。 */
     public void onStart() {
@@ -329,24 +329,24 @@ public final class WalkFollower {
     }
 
     /**
-     * Center.stop：行路跟開住就收步——gait 行緊平滑收步（回企定，唔使蹲下站起）；
-     * 播緊 .ubx 步就截停＋蹲下站起回穩（唔係部機會保持行路中途姿勢企喺度）。
-     * 行路跟冇開時唔掂（例如手柄行緊）。
+     * Center.stop：行路跟開住就收步——gait 正在行平滑收步（回站定，不必蹲下站起）；
+     * 正在播 .ubx 步就截停＋蹲下站起回穩（不是部機會保持行路中途姿勢站在這裡）。
+     * 行路跟沒有開時不碰（例如手柄正在行）。
      */
     public void onStop() {
-        // 先擋住之後嘅 update()（並等在途一幀做完）：否則 stop 完仲有一幀用舊狀態起步，
+        // 先擋住之後的 update()（並等在途一幀做完）：否則 stop 完還有一幀用舊狀態起步，
         // ubx 引擎會盲行 13 s。
         final boolean wasFollow = walkFollow;
         synchronized (updateLock) {
             active = false;
             planner.reset();
-            // 行路跟只係單節有效：停咗即復位（status.config.walkFollow 亦會變 false），
-            // 下次 start 要人手重新開，唔會一開波就因為上次忘記關而行。
+            // 行路跟只是單節有效：停了即復位（status.config.walkFollow 亦會變 false），
+            // 下次 start 要人手重新開，不會一開波就因為上次忘記關而行。
             walkFollow = false;
         }
         walkingNow = false;
         walkStateNow = ColorTrackPlanner.WALK_NONE;
-        // 跌低／起身中唔掂任何動作：stopActionWithRecovery 會截停起身動作＋蹲下站起，會破壞起身。
+        // 跌低／起身中不碰任何動作：stopActionWithRecovery 會截停起身動作＋蹲下站起，會破壞起身。
         FallMonitor fm = fallMonitor;
         boolean down = fallRecover && fm != null && fm.fallLevel() == ColorTrackPlanner.FALL_DOWN;
         if (wasFollow && !down) {
@@ -363,7 +363,7 @@ public final class WalkFollower {
         syncFallHold();
     }
 
-    /** Center.shutdown：gait 行緊就放手（租約亦會兜底）。 */
+    /** Center.shutdown：gait 正在行就放手（租約亦會兜底）。 */
     public void onShutdown() {
         final boolean wasFollow = walkFollow;
         synchronized (updateLock) {
@@ -376,7 +376,7 @@ public final class WalkFollower {
         syncFallHold();
     }
 
-    /** gait 行緊就放手收步；唔掂普通 .ubx。best-effort。 */
+    /** gait 正在行就放手收步；不碰普通 .ubx。best-effort。 */
     private void releaseGaitIfWalking() {
         WalkCenter wc = walkCenter;
         if (wc == null) return;
@@ -385,7 +385,7 @@ public final class WalkFollower {
         } catch (Throwable ignored) {}
     }
 
-    // ───────────────────────── head model ─────────────────────────
+    // ───────────────────────── 頭部模型 ─────────────────────────
 
     private static int clamp(int v, int lo, int hi) {
         if (v < lo) return lo;
@@ -401,7 +401,7 @@ public final class WalkFollower {
         return panFrom + (curPan - panFrom) * f;
     }
 
-    /** 記低頭 yaw 新命令（先固定估計起點，再切去新目標）。 */
+    /** 記下頭 yaw 新命令（先固定估計起點，再切去新目標）。 */
     private void commandPan(int newPan, int moveMs, long nowMs) {
         panFrom = estimatedPan(nowMs);
         curPan = newPan;
@@ -409,7 +409,7 @@ public final class WalkFollower {
         panMoveMs = moveMs;
     }
 
-    /** 步態／.ubx 每格都命令頭 19/20 去 home（≈120/120）：起步即當頭會喺 HOME_PULL_MS 內返 home。 */
+    /** 步態／.ubx 每格都命令頭 19/20 去 home（≈120/120）：起步即當頭會在 HOME_PULL_MS 內回 home。 */
     private void pullHeadHome(long nowMs) {
         panFrom = estimatedPan(nowMs);
         curPan = PAN_HOME;
@@ -418,7 +418,7 @@ public final class WalkFollower {
         panMoveMs = HOME_PULL_MS;
     }
 
-    // ───────────────────────── planner glue ─────────────────────────
+    // ───────────────────────── 規劃器銜接 ─────────────────────────
 
     private ColorTrackPlanner.Params plannerParams(boolean gait) {
         ColorTrackPlanner.Params pp = new ColorTrackPlanner.Params();
@@ -441,7 +441,7 @@ public final class WalkFollower {
         return (v == null || v.isEmpty()) ? fallback : v;
     }
 
-    /** 規劃器命令 → .ubx 檔（大轉／大橫移缺檔就退返普通版）。 */
+    /** 規劃器命令 → .ubx 檔（大轉／大橫移缺檔就退回普通版）。 */
     private String fileFor(String type) {
         switch (type) {
             case ColorTrackPlanner.STEP_FWD: return walkFwd;
@@ -459,8 +459,8 @@ public final class WalkFollower {
     }
 
     /**
-     * 執行規劃器命令。回 true＝真係起咗步／步態（頭會被拉返 home，本幀唔再掃頭）。
-     * hold 每幀都叫（續租＋變速），只有由靜止起步先算「起咗」。
+     * 執行規劃器命令。回 true＝真是起了步／步態（頭會被拉回 home，本幀不再掃頭）。
+     * hold 每幀都叫（續租＋變速），只有由靜止起步才算「起了」。
      */
     private boolean execute(ColorTrackPlanner.Command cmd, ActionDirect ad, WalkCenter wc, long nowMs) {
         String t = cmd.type;
@@ -499,22 +499,22 @@ public final class WalkFollower {
         return false;
     }
 
-    // ───────────────────────── per-frame update ─────────────────────────
+    // ───────────────────────── 逐幀更新 ─────────────────────────
 
     /**
-     * 每個偵測幀調一次：量播放狀態 → 頭追（見到）／頭搜索（掃唔到）→ 行路跟（規劃＋執行）。
-     * 頭偏移要喺本幀頭指令之前量（dx 係相對拍幀時嗰個頭位置）。
+     * 每個偵測幀調一次：量播放狀態 → 頭追（見到）／頭搜索（掃不到）→ 行路跟（規劃＋執行）。
+     * 頭偏移要在本幀頭指令之前量（dx 是相對拍幀時那個頭位置）。
      *
-     * @param found     呢幀有冇見到目標
+     * @param found     這幀有沒有見到目標
      * @param dx        -1 左 … +1 右（見到先有意義）
      * @param dy        -1 上 … +1 下
-     * @param coverage  距離代理（越近越大；掃唔到忽略）
-     * @param headFollow／deadband／stepDeg／timeMs  caller 嘅頭追蹤設定
+     * @param coverage  距離代理（越近越大；掃不到忽略）
+     * @param headFollow／deadband／stepDeg／timeMs  caller 的頭追蹤設定
      */
     public void update(boolean found, float dx, float dy, float coverage,
             boolean headFollow, float deadband, int stepDeg, int timeMs) {
         synchronized (updateLock) {
-            if (!active) return; // 已 stop／未 start：在途幀唔再出手（頭／步態都唔掂）
+            if (!active) return; // 已 stop／未 start：在途幀不再出手（頭／步態都不碰）
             updateLocked(found, dx, dy, coverage, headFollow, deadband, stepDeg, timeMs);
         }
     }
@@ -527,8 +527,8 @@ public final class WalkFollower {
         final boolean follow = walkFollow;
         final boolean gait = wc != null && "gait".equals(walkEngine);
 
-        // ① 播放／步態狀態。ActionDirect.isPlaying() 其實係 ubxPlayer.isPlaying()，步態行緊都係 true，
-        // 所以要用 WalkCenter 分返「步態」同「其他動作」；收步中（已 release）＝ FINISHING。
+        // ① 播放／步態狀態。ActionDirect.isPlaying() 其實是 ubxPlayer.isPlaying()，步態正在行都是 true，
+        // 所以要用 WalkCenter 分回「步態」與「其他動作」；收步中（已 release）＝ FINISHING。
         int walkState = ColorTrackPlanner.WALK_NONE;
         boolean anyPlaying = false;
         if (follow) {
@@ -545,17 +545,17 @@ public final class WalkFollower {
         }
         final boolean walking = walkState != ColorTrackPlanner.WALK_NONE;
         final boolean otherPlaying = anyPlaying && !walking;
-        // 跌倒狀態：未接線／睇唔到＝NOT_READY（唔行）；跌低／起身中＝DOWN（停晒，等看門狗起身）。
+        // 跌倒狀態：未接線／看不到＝NOT_READY（不行）；跌低／起身中＝DOWN（全部停，等看門狗起身）。
         int fall = ColorTrackPlanner.FALL_OK;
         if (follow && fallRecover) {
             FallMonitor fm = fallMonitor;
             fall = (fm == null) ? ColorTrackPlanner.FALL_NOT_READY : fm.fallLevel();
         }
         final boolean down = fall == ColorTrackPlanner.FALL_DOWN;
-        // 起身動作（BackStand／FrontStand）每格都命令頭去 home：返正常嗰刻當頭已經喺 home。
+        // 起身動作（BackStand／FrontStand）每格都命令頭去 home：回正常那刻當頭已經在 home。
         if (prevFall == ColorTrackPlanner.FALL_DOWN && !down) pullHeadHome(nowMs);
         prevFall = fall;
-        // 行路跟播緊任何動作／步態／跌低嗰陣唔發頭舵機：每格都命令頭去 home，cmd05 同佢搶會打架。
+        // 行路跟正在播任何動作／步態／跌低的時候不發頭舵機：每格都命令頭去 home，cmd05 與它搶會打架。
         final boolean headBusy = follow && (anyPlaying || walking || down);
         walkStateNow = walkState;
         walkingNow = walkState == ColorTrackPlanner.WALK_FWD || walkState == ColorTrackPlanner.WALK_BACK;
@@ -584,7 +584,7 @@ public final class WalkFollower {
                 if (dy < 0) delta = -delta;
                 newTilt = clamp(curTilt + delta, TILT_MIN, TILT_MAX);
             }
-            // 只有角度真變＋同上次發送隔夠 SERVO_MIN_GAP_MS 先發舵機（同 FaceTrackCenter 一致）。
+            // 只有角度真變＋同上次發送隔夠 SERVO_MIN_GAP_MS 先發舵機（與 FaceTrackCenter 一致）。
             if (!headBusy && servoDue && newPan != curPan) {
                 if (ubxApi != null
                         && ubxApi.servoSendOneCode(PAN_ID, newPan, timeMs)
@@ -603,7 +603,7 @@ public final class WalkFollower {
             }
         }
 
-        // ④ 行路跟：規劃＋執行（決策全部喺 ColorTrackPlanner）。
+        // ④ 行路跟：規劃＋執行（決策全部在 ColorTrackPlanner）。
         boolean started = false;
         if (follow) {
             ColorTrackPlanner.Input in = new ColorTrackPlanner.Input();
@@ -617,7 +617,7 @@ public final class WalkFollower {
             ColorTrackPlanner.Command cmd = planner.step(in, plannerParams(gait), nowMs);
             lastDecision = planner.lastCommand();
             if (ColorTrackPlanner.GIVE_UP.equals(cmd.type)) {
-                // 跌太多次：放棄行路跟（唔再發任何命令；要人手重新開 walkFollow）。
+                // 跌太多次：放棄行路跟（不再發任何命令；要人手重新開 walkFollow）。
                 fallStop = "too many falls (" + planner.totalFalls() + " within "
                         + (ColorTrackPlanner.FALL_WINDOW_MS / 1000) + " s); walkFollow turned off";
                 Log.w(TAG, fallStop);
@@ -629,8 +629,8 @@ public final class WalkFollower {
             }
         }
 
-        // ⑤ 頭搜索：每個步態／.ubx 動作都將頭拉返 home，大角度轉向後目標可能跌出視角；
-        // 掃唔到就頭朝最後見到嘅方向掃（有限幀數，之後回 home）。淨係行路跟＋頭追蹤開住先做。
+        // ⑤ 頭搜索：每個步態／.ubx 動作都將頭拉回 home，大角度轉向後目標可能跌出視角；
+        // 掃不到就頭朝最後見到的方向掃（有限幀數，之後回 home）。只是行路跟＋頭追蹤開住先做。
         if (!found && follow && headFollow && headSearch && !headBusy && !started
                 && servoDue && ubxApi != null) {
             int np = planner.headSearchPan(curPan, Math.max(1, stepDeg / 2), PAN_MIN, PAN_MAX, PAN_HOME);
@@ -649,7 +649,7 @@ public final class WalkFollower {
         }
     }
 
-    // ───────────────────────── status / config JSON ─────────────────────────
+    // ───────────────────────── 狀態／設定 JSON ─────────────────────────
 
     private static String fmt3(float v) {
         return String.format(Locale.US, "%.3f", v);
@@ -682,7 +682,7 @@ public final class WalkFollower {
         sb.append("\"ubxPlaying\":").append(ubxPlaying).append(",");
     }
 
-    /** config 內行路欄位（頭尾冇逗號；caller 自己喺前面加逗號）。 */
+    /** config 內行路欄位（頭尾沒有逗號；caller 自己在前面加逗號）。 */
     public void appendConfigJson(StringBuilder sb) {
         sb.append("\"walkFollow\":").append(walkFollow).append(",");
         sb.append("\"turnDb\":").append(fmt3(turnDb)).append(",");

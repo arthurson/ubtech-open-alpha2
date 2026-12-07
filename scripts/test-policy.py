@@ -2,14 +2,14 @@
 """
 ONNX policy 單元測試執行器（OnnxMlp／Alpha2PolicyIo／PolicyManifest／PolicyRunner）。
 
-同 scripts/test-gaitwalker.py 同一格局：純 Java 部分只要 javac/java；另需 python 套件
+與 scripts/test-gaitwalker.py 同一格局：純 Java 部分只要 javac/java；另需 python 套件
 onnx/onnxruntime/numpy（scripts/requirements.txt）生成 fixtures，並以真 onnxruntime 做
 parity 對照。非零 exit = 失敗。
 
 另外做兩個交叉檢查：
-  1. Alpha2PolicyIo 嘅 Q_INIT_DEG／SERVO_AT_Q0 常量 vs ubtech-alpha2-urdf 嘅 config/servo_map.yaml
-     （--urdf-repo <path> 或環境變數 ALPHA2_URDF_REPO；冇提供就 SKIP 並提示，唔當通過）。
-  2. Alpha2PolicyIo 嘅 LO/HI 測試範圍 vs ApiValidator 嘅 SERVO_CAL_MIN/MAX（同 repo，必查）。
+  1. Alpha2PolicyIo 的 Q_INIT_DEG／SERVO_AT_Q0 常量 vs ubtech-alpha2-urdf 的 config/servo_map.yaml
+     （--urdf-repo <path> 或環境變數 ALPHA2_URDF_REPO；沒有提供就 SKIP 並提示，不當通過）。
+  2. Alpha2PolicyIo 的 LO/HI 測試範圍 vs ApiValidator 的 SERVO_CAL_MIN/MAX（與 repo，必查）。
 
 用法: python scripts/test-policy.py [--urdf-repo ../ubtech-alpha2-urdf]
 """

@@ -5,12 +5,12 @@
 // MainActivity.dispatchKeyEvent／onGenericMotionEvent 截獲，映射在機器人端
 // 執行。「已接設備」列的就是這批（InputDevice 列出）。手柄圖／鍵盤圖經
 // WebSocket 即時亮燈（A 端按鍵）；映射表分手柄／鍵盤兩區，各配各。
-// （B 端瀏覽器遙控已移除：gamepad/key／axis 後端保留畀脚本直調。）
+// （B 端瀏覽器遙控已移除：gamepad/key／axis 後端保留給腳本直調。）
 // 全部檔案共用 window/global scope (沒有用 ES module), 載入順序由 index.html 的
 // <script src="..."> 順序決定。
 
-// 邏輯鍵全集（同 GamepadCenter.PAD_KEYS／KB_KEYS 對應，分組顯示用；名即鍵，無前綴）。
-// 手柄邊組（22 鍵）＋鍵盤邊組（105 鍵，同名鍵獨立值，各配各）。
+// 邏輯鍵全集（與 GamepadCenter.PAD_KEYS／KB_KEYS 對應，分組顯示用；名即鍵，無前綴）。
+// 手柄哪組（22 鍵）＋鍵盤哪組（105 鍵，同名鍵獨立值，各配各）。
 var GAMEPAD_PAD_GROUPS = [
   { title: "dir", keys: ["up", "down", "left", "right"] },
   { title: "pad", keys: ["a", "b", "x", "y", "start", "select",
@@ -39,9 +39,9 @@ var GAMEPAD_KB_GROUPS = [
     "f7", "f8", "f9", "f10", "f11", "f12"] }
 ];
 
-// 動作種類（servo 軸＋方向另有下拉拼出 servo<N>±；music 揀功能（含音量＋-）；
-// ring 揀鈴聲（系統預設電話鈴＋鈴聲名）；led 揀部位＋效果＋色；camera 揀影相／追蹤；
-// ik 揀蹲下／一字馬／大笑／踢腿／姿勢＋方向（撳住連走）；action 由動作下拉選）。
+// 動作種類（servo 軸＋方向另有下拉拼出 servo<N>±；music 選功能（含音量＋-）；
+// ring 選鈴聲（系統預設電話鈴＋鈴聲名）；led 選部位＋效果＋色；camera 選影相／追蹤；
+// ik 選蹲下／一字馬／大笑／踢腿／姿勢＋方向（按住連走）；action 由動作下拉選）。
 var GAMEPAD_MAX_PER_KEY = 6;
 var GAMEPAD_KINDS = ["none", "stop", "servo", "ik", "walk", "music", "radio", "ring", "led", "camera", "sensor", "voice", "action"];
 var GAMEPAD_KIND_KEYS = { none: "gamepad_kind_none", stop: "gamepad_kind_stop",
@@ -51,12 +51,12 @@ var GAMEPAD_KIND_KEYS = { none: "gamepad_kind_none", stop: "gamepad_kind_stop",
   led: "gamepad_kind_led", camera: "gamepad_kind_camera", sensor: "gamepad_kind_sensor",
   voice: "gamepad_kind_voice", action: "gamepad_kind_action" };
 
-// IK 動作（值＝ik:<kind>±；同 servo jog 一樣撳住連走，每步 10%）。
-// 同後端 GamepadCenter.isIkAction／IkPose 對齊，次序同 Web IK 卡 slider（蹲仰、蹲劈、踢腿、側弓步、半蹲、屈臂前伸、前後）。
-// 二合一（-100…+100，0＝企姿）：ik:squatlean+ 向 +100（蹲下）、ik:squatlean- 向 -100（大笑）；
+// IK 動作（值＝ik:<kind>±；與 servo jog 一樣按住連走，每步 10%）。
+// 與後端 GamepadCenter.isIkAction／IkPose 對齊，次序與 Web IK 卡 slider（蹲仰、蹲劈、踢腿、側弓步、半蹲、屈臂前伸、前後）。
+// 二合一（-100…+100，0＝站姿）：ik:squatlean+ 向 +100（蹲下）、ik:squatlean- 向 -100（大笑）；
 // ik:squatsplit+ 向 +100（左右一字馬）、ik:squatsplit- 向 -100（蹲式）；
 // ik:fb+ 向 +100（右前）、ik:fb- 向 -100（左前）。
-// ik:kick／sirius／hulu／hamlet 亦係 -100…+100，0＝企姿（側弓步／屈臂前伸方向已同 slider 對調）。
+// ik:kick／sirius／hulu／hamlet 亦是 -100…+100，0＝站姿（側弓步／屈臂前伸方向已與 slider 對調）。
 // 舊 ik:squat±／ik:laugh±／ik:ysquat±／ik:lr±／ik:fsplit±／ik:fsplit2± 由後端 loadMapping 自動遷移；
 // 跪姿前傾（ik:kneel±）已移除。
 var GAMEPAD_IK_FNS = ["ik:squatlean+", "ik:squatlean-", "ik:squatsplit+", "ik:squatsplit-",
@@ -74,7 +74,7 @@ function gamepadIkLabel(v) {
       ? " + (" + t("ik_dir_right") + ")"
       : " − (" + t("ik_dir_left") + ")");
   }
-  // 蹲仰／蹲劈二合一：同 fb 一樣標明 +／− 向邊個動作
+  // 蹲仰／蹲劈二合一：與 fb 一樣標明 +／− 向哪個動作
   if (kind === "squatlean" || kind === "squatsplit") {
     var pos = kind === "squatlean" ? "squat" : "lr";
     var neg = kind === "squatlean" ? "laugh" : "ysquat";
@@ -87,8 +87,8 @@ function gamepadIkLabel(v) {
 var GAMEPAD_VOICE_FIXED = [["xiaozhi_toggle", "gamepad_voice_xiaozhi"],
   ["vosk", "gamepad_voice_vosk"]];
 
-// Multi-action helpers: one key holds up to GAMEPAD_MAX_PER_KEY actions,
-// stored newline-separated (same as backend GamepadCenter).
+// 多動作輔助：一個按鍵最多容納 GAMEPAD_MAX_PER_KEY 個動作，以換行分隔儲
+// 存（與後端 GamepadCenter 相同）。
 function gamepadSplitMulti(v) {
   if (v == null) return ["none"];
   var parts = String(v).split(/\r\n|\r|\n/);
@@ -120,16 +120,16 @@ function gamepadParseSubKeyId(id, prefix) {
   return { key: rest.substring(0, sep), idx: idx };
 }
 
-// 行路（同後端 isWalkAction 對齊）：fwd／back＝按住向前行／向後行（放手企停；前後同按即收步）；
-// fast／slow＝行路時加速／減速（搖桿向按偏轉量，掣＝全速；下限 1x）；fwd／back 掛搖桿向時偏轉量即速度（1x→2x）。
+// 行路（與後端 isWalkAction 對齊）：fwd／back＝按住向前行／向後行（放手站停；前後與按即收步）；
+// fast／slow＝行路時加速／減速（搖桿向按偏轉量，按鈕＝全速；下限 1x）；fwd／back 掛搖桿向時偏轉量即速度（1x→2x）。
 var GAMEPAD_WALK_FNS = ["walk:fwd", "walk:back", "walk:fast", "walk:slow"];
 var GAMEPAD_WALK_FN_KEYS = { "walk:fwd": "gamepad_walk_fwd", "walk:back": "gamepad_walk_back",
   "walk:fast": "gamepad_walk_fast", "walk:slow": "gamepad_walk_slow" };
 
-// 相機（同後端 isCameraAction 對齊；追蹤係 toggle：face_toggle／color_toggle）。
+// 相機（與後端 isCameraAction 對齊；追蹤是 toggle：face_toggle／color_toggle）。
 var GAMEPAD_CAMERA_FNS = ["camera_photo", "face_toggle", "color_toggle", "video_toggle"];
 
-// 傳感器 toggle（同後端 isSensorAction 對齊；全部單鍵開關）。
+// 傳感器 toggle（與後端 isSensorAction 對齊；全部單鍵開關）。
 var GAMEPAD_SENSOR_FNS = ["sonar_toggle", "pir_toggle", "accel_toggle"];
 var GAMEPAD_SENSOR_FN_KEYS = { sonar_toggle: "gamepad_sen_sonar", pir_toggle: "gamepad_sen_pir",
   accel_toggle: "gamepad_sen_accel" };
@@ -154,9 +154,9 @@ var GAMEPAD_LED_COLOR_KEYS = [["1", "color_name_red"], ["2", "color_name_green"]
   ["3", "color_name_blue"], ["4", "color_name_yellow"], ["5", "color_name_purple"],
   ["6", "color_name_cyan"], ["7", "color_name_white"]];
 
-// 音樂／音量／燈效功能（同後端 MUSIC_ACTIONS＋vol_up／vol_down 對齊；toggle＝播緊停／
-// 停緊續／無歌播首首；random＝隨機一首；disco_toggle＝節奏燈開關；
-// filler_toggle＝播歌隨機動作開關；電台獨立成種，唔喺度）。
+// 音樂／音量／燈效功能（與後端 MUSIC_ACTIONS＋vol_up／vol_down 對齊；toggle＝正在播停／
+// 正在停續／無歌播首首；random＝隨機一首；disco_toggle＝節奏燈開關；
+// filler_toggle＝播歌隨機動作開關；電台獨立成種，不在這裡）。
 var GAMEPAD_MUSIC_FNS = ["music_play", "music_next", "music_prev", "music_pause", "music_resume",
   "music_toggle", "music_stop", "music_random", "disco_toggle", "filler_toggle",
   "vol_up", "vol_down"];
@@ -165,10 +165,10 @@ var GAMEPAD_MUSIC_FN_KEYS = { music_play: "gamepad_mfn_play", music_next: "gamep
   music_toggle: "gamepad_mfn_toggle", music_stop: "gamepad_mfn_stop", music_random: "gamepad_mfn_random",
   disco_toggle: "gamepad_mfn_disco", filler_toggle: "gamepad_mfn_filler",
   vol_up: "gamepad_mfn_volup", vol_down: "gamepad_mfn_voldn", "eq:": "gamepad_mfn_eq" };
-// 電台種（單 toggle，將來加preset台都喺度加）。
+// 電台種（單 toggle，將來加preset台都在這裡加）。
 var GAMEPAD_RADIO_FN_KEYS = { radio_toggle: "gamepad_mfn_radio" };
 
-// 收藏電台緩存（audio/radio/favorites/list 活數據：用戶成日加減，每次 render 重抓）。
+// 收藏電台緩存（audio/radio/favorites/list 活數據：用戶整天加減，每次 render 重抓）。
 var __gpRadioFavsCache = null;
 
 function gamepadLoadRadioFavs(force) {
@@ -198,13 +198,13 @@ function gamepadBuildRadioSelect(side, k, idx, parsed) {
   return sel;
 }
 
-// 填收藏（存值 radio:<uuid>；舊值唔喺度即補 (?)；無收藏即得開關）。
+// 填收藏（存值 radio:<uuid>；舊值不在這裡即補 (?)；無收藏即得開關）。
 function gamepadFillRadioSelect(sel, cur) {
   if (!sel) return;
   for (var i = sel.options.length - 1; i >= 0; i--) {
     if (sel.options[i].value.indexOf("radio:") === 0) sel.remove(i);
   }
-  // 舊 radio_toggle 存值：保留返粒（唔再主動提供，免無啦啦洗走人哋個值）。
+  // 舊 radio_toggle 存值：保留回粒（不再主動提供，免無洗走人們個值）。
   if (cur === "radio_toggle") {
     var leg = document.createElement("option");
     leg.value = cur;
@@ -228,7 +228,7 @@ function gamepadFillRadioSelect(sel, cur) {
       if (sel.options[j].value === cur) { found = true; break; }
     }
     if (!found) {
-      // 舊名式 radio:<名>但個名喺收藏入面：唔打 (?)，照播到。
+      // 舊名式 radio:<名>但個名在收藏裡面：不打 (?)，照播到。
       var bare = cur.substring(6);
       var known = false;
       favs.forEach(function (f) { if (f.name === bare) known = true; });
@@ -242,7 +242,7 @@ function gamepadFillRadioSelect(sel, cur) {
   sel.dataset.radioFilled = favs.length ? "1" : "";
 }
 
-// 動作 5 大類（sub→類映射；細 sub 名唔再逐個列）。
+// 動作 5 大類（sub→類映射；細 sub 名不再逐個列）。
 // basic＝基本（移動／手勢／頭部），dance＝舞蹈，story＝寓言故事，
 // yoga＝瑜伽（站立平衡／伸展／踢腿動態），others＝其餘＋未分類。
 var GAMEPAD_ACTION_KINDS5 = ["basic", "dance", "story", "yoga", "others"];
@@ -268,7 +268,7 @@ function gamepadRefresh() {
     }
     var bt = json.bt || {};
     gamepadSyncBtToggle(bt.enabled);
-    // 先用已知開關畫一次（init 預設雙開），等 input/get 回嚟再對一次。
+    // 先用已知開關畫一次（init 預設雙開），等 input/get 回來再對一次。
     gamepadRenderMapping(json.mapping || null);
     Alpha2Api.gamepadInputGet().then(function (ijson) {
       if (ijson && ijson.ok) {
@@ -296,7 +296,7 @@ function gamepadBtToggle() {
   return gamepadBtSet(!!(el && el.checked));
 }
 
-// 面板開關狀態跟機器人實際（gamepadRefresh 每次同步；免顯示同實際唔啱）。
+// 面板開關狀態跟機器人實際（gamepadRefresh 每次同步；免顯示與實際不對）。
 function gamepadSyncBtToggle(enabled) {
   var el = document.getElementById("gamepadBtToggle");
   if (el) el.checked = !!enabled;
@@ -320,7 +320,7 @@ function gamepadSyncInputToggles(padOn, kbOn) {
 
 // ---------------- A 端配對：掃描＋綁定 ----------------
 // 流程：手柄入配對模式 → gamepadScan()（約 12 秒，found 即時經 WS gamepad_bt
-// 推，呢度再補一次輪詢等掃完）→ 列表按「配對」→ gamepad/pair → 等 gamepad_bt
+// 推，這裡再補一次輪詢等掃完）→ 列表按「配對」→ gamepad/pair → 等 gamepad_bt
 // bond 事件（Event Log 見到）→ _done 再掃一次確認 bonded。
 
 function gamepadBondText(bond) {
@@ -356,8 +356,8 @@ function gamepadRenderFound(found, bonded) {
     label.textContent = icon + " " + (d.name || "(unknown)") + "  " + d.address + "  " + gamepadBondText(d.bond);
     row.appendChild(label);
     if (d.bond === "bonded") {
-      // bonded 未必等於已連（input 列表無佢嗰陣撳連接主動連；已連緊再撳無害）。
-      // 唔要嗰部機撳解除綁定（unpair）。
+      // bonded 未必等於已連（input 列表無它的時候按連接主動連；已正在連再按無害）。
+      // 不要那部機按解除綁定（unpair）。
       var cbtn = document.createElement("button");
       cbtn.className = "secondary";
       cbtn.textContent = t("gamepad_connect_btn");
@@ -365,7 +365,7 @@ function gamepadRenderFound(found, bonded) {
         return function () {
           b.disabled = true;
           b.textContent = t("gamepad_connecting");
-          // 5 秒後果（重查＋轉結果字）在 gamepadConnect 入面做，呢度淨係收錯。
+          // 5 秒後果（重查＋轉結果字）在 gamepadConnect 裡面做，這裡只是收錯。
           gamepadConnect(addr).catch(function () {
             b.disabled = false;
             b.textContent = t("gamepad_connect_btn");
@@ -420,7 +420,7 @@ function gamepadScan() {
     if (json && json.ok) {
       gamepadRenderFound(json.found, json.bonded);
       if (st) st.textContent = json.scanning ? t("gamepad_scanning") : t("gamepad_scan_done");
-      // 掃緊（約 12 秒窗）：8 秒後自動補一次，免手撳等漏咗後到的設備。
+      // 正在掃（約 12 秒窗）：8 秒後自動補一次，免手按等漏了後到的設備。
       if (json.scanning) {
         setTimeout(function () {
           Alpha2Api.gamepadScan().then(function (j2) {
@@ -448,7 +448,7 @@ function gamepadConnect(address) {
       st.textContent = ok ? t("gamepad_connecting") : t("gamepad_read_failed");
     }
     if (ok) {
-      // 連接提示唔可以痴住唔走：5 秒後重查，轉做結果字。
+      // 連接提示不可以痴住不走：5 秒後重查，轉做結果字。
       setTimeout(function () {
         gamepadRefresh();
         var st2 = document.getElementById("gamepadScanState");
@@ -471,7 +471,7 @@ function gamepadUnpair(address) {
 
 // 最後按鍵一行：key ↓/↑ → action [source] ✓/✗(只記錄)。
 // taken=false（機身直連鍵盤 HTML-only、放開事件、播失敗）即打✗，一眼分清
-// 「有 action 名」同「真係做咗」係兩回事。
+// 「有 action 名」與「真是做了」是兩回事。
 function gamepadLastText(d) {
   if (!d || typeof d !== "object" || !d.key) return "-";
   var k = d.key;
@@ -493,12 +493,12 @@ function gamepadSetLastText(s) {
 }
 
 // ---------------- WS 實時：最後按鍵即時刷 ----------------
-// 快撳閃兩下去重：本地撳落即樂觀著燈、放手即熄，WS 回聲（down／up）遲到就會
-// 著多鑊熄多鑊——睇落似撳咗兩下。自己兩張圖／campad 發出嘅回聲（source panel／
-// campad）要同本地狀態對：放咗手嘅 down 回聲唔再著（1 秒內舊回聲先吞，
-// 免殺咗第二部機／第二隻手指真係撳緊）；撳緊嗰陣嘅 up 回聲唔熄（等自己放手先熄）。
-// 實體（robot）／脚本回聲無本地樂觀燈，照舊全收。
-// 文字（最後按鍵）唔受影響，照刷。
+// 快按閃兩下去重：本地按落即樂觀開燈、放手即關，WS 回聲（down／up）遲到就會
+// 著多鑊關多鑊——看落似按了兩下。自己兩張圖／campad 發出的回聲（source panel／
+// campad）要與本地狀態對：放了手的 down 回聲不再著（1 秒內舊回聲先吞，
+// 免殺了第二部機／第二隻手指真是正在按）；正在按的時候的 up 回聲不關（等自己放手先關）。
+// 實體（robot）／腳本回聲無本地樂觀燈，照舊全收。
+// 文字（最後按鍵）不受影響，照刷。
 var GAMEPAD_ECHO_STALE_MS = 1000;
 var __gpDiagLastUpAt = {};
 
@@ -534,7 +534,7 @@ function gamepadEchoStaleDown(logical) {
   }
 }
 
-// app-log.js appendLog() 收到 gamepad_key／gamepad_bt／gamepad_axis 即轉入呢度。
+// app-log.js appendLog() 收到 gamepad_key／gamepad_bt／gamepad_axis 即轉入這裡。
 function onGamepadKeyEvent(type, data) {
   if (!data || typeof data !== "object") return;
   if (type === "gamepad_key") {
@@ -543,24 +543,24 @@ function onGamepadKeyEvent(type, data) {
     var selfSrc = (src === "panel" || src === "campad");
     var isDown = data.pressed !== false;
     if (selfSrc && isDown && !gamepadLocalHeld(data.key) && gamepadEchoStaleDown(data.key)) {
-      // 自己頭先快撳快放嘅遲到 down 回聲：燈唔好再著（文字照刷，等用家睇到撳過）。
+      // 自己剛才快按快放的遲到 down 回聲：燈不要再著（文字照刷，等使用者看到按過）。
       gamepadSetLastText(gamepadLastText(data));
       return;
     }
     if (selfSrc && !isDown && gamepadLocalHeld(data.key)) {
-      // 自己／另一隻手指仲撳緊，遲到／別人嘅 up 回聲唔好熄燈。
+      // 自己／另一隻手指還正在按，遲到／別人的 up 回聲不要關燈。
       return;
     }
     // 兩張圖＋映射行跟亮滅（色跟有無映射：WS 事件帶 action）。
     gamepadLightLogical(data.key, data.pressed !== false, data.action);
-    // 放開唔刷文字（後端 last 都唔記放開；呢度雙保險，免顯示閃去 ↑✗）。
+    // 放開不刷文字（後端 last 都不記放開；這裡雙保險，免顯示閃去 ↑✗）。
     if (data.pressed === false) return;
     gamepadSetLastText(gamepadLastText(data));
   } else if (type === "gamepad_axis") {
-    // 物理柄回聲先郁點。自己注入嘅回聲（source=panel／campad）一律唔跟：
-    // 放手送嘅 0 可能撞後端 150ms 節流被 drop，跟住舊偏轉值回聲遲到會將
-    // 已回中嘅菇推返出去留喺度——「搖桿間中唔識自己回中」就係呢個，
-    // 本機 dx/dy 先係真相（同 cameraPadMirrorAxis 同一道理）。
+    // 物理柄回聲先動點。自己注入的回聲（source=panel／campad）一律不跟：
+    // 放手送的 0 可能撞後端 150ms 節流被 drop，跟住舊偏轉值回聲遲到會將
+    // 已回中的菇推回出去留在這裡——「搖桿間中不懂自己回中」就是這個，
+    // 本機 dx/dy 才是真相（與 cameraPadMirrorAxis 同一道理）。
     var axSrc = "";
     try { axSrc = String(data.source || ""); } catch (eAx) {}
     try { cameraPadMirrorAxis(data); } catch (e1) {}
@@ -568,7 +568,7 @@ function onGamepadKeyEvent(type, data) {
     gamepadMoveNubs(Number(data.lx || 0), Number(data.ly || 0),
       Number(data.rx || 0), Number(data.ry || 0));
   } else if (type === "gamepad_state") {
-    // 映射 toggle 做咗，機身即推新態：掣即時跟（唔使入版重讀）。
+    // 映射 toggle 做了，機身即推新態：按鈕即時跟（不必入版重讀）。
     gamepadApplyToggleState(data);
   } else if (type === "gamepad_bt" && data.event) {
     // bond／scan_done 落 Event Log 之餘，順手將管理卡現狀拉新一次。
@@ -580,7 +580,7 @@ function onGamepadKeyEvent(type, data) {
   }
 }
 
-// 映射 toggle 新態直寫掣（gamepad_state 事件；同各頁入頁 sync 同一結論，唔經佢哋唔使等）。
+// 映射 toggle 新態直寫按鈕（gamepad_state 事件；與各頁入頁 sync 同一結論，不經它們不必等）。
 function gamepadApplyToggleState(d) {
   if (!d || typeof d !== "object") return;
   try {
@@ -615,7 +615,7 @@ function gamepadApplyToggleState(d) {
       try { faceTrackRunning = d.running; } catch (e) {}
       var ftg = document.getElementById("faceTrackToggle");
       if (ftg) ftg.checked = d.running;
-      // 5選1：手柄起人臉追蹤，後端已停咗顏色／物件追蹤，UI 對齊。
+      // 5選1：手柄起人臉追蹤，後端已停了顏色／物件追蹤，UI 對齊。
       if (d.running) { try { colorTrackSyncOff(); } catch (e) {} try { objectTrackSyncOff(); } catch (e) {} }
       try { trackOptionsUpdate(); } catch (e) {}
       if (d.running) {
@@ -655,15 +655,15 @@ function gamepadPair(address) {
 
 // ---------------- 管理：映射表 ----------------
 
-// 動作清單緩存（機身 action/list 活數據優先，唔得先用內嵌 203 catalog）。
-// 分組經 action_classification.json（靜態，同目錄 fetch）。
+// 動作清單緩存（機身 action/list 活數據優先，不得先用內嵌 203 catalog）。
+// 分組經 action_classification.json（靜態，與目錄 fetch）。
 var __gpActionsCache = null;
 var __gpActionCatCache = null;
-// id→動作對象（轉語言原地重標動作名用；填下拉嗰陣順手記）。
+// id→動作對象（轉語言原地重標動作名用；填下拉的時候順手記）。
 var __gpActionById = {};
 
 function gamepadActionDisplayName(a) {
-  // 淨顯中／英文名，數字 id（14xxxxx／15xxxxx）唔顯示；存值照用 id，唔影響。
+  // 只顯中／英文名，數字 id（14xxxxx／15xxxxx）不顯示；存值照用 id，不影響。
   return (uiLang === "en" ? (a.nameEn || a.nameCn) : (a.nameCn || a.nameEn)) || a.id;
 }
 
@@ -704,11 +704,11 @@ function gamepadActionGroupOf(id) {
   try {
     var c = (__gpActionCatCache || {})[id];
     if (c && c.sub) return c.sub;
-  } catch (e) { /* ignore */ }
+  } catch (e) { /* 忽略 */ }
   return "其他";
 }
 
-// 舊 mapping 併入二合一（同 GamepadCenter.loadMapping 一致）：
+// 舊 mapping 併入二合一（與 GamepadCenter.loadMapping 一致）：
 // fsplit+（左前）→ fb-、fsplit- → fb+、fsplit2+（右前）→ fb+、fsplit2- → fb-；
 // squat± → squatlean±、laugh± → squatlean∓；lr± → squatsplit±、ysquat± → squatsplit∓。
 function gamepadCanonicalIkFn(kind, dir) {
@@ -808,7 +808,7 @@ function gamepadParseValue(v) {
   return out;
 }
 
-// 建舵機單一下拉（#1+／#1-／#2+…#22- 共 44 格；id 按邊分名前綴，兩區同名鍵唔撞）。
+// 建舵機單一下拉（#1+／#1-／#2+…#22- 共 44 格；id 按邊分名前綴，兩區同名鍵不撞）。
 function gamepadBuildServoControls(side, k, idx, parsed) {
   var wrap = document.createElement("span");
   wrap.id = gamepadSubId("gpServoWrap", side, k, idx);
@@ -830,7 +830,7 @@ function gamepadBuildServoControls(side, k, idx, parsed) {
 }
 
 // 建 IK 動作下拉（蹲下／蹲式／左右／前後二合一／大笑／踢腿／姿勢 × +/-；
-// 撳住連走，同 servo jog 一樣）。帶符號動作：+ 向 +100、− 向 -100，預設 0＝企姿。
+// 按住連走，與 servo jog 一樣）。帶符號動作：+ 向 +100、− 向 -100，預設 0＝站姿。
 function gamepadBuildIkControls(side, k, idx, parsed) {
   var wrap = document.createElement("span");
   wrap.id = gamepadSubId("gpIkWrap", side, k, idx);
@@ -848,7 +848,7 @@ function gamepadBuildIkControls(side, k, idx, parsed) {
   return wrap;
 }
 
-// 動作所屬大類（同 action tab 同一規則：按動作本身 type 分；緩存未到先用分類表 sub 頂住）。
+// 動作所屬大類（與 action tab 同一規則：按動作本身 type 分；緩存未到先用分類表 sub 頂住）。
 function gamepadActionKindOf(id) {
   var acts = __gpActionsCache || [];
   for (var i = 0; i < acts.length; i++) {
@@ -860,7 +860,7 @@ function gamepadActionKindOf(id) {
   return GAMEPAD_ACTION_SUB2KIND[sub] || "others";
 }
 
-// 建 203 動作級聯下拉（先大類、再入面動作；數據未到先得提示，load 完補）。
+// 建 203 動作級聯下拉（先大類、再裡面動作；數據未到先得提示，load 完補）。
 function gamepadBuildActionSelect(side, k, idx, parsed) {
   var wrap = document.createElement("span");
   wrap.id = gamepadSubId("gpActionWrap", side, k, idx);
@@ -887,7 +887,7 @@ function gamepadBuildActionSelect(side, k, idx, parsed) {
   return wrap;
 }
 
-// 填某行個動作下拉（cat 空即按現值自動判定大類；curId 唔喺類入面即補 (?) 粒）。
+// 填某行個動作下拉（cat 空即按現值自動判定大類；curId 不在類裡面即補 (?) 個）。
 function gamepadFillActionRow(side, k, idx, cat, curId) {
   if (idx == null) idx = 0;
   gamepadFillActionSelectEl(
@@ -895,8 +895,8 @@ function gamepadFillActionRow(side, k, idx, cat, curId) {
     document.getElementById(gamepadSubId("gpActionSel", side, k, idx)), cat, curId);
 }
 
-// element 版（build 嗰陣未入 DOM，唔用 getElementById）。
-// dataset.actionFilled＝用有數據嗰次填過（late-fill 唔好數 options：miss 粒都計數）。
+// element 版（build 的時候未入 DOM，不用 getElementById）。
+// dataset.actionFilled＝用有數據那次填過（late-fill 不要數 options：miss 個都計數）。
 function gamepadFillActionSelectEl(kindSel, sel, cat, curId) {
   if (!sel) return;
   if (!cat) cat = (curId ? gamepadActionKindOf(curId) : GAMEPAD_ACTION_KINDS5[0]);
@@ -916,7 +916,7 @@ function gamepadFillActionSelectEl(kindSel, sel, cat, curId) {
     if (a.id === curId) o.selected = true;
     sel.appendChild(o);
   });
-  // 現值唔喺清單（刪咗的動作）：補一粒等用家睇到。
+  // 現值不在清單（刪了的動作）：補一個等使用者看到。
   if (curId) {
     var found = false;
     for (var i = 0; i < sel.options.length; i++) {
@@ -933,16 +933,16 @@ function gamepadFillActionSelectEl(kindSel, sel, cat, curId) {
   sel.dataset.actionFilled = acts.length ? "1" : "";
 }
 
-// 鈴聲名緩存（分電話／通知兩表；audio/ringtones/list 活數據，同 action 清單一樣懶載）。
+// 鈴聲名緩存（分電話／通知兩表；audio/ringtones/list 活數據，與 action 清單一樣懶載）。
 var __gpRingTitlesCache = {};
 
-// 值裡抽鈴聲表名（唔係鈴聲即回 phone；舊式 ring: 歸 phone 表搵名）。
+// 值裡抽鈴聲表名（不是鈴聲即回 phone；舊式 ring: 歸 phone 表找名）。
 function gamepadRingTypeOf(v) {
   if (v && v.indexOf("ring:notification:") === 0) return "notification";
   return "phone";
 }
 
-// 值裡抽裸 title（fixed 三粒回 ""；舊式去 ring: 頭）。
+// 值裡抽裸 title（fixed 三個回 ""；舊式去 ring: 頭）。
 function gamepadRingBareTitle(v) {
   if (!v) return "";
   if (v.indexOf("ring:notification:") === 0) return v.substring("ring:notification:".length);
@@ -1003,7 +1003,7 @@ function gamepadBuildRingSelect(side, k, idx, parsed) {
       var curText = "";
       if (sel2 && sel2.selectedIndex >= 0) curText = sel2.options[sel2.selectedIndex].text;
       gamepadFillRingSelect(sel2, this.value, "");
-      // 同名優先跟過去新表（兩表撞名常見；fixed 三粒名唔會撞 title）。
+      // 同名優先跟過去新表（兩表撞名常見；fixed 三個名不會撞 title）。
       if (sel2 && curText) {
         for (var i = 0; i < sel2.options.length; i++) {
           if (sel2.options[i].text === curText && sel2.options[i].value.indexOf("ring:") === 0) {
@@ -1023,12 +1023,12 @@ function gamepadFillRingSelect(sel, type, cur) {
   type = (type === "notification") ? "notification" : "phone";
   var prefix = (type === "notification") ? "ring:notification:" : "ring:phone:";
   var titles = __gpRingTitlesCache[type] || [];
-  // 重填先清舊名單（fixed 三粒無冒號，保留；miss／舊值有冒號，一併清再補）。
+  // 重填先清舊名單（fixed 三個無冒號，保留；miss／舊值有冒號，一併清再補）。
   for (var i = sel.options.length - 1; i >= 0; i--) {
     if (sel.options[i].value.indexOf("ring:") === 0) sel.remove(i);
   }
   if (!titles.length) {
-    // 名單未到：現值係鈴聲即補一粒等睇到（同 action 那個做法）。
+    // 名單未到：現值是鈴聲即補一個等看到（與 action 那個做法）。
     if (cur && cur.indexOf("ring:") === 0) {
       var miss = document.createElement("option");
       miss.value = cur;
@@ -1054,7 +1054,7 @@ function gamepadFillRingSelect(sel, type, cur) {
       if (sel.options[j].value === cur) { found = true; break; }
     }
     if (!found) {
-      // 舊式 ring: 值但個名喺表入面（僅缺前綴）：唔打 (?)，照播到。
+      // 舊式 ring: 值但個名在表裡面（僅缺前綴）：不打 (?)，照播到。
       var bare = gamepadRingBareTitle(cur);
       var miss2 = document.createElement("option");
       miss2.value = cur;
@@ -1068,8 +1068,8 @@ function gamepadFillRingSelect(sel, type, cur) {
 }
 
 // 建 LED 三下拉（部位＋效果＋色；效果跟部位變，dual 換 3 對色單，色名跟語言）。
-// LED 色下拉（dual 照 LED tab 同一套：3=藍綠／4=紅綠／5=紅藍，其他 code 出嚟都係藍綠
-// 唔擺出嚟，見 app-led.js DUAL_COLORS；現值唔啱位即歸第一粒）。
+// LED 色下拉（dual 照 LED tab 同一套：3=藍綠／4=紅綠／5=紅藍，其他 code 出來都是藍綠
+// 不擺出來，見 app-led.js DUAL_COLORS；現值不對位即歸第一個）。
 function gamepadFillLedColors(colorSel, dual, curVal) {
   if (!colorSel) return;
   colorSel.innerHTML = "";
@@ -1106,7 +1106,7 @@ function gamepadBuildLedControls(side, k, idx, parsed) {
   var color = document.createElement("select");
   color.id = gamepadSubId("gpLedColor", side, k, idx);
   gamepadFillLedColors(color, false, parsed.ledColor);
-  // 咀速（breathing 先用，100-1000ms，後端同驗）。
+  // 嘴速（breathing 先用，100-1000ms，後端與驗）。
   var speed = document.createElement("input");
   speed.id = gamepadSubId("gpLedSpeed", side, k, idx);
   speed.type = "number";
@@ -1136,9 +1136,9 @@ function gamepadBuildLedControls(side, k, idx, parsed) {
     var isMouth = part.value === "mouth";
     var stopping = (!isMouth && preset.value === "stop") || (isMouth && preset.value === "off");
     var noColor = stopping || (!isMouth && preset.value === "random");
-    // dual 換 3 對色單，其餘換返 7 色（現值保留，唔啱位先歸一）。
+    // dual 換 3 對色單，其餘換回 7 色（現值保留，不對位先歸一）。
     gamepadFillLedColors(color, !isMouth && preset.value === "dual", color.value);
-    // 頭眼 stop／random 唔使色；咀 breathing 先使速，off 乜都唔使。
+    // 頭眼 stop／random 不必色；嘴 breathing 先使速，off 什麼都不必。
     color.style.display = (!isMouth && !noColor) ? "inline" : "none";
     speed.style.display = (isMouth && preset.value === "breathing") ? "inline" : "none";
   };
@@ -1160,8 +1160,8 @@ function gamepadCachedSide(side) {
   return window[side === "kb" ? "__gpKbCache" : "__gpPadCache"] || {};
 }
 
-// 映射表顯隱：跟各自卡內映射開關（預設閂，記 localStorage；開左先 show）。
-// 同執行開關（A 端直連掣）係兩回事。
+// 映射表顯隱：跟各自卡內映射開關（預設關，記 localStorage；開左先 show）。
+// 與執行開關（A 端直連按鈕）是兩回事。
 function gamepadMappingShown(side) {
   try {
     return localStorage.getItem(side === "kb" ? "gamepad_mapping_kb" : "gamepad_mapping_pad") === "1";
@@ -1175,8 +1175,18 @@ function gamepadMappingToggle(side) {
   var on = !el || !!el.checked;
   try {
     localStorage.setItem(side === "kb" ? "gamepad_mapping_kb" : "gamepad_mapping_pad", on ? "1" : "0");
-  } catch (e) { /* ignore */ }
+  } catch (e) { /* 忽略 */ }
+  gamepadApplyMappingVisibility();   // 先即時顯隱，再慢慢重畫
   gamepadRenderMapping(null);
+}
+
+// 套用兩個映射區（標題＋存全部／回預設＋格仔）嘅顯隱。HTML 預設 display:none；
+// 唔可以只靠 gamepadRenderMapping 尾段（要等 gamepad/status 成功先行到，出錯就永遠唔行）。
+function gamepadApplyMappingVisibility() {
+  var pw = document.getElementById("gamepadMappingPadWrap");
+  var kw = document.getElementById("gamepadMappingKbWrap");
+  if (pw) pw.style.display = gamepadMappingShown("pad") ? "block" : "none";
+  if (kw) kw.style.display = gamepadMappingShown("kb") ? "block" : "none";
 }
 
 function gamepadSyncMappingToggles() {
@@ -1184,9 +1194,11 @@ function gamepadSyncMappingToggles() {
   if (p) p.checked = gamepadMappingShown("pad");
   var k = document.getElementById("gamepadMappingKbToggle");
   if (k) k.checked = gamepadMappingShown("kb");
+  gamepadApplyMappingVisibility();
 }
 
 function gamepadRenderMapping(mapping) {
+  gamepadApplyMappingVisibility();   // 放最前：後面任何一步出錯都唔影響顯隱
   var padMap = null, kbMap = null;
   if (mapping && mapping.pad) {
     padMap = mapping.pad;
@@ -1227,14 +1239,14 @@ function gamepadRenderMapping(mapping) {
         var parts2 = gamepadSplitMulti(stored2);
         var cur2 = gamepadParseValue(parts2[parsed2.idx] || "none");
         var rt = gamepadRingTypeOf(cur2.ringSel);
-        // 表啱＋用有數據填過即跳過；表唔啱／未用數據填過即補。
+        // 表對＋用有數據填過即跳過；表不對／未用數據填過即補。
         if (rsels[j].dataset.ringType !== rt || !rsels[j].dataset.ringFilled) {
           gamepadFillRingSelect(rsels[j], rt, cur2.ringSel);
         }
       }
     });
   });
-  // 包單部部機唔同，每次 render 重抓（唔用舊緩存）；淨係填得提示一粒嗰啲。
+  // 包單部部機不同，每次 render 重抓（不用舊緩存）；只是填得提示一個那些。
   gamepadLoadVoskPacks(true).then(function () {
     ["pad", "kb"].forEach(function (side) {
       var grid3 = document.getElementById(side === "kb" ? "gamepadMappingKbGrid" : "gamepadMappingPadGrid");
@@ -1250,7 +1262,7 @@ function gamepadRenderMapping(mapping) {
       }
     });
   });
-  // 收藏成日加減，每次 render 重抓；淨係填得開關一粒嗰啲（有多粒即已有嘢／用家啱揀緊）。
+  // 收藏整天加減，每次 render 重抓；只是填得開關一個那些（有多粒即已有東西／使用者對正在選）。
   gamepadLoadRadioFavs(true).then(function () {
     ["pad", "kb"].forEach(function (side) {
       var grid4 = document.getElementById(side === "kb" ? "gamepadMappingKbGrid" : "gamepadMappingPadGrid");
@@ -1266,15 +1278,12 @@ function gamepadRenderMapping(mapping) {
       }
     });
   });
-  // 顯隱：恒顯示。
-  var pw = document.getElementById("gamepadMappingPadWrap");
-  var kw = document.getElementById("gamepadMappingKbWrap");
-  if (pw) pw.style.display = gamepadMappingShown("pad") ? "block" : "none";
-  if (kw) kw.style.display = gamepadMappingShown("kb") ? "block" : "none";
+  // 顯隱：映射表開關開咗先 show（見 gamepadApplyMappingVisibility）。
+  gamepadApplyMappingVisibility();
 }
 
-// 轉語言即時重標映射表（原地改字：未存改動保留，唔 rebuild，唔問後端）。
-// 鍵名／servo #N±／鈴聲名／(?) 項係語言無關，唔郁。
+// 轉語言即時重標映射表（原地改字：未存改動保留，不 rebuild，不問後端）。
+// 鍵名／servo #N±／鈴聲名／(?) 項是語言無關，不動。
 function gamepadApplyUiLanguage() {
   var grids = [document.getElementById("gamepadMappingPadGrid"),
     document.getElementById("gamepadMappingKbGrid")];
@@ -1291,7 +1300,7 @@ function gamepadApplyUiLanguage() {
       gamepadRelabelSelect(sels[si]);
     }
   }
-  // 全屏掣兩態唔同 key（data-i18n 已除），轉語言呢度重標。
+  // 全屏按鈕兩態不與 key（data-i18n 已除），轉語言這裡重標。
   try { gamepadSyncFsBtns(); } catch (e) {}
 }
 
@@ -1337,7 +1346,7 @@ function gamepadRelabelSelect(sel) {
     return;
   }
   if (id.indexOf("gpVoskPackSel_") === 0) {
-    // 提示跟語言；包名就地用緩存重算（(?) 刪檔項唔郁）。
+    // 提示跟語言；包名就地用緩存重算（(?) 刪檔項不動）。
     for (var pi2 = 0; pi2 < sel.options.length; pi2++) {
       var pv = sel.options[pi2].value;
       if (pv === "") {
@@ -1364,7 +1373,7 @@ function gamepadRelabelSelect(sel) {
     return;
   }
   if (id.indexOf("gpLedColor_") === 0) {
-    // 3 粒即 dual 三對，7 粒即普通七色。
+    // 3 個即 dual 三對，7 個即普通七色。
     var dual = sel.options.length === 3;
     for (var j = 0; j < sel.options.length; j++) {
       var val = sel.options[j].value;
@@ -1392,7 +1401,7 @@ function gamepadRelabelSelect(sel) {
       }
     }
   }
-  // gpServo_（#N±）唔使理。
+  // gpServo_（#N±）不必理。
 }
 
 function gamepadSyncMappingRowBtns(side, k) {
@@ -1609,7 +1618,7 @@ function gamepadBuildMappingSubRow(side, k, idx, parsed, isFirst) {
   sensorSel.id = gamepadSubId("gpSensorSel", side, k, idx);
   sensorSel.style.display = parsed.kind === "sensor" ? "inline" : "none";
   GAMEPAD_SENSOR_FNS.forEach(function (f2) {
-    // alpha2_10002 冇 PIR：gamepad sensor 下拉都唔顯示 pir_toggle。
+    // alpha2_10002 沒有 PIR：gamepad sensor 下拉都不顯示 pir_toggle。
     if (window.alpha2Is2Mic && f2 === "pir_toggle") return;
     var o3 = document.createElement("option");
     o3.value = f2;
@@ -1696,7 +1705,7 @@ function gamepadRenderSideGrid(side, groups, map) {
   });
 }
 
-// Vosk 語言包緩存（vosk/models 活數據：已裝包；同鈴聲名單一樣懶載）。
+// Vosk 語言包緩存（vosk/models 活數據：已裝包；與鈴聲名單一樣懶載）。
 var __gpVoskPacksCache = null;
 
 function gamepadLoadVoskPacks(force) {
@@ -1746,7 +1755,7 @@ function gamepadBuildVoiceSelect(side, k, idx, parsed) {
     };
   })(side, k, idx);
   gamepadFillVoskPacks(pack, isVosk ? parsed.voiceFn : "");
-  // build 嗰陣未入 DOM，直接設（入 DOM 後轉組經上面 onchange＋sync）。
+  // build 的時候未入 DOM，直接設（入 DOM 後轉組經上面 onchange＋sync）。
   pack.style.display = isVosk ? "inline" : "none";
   return wrap;
 }
@@ -1761,7 +1770,7 @@ function gamepadSyncVoicePack(side, k, idx) {
   pack.style.display = isVosk ? "inline" : "none";
 }
 
-// 等化器下拉：music 種揀咗等化器入口先出，其他值一律收起。
+// 等化器下拉：music 種選了等化器入口先出，其他值一律收起。
 function gamepadSyncMusicEq(side, k, idx) {
   if (idx == null) idx = 0;
   var kd = document.getElementById(gamepadSubId("gpSel", side, k, idx));
@@ -1772,7 +1781,7 @@ function gamepadSyncMusicEq(side, k, idx) {
   eq.style.display = (showKind && mu && mu.value === "eq:") ? "inline" : "none";
 }
 
-// fixed 兩粒重標用（值→i18n key；語言包名就地用緩存重算）。
+// fixed 兩個重標用（值→i18n key；語言包名就地用緩存重算）。
 function gamepadVoiceFixedKey(v) {
   for (var i = 0; i < GAMEPAD_VOICE_FIXED.length; i++) {
     if (GAMEPAD_VOICE_FIXED[i][0] === v) return GAMEPAD_VOICE_FIXED[i][1];
@@ -1780,7 +1789,7 @@ function gamepadVoiceFixedKey(v) {
   return null;
 }
 
-// 填包單（提示＋已裝包；舊值唔喺度即補 (?)；無包即得提示）。
+// 填包單（提示＋已裝包；舊值不在這裡即補 (?)；無包即得提示）。
 function gamepadFillVoskPacks(sel, cur) {
   if (!sel) return;
   sel.innerHTML = "";
@@ -1813,7 +1822,7 @@ function gamepadFillVoskPacks(sel, cur) {
   sel.dataset.voiceFilled = packs.length ? "1" : "";
 }
 
-// 讀某子行現時值（同舊逐行存同一拼法；action 未揀回 null 即該子行跳過）。
+// 讀某子行現時值（與舊逐行存同一拼法；action 未選回 null 即該子行跳過）。
 function gamepadReadSubRowValue(side, k, idx) {
   if (idx == null) idx = 0;
   var kindEl = document.getElementById(gamepadSubId("gpSel", side, k, idx));
@@ -1839,7 +1848,7 @@ function gamepadReadSubRowValue(side, k, idx) {
   }
   if (kind === "radio") {
     var rd = document.getElementById(gamepadSubId("gpRadioSel", side, k, idx));
-    // 收藏都無即空單：回 null 成行跳過，唔亂存。
+    // 收藏都無即空單：回 null 成行跳過，不亂存。
     return (rd && rd.value) ? rd.value : null;
   }
   if (kind === "walk") {
@@ -1895,7 +1904,7 @@ function gamepadReadSubRowValue(side, k, idx) {
 }
 
 // 讀某鍵全量值（一鍵多功能：全部子行換行接起；子行 null 即跳過；
-// 全跳過回 null 唔存；全 none 回單個 none）。
+// 全跳過回 null 不存；全 none 回單個 none）。
 function gamepadReadKeyValue(side, k) {
   var cont = document.getElementById("gpSubs_" + side + "_" + k);
   var vals = [];
@@ -1921,7 +1930,7 @@ function gamepadReadKeyValue(side, k) {
   return gamepadJoinMulti(vals);
 }
 
-// 成區一次過存：只送同緩存唔同的行，一個掣搞掂（取代逐行存）。
+// 整區一次性存：只送與緩存不同的行，一個按鈕搞定（取代逐行存）。
 function gamepadSaveAll(side) {
   side = side || "pad";
   var groups = side === "kb" ? GAMEPAD_KB_GROUPS : GAMEPAD_PAD_GROUPS;
@@ -2011,11 +2020,11 @@ var GAMEPAD_KB_NAV = [
   [["prt", "print", ""], ["scr", "scroll", ""], ["paus", "pause", ""]],
   [["ins", "ins", ""], ["home", "home", ""], ["pgup", "pgup", ""]],
   [["del", "del", ""], ["end", "end", ""], ["pgdn", "pgdn", ""]],
-  // 箭嘴同上面一樣 3 鍵闊（上下兩行標準十字排法），唔好 4 粒逼埋細一截。
+  // 箭嘴同上面一樣 3 鍵闊（上下兩行標準十字排法），不要 4 個逼埋細一截。
   [null, ["▲", "up", ""], null],
   [["◀", "left", ""], ["▼", "down", ""], ["▶", "right", ""]]
 ];
-// 媒體列（7 粒：播／停＋音量，置導航／數字區上面，全闊一行）。
+// 媒體列（7 個：播／停＋音量，置導航／數字區上面，全闊一行）。
 var GAMEPAD_KB_MEDIA = [
   [["⏮", "media_prev", ""], ["▶⏸", "media_play", ""], ["⏭", "media_next", ""],
    ["⏹", "media_stop", ""], ["🔇", "mute", ""], ["🔊", "vol_up", ""], ["🔉", "vol_down", ""]]
@@ -2059,7 +2068,7 @@ function gamepadBuildKeyboardDiagram() {
   var num = document.createElement("div");
   num.className = "kb-zone-num";
   GAMEPAD_KB_NUM.forEach(function (row) { num.appendChild(gamepadKbRowEl(row)); });
-  // 右欄：媒體列置頂，導航＋數字區並排喺下（同闊對齊，唔壓住主區 F 行）。
+  // 右欄：媒體列置頂，導航＋數字區並排在下（與闊對齊，不壓住主區 F 行）。
   var right = document.createElement("div");
   right.className = "kb-zone-right";
   GAMEPAD_KB_MEDIA.forEach(function (row) { right.appendChild(gamepadKbRowEl(row)); });
@@ -2073,7 +2082,7 @@ function gamepadBuildKeyboardDiagram() {
   board.appendChild(zones);
 }
 
-// 標點顯示返符號本身（; / , …），唔係英文名。
+// 標點顯示回符號本身（; / , …），不是英文名。
 var GAMEPAD_KEY_LABELS = {
   minus: "-", equals: "=", lbracket: "[", rbracket: "]", backslash: "\\",
   semicolon: ";", quote: "'", comma: ",", period: ".", slash: "/", grave: "`"
@@ -2082,9 +2091,9 @@ function gamepadKeyLabel(k) {
   return GAMEPAD_KEY_LABELS[k] || k;
 }
 
-// 三處同亮：手柄圖＋鍵盤圖＋映射表行（a/b/x/y、方向鍵兩邊都有，齊亮合理）。
-// 長按嗰行一直著，放手熄——映射表幾十行唔使慢慢搵。
-// 顏色：該次事件有映射動作（非 none）藍燈，無映射綠燈；映射表行按自己嗰邊現值計色。
+// 三處與亮：手柄圖＋鍵盤圖＋映射表行（a/b/x/y、方向鍵兩邊都有，齊亮合理）。
+// 長按那行一直著，放手關——映射表幾十行不必慢慢找。
+// 顏色：該次事件有映射動作（非 none）藍燈，無映射綠燈；映射表行按自己那邊現值計色。
 function gamepadLightLogical(logical, on, action) {
   if (!logical) return;
   var lit = !!on;
@@ -2119,7 +2128,7 @@ function gamepadLightLogical(logical, on, action) {
 }
 
 // 搖桿點位（預設 nub 26px 置 64px 圈，中心 19px，滿偏 ±14px；
-// 全屏放大咗圈照跟實際尺寸計，唔寫死）。
+// 全屏放大了圈照跟實際尺寸計，不寫死）。
 function gamepadMoveNubOne(nubId, v) {
   var nub = document.getElementById(nubId);
   if (!nub || !nub.parentNode) return;
@@ -2143,26 +2152,26 @@ function gamepadMoveNubs(lx, ly, rx, ry) {
   gamepadMoveNubOne("gpnub-r", { x: rx || 0, y: ry || 0 });
 }
 
-// ---------------- 示意圖即撳即用：圖上掣可直接撳 ----------------
+// ---------------- 示意圖即按即用：圖上按鈕可直接按 ----------------
 // 手柄圖 (gpcap-*) → side pad；鍵盤圖 (data-kb) → side kb。
-// 經 gamepad/key down/up 注入，同物理掣同一條 executeAction（servo jog 撳住連走、
-// 放手停；taken:false 照亮＋最後按鍵寫✗，同物理一致，見 gamepadLastText）。
-// WS gamepad_key 回聲會再亮一次，呢度先樂觀亮一次等手感即時（色按該邊緩存現值）。
-// 雙搖桿拖曳經 gamepad/axis（同真柄同一條 applyAxis：配咗向行映射，未配右桿 legacy 轉頭）。
-// 多點觸控：pointerId→鍵／桿，同鍵兩指撳要兩指齊放先 up。
-// 防黐掣（唔留 servo 一直走／搖桿唔回中／撳極唔郁）：
+// 經 gamepad/key down/up 注入，與物理按鈕同一條 executeAction（servo jog 按住連走、
+// 放手停；taken:false 照亮＋最後按鍵寫✗，與物理一致，見 gamepadLastText）。
+// WS gamepad_key 回聲會再亮一次，這裡先樂觀亮一次等手感即時（色按該邊緩存現值）。
+// 雙搖桿拖曳經 gamepad/axis（與真柄同一條 applyAxis：配了向行映射，未配右桿 legacy 轉頭）。
+// 多點觸控：pointerId→鍵／桿，與鍵兩指按要兩指齊放先 up。
+// 防黐按鈕（不留 servo 一直走／搖桿不回中／按極不動）：
 // 1) up／cancel／lostcapture／出窗 move+out 見 buttons=0（sweep）／
-//    blur／visibilitychange／pagehide／全屏退出，一律放晒；
-// 2) 收掣 up／回中 0 正常一次搞掂（WS 得返應有句數，唔有多餘；HTTP 有回應即係
-//    後端已處理，唔使估），得失敗先補（最多兩次），補嗰陣有新撳／新拖即收手；
-// 3) 計數唔盲信：每次向 live pointer 表對數（Holders），殘留下次撳自動歸位；
-//    同一 pid 未 up 又 down 必係殘留，清舊當新，唔會食咗下撳。
+//    blur／visibilitychange／pagehide／全屏退出，一律全部放；
+// 2) 收按鈕 up／回中 0 正常一次搞定（WS 得回應有句數，不有多餘；HTTP 有回應即是
+//    後端已處理，不必估），得失敗先補（最多兩次），補的時候有新按／新拖即收手；
+// 3) 計數不盲信：每次向 live pointer 表對數（Holders），殘留下次按自動歸位；
+//    同一 pid 未 up 又 down 必是殘留，清舊當新，不會吞了下按。
 var __gpDiagBound = false;
 var __gpDiagPtr = {};
 var __gpDiagHold = {};
 // 每次 pointerdown 遞增；down／up 都帶同一個 seq，後端就算 up 先過 down
-// 都認得返同一撳（唔會漏停連走行到 100%）。base 用時間戳，避免 reload 後
-// seq 由 0 再數同上一頁嘅舊 seq 撞（撞咗會誤判 up 已到，長撳唔連走）。
+// 都認得回同一按（不會漏停連走行到 100%）。base 用時間戳，避免 reload 後
+// seq 由 0 再數同上一頁的舊 seq 撞（撞了會誤判 up 已到，長按不連走）。
 var __gpDiagSeq = (Date.now ? Date.now() : 1) * 1000;
 var __gpDiagStickL = { dx: 0, dy: 0, held: false, ptr: null };
 var __gpDiagStickR = { dx: 0, dy: 0, held: false, ptr: null };
@@ -2178,9 +2187,9 @@ function gamepadDiagCachedAction(side, key) {
   }
 }
 
-// 該鍵而家有幾隻 live pointer 撳緊（唔計 excludePid；pid 數字／字串混用，唔好用 ===）。
-// hold 計數唔盲信，一律向呢張 live 表對數——漏過 up 搞殘計數，下次撳即自愈，
-// 之後 tap 唔會再變靜音掣。
+// 該鍵現在有幾隻 live pointer 正在按（不計 excludePid；pid 數字／字串混用，不要用 ===）。
+// hold 計數不盲信，一律向這張 live 表對數——漏過 up 搞殘計數，下次按即自愈，
+// 之後 tap 不會再變靜音按鈕。
 function gamepadDiagHolders(hk, excludePid) {
   var c = 0;
   for (var pid in __gpDiagPtr) {
@@ -2192,10 +2201,10 @@ function gamepadDiagHolders(hk, excludePid) {
   return c;
 }
 
-// 按住行路心跳：後端對網頁／腳本 hold 有 15 秒上限；本機手柄唔受影響。
-// 按住期間每 3 秒補同一個 seq 嘅 down，後端認得係重複 down，只續 hold、
-// 唔重播動作。只對「全 walk 段」嘅映射開（有 action／servo 段重發會重播，
-// 所以唔可以心跳）。
+// 按住行路心跳：後端對網頁／腳本 hold 有 15 秒上限；本機手柄不受影響。
+// 按住期間每 3 秒補同一個 seq 的 down，後端認得是重複 down，只續 hold、
+// 不重播動作。只對「全 walk 段」的映射開（有 action／servo 段重發會重播，
+// 所以不可以心跳）。
 var __gpDiagBeat = {};
 
 function isWalkOnlyAction(act) {
@@ -2208,7 +2217,7 @@ function isWalkOnlyAction(act) {
     if (p.indexOf("walk:fwd") === 0 || p.indexOf("walk:back") === 0) {
       hasDir = true;
     } else if (p.indexOf("walk:fast") === 0 || p.indexOf("walk:slow") === 0) {
-      // 變速修飾段，重發冇害
+      // 變速修飾段，重發沒有害
     } else {
       return false;
     }
@@ -2236,10 +2245,10 @@ function walkHoldBeatStart(k, alive, send) {
   }, 3000);
 }
 
-// 收掣 up 規矩：正常一次搞掂——撳一下 WS 得返 down＋up 兩句，唔有多餘第 3 句。
-// 原理：HTTP 有回應即係後端已 stop＋publish（回應喺處理之後先寫），成功就唔使估。
+// 收按鈕 up 規矩：正常一次搞定——按一下 WS 得回 down＋up 兩句，不有多餘第 3 句。
+// 原理：HTTP 有回應即是後端已 stop＋publish（回應在處理之後才寫），成功就不必估。
 // 得第一發失敗（ok:false／掟 exception，後端未處理）先補，最多兩次；
-// 補嗰陣有新撳住即收手（舊 up 遲到有後端反轉閘兜，唔斬斷人哋）。
+// 補的時候有新按住即收手（舊 up 遲到有後端反轉閘兜，不斬斷人們）。
 function gamepadDiagSendUp(side, key, hk, seq) {
   var tries = 0;
   function sendOnce() {
@@ -2280,8 +2289,8 @@ function gamepadDiagPress(side, key, down, pid, seq) {
   side = (side === "kb") ? "kb" : "pad";
   var hk = side + ":" + key;
   if (down) {
-    // 調用方（PadDown／KbDown）先記 ptr 後叫入嚟，所以 own pid 已在表：
-    // 仲有其他手指撳緊同一粒＝真・多指同撳，先靜音（計數跟表行，防殘留污染）。
+    // 調用方（PadDown／KbDown）先記 ptr 後叫入來，所以 own pid 已在表：
+    // 還有其他手指正在按同一個＝真・多指與按，先靜音（計數跟表行，防殘留污染）。
     var others = (pid == null) ? 0 : gamepadDiagHolders(hk, pid);
     __gpDiagHold[hk] = others + 1;
     if (others > 0) return;
@@ -2307,7 +2316,7 @@ function gamepadDiagPress(side, key, down, pid, seq) {
       });
     } catch (e) {}
   } else {
-    // 調用方（OnUp）先刪 ptr 後叫入嚟；releaseAll 傳埋 pid 入嚟一視同仁。
+    // 調用方（OnUp）先刪 ptr 後叫入來；releaseAll 傳埋 pid 入來一視與仁。
     var holders = gamepadDiagHolders(hk, pid);
     __gpDiagHold[hk] = holders;
     if (holders > 0) return;
@@ -2318,7 +2327,7 @@ function gamepadDiagPress(side, key, down, pid, seq) {
   }
 }
 
-// hold 計數直清（唔經 pointerId：防 ptr 唔齊／全屏退出嗰陣漏 up，唔留 servo 一直走）。
+// hold 計數直清（不經 pointerId：防 ptr 不齊／全屏退出的時候漏 up，不留 servo 一直走）。
 function gamepadDiagFlushHolds() {
   for (var hk in __gpDiagHold) {
     if ((__gpDiagHold[hk] || 0) <= 0) continue;
@@ -2334,8 +2343,8 @@ function gamepadDiagFlushHolds() {
   }
 }
 
-// 回中零位包規矩：同 up 一樣，正常一次搞掂，得失敗先補（最多兩次），
-// 有新拖曳即收手。取代之前次次補多句嘅做法。
+// 回中零位包規矩：與 up 一樣，正常一次搞定，得失敗先補（最多兩次），
+// 有新拖曳即收手。取代之前次次補多句的做法。
 function gamepadDiagSendZero() {
   var tries = 0;
   function sendOnce() {
@@ -2371,7 +2380,7 @@ function gamepadDiagSendZero() {
   sendOnce();
 }
 
-// 放開一支桿：回中＋即送 0（唔經節流）。回 true＝真係放咗。
+// 放開一支桿：回中＋即送 0（不經節流）。回 true＝真是放了。
 function gamepadDiagStickRelease(st) {
   if (!st || !st.held) return false;
   st.dx = 0; st.dy = 0; st.held = false; st.ptr = null;
@@ -2484,8 +2493,8 @@ function gamepadDiagPadDown(e) {
     var key = btn.id.substring(6).toLowerCase();
     if (!key) return;
     var pid = (e.pointerId != null) ? e.pointerId : "mouse";
-    // 同一 pointer 未 up 又 down（之前甩咗 up 殘留）：舊嗰筆當放咗先清，
-    // 再當新撳——單一 contact 唔可能合法撳兩次，有殘留必係漏。
+    // 同一 pointer 未 up 又 down（之前甩了 up 殘留）：舊那筆當放了才清，
+    // 再當新按——單一 contact 不可能合法按兩次，有殘留必是漏。
     var stale = __gpDiagPtr[pid];
     if (stale) {
       try { delete __gpDiagPtr[pid]; gamepadDiagPress(stale.side, stale.key, false, pid, stale.seq); } catch (x0) {}
@@ -2520,7 +2529,7 @@ function gamepadDiagKbDown(e) {
 }
 
 function gamepadDiagOnMove(e) {
-  // 先掃蕩：buttons 已經係 0 即之前甩咗 up，呢下補返（滑鼠出窗放手專用）。
+  // 先掃蕩：buttons 已經是 0 即之前甩了 up，這下補回（滑鼠出窗放手專用）。
   try { gamepadDiagSweep(e); } catch (x0) {}
   var pid = (e && e.pointerId != null) ? e.pointerId : "mouse";
   // 搖桿拖曳跟手指。
@@ -2561,7 +2570,7 @@ function gamepadDiagOnMove(e) {
 
 function gamepadDiagOnUp(e) {
   var pid = (e && e.pointerId != null) ? e.pointerId : "mouse";
-  // 搖桿放手：係自己嗰支先回中（多指各玩各，唔好郁錯支）。
+  // 搖桿放手：是自己那支先回中（多指各玩各，不要動錯支）。
   if (__gpDiagStickL.held && __gpDiagStickL.ptr === pid) gamepadDiagStickRelease(__gpDiagStickL);
   if (__gpDiagStickR.held && __gpDiagStickR.ptr === pid) gamepadDiagStickRelease(__gpDiagStickR);
   var h = __gpDiagPtr[pid];
@@ -2571,9 +2580,9 @@ function gamepadDiagOnUp(e) {
   }
 }
 
-// 補 up 掃蕩：滑鼠拖出窗放手／個別瀏覽器吞事件嗰陣，up 會成個唔見。
-// move／out 嗰陣見到撳住嗰隻 pointer 已經無掣（buttons===0）即當放咗手。
-// 掂緊（touch buttons===1／滑鼠拖緊 buttons===1）唔會誤殺。
+// 補 up 掃蕩：滑鼠拖出窗放手／個別瀏覽器吞事件的時候，up 會整個不見。
+// move／out 的時候見到按住那隻 pointer 已經無按鈕（buttons===0）即當放了手。
+// 正在碰（touch buttons===1／滑鼠正在拖 buttons===1）不會誤殺。
 function gamepadDiagSweep(e) {
   if (!e) return;
   var pid = (e.pointerId != null) ? e.pointerId : "mouse";
@@ -2611,10 +2620,10 @@ function gamepadBindDiagrams() {
     window.addEventListener("pointerup", gamepadDiagOnUp);
     window.addEventListener("pointercancel", gamepadDiagOnUp);
     try { window.addEventListener("lostpointercapture", gamepadDiagOnUp); } catch (x) {}
-    // 出窗／掣間遊走嗰陣 buttons 歸 0 即補 up（connect 漏事件專用，見 gamepadDiagSweep）。
+    // 出窗／按鈕間遊走的時候 buttons 歸 0 即補 up（connect 漏事件專用，見 gamepadDiagSweep）。
     try { document.addEventListener("pointerout", gamepadDiagSweep); } catch (x2) {}
     window.addEventListener("blur", function () { try { gamepadDiagReleaseAll(); } catch (e) {} });
-    // 鎖屏／切頁／來電：手機好多時淨係出 visibility，唔出 blur，兩邊一齊捉。
+    // 鎖屏／切頁／來電：手機很多時只是出 visibility，不出 blur，兩邊一起捉。
     try {
       document.addEventListener("visibilitychange", function () {
         try {
@@ -2627,7 +2636,7 @@ function gamepadBindDiagrams() {
     } catch (x5) {}
     pad.addEventListener("contextmenu", function (e) { try { e.preventDefault(); } catch (x) {} });
     kb.addEventListener("contextmenu", function (e) { try { e.preventDefault(); } catch (x) {} });
-    // 長按消震：舊 WebView 長按震動＋callout，touchstart 非被動再攔一次——只攔食中掣／桿嘅觸點。
+    // 長按消震：舊 WebView 長按震動＋callout，touchstart 非被動再攔一次——只攔命中按鈕／桿的觸點。
     pad.addEventListener("touchstart", function (e) {
       try {
         var t = e.touches && e.touches[0];
@@ -2645,19 +2654,19 @@ function gamepadBindDiagrams() {
 
 
 // ---------------- 相機頁手柄視圖（pad 鍵＋雙搖桿，viewport 內 canvas 圖形） ----------------
-// 鍵定義跟手柄設定（映射快照 __cameraPadMap；掣面只出鍵名，唔出動作字）。
-// 掣：撳落經 gamepad/key down／放手 up（同物理掣同一條 executeAction＋toggle 語義；
-// servo jog 撳住後端連走、放手停；taken:false 閃紅＋狀態行寫✗）。
-// 搖桿：拖曳偏轉，經 gamepad/axis 注入 lx/ly/rx/ry（同真柄同一條 applyAxis：配咗向
+// 鍵定義跟手柄設定（映射快照 __cameraPadMap；按鈕面只出鍵名，不出動作字）。
+// 按鈕：按落經 gamepad/key down／放手 up（與物理按鈕同一條 executeAction＋toggle 語義；
+// servo jog 按住後端連走、放手停；taken:false 閃紅＋狀態行寫✗）。
+// 搖桿：拖曳偏轉，經 gamepad/axis 注入 lx/ly/rx/ry（與真柄同一條 applyAxis：配了向
 // 行映射出沿＋連走，未配右桿 legacy 轉頭 19/20）；偏轉中 200ms 連發保 legacy 步進，
 // 放手回中即送 0 停；下面讀數條即時見偏轉量。
-// 版面跟 X360：搖桿左右下（放手自動回中）／十字掣左中（一體 plus 搖桿式，
-// 唔使離掣碌臂轉向）／ABXY 右中 A 下 B 右／start-select 中下／
-// L1L2 左上 R1R2 右上；多點觸控（pointerId→掣／桿／十字）可兩手齊用。
-// 同功能鍵／人臉／顏色／物件追蹤 5選1：互斥，同一時間最多一個著（見 cameraFeatureToggle、app-camera.js cameraMode*）。
-// 防黐掣同面板圖同級：up 即送＋300ms 補（殘留成套收）、搖桿 0 即送＋250ms 補、
-// move／pointerout 見 buttons=0 補 up、blur／visibility／pagehide／閂視圖放晒、
-// 撳住狀態向 live pointer 表對數（殘留下次撳自愈，唔變死掣）。
+// 版面跟 X360：搖桿左右下（放手自動回中）／十字按鈕左中（一體 plus 搖桿式，
+// 不必離按鈕碌臂轉向）／ABXY 右中 A 下 B 右／start-select 中下／
+// L1L2 左上 R1R2 右上；多點觸控（pointerId→按鈕／桿／十字）可兩手齊用。
+// 與功能鍵／人臉／顏色／物件追蹤 5選1：互斥，同一時間最多一個著（見 cameraFeatureToggle、app-camera.js cameraMode*）。
+// 防黐按鈕與面板圖同級：up 即送＋300ms 補（殘留成套收）、搖桿 0 即送＋250ms 補、
+// move／pointerout 見 buttons=0 補 up、blur／visibility／pagehide／關視圖全部放、
+// 按住狀態向 live pointer 表對數（殘留下次按自愈，不變死按鈕）。
 var cameraPadViewOn = false;
 var __cameraPadMap = {};
 var __cameraPadShapes = [];
@@ -2667,7 +2676,7 @@ var __cameraPadNo = {};
 var __cameraPadPtr = {};
 var __cameraPadSeq = {};
 var __cameraPadBound = false;
-// 搖桿態（dx/dy −1..1，右＋下＋；held＝手指撳緊；本機偏轉經 axis 送，物理柄經 WS 回聲鏡像）。
+// 搖桿態（dx/dy −1..1，右＋下＋；held＝手指正在按；本機偏轉經 axis 送，物理柄經 WS 回聲鏡像）。
 var __campadStickL = { dx: 0, dy: 0, held: false };
 var __campadStickR = { dx: 0, dy: 0, held: false };
 var __campadMirror = { lx: 0, ly: 0, rx: 0, ry: 0 };
@@ -2675,7 +2684,7 @@ var __campadAxisSentAt = 0;
 var __campadAxisTimer = null;
 
 // 功能鍵開關：相機模式 5選1（功能鍵／手柄／人臉／顏色／物件追蹤，同一時間最多開一個，見 app-camera.js
-// 「相機模式 5選1」）。開即閂手柄＋停追蹤；閂就由得佢，可以全熄。
+// 「相機模式 5選1」）。開即關手柄＋停追蹤；關就由得它，可以全關。
 function cameraFeatureToggle() {
   var f = document.getElementById("featureEnabled");
   if (f && f.checked) {
@@ -2696,7 +2705,7 @@ function cameraPadToggleView() {
   if (cameraPadViewOn) {
     var f = document.getElementById("featureEnabled");
     if (f) f.checked = false;
-    // 5選1：開手柄即停追蹤（功能鍵上面已經閂咗）。
+    // 5選1：開手柄即停追蹤（功能鍵上面已經關了）。
     try { cameraModeStopTrackers(); } catch (e) {}
   }
   var cv = document.getElementById("cameraPadCanvas");
@@ -2704,13 +2713,13 @@ function cameraPadToggleView() {
   try { updateCrosshairVisibility(); } catch (e) {}
   if (cameraPadViewOn) { cameraPadBind(); cameraPadRefresh(); }
   else {
-    // 閂視圖即放晒撳住嘅掣＋回中搖桿（servo jog／轉頭唔好留低一直走）。
+    // 關視圖即全部放按住的按鈕＋回中搖桿（servo jog／轉頭不要留下一直走）。
     try { cameraPadReleaseAll(); } catch (e) {}
   }
 }
 
-// 該鍵有幾隻 live pointer 撳緊（掣 {key}／十字 {dpad,dir} 都計；pid 數字／字串混用，唔好用 ===）。
-// campad 用 boolean 記撳住（唔係計數），殘留（漏 up）唔會自己好——靠呢個表對數自愈。
+// 該鍵有幾隻 live pointer 正在按（按鈕 {key}／十字 {dpad,dir} 都計；pid 數字／字串混用，不要用 ===）。
+// campad 用 boolean 記按住（不是計數），殘留（漏 up）不會自己好——靠這個表對數自愈。
 function campadLiveHoldersKey(k, excludePid) {
   var c = 0;
   for (var pid in __cameraPadPtr) {
@@ -2724,7 +2733,7 @@ function campadLiveHoldersKey(k, excludePid) {
   return c;
 }
 
-// campad 版收掣 up：規矩同面板一樣——正常一次搞掂，得失敗先補（最多兩次）。
+// campad 版收按鈕 up：規矩與面板一樣——正常一次搞定，得失敗先補（最多兩次）。
 function campadSendUp(k, seq) {
   if (!k) return;
   var tries = 0;
@@ -2761,7 +2770,7 @@ function campadSendUp(k, seq) {
   sendOnce();
 }
 
-// 同一 pointer 未 up 又 down（之前甩咗 up 殘留）：舊嗰筆當放咗先清再當新撳。
+// 同一 pointer 未 up 又 down（之前甩了 up 殘留）：舊那筆當放了才清再當新按。
 function campadFlushStalePtr(pid) {
   var old = null;
   try { old = (pid != null) ? __cameraPadPtr[pid] : null; } catch (e) {}
@@ -2778,7 +2787,7 @@ function campadFlushStalePtr(pid) {
   } catch (e3) {}
 }
 
-// 放開一支桿：回中＋即送 0（唔經節流）。回 true＝真係放咗。
+// 放開一支桿：回中＋即送 0（不經節流）。回 true＝真是放了。
 function campadStickRelease(st) {
   if (!st || !st.held) return false;
   st.dx = 0; st.dy = 0; st.held = false;
@@ -2787,7 +2796,7 @@ function campadStickRelease(st) {
   return true;
 }
 
-// campad 版回中零位包：正常一次搞掂，得失敗先補（最多兩次），有新拖曳即收手。
+// campad 版回中零位包：正常一次搞定，得失敗先補（最多兩次），有新拖曳即收手。
 function campadSendZero() {
   var tries = 0;
   function sendOnce() {
@@ -2854,9 +2863,9 @@ function cameraPadBind() {
   // 出窗遊走補 up（connect 漏事件專用，見 campadSweepDown）。
   try { document.addEventListener("pointerout", campadSweepDown); } catch (x0) {}
   cv.addEventListener("contextmenu", function (e) { try { e.preventDefault(); } catch (x) {} });
-  // 長按消震：舊 WebView／部分手機瀏覽器 pointerdown preventDefault 擋唔住長按震動＋
-  // callout，touchstart／touchmove 非被動再攔一次——但只攔食中掣／桿／十字嘅觸點，
-  // 空白位放行（dblclick 全屏＋一般觸控靠佢；viewport oncontextmenu 本來已擋 menu）。
+  // 長按消震：舊 WebView／部分手機瀏覽器 pointerdown preventDefault 擋不住長按震動＋
+  // callout，touchstart／touchmove 非被動再攔一次——但只攔命中按鈕／桿／十字的觸點，
+  // 空白位放行（dblclick 全屏＋一般觸控靠它；viewport oncontextmenu 本來已擋 menu）。
   try {
     cv.addEventListener("touchstart", function (e) {
       try {
@@ -2870,8 +2879,8 @@ function cameraPadBind() {
     window.addEventListener("resize", function () {
       if (cameraPadViewOn) cameraPadDraw();
     });
-    // 視窗失焦（來電／通知／切 app）即放晒：唔係手指唔喺度，up 事件永遠唔到，
-    // servo 會走到 40 格封頂。手機好多時淨出 visibility 唔出 blur，兩邊一齊捉。
+    // 視窗失焦（來電／通知／切 app）即全部放：不是手指不在這裡，up 事件永遠不到，
+    // servo 會走到 40 格封頂。手機很多時只出 visibility 不出 blur，兩邊一起捉。
     window.addEventListener("blur", function () {
       if (cameraPadViewOn) { try { cameraPadReleaseAll(); } catch (e2) {} }
     });
@@ -2902,15 +2911,15 @@ function cameraPadOnDown(e) {
   if (!cameraPadViewOn) return;
   var p = null;
   try { p = cameraPadPos(e); } catch (x) { return; }
-  // 中掣先算數：食中先 preventDefault，食唔中（空白位）放行——dblclick 全屏靠佢
-  // （preventDefault 會殺 click 合成，之前一律攔即係雙擊永遠唔到 viewport）。
+  // 中按鈕才算數：命中先 preventDefault，吃不中（空白位）放行——dblclick 全屏靠它
+  // （preventDefault 會殺 click 合成，之前一律攔即是雙擊永遠不到 viewport）。
   var consumed = false;
-  // 同一 pointer 未 up 又 down（之前甩咗 up 殘留）：舊嗰筆當放咗先清再當新撳。
+  // 同一 pointer 未 up 又 down（之前甩了 up 殘留）：舊那筆當放了才清再當新按。
   try { campadFlushStalePtr(e.pointerId); } catch (x0) {}
-  // 搖桿區優先（範圍大，掣唔會疊佢，見版面 audit）。
+  // 搖桿區優先（範圍大，按鈕不會疊它，見版面 audit）。
   var st = cameraPadStickAt(p.x, p.y);
   if (st) {
-    // 第二隻手指撳同一支唔認（認咗先放手會早收，郁緊嗰隻變孤兒；唔認最多佢無反應）。
+    // 第二隻手指按同一支不認（認了才放手會早收，正在動那隻變孤兒；不認最多它無反應）。
     if (!st.st.held) {
       try { if (e.pointerId != null) __cameraPadPtr[e.pointerId] = { stick: st }; } catch (x) {}
       campadStickGrab(st, p.x, p.y);
@@ -2933,8 +2942,8 @@ function cameraPadOnDown(e) {
   }
   if (consumed && e) {
     try { e.preventDefault(); } catch (x) {}
-    // 顯式 capture：手指跣出 canvas／出窗都好，up／cancel 照派返嚟（唔靠隱式，
-    // 唔係放手事件唔見，菇＋servo 一齊留喺偏位）。
+    // 顯式 capture：手指跣出 canvas／出窗都好，up／cancel 照派回來（不靠隱式，
+    // 不是放手事件不見，菇＋servo 一起留在偏位）。
     try {
       var cv = document.getElementById("cameraPadCanvas");
       if (cv && cv.setPointerCapture && e.pointerId != null) cv.setPointerCapture(e.pointerId);
@@ -2944,7 +2953,7 @@ function cameraPadOnDown(e) {
 
 function cameraPadOnMove(e) {
   if (!cameraPadViewOn) return;
-  // 先掃蕩：buttons 已經係 0 即之前甩咗 up，呢下補返。
+  // 先掃蕩：buttons 已經是 0 即之前甩了 up，這下補回。
   try { campadSweep(e); } catch (x0) {}
   var hold = null;
   try { hold = (e && e.pointerId != null) ? __cameraPadPtr[e.pointerId] : null; } catch (x) {}
@@ -2956,7 +2965,7 @@ function cameraPadOnMove(e) {
     campadStickGrab(hold.stick, p.x, p.y);
     return;
   }
-  // 十字搖桿式：手指唔使離掣，碌去邊臂轉邊臂（舊臂 up、新臂 down）。
+  // 十字搖桿式：手指不必離按鈕，碌去邊臂轉邊臂（舊臂 up、新臂 down）。
   var nd = campadDpadDir(p.x, p.y);
   if (nd !== hold.dir) {
     if (hold.dir) cameraPadPress(hold.dir, false, e.pointerId);
@@ -2978,8 +2987,8 @@ function cameraPadOnUp(e) {
     }
   } catch (x) {}
   if (!hold) return;
-  // 搖桿放手：回中＋即送 0（force 過節流）＋排補發＋即重畫（唔畫菇視覺留喺偏位，
-  // 就係「唔識自己回中」）。
+  // 搖桿放手：回中＋即送 0（force 過節流）＋排補發＋即重畫（不畫菇視覺留在偏位，
+  // 就是「不懂自己回中」）。
   if (hold.stick) {
     campadStickRelease(hold.stick.st);
   }
@@ -3026,7 +3035,7 @@ function campadStickReset(st) {
   st.dx = 0; st.dy = 0; st.held = false;
 }
 
-// 偏轉中連發（legacy 轉頭逐次步進，唔發即停；200ms 過後端 150ms 節流）。
+// 偏轉中連發（legacy 轉頭逐次步進，不發即停；200ms 過後端 150ms 節流）。
 function campadAxisRepeat() {
   if (__campadAxisTimer) return;
   __campadAxisTimer = setInterval(function () {
@@ -3050,10 +3059,10 @@ function campadAxisSend(force) {
   } catch (e) {}
 }
 
-// 物理柄回聲鏡像（無撳緊嗰支先跟；自己注入嘅回聲值一樣，changed 閘擋重畫）。
-// 例外：source=campad／panel 嘅回聲一律唔跟——放手送嘅 0 可能撞後端 150ms 節流被
-// drop，跟住舊偏轉值回聲遲到會將已回中嘅菇推返出去留喺度（就係間中唔回中）。
-// 本機 dx/dy 先係真相；物理柄（source robot 等）照跟。
+// 物理柄回聲鏡像（無正在按那支先跟；自己注入的回聲值一樣，changed 閘擋重畫）。
+// 例外：source=campad／panel 的回聲一律不跟——放手送的 0 可能撞後端 150ms 節流被
+// drop，跟住舊偏轉值回聲遲到會將已回中的菇推回出去留在這裡（就是間中不回中）。
+// 本機 dx/dy 才是真相；物理柄（source robot 等）照跟。
 function cameraPadMirrorAxis(d) {
   if (!cameraPadViewOn || !d) return;
   try { if (d.source === "campad" || d.source === "panel") return; } catch (e) {}
@@ -3071,9 +3080,9 @@ function cameraPadMirrorAxis(d) {
   if (changed) cameraPadDraw();
 }
 
-// touchstart 消震用命中測試（掣／桿／十字臂中任一即食中）。
-// 補 up 掃蕩（document 層 pointerout）：撳住嗰隻 pointer 已經無掣（buttons===0）
-// 即當放咗手。淨睇 campad 自己張表，唔會郁到面板圖嗰邊。
+// touchstart 消震用命中測試（按鈕／桿／十字臂中任一即命中）。
+// 補 up 掃蕩（document 層 pointerout）：按住那隻 pointer 已經無按鈕（buttons===0）
+// 即當放了手。只看 campad 自己張表，不會動到面板圖那邊。
 function campadSweep(e) {
   if (!e) return;
   var pid = null;
@@ -3117,7 +3126,7 @@ function cameraPadHit(x, y) {
 // 十字幾何（版面定，draw／hit／slide 共用；中軸死區＝pivot）。
 var __campadDpad = { cx: 0, cy: 0, L: 0, r: 0, dead: 0 };
 
-// 版面（X360：搖桿左右下（放手自動回中）／十字掣左中（一體 plus 形，手指可碌臂轉向）／
+// 版面（X360：搖桿左右下（放手自動回中）／十字按鈕左中（一體 plus 形，手指可碌臂轉向）／
 // ABXY 右中 A 下 B 右／start-select 中下／L1L2 左上 R1R2 右上；全部相對 W／H）。
 function cameraPadLayout(W, H) {
   var S = Math.min(W * 0.75, H);
@@ -3169,8 +3178,8 @@ function campadFmtAxis(v) {
   return (r < 0 ? "−" : "+") + Math.abs(r).toFixed(2);
 }
 
-// 畫：掣（鍵名置中，有映射實色、none dim、撳住藍、taken 閃紅）＋搖桿（底盤＋
-// 菇＋L／R 標）＋底讀數條（搖桿 live 偏轉量／撳住 servo 限位 min-max）。
+// 畫：按鈕（鍵名置中，有映射實色、none dim、按住藍、taken 閃紅）＋搖桿（底盤＋
+// 菇＋L／R 標）＋底讀數條（搖桿 live 偏轉量／按住 servo 限位 min-max）。
 function cameraPadDraw() {
   var cv = document.getElementById("cameraPadCanvas");
   if (!cv || !cameraPadViewOn) return;
@@ -3189,7 +3198,7 @@ function cameraPadDraw() {
   for (var i = 0; i < __cameraPadShapes.length; i++) {
     drawCampadShape(ctx, __cameraPadShapes[i], now);
   }
-  // 十字掣（一體 plus 形；著臂圓形高亮蓋面）。
+  // 十字按鈕（一體 plus 形；著臂圓形高亮蓋面）。
   drawCampadCross(ctx, W, H, now);
   var defs = campadStickDefs(W, H);
   for (var s = 0; s < defs.length; s++) {
@@ -3198,7 +3207,7 @@ function cameraPadDraw() {
   drawCampadReadout(ctx, W, H);
 }
 
-// 十字掣本體（12 頂點 plus 形；臂＝圓心±L、半闊 r、梢 L+r，同解向幾何一致）。
+// 十字按鈕本體（12 頂點 plus 形；臂＝圓心±L、半闊 r、梢 L+r，與解向幾何一致）。
 function drawCampadCross(ctx, W, H, now) {
   var g = __campadDpad;
   if (!g || !g.r) return;
@@ -3355,7 +3364,7 @@ function drawCampadReadout(ctx, W, H) {
   ctx.fillText(txt, W / 2, by + bh / 2);
 }
 
-// canvas 掣短鍵名（▲▼◀▶／大寫）。
+// canvas 按鈕短鍵名（▲▼◀▶／大寫）。
 function cameraPadKeyShort(k) {
   if (k === "up") return "▲";
   if (k === "down") return "▼";
@@ -3384,7 +3393,7 @@ function cameraPadPress(k, isDown, pid) {
   if (!k) return;
   if (isDown) {
     if (__cameraPadDown[k]) {
-      // 真・多指同撳先靜音；唔係即係之前漏 up 殘留，清咗當新撳（唔會食咗下撳變死掣）。
+      // 真・多指與按先靜音；不是即是之前漏 up 殘留，清了當新按（不會吞了下按變死按鈕）。
       if (campadLiveHoldersKey(k, pid) > 0) return;
       __cameraPadDown[k] = false;
       __cameraPadLit[k] = false;
@@ -3414,7 +3423,7 @@ function cameraPadPress(k, isDown, pid) {
         setTimeout(function () { cameraPadDraw(); }, 750);
       }
     }).catch(function () {
-      // down 失敗先至熄；仲有其他手指撳緊就唔好郁（跟 live 表）。
+      // down 失敗才關；還有其他手指正在按就不要動（跟 live 表）。
       try {
         if (campadLiveHoldersKey(k, pid) === 0) {
           __cameraPadDown[k] = false;
@@ -3425,7 +3434,7 @@ function cameraPadPress(k, isDown, pid) {
     });
   } else {
     if (!__cameraPadDown[k]) return;
-    // 仲有其他手指撳緊同一粒就唔好郁，齊放先真係 up。
+    // 還有其他手指正在按同一個就不要動，齊放才真是 up。
     if (campadLiveHoldersKey(k, pid) > 0) return;
     __cameraPadDown[k] = false;
     __cameraPadLit[k] = false;
@@ -3438,13 +3447,13 @@ function cameraPadPress(k, isDown, pid) {
   }
 }
 
-// ---------------- 兩張圖全屏（淨手柄／鍵盤圖，唔包其他） ----------------
-// 全屏對象係張圖本身（gpPadDiagram／kbBoardDiagram）：掣綁喺原元素，
-// 全屏唔 clone，撳掣／拖桿照行 gamepad/key／axis；圖貼滿上下左右（見 style.css）。
-// 瀏覽器 Esc 自動退出；圖內右上角另有 ✕ 掣（手機無 Esc 照出到，見 gamepadFsEnsureExitBtns）。
+// ---------------- 兩張圖全屏（只手柄／鍵盤圖，不包其他） ----------------
+// 全屏對象是張圖本身（gpPadDiagram／kbBoardDiagram）：按鈕綁在原元素，
+// 全屏不 clone，按下按鈕／拖桿照行 gamepad/key／axis；圖貼滿上下左右（見 style.css）。
+// 瀏覽器 Esc 自動退出；圖內右上角另有 ✕ 按鈕（手機無 Esc 照出到，見 gamepadFsEnsureExitBtns）。
 // Native Fullscreen API 有即用，無（舊 WebView／iOS）即跌落 CSS fallback
 // （.gp-fs-fallback：fixed 蓋版，同樣貼滿放大）。
-// 出入全屏一律放晒撳住嘅掣＋回中搖桿（唔留 servo 一直走）。
+// 出入全屏一律全部放按住的按鈕＋回中搖桿（不留 servo 一直走）。
 function gamepadFsEl(side) {
   return document.getElementById(side === "kb" ? "kbBoardDiagram" : "gpPadDiagram");
 }
@@ -3485,7 +3494,7 @@ function gamepadSyncFsBtns() {
     try { btn.textContent = t(key); } catch (e) {
       btn.textContent = on ? "✕ 退出全屏" : "⛶ 全屏";
     }
-    // data-i18n 唔跟全屏態（兩態唔同 key），轉語言嗰陣唔好俾 applyUiLanguage 寫返轉頭。
+    // data-i18n 不跟全屏態（兩態不與 key），轉語言的時候不要給 applyUiLanguage 寫回轉頭。
     try { btn.removeAttribute("data-i18n"); } catch (e2) {}
   }
 }
@@ -3521,7 +3530,7 @@ function gamepadToggleFullscreen(side) {
     gamepadExitFullscreen();
     return;
   }
-  // 另一張開緊先閂（一次最多一張全屏）。
+  // 另一張正在開時才關（一次最多一張全屏）。
   if (gamepadAnyFullscreen()) gamepadExitFullscreen();
   var el = gamepadFsEl(side);
   if (!el) return;
@@ -3544,8 +3553,8 @@ function gamepadToggleFullscreen(side) {
   gamepadSyncFsBtns();
 }
 
-// 圖內 ✕ 退出掣（全屏先現身，見 style.css .gp-fs-exit；平時 display:none）。
-// 掣本身無 gpcap-/data-kb 標記，pointerdown 掠過唔會誤觸發按鍵，原生 click 即退出。
+// 圖內 ✕ 退出按鈕（全屏先現身，見 style.css .gp-fs-exit；平時 display:none）。
+// 按鈕本身無 gpcap-/data-kb 標記，pointerdown 掠過不會誤觸發按鍵，原生 click 即退出。
 function gamepadFsEnsureExitBtns() {
   [["gpPadDiagram"], ["kbBoardDiagram"]].forEach(function (pair) {
     var host = document.getElementById(pair[0]);
@@ -3563,7 +3572,7 @@ function gamepadFsEnsureExitBtns() {
       b.setAttribute("aria-label", t("gamepad_exit_fullscreen_btn"));
     } catch (e) {}
     b.onclick = function () { gamepadExitFullscreen(); };
-    // 掣自己唔好觸發圖上 pointer 綁定（pad／kb down handler 認 gpcap-/data-kb，呢粒無，即掠過）。
+    // 按鈕自己不要觸發圖上 pointer 綁定（pad／kb down handler 認 gpcap-/data-kb，這個無，即掠過）。
     try { host.insertBefore(b, host.firstChild); } catch (e) {
       try { host.appendChild(b); } catch (e2) {}
     }
@@ -3571,7 +3580,7 @@ function gamepadFsEnsureExitBtns() {
 }
 
 // 全屏版面跟相機手柄 canvas（cameraPadLayout 按 W/H 比例排）同一個諗法：
-// 純 CSS 比例單位（vmin／dvh），任何屏幕直／橫都唔超唔碌，唔使 JS 度大細，
+// 純 CSS 比例單位（vmin／dvh），任何屏幕直／橫都不超不碌，不必 JS 度大小，
 // 轉向／resize 瀏覽器自己重排。
 function gamepadBindFullscreen() {
   try {
@@ -3588,10 +3597,10 @@ function gamepadBindFullscreen() {
   } catch (e) {}
 }
 
-// ---------------- 按住向前行／向後行（面板掣；步態＝.ubx，見後端 WalkCenter） ----------------
+// ---------------- 按住向前行／向後行（面板按鈕；步態＝.ubx，見後端 WalkCenter） ----------------
 // 按住期間每 250ms 叫一次 walk/start（續租約＋帶最新速度＋方向）；後端租約 1500ms，
 // 所以頁面死機／斷網／切走分頁都會自動收步。放手／離開／失焦即 walk/stop。
-// 一次只認一個方向（已撳住其中一個時，另一個掣當冇撳）。
+// 一次只認一個方向（已按住其中一個時，另一個按鈕當沒有按）。
 var walkHoldTimer = null;
 var walkHolding = false;
 var walkHoldDir = "fwd";

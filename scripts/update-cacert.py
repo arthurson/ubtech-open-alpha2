@@ -2,8 +2,8 @@
 """
 更新內建 CA bundle (app/src/main/resources/com/open/alpha2/cacert.pem)。
 
-BundledCaSsl 用呢個檔做受控信任錨（同系統 CA 取聯集），令舊 Android 機（系統 CA 過時）
-都可以做嚴格 TLS 驗證而唔使 trust-all。建議每半年／發版前更新一次。
+BundledCaSsl 用這個檔做受控信任錨（與系統 CA 取聯集），令舊 Android 機（系統 CA 過時）
+都可以做嚴格 TLS 驗證而不必 trust-all。建議每半年／發版前更新一次。
 
 來源（二選一）：
   python scripts/update-cacert.py                          # 下載 https://curl.se/ca/cacert.pem (Mozilla 根證書抽取)

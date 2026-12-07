@@ -6,8 +6,8 @@ import java.util.Set;
 
 /**
  * PanelToken 單元測試 (零依賴，不用 JUnit)。
- * 同 ApiValidatorTest 一樣經 scripts/test-apivalidator.py 以 android.jar 編譯執行
- * (要引用 ApiValidator.checkPanelTokenFormat 驗證產生嘅 token 符合現有格式規則)。
+ * 與 ApiValidatorTest 一樣經 scripts/test-apivalidator.py 以 android.jar 編譯執行
+ * (要引用 ApiValidator.checkPanelTokenFormat 驗證產生的 token 符合現有格式規則)。
  */
 public final class PanelTokenTest {
     private static int passed = 0;
@@ -19,7 +19,7 @@ public final class PanelTokenTest {
         if (ok) passed++; else { failed++; System.out.println("FAIL " + name); }
     }
 
-    /** 固定輸出 bytes 嘅 SecureRandom（驗證字元映射／負 byte 處理）。 */
+    /** 固定輸出 bytes 的 SecureRandom（驗證字元映射／負 byte 處理）。 */
     private static final class Fixed extends SecureRandom {
         private final byte[] data;
         Fixed(byte[] data) { this.data = data; }

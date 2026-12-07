@@ -1,21 +1,21 @@
 package com.ubtechinc.alpha.hardware.policy;
 
 /**
- * Policy manifest（{@code manifest.json}，schema 1）嘅欄位＋驗證。JSON 讀取喺 app 層
- * （org.json），呢度只做純 Java 驗證，方便單元測試。
+ * Policy manifest（{@code manifest.json}，schema 1）的欄位＋驗證。JSON 讀取在 app 層
+ * （org.json），這裡只做純 Java 驗證，方便單元測試。
  *
- * <p>學 Microduck「一個 policy.onnx ＋ manifest」嘅包裝，但契約係 Alpha2 自己嘅（見
- * {@link Alpha2PolicyIo}），而且<b>多咗硬件速率檢查</b>：{@code control_hz} 即係 policy 訓練時嘅
- * 決策頻率，policy 永遠按佢自己嘅頻率跑（唔會放慢——放慢係 out-of-distribution）。現有步態引擎
- * 實機送出間隔有 {@link #MIN_PERIOD_MS} 下限（穩定性），所以高頻 policy（例如 URDF repo 嘅
+ * <p>學 Microduck「一個 policy.onnx ＋ manifest」的包裝，但契約是 Alpha2 自己的（見
+ * {@link Alpha2PolicyIo}），而且<b>多了硬件速率檢查</b>：{@code control_hz} 即是 policy 訓練時的
+ * 決策頻率，policy 永遠按它自己的頻率跑（不會放慢——放慢是 out-of-distribution）。現有步態引擎
+ * 實機送出間隔有 {@link #MIN_PERIOD_MS} 下限（穩定性），所以高頻 policy（例如 URDF repo 的
  * 50 Hz walk_forward.onnx）真機運行要用戶明確 {@code fast=true}（實驗，下限
- * {@link #FAST_MIN_PERIOD_MS}）；未 fast 只准 dry-run 排練。fast 模式靠 runner 嘅 overrun
+ * {@link #FAST_MIN_PERIOD_MS}）；未 fast 只准 dry-run 排練。fast 模式靠 runner 的 overrun
  * 偵測自保：錯過節拍太多即停。</p>
  */
 public final class PolicyManifest {
     /**
-     * 一般（非 fast）真機運行嘅最短格長。50Hz 實機測試會亂震，改為 200ms（5 Hz）；比步態引擎
-     * （GaitWalker.WALK_MIN_UPDATE_MS＝300，另一條路徑，冇改）更激進，仍未喺實機驗證。
+     * 一般（非 fast）真機運行的最短格長。50Hz 實機測試會亂震，改為 200ms（5 Hz）；比步態引擎
+     * （GaitWalker.WALK_MIN_UPDATE_MS＝300，另一條路徑，沒有改）更激進，仍未在實機驗證。
      */
     public static final int MIN_PERIOD_MS = 200;
     /** fast 模式（實驗）下限：chest 協議 move 時間下限 20ms（DirectChestController.clampTime）。 */
@@ -28,10 +28,10 @@ public final class PolicyManifest {
     public String name = "";
     public String obs = "stand";          // stand｜walk｜getup（舊格式 43／65）｜unified（統一 68 維，見 rl/alpha2_env.py）
     public String task = "";              // stand｜walk｜getup_back｜getup_front（空＝由 obs 推；getup 必須講明邊面）
-    public double holdS = 3.0;            // getup：ref 播完後再撐企幾耐先當完成（訓練 env 嘅 HOLD 150 格×0.02s）
-    public String then = "";              // getup 完成後交俾邊個預載 policy（空＝停機，舵機保持企姿）
-    public double gaitPeriodS = 1.0;      // unified stand／walk：喂俾 policy 嘅自由運行時鐘週期（訓練 GAIT_PERIOD）
-    public String defaultPose = "";       // 訓練用嘅預設姿勢 q_default：zero（全關節 0）｜init（官方開機姿勢）；空＝統一格式 zero、舊格式 init
+    public double holdS = 3.0;            // getup：ref 播完後再撐站幾耐先當完成（訓練 env 的 HOLD 150 格×0.02s）
+    public String then = "";              // getup 完成後交給哪個預載 policy（空＝停機，舵機保持站姿）
+    public double gaitPeriodS = 1.0;      // unified stand／walk：喂給 policy 的自由運行時鐘週期（訓練 GAIT_PERIOD）
+    public String defaultPose = "";       // 訓練用的預設姿勢 q_default：zero（全關節 0）｜init（官方開機姿勢）；空＝統一格式 zero、舊格式 init
     public double[] cmdMax = {0.05, 0.03, 0.4};   // unified walk：速度指令上限 (vx m/s, vy m/s, wz rad/s)（訓練 cmd_vx/vy/wz）
     public int obsDim;
     public int actionDim = 20;
@@ -39,27 +39,27 @@ public final class PolicyManifest {
     public double controlHz;
     public double moveOverlap = 1.05;
     public String accelAxes = Alpha2PolicyIo.DEFAULT_ACCEL_AXES;
-    public String ref = "";               // walk 用，相對 manifest 嘅檔名
+    public String ref = "";               // walk 用，相對 manifest 的檔名
     public double maxSpeedDps = 90;
     public int maxRunS = 60;
     public int leaseMs = 5000;
     public double tiltLimitDeg = 40;
-    public String sha256 = "";            // policy.onnx 嘅 SHA-256（小寫 hex）；空＝唔驗（只准 dry）
+    public String sha256 = "";            // policy.onnx 的 SHA-256（小寫 hex）；空＝不驗（只准 dry）
     public String notes = "";
 
     public int periodMs() { return (int) Math.round(1000.0 / controlHz); }
 
-    /** task 欄位（空＝由 obs 推：stand／walk；getup 冇得推，要明寫）。 */
+    /** task 欄位（空＝由 obs 推：stand／walk；getup 沒有得推，要明寫）。 */
     public String effectiveTask() { return task == null || task.isEmpty() ? ("getup".equals(obs) || "unified".equals(obs) ? "" : obs) : task; }
     public boolean isUnified() { return "unified".equals(obs); }
     /** 實際預設姿勢：zero｜init（空 → 統一格式 zero；舊格式 43／65 一向圍住開機姿勢訓練 → init）。 */
     public String effectiveDefaultPose() { return defaultPose == null || defaultPose.isEmpty() ? (isUnified() ? "zero" : "init") : defaultPose; }
-    /** 統一 obs 74：加咗加速度計 block（[68:71] acc、[71:74] 上一步 acc）。 */
+    /** 統一 obs 74：加了加速度計 block（[68:71] acc、[71:74] 上一步 acc）。 */
     public boolean accelObs() { return isUnified() && obsDim == Alpha2PolicyIo.OBS_UNIFIED_ACC; }
     public boolean zeroDefault() { return "zero".equals(effectiveDefaultPose()); }
     public static final String[] UNIFIED_TASKS = {"stand", "walk", "walk_ref", "getup_back", "getup_front"};
 
-    /** getup 要求起步時躺住嘅方向："back"／"front"；非 getup 回空。 */
+    /** getup 要求起步時躺住的方向："back"／"front"；非 getup 回空。 */
     public String lyingSide() {
         String t = effectiveTask();
         return "getup_back".equals(t) ? "back" : "getup_front".equals(t) ? "front" : "";
@@ -68,7 +68,7 @@ public final class PolicyManifest {
     public boolean realRunAllowed(String[] reason) { return realRunAllowed(reason, false); }
 
     /**
-     * 呢個 policy 可唔可以真機跑（false 時只准 dry）；原因放 reason[0]。
+     * 這個 policy 可不可以真機跑（false 時只准 dry）；原因放 reason[0]。
      * @param fast true＝用戶明確要求實驗性高頻模式（period 可低至 {@link #FAST_MIN_PERIOD_MS}）
      */
     public boolean realRunAllowed(String[] reason, boolean fast) {
@@ -94,7 +94,7 @@ public final class PolicyManifest {
         return n != null && n.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,47}") && !n.contains("..");
     }
 
-    /** 驗證欄位；唔合法 throw IllegalArgumentException（訊息直接俾 API 用）。 */
+    /** 驗證欄位；不合法 throw IllegalArgumentException（訊息直接給 API 用）。 */
     public void validate() {
         if (schema != 1) throw new IllegalArgumentException("unsupported manifest schema " + schema);
         if (!validName(name)) {

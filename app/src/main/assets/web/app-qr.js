@@ -22,7 +22,7 @@ function qrGfPow(base, p) {
   return r;
 }
 
-/** RS generator polynomial (descending coeffs), degree n, roots a^0..a^(n-1). */
+/** RS 生成多項式（係數遞減），次數 n，根為 a^0..a^(n-1)。 */
 function qrRsGenerator(n) {
   let gen = [1];
   for (let i = 0; i < n; i++) {
@@ -37,7 +37,7 @@ function qrRsGenerator(n) {
   return gen;
 }
 
-/** data codewords + eccLen → data.concat(ecc) */
+/** 資料碼字＋eccLen → data.concat(ecc) */
 function qrRsAppendEcc(data, eccLen) {
   const gen = qrRsGenerator(eccLen);
   const msg = data.slice().concat(new Array(eccLen).fill(0));
@@ -52,7 +52,7 @@ function qrRsAppendEcc(data, eccLen) {
   return data.concat(msg.slice(data.length));
 }
 
-/** Mask predicate functions (row r, col c). */
+/** 遮罩判定函式（列 r，行 c）。 */
 const QR_MASKS = [
   (r, c) => (r + c) % 2 === 0,
   (r) => r % 2 === 0,
@@ -64,7 +64,7 @@ const QR_MASKS = [
   (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0,
 ];
 
-/** Build the raw (unmasked) function-pattern + reserved map for version 2 (25x25). */
+/** 建立版本 2（25x25）的原始（未遮罩）功能圖樣＋保留對照表。 */
 function qrBuildBase(size) {
   const m = Array.from({ length: size }, () => new Array(size).fill(null));
 
@@ -90,14 +90,14 @@ function qrBuildBase(size) {
     m[i][6] = i % 2 === 0;
   }
 
-  // alignment pattern, version 2 → center (18,18)
+  // 對齊圖樣，版本 2 → 中心 (18,18)
   for (let dr = -2; dr <= 2; dr++) {
     for (let dc = -2; dc <= 2; dc++) {
       m[18 + dr][18 + dc] = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
     }
   }
 
-  // reserve format info cells (set to false placeholder, overwritten later)
+  // 保留格式資訊格（先設為 false 佔位，之後覆寫）
   for (let i = 0; i <= 8; i++) {
     if (i !== 6) m[i][8] = false;
     if (i !== 6) m[8][i] = false;
@@ -107,13 +107,13 @@ function qrBuildBase(size) {
     m[8][size - 1 - i] = false;
   }
 
-  m[size - 8][8] = true; // dark module
+  m[size - 8][8] = true; // 暗模組
   return m;
 }
 
-/** BCH(15,5) format bits: (ecLevelBits<<3 | mask) → 15-bit sequence. */
+/** BCH(15,5) 格式位元：(ecLevelBits<<3 | mask) → 15 位元序列。 */
 function qrFormatBits(mask) {
-  const data = (1 << 3) | mask; // EC level L = 0b01
+  const data = (1 << 3) | mask; // EC 等級 L = 0b01
   let rem = data;
   for (let i = 0; i < 10; i++) {
     rem = (rem << 1) ^ ((rem >> 9) * 0x537);
@@ -121,11 +121,11 @@ function qrFormatBits(mask) {
   return ((data << 10) | rem) ^ 0x5412;
 }
 
-/** Penalty score (4 rules, ISO 18004 §8.8.2). Lower = better. */
+/** 罰分（4 條規則，ISO 18004 §8.8.2）。越低越好。 */
 function qrPenalty(m) {
   const size = m.length;
   let pen = 0;
-  // N1: runs of same colour >= 5 (rows + cols)
+  // N1：同色連續 >= 5（列＋行）
   for (let axis = 0; axis < 2; axis++) {
     for (let i = 0; i < size; i++) {
       let run = 1;
@@ -143,14 +143,14 @@ function qrPenalty(m) {
       }
     }
   }
-  // N2: 2x2 blocks of same colour
+  // N2：同色 2x2 區塊
   for (let r = 0; r < size - 1; r++) {
     for (let c = 0; c < size - 1; c++) {
       const v = m[r][c];
       if (v === m[r][c + 1] && v === m[r + 1][c] && v === m[r + 1][c + 1]) pen += 3;
     }
   }
-  // N3: finder-like pattern 1011101 with 4 light on either side
+  // N3：類尋找圖樣 1011101，兩側各有 4 個亮模組
   const pat1 = [true, false, true, true, true, false, true, false, false, false, false];
   const pat2 = pat1.slice().reverse();
   function matchAt(get, i, pat) {
@@ -167,7 +167,7 @@ function qrPenalty(m) {
       }
     }
   }
-  // N4: dark ratio
+  // N4：暗色比例
   let dark = 0;
   for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (m[r][c]) dark++;
   const pct = (dark * 100) / (size * size);
@@ -176,7 +176,7 @@ function qrPenalty(m) {
 }
 
 /**
- * 產生 QR matrix (boolean[][]) for the given ASCII text.
+ * 產生指定 ASCII 文字的 QR matrix (boolean[][])。
  * 固定 version 2 (25x25), EC level L, byte mode — 最多 32 bytes。
  */
 function qrEncode(text) {
@@ -191,7 +191,7 @@ function qrEncode(text) {
   const dataCodewords = 34;
   const eccLen = 10;
 
-  // bit stream
+  // 位元串流
   const bits = [];
   const push = (val, len) => {
     for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
@@ -216,7 +216,7 @@ function qrEncode(text) {
   let bestMask = 0;
   for (let mask = 0; mask < 8; mask++) {
     const m = qrBuildBase(size);
-    // place data zigzag
+    // 鋸齒形放置資料
     let bitIdx = 0;
     const totalBits = all.length * 8;
     let upward = true;
@@ -240,7 +240,7 @@ function qrEncode(text) {
       }
       upward = !upward;
     }
-    // format info (two copies)
+    // 格式資訊（兩份）
     const fb = qrFormatBits(mask);
     const bit = (i) => ((fb >> i) & 1) !== 0;
     for (let i = 0; i <= 5; i++) m[i][8] = bit(i);

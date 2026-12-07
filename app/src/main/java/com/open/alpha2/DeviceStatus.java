@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
  * accelerometer set/get +
  * SensorEventListener、handleApi status 健康聚合 (statusResponse)。
  * 低電量蹲下經傳入的同一個 ActionDirect；synchronized 鎖用自己
- * (調用方全部經同一個 instance，互斥等價；見 AudioCenter 同例)。
+ * (調用方全部經同一個 instance，互斥等價；見 AudioCenter 與例)。
  * reboot 無（App 無 REBOOT 權限，實機 verified 永遠 SecurityException)；
  * TtsCenter readiness 經傳入的同一個 instance 讀。
  */
@@ -77,7 +77,7 @@ public final class DeviceStatus implements SensorEventListener {
         try {
             BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
             if (adapter == null) {
-                // 形狀同有 adapter 一致（enabled/name 恒在），免調用方逐鍵判空。
+                // 形狀與有 adapter 一致（enabled/name 恆在），免調用方逐鍵判空。
                 return HttpServer.ApiResponse.ok("{\"ok\":true,\"available\":false,\"enabled\":false,\"name\":\"\"}");
             }
             boolean enabled = adapter.isEnabled();
@@ -127,27 +127,27 @@ public final class DeviceStatus implements SensorEventListener {
 
     // -- Battery/charging -----------------------------------------------------
     //
-    // Alpha2 嘅真電量嚟自胸板 MCU，唔係 Android BatteryManager：實機
-    // `dumpsys battery` 係 present:false / level:100 / voltage:0（AOSP 冇 battery
-    // device 嘅 placeholder，見 docs/capabilities.md "Battery and charging"）。
+    // Alpha2 的真電量來自胸板 MCU，不是 Android BatteryManager：實機
+    // `dumpsys battery` 是 present:false / level:100 / voltage:0（AOSP 沒有 battery
+    // device 的 placeholder，見 docs/capabilities.md "Battery and charging"）。
     // 胸板每 ~6.2s 主動上報 CHEST_SEND_POWER（cmd 0x80）：
     //   F8 8F 0A 00 00 80 | 01 <percent> <charging> | SUM ED
-    // param[1] = 電量 0-100，param[2] = 充電 flag（Alpha2OpenSdk hardware.md 嘅
-    // 56% 放電樣本係 00；本機插電 99-100% 樣本係 01）。0x80 由
+    // param[1] = 電量 0-100，param[2] = 充電 flag（Alpha2OpenSdk hardware.md 的
+    // 56% 放電樣本是 00；本機插電 99-100% 樣本是 01）。0x80 由
     // MainActivity.onDirectChestFrame() 拆好後交落 onChestPower()。
     //
-    // Android ACTION_BATTERY_CHANGED 只留作冇胸板數據時嘅 fallback（其他 hardware
-    // revision／測試環境），而且 present=false 時完全唔採用，避免將 placeholder
-    // 嘅 100% 當真電量 publish 出去。
+    // Android ACTION_BATTERY_CHANGED 只留作沒有胸板數據時的 fallback（其他 hardware
+    // revision／測試環境），而且 present=false 時完全不採用，避免將 placeholder
+    // 的 100% 當真電量 publish 出去。
     private BroadcastReceiver batteryReceiver;
     private final Object batteryLock = new Object();
-    /** 收過至少一次胸板 0x80；之後 Android battery 唔可以覆蓋。 */
+    /** 收過至少一次胸板 0x80；之後 Android battery 不可以覆蓋。 */
     private volatile boolean chestPowerSeen = false;
     private volatile String batterySource = "unknown";
     /**
      * 低電量兩級鎖（電量來自胸板 0x80，每 ~6s 一次）：
      * <ul>
-     * <li>第一級「運動鎖」：電量 ≤ {@link #LOW_BATT_LOCK_PCT}% 且未充電 → 蹲低，並停晒所有會郁舵機嘅
+     * <li>第一級「運動鎖」：電量 ≤ {@link #LOW_BATT_LOCK_PCT}% 且未充電 → 蹲下，並全部停所有會動舵機的
      *     上層邏輯（追蹤、行路 follower、行路、policy…）；開始充電或電量 &gt;
      *     {@link #LOW_BATT_RELEASE_PCT}% 先解鎖。</li>
      * <li>第二級「全停鎖」：電量 &lt; {@link #FULL_LOCK_PCT}% 且未充電 → 再停 LED／TTS／音頻
@@ -159,20 +159,20 @@ public final class DeviceStatus implements SensorEventListener {
     static final int LOW_BATT_RELEASE_PCT = 15;
     static final int FULL_LOCK_PCT = 5;
     static final int FULL_RELEASE_PCT = 10;
-    /** 低電量蹲低用「蹲下」（1514366181328，蹲低唔企返起身）。 */
+    /** 低電量蹲下用「蹲下」（1514366181328，蹲下不站回起身）。 */
     static final String LOW_BATT_SQUAT_ACTION_ID = "1514366181328";
     private boolean batteryLowLocked = false;
     private boolean batteryFullLocked = false;
-    /** 蹲下動作已成功啟動（失敗就喺下一次胸板上報 ~6s 重試，鎖住期間一直試到成功）。 */
+    /** 蹲下動作已成功啟動（失敗就在下一次胸板上報 ~6s 重試，鎖住期間一直試到成功）。 */
     private volatile boolean lowBattSquatStarted = false;
     private final java.util.concurrent.atomic.AtomicBoolean lowBattSquatBusy =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
-    /** MainActivity 注入：鎖定時停各個 Center（DeviceStatus 唔直接認識佢哋）。喺 worker 線程呼叫。 */
+    /** MainActivity 注入：鎖定時停各個 Center（DeviceStatus 不直接認識它們）。在 worker 線程呼叫。 */
     public interface LowBatteryHooks {
-        /** 第一級：停追蹤／行路 follower／行路／policy 等會郁舵機嘅上層邏輯。 */
+        /** 第一級：停追蹤／行路 follower／行路／policy 等會動舵機的上層邏輯。 */
         void onMotionLock();
-        /** 第二級（全停鎖已生效、LED 閘暫時繞過）：熄 LED。 */
+        /** 第二級（全停鎖已生效、LED 閘暫時繞過）：關 LED。 */
         void onFullLockLedOff();
         /** 第二級：停 TTS／音頻／鏡頭／mic／小智。 */
         void onFullLockStop();
@@ -196,7 +196,7 @@ public final class DeviceStatus implements SensorEventListener {
 
     /**
      * 胸板 CHEST_SEND_POWER（cmd 0x80）上報。由 DirectSerial-* thread 呼叫。
-     * payload 係 MainActivity.stripSerialFrame() 拆出嚟嘅
+     * payload 是 MainActivity.stripSerialFrame() 拆出來的
      * {@code [0x80, param0, param1, param2]}；param1=電量%，param2=充電 flag。
      */
     public void onChestPower(int percent, boolean charging) {
@@ -218,14 +218,14 @@ public final class DeviceStatus implements SensorEventListener {
             Log.i(TAG, "chest power " + percent + "% charging=" + charging + " (source=chest)");
             publishBatteryEvent();
         }
-        // 用戶要求：電量 ≤10%（且不在充電）蹲低並停晒會郁舵機嘅邏輯，充電或 >15% 解鎖；
-        // <5% 再停 LED／TTS／音頻／鏡頭，充電或 >10% 解鎖。每次上報（~6s）都行，唔靠「數值有變」。
+        // 用戶要求：電量 ≤10%（且不在充電）蹲下並全部停會動舵機的邏輯，充電或 >15% 解鎖；
+        // <5% 再停 LED／TTS／音頻／鏡頭，充電或 >10% 解鎖。每次上報（~6s）都行，不靠「數值有變」。
         maybeLowBatterySquat(percent, charging);
     }
 
     /**
      * 胸板 0x8D 過熱警示（~5s 一幀，param[0] = level，實測 2）。
-     * 只喺 level 變先 publish battery event；30 秒無新 frame 自動回落 0。
+     * 只在 level 變先 publish battery event；30 秒無新 frame 自動回落 0。
      */
     public void onChestTempBeyond(int level) {
         if (level < 0) return;
@@ -245,7 +245,7 @@ public final class DeviceStatus implements SensorEventListener {
         }
     }
 
-    /** 最後一幀 0x8D 之後 30 秒都冇再收到，就當溫度回落正常（0）。 */
+    /** 最後一幀 0x8D 之後 30 秒都沒有再收到，就當溫度回落正常（0）。 */
     private final Runnable tempBeyondClearCheck = new Runnable() {
         @Override public void run() {
             boolean changed = false;
@@ -263,7 +263,7 @@ public final class DeviceStatus implements SensorEventListener {
         }
     };
 
-    /** 讀目前有效嘅過熱 level（0=正常；>0=警示）。必須喺 batteryLock 內呼叫。 */
+    /** 讀目前有效的過熱 level（0=正常；>0=警示）。必須在 batteryLock 內呼叫。 */
     private int currentTempBeyondLocked() {
         if (chestTempBeyondLevel <= 0) return 0;
         if (SystemClock.elapsedRealtime() - chestTempBeyondAtMs > TEMP_BEYOND_TIMEOUT_MS) return 0;
@@ -271,8 +271,8 @@ public final class DeviceStatus implements SensorEventListener {
     }
 
     /**
-     * Android battery intent fallback。ACTION_BATTERY_CHANGED 係 sticky broadcast，
-     * 註冊即刻有一次。Alpha2 上 present=false，唔可以當真；胸板 0x80 一到就以佢為準。
+     * Android battery intent fallback。ACTION_BATTERY_CHANGED 是 sticky broadcast，
+     * 註冊立即有一次。Alpha2 上 present=false，不可以當真；胸板 0x80 一到就以它為準。
      */
     public void registerBatteryReceiver() {
         batteryReceiver = new BroadcastReceiver() {
@@ -283,7 +283,7 @@ public final class DeviceStatus implements SensorEventListener {
                 int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
                 int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
                 if (!present || level < 0 || scale <= 0) {
-                    // 冇 battery device：保持 unknown，等胸板 0x80。唔好將 AOSP
+                    // 沒有 battery device：保持 unknown，等胸板 0x80。不要將 AOSP
                     // placeholder（level=100/scale=100）publish 出去。
                     synchronized (batteryLock) {
                         if (!chestPowerSeen) {
@@ -300,7 +300,7 @@ public final class DeviceStatus implements SensorEventListener {
                 int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
                 boolean charging;
                 synchronized (batteryLock) {
-                    if (chestPowerSeen) return; // race: 0x80 喺上面檢查之後到咗
+                    if (chestPowerSeen) return; // race: 0x80 在上面檢查之後到了
                     batterySource = "android";
                     lastBatteryLevel = level;
                     lastBatteryScale = scale;
@@ -316,7 +316,7 @@ public final class DeviceStatus implements SensorEventListener {
         appContext.registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     }
 
-    /** onDestroy 共用：同 MainActivity 舊寫法一樣 guard (null + IllegalArgumentException)。 */
+    /** onDestroy 共用：與 MainActivity 舊寫法一樣 guard (null + IllegalArgumentException)。 */
     public void unregisterBatteryReceiver() {
         if (batteryReceiver != null) {
             try {
@@ -359,7 +359,7 @@ public final class DeviceStatus implements SensorEventListener {
 
     /** 兩級低電量鎖狀態機；每次胸板上報都行。5%–10%／10%–15% 為遲滯區：保持原狀態。 */
     private synchronized void maybeLowBatterySquat(int pct, boolean charging) {
-        // 第一級：運動鎖＋蹲低
+        // 第一級：運動鎖＋蹲下
         if (batteryLowLocked) {
             if (charging || pct > LOW_BATT_RELEASE_PCT) {
                 batteryLowLocked = false;
@@ -367,7 +367,7 @@ public final class DeviceStatus implements SensorEventListener {
                 com.ubtechinc.alpha.hardware.MotionLock.unlock();
                 Log.i(TAG, "low-battery motion lock released (pct=" + pct + " charging=" + charging + ")");
             } else if (!lowBattSquatStarted) {
-                startLowBatterySquat(false); // 上次未成功蹲低：重試
+                startLowBatterySquat(false); // 上次未成功蹲下：重試
             }
         } else if (!charging && pct >= 0 && pct <= LOW_BATT_LOCK_PCT) {
             batteryLowLocked = true;
@@ -420,7 +420,7 @@ public final class DeviceStatus implements SensorEventListener {
             @Override public void run() {
                 LowBatteryHooks h = lowBatteryHooks;
                 if (h == null) return;
-                // 全停鎖已生效：熄燈呢步暫時繞過 LED 閘。
+                // 全停鎖已生效：關燈這步暫時繞過 LED 閘。
                 com.ubtechinc.alpha.hardware.MotionLock.enterFullBypass();
                 try { h.onFullLockLedOff(); } catch (Throwable t) { Log.w(TAG, "onFullLockLedOff failed", t); }
                 finally { com.ubtechinc.alpha.hardware.MotionLock.leaveFullBypass(); }
@@ -429,7 +429,7 @@ public final class DeviceStatus implements SensorEventListener {
         }, "LowBatteryFullStop").start();
     }
 
-    /** /api/battery/status：胸板 0x80 為主，Android battery 只係 fallback。 */
+    /** /api/battery/status：胸板 0x80 為主，Android battery 只是 fallback。 */
     public HttpServer.ApiResponse batteryStatus() {
         int level;
         int scale;
@@ -469,28 +469,28 @@ public final class DeviceStatus implements SensorEventListener {
         synchronized (batteryLock) { return currentTempBeyondLocked(); }
     }
 
-    // -- Accelerometer (IMU): standard Android SensorManager, NOT the UBTECH AIDL SDK -
-    // see docs/capabilities.md "IMU / accelerometer" in the Alpha2OpenSdk repo and the
-    // HelloAlpha example (examples/HelloAlpha), which reads it the same way. The robot's
-    // only real motion sensor; readings are gravity-relative (tilt), not true dynamic
-    // acceleration. Off by default - only registered while at least one browser tab has
-    // it toggled on via the "accelerator/set" endpoint below, so idle sessions don't pay
-    // for sensor callbacks/WebSocket traffic nobody is watching.
+    // -- 加速度計（IMU）：標準 Android SensorManager，並非 UBTECH AIDL SDK——
+    // 見 Alpha2OpenSdk 儲存庫中的 docs/capabilities.md「IMU / accelerometer」，
+    // 以及以相同方式讀取它的 HelloAlpha 範例（examples/HelloAlpha）。這是機
+    // 器人唯一真正的運動感測器；讀數是相對重力的（傾斜），而非真正的動態加速
+    // 度。預設關閉——只有在至少一個瀏覽器分頁透過下方「accelerator/set」端點
+    // 將其開啟時才會註冊，使閒置的工作階段不必為無人觀看的感測器回呼／
+    // WebSocket 流量付出代價。
     private SensorManager sensorManager;
     private Sensor accelerometerSensor;
     private volatile boolean accelerometerEnabled = false;
 
-    // ONNX policy（PolicyCenter）用嘅平滑加速度：每個 sample 更新一次 EMA（alpha 0.1，~100Hz 下
-    // 時間常數約 100ms；只想濾走抖動／震動，唔係動態加速度估計）。同 WS 圖表節流無關——節流只影響
-    // publish，EMA 喺節流前更新。
+    // ONNX policy（PolicyCenter）用的平滑加速度：每個 sample 更新一次 EMA（alpha 0.1，~100Hz 下
+    // 時間常數約 100ms；只想濾走抖動／震動，不是動態加速度估計）。與 WS 圖表節流無關——節流只影響
+    // publish，EMA 在節流前更新。
     private static final float ACCEL_EMA_ALPHA = 0.1f;
     private final float[] accelEma = new float[3];
     private boolean accelEmaInit = false;
     private long accelEmaAtMs = 0;
 
     // 跌倒「早期放鬆」專用快速 EMA：alpha 0.5（~100Hz 下時間常數約 2 個 sample ≈ 20ms），
-    // 比 ACCEL_EMA_ALPHA 0.1 嘅 ~100ms 慢濾波快好多，等機身一開始傾就睇到；
-    // 抖動較大，所以只用嚟做早期觸發（要再撐住一小段時間先郁），唔取代 accelSmoothed。
+    // 比 ACCEL_EMA_ALPHA 0.1 的 ~100ms 慢濾波快很多，等機身一開始傾就看到；
+    // 抖動較大，所以只用來做早期觸發（要再撐住一小段時間先動），不取代 accelSmoothed。
     private static final float ACCEL_FAST_ALPHA = 0.5f;
     private final float[] accelFast = new float[3];
     private boolean accelFastInit = false;
@@ -517,11 +517,11 @@ public final class DeviceStatus implements SensorEventListener {
     public boolean hasAccelerometer() { return accelerometerSensor != null; }
 
     /**
-     * Turns the accelerometer feed on/off. Safe to call repeatedly - a no-op if already
-     * in the requested state. registerListener()/unregisterListener() must run on a
-     * thread with a Looper (per SensorManager's contract) - both are called here on the
-     * main thread, matching how the sensorManager used to be set up in
-     * MainActivity.registerGestureController() in onCreate().
+     * 開啟／關閉加速度計資料饋送。可安全重複呼叫——若已處於所要求的狀態則為空
+     * 操作。registerListener()／unregisterListener() 必須在有 Looper 的執行
+     * 緒上執行（依 SensorManager 的契約）——這裡兩者都在主執行緒上呼叫，與
+     * sensorManager 過去在 onCreate() 的
+     * MainActivity.registerGestureController() 中設定的方式一致。
      */
     public synchronized void setAccelerometerEnabled(boolean enabled) {
         if (sensorManager == null || accelerometerSensor == null) {
@@ -532,10 +532,10 @@ public final class DeviceStatus implements SensorEventListener {
             return;
         }
         if (enabled) {
-            // SENSOR_DELAY_NORMAL, not _UI: verified on hardware in the Alpha2OpenSdk
-            // HelloAlpha example (see docs/capabilities.md "IMU / accelerometer") - the
-            // RK3288's gsensor driver reliably delivers events at this rate. _UI was
-            // observed to register successfully but never actually deliver events.
+            // 使用 SENSOR_DELAY_NORMAL 而非 _UI：已在 Alpha2OpenSdk 的 HelloAlpha 範
+            // 例中於硬體上驗證（見 docs/capabilities.md「IMU / accelerometer」）——
+            // RK3288 的 gsensor 驅動程式能以此速率穩定送出事件。_UI 曾被觀察到註冊成
+            // 功，卻從未真正送出事件。
             sensorManager.registerListener(this, accelerometerSensor, SensorManager.SENSOR_DELAY_NORMAL);
         } else {
             sensorManager.unregisterListener(this, accelerometerSensor);
@@ -544,10 +544,10 @@ public final class DeviceStatus implements SensorEventListener {
         accelerometerEnabled = enabled;
     }
 
-    // -- SensorEventListener (accelerometer only - see setAccelerometerEnabled()) -------
+    // -- SensorEventListener（僅限加速度計——見 setAccelerometerEnabled()）-------
     private long lastAccelLogMs = 0;
-    // WS 節流窗（實測呢部 gsensor ~100Hz 狂洗；逐幀 publish＝main thread JSON＋WS
-    // 直寫＋瀏覽器 DOM 齊塞，掣 event 排幾秒，ANR 死（見實機 InputDispatcher
+    // WS 節流窗（實測這部 gsensor ~100Hz 狂洗；逐幀 publish＝main thread JSON＋WS
+    // 直寫＋瀏覽器 DOM 齊塞，按鈕 event 排幾秒，ANR 死（見實機 InputDispatcher
     // spent 2000ms＋ANR Killing logcat）。圖表 10Hz 足夠，用單調鐘量窗。
     private long lastAccelPublishMs = 0;
     private static final long ACCEL_PUBLISH_MIN_INTERVAL_MS = 100;
@@ -581,9 +581,9 @@ public final class DeviceStatus implements SensorEventListener {
             accelEmaAtMs = android.os.SystemClock.elapsedRealtime();
             accelFastAtMs = accelEmaAtMs;
         }
-        // Rate-limited (every ~2s) rather than per-sample: confirms whether the sensor
-        // itself is actually delivering events at all, without flooding logcat - a
-        // normal accelerometer at SENSOR_DELAY_NORMAL fires far more often than that.
+        // 限制頻率（約每 2 秒一次），而非逐筆取樣：確認感測器本身是否真的有送出
+        // 事件，同時不會灌爆 logcat——在 SENSOR_DELAY_NORMAL 下，正常加速度計觸發
+        // 的頻率遠高於此。
         long now = System.currentTimeMillis();
         if (now - lastAccelLogMs > 2000) {
             lastAccelLogMs = now;
@@ -591,8 +591,8 @@ public final class DeviceStatus implements SensorEventListener {
                     + " y=" + event.values[1] + " z=" + event.values[2]);
         }
         // Published as-is (m/s^2, gravity-relative - see docs/capabilities.md). The
-        // browser-side chart/UI is responsible for any smoothing/scaling it wants.
-        // 節流後先推（見上面 ANR 註解；用 elapsedRealtime，wall clock 會跳）。
+        // 瀏覽器端的圖表／介面負責任何它想要的平滑／縮放。
+        // 節流後才推（見上面 ANR 註解；用 elapsedRealtime，wall clock 會跳）。
         long tick = android.os.SystemClock.elapsedRealtime();
         if (tick - lastAccelPublishMs < ACCEL_PUBLISH_MIN_INTERVAL_MS) return;
         lastAccelPublishMs = tick;
@@ -603,19 +603,19 @@ public final class DeviceStatus implements SensorEventListener {
 
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {
-        // No action needed - the Alpha2's accelerometer accuracy is not meaningfully
-        // actionable here (see docs/capabilities.md).
+        // 無需處理——Alpha2 加速度計的精確度在此並無實質可採取的行動（見
+        // docs/capabilities.md）。
     }
 
-    // -- Accelerometer (IMU): standard Android SensorManager, not SDK-gated -
-    // see setAccelerometerEnabled()/onSensorChanged() above. Readings stream out
-    // as "accel" WebSocket events while enabled, not through this JSON response. -
+    // -- 加速度計（IMU）：標準 Android SensorManager，不受 SDK 限制——見上方
+    // setAccelerometerEnabled()／onSensorChanged()。啟用期間，讀數以「accel」
+    // WebSocket 事件串流送出，而不是經由此 JSON 回應。-
     public HttpServer.ApiResponse accelerometerSet(Map<String, String> query) {
         final boolean on = ApiValidator.requireBoolean(query, "on");
-        // registerListener()/unregisterListener() must run on the thread that
-        // owns sensorManager's Looper (the main thread here) - this handler
-        // itself runs on an HttpServer worker thread, so hop over via mainHandler
-        // and wait for it to actually apply before answering.
+        // registerListener()／unregisterListener() 必須在擁有 sensorManager 的
+        // Looper 的執行緒上執行（此處為主執行緒）——而這個處理器本身在 HttpServer
+        // 工作執行緒上執行，因此要透過 mainHandler 切換過去，並等它真正套用完才
+        // 回應。
         final CountDownLatch latch = new CountDownLatch(1);
         mainHandler.post(new Runnable() {
             @Override
@@ -631,7 +631,7 @@ public final class DeviceStatus implements SensorEventListener {
             Thread.currentThread().interrupt();
             done = false;
         }
-        // 等唔到即 main thread 塞住：回 ok:false 等面板撥返掣，唔好呃人話開咗。
+        // 等不到即 main thread 塞住：回 ok:false 等面板撥回按鈕，不要呃人話開了。
         if (!done) {
             return HttpServer.ApiResponse.ok(
                     "{\"ok\":false,\"error\":\"main thread busy, try again\"}");
@@ -648,7 +648,7 @@ public final class DeviceStatus implements SensorEventListener {
                 + ",\"available\":" + (accelerometerSensor != null) + "}");
     }
 
-    /** 調用方係咪 main thread（mapping 物理掣係，HTTP worker 唔係）。 */
+    /** 調用方是否 main thread（mapping 物理按鈕是，HTTP worker 不是）。 */
     private static boolean onMainThread() {
         try {
             return android.os.Looper.myLooper() == android.os.Looper.getMainLooper();
@@ -662,10 +662,10 @@ public final class DeviceStatus implements SensorEventListener {
         return accelerometerEnabled;
     }
 
-    /** 映射共用：加速度計單鍵 toggle（同 accelerometerSet 同一主線程＋latch 寫法）。
-     *  main thread 經物理掣入：post 即回 true，唔等 latch（等自己即 2 秒自塞，
-     *  taken 永遠 false 得嚟仲凍結掣事件，見 traces；狀態照翻）。
-     *  HTTP worker 照等（回值照實）。回 true＝硬件在且已翻轉（開／關都算做咗）。 */
+    /** 映射共用：加速度計單鍵 toggle（與 accelerometerSet 同一主線程＋latch 寫法）。
+     *  main thread 經物理按鈕入：post 即回 true，不等 latch（等自己即 2 秒自塞，
+     *  taken 永遠 false 得來還凍結按鈕事件，見 traces；狀態照翻）。
+     *  HTTP worker 照等（回值照實）。回 true＝硬件在且已翻轉（開／關都算做了）。 */
     public boolean toggleAccelerometer() {
         if (onMainThread()) {
             mainHandler.post(new Runnable() {
@@ -693,7 +693,7 @@ public final class DeviceStatus implements SensorEventListener {
             Thread.currentThread().interrupt();
             done = false;
         }
-        // 等唔到即 main thread 塞住：回 false 等 taken 照實，唔好呃人。
+        // 等不到即 main thread 塞住：回 false 等 taken 照實，不要呃人。
         if (!done) return false;
         return flipped[0];
     }
@@ -713,7 +713,7 @@ public final class DeviceStatus implements SensorEventListener {
         try {
             appVer = appContext.getPackageManager().getPackageInfo(appContext.getPackageName(), 0).versionName;
         } catch (Exception ignored) {}
-        // pure-direct: chest/header 可用性改由直驱串口报告，不再经 binder。
+        // pure-direct: chest/header 可用性改由直驅串口報告，不再經 binder。
         return HttpServer.ApiResponse.ok("{\"ok\":true,"
                 + "\"appVersion\":\"" + appVer + "\","
                 + "\"apiLevel\":" + android.os.Build.VERSION.SDK_INT + ","
@@ -735,7 +735,7 @@ public final class DeviceStatus implements SensorEventListener {
             if (wifiIp != null && !wifiIp.equals("0.0.0.0") && !wifiIp.isEmpty()) {
                 return wifiIp;
             }
-            // 热点 AP 模式或未連接作 STA 時，WifiManager 回 0.0.0.0；改列舉網卡找 site-local
+            // 热點 AP 模式或未連接作 STA 時，WifiManager 回 0.0.0.0；改列舉網卡找 site-local
             try {
                 java.util.Enumeration<java.net.NetworkInterface> en = java.net.NetworkInterface.getNetworkInterfaces();
                 while (en != null && en.hasMoreElements()) {
@@ -745,7 +745,7 @@ public final class DeviceStatus implements SensorEventListener {
                         java.net.InetAddress addr = addrs.nextElement();
                         if (!addr.isLoopbackAddress() && addr instanceof java.net.Inet4Address) {
                             String host = addr.getHostAddress();
-                            // 192.168/10./172.16/12 私網先算數；另見 isSiteLocal 註：fd00::/8
+                            // 192.168/10./172.16/12 私網才算數；另見 isSiteLocal 註：fd00::/8
                             // IPv6 ULA 這部機用不着，不判）。
                             if (host != null && (host.startsWith("192.168.") || host.startsWith("10.")
                                     || isPrivate172(host))) {

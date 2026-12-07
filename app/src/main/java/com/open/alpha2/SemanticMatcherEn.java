@@ -7,8 +7,8 @@ import android.content.Context;
  * AlphaEnglishChat」的語意配對機制, 但這個 class 專門處理英文。
  *
  * 資料來源: assets/semantic/semantic_en.json, 3993 條英文問法/答案/動作記錄
- * (2026-09 起 v2 grouped 格式, 同中文版同一個 schema - 見 SemanticMatcherZh
- *  同 SemanticMatcherBase.load())。這份資料不是悠聊/AlphaEnglishChat 逐字拆出來
+ * (2026-09 起 v2 grouped 格式, 與中文版同一個 schema - 見 SemanticMatcherZh
+ *  與 SemanticMatcherBase.load())。這份資料不是悠聊/AlphaEnglishChat 逐字拆出來
  *  或者翻譯來的 - 反編譯確認了
  * AlphaEnglishChat 主要靠 Api.ai (Dialogflow V1) 雲端 NLU, 而那個 API 已經在 2020 年
  * 3 月正式關閉, 英文語料沒得直接沿用。這 3993 句是跟著中文版 semantic_zh.json
@@ -18,9 +18,9 @@ import android.content.Context;
  *  39／名言 40／潮語 40 組, 日常趣味問法＋5 個英文原生答案, 來自 en800.txt,
  *  已存在答案已剔除；id 避開原有 chat.### 命名)。2026-09 日常重建: 622 個舊
  *  CHAT (chat.001-476＋en.mov/son/cit/arg) 全刪, 新建 en.daily.001-200
- *  (每組地道英文 5 問法＋5 個答案: 001-040 問候天氣、041-080 飲食、081-120
- *  家庭家居寵物、121-160 工作學習健康、161-200 休閒旅行日常; 同法西日版一樣
- *  200 日常組動作全 __RANDOM__ (fallback 60 池，播嗰刻先 resolve)。86 ACTION＋13 FUNCTION (要求外的 beginconnect/connect/sleep 已刪)。
+ *  (每組地道英文 5 問法＋5 個答案: 001-040 問候天氣、041-080 飲吃、081-120
+ *  家庭家居寵物、121-160 工作學習健康、161-200 休閒旅行日常; 與法西日版一樣
+ *  200 日常組動作全 __RANDOM__ (fallback 60 池，播那刻先 resolve)。86 ACTION＋13 FUNCTION (要求外的 beginconnect/connect/sleep 已刪)。
  *  每個 intent 內:
  *   q      - 用戶問法 (例如 "Dance for me", "How old are you")
  *   a      - 候選答案句 (5句, 隨機選一句做 TTS; 部分 FUNCTION 類沒答案句)
@@ -35,8 +35,8 @@ import android.content.Context;
  *              要在那個分類裡面隨機選一個 - 見 resolveCategoryRandomActionId())
  *
  * 分類 random (__RANDOM_CATEGORY__): 和中文版共用同一份
- * assets/semantic/action_category_pools.json (17 個分類；注意池入面有有聲效
- * 動作（例如成個 DANCE_ANY 都有音樂），有聲判斷唔喺呢度做——SemanticCenter
+ * assets/semantic/action_category_pools.json (17 個分類；注意池裡面有有聲效
+ * 動作（例如整個 DANCE_ANY 都有音樂），有聲判斷不在這裡做——SemanticCenter
  * 播之前 resolve 做真實 id 再查 ActionDirect.isSoundAction()，有聲就禁 TTS),
  * 三層 fallback: 具體動作名 (原有 32 operation) > 子分類 (例如 DANCE_KIDS) > 大分類
  * (例如 DANCE_ANY)。
@@ -59,7 +59,7 @@ import android.content.Context;
  * library。
  *
  * 命名備註: 2026-09 之前這個 class 叫 IflytekSemanticMatcherEn - 個名純粹歷史原因
- * (中文版問法資料最初由 iFlytek APK 反編譯還原, 英文版跟同一套結構), 同機身已經
+ * (中文版問法資料最初由 iFlytek APK 反編譯還原, 英文版跟同一套結構), 與機身已經
  * 永久不再用的 Nuance/iFlytek binder TTS/ASR 引擎完全沒有關係, 僅個名容易誤導。
  * 改名為 SemanticMatcherEn 消除這個誤導 (功能行為完全不變)。
  */
@@ -67,11 +67,11 @@ public class SemanticMatcherEn extends SemanticMatcherBase {
     private static final String TAG = "SemanticMatcherEn";
     private static final String ASSET_PATH = "semantic/semantic_en.json";
 
-    /** fallback 答句池 - en800.txt 用剩的未配對句全數搬過嚟 (generated, 唔好手改；
+    /** fallback 答句池 - en800.txt 用剩的未配對句全數搬過來 (generated, 不要手改；
      *  要加減句請改 english_raw_lines.json + semantic_en.json 配對結果再 rerun；
-     *  粗口/槍/性/復仇威脅句已剔除，唔入池)。
-     *  聽唔明就隨機噏一句，動作全部 __RANDOM__ (SemanticCenter 見到會即場由隨機
-     *  filler 池 60 個裡面選一個)，次次唔同 - 同中日西法版的 fallback 做法一致。 */
+     *  粗口/槍/性/復仇威脅句已剔除，不入池)。
+     *  聽不明就隨機說一句，動作全部 __RANDOM__ (SemanticCenter 見到會即場由隨機
+     *  filler 池 60 個裡面選一個)，次次不同 - 與中日西法版的 fallback 做法一致。 */
     private static final String[] FALLBACK_QUESTIONS = {
             "I'm gonna make him an offer he can't refuse.",
             "May the Force be with you.",
@@ -667,8 +667,8 @@ public class SemanticMatcherEn extends SemanticMatcherBase {
         super(context, TAG, ASSET_PATH, FALLBACK_QUESTIONS, randomActions());
     }
 
-    /** fallback 動作全部 __RANDOM__：幾多答句就幾多個位，SemanticCenter
-     *  見到呢個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
+    /** fallback 動作全部 __RANDOM__：多少答句就多少個位，SemanticCenter
+     *  見到這個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
     private static String[] randomActions() {
         String[] a = new String[FALLBACK_QUESTIONS.length];
         for (int i = 0; i < a.length; i++) {

@@ -9,9 +9,9 @@
 </head>
 <body class="blockly-body">
 
-<!-- 面板鎖屏浮層（同 index.html 一樣）：auth 啟用＋未解鎖時由 panelLockCheck()（blockly-page.js）
+<!-- 面板鎖屏浮層（與 index.html 一樣）：auth 啟用＋未解鎖時由 panelLockCheck()（blockly-page.js）
      打開（加 .open），蓋住整個積木頁不顯示內容；解鎖成功即記住 token（localStorage "panel_token"，
-     同 index.html 共用）＋reload。停用認證時永遠不出現。樣式沿用 style.css #panelLockOverlay。 -->
+     與 index.html 共用）＋reload。停用認證時永遠不出現。樣式沿用 style.css #panelLockOverlay。 -->
 <div id="panelLockOverlay">
   <div class="panel-lock-card">
     <h2>🔐 面板已鎖定 / Panel Locked</h2>
@@ -75,8 +75,8 @@
   <div id="blocklyDiv" class="bk-canvas"></div>
 
   <div class="bk-side" id="bkSide">
-    <!-- 2026-09: 側欄收起掣 —— 展開/收起都係一粒浮動掣 (桌面 32x32,
-      觸控 40x40; 展開嗰陣騎住畫布同面板條邊, 唔再留直條 gutter)。
+    <!-- 2026-09: 側欄收起按鈕 —— 展開/收起都是一個浮動按鈕 (桌面 32x32,
+      觸控 40x40; 展開的時候騎住畫布與面板條邊, 不再留直條 gutter)。
       箭嘴方向純 CSS 跟 .bk-side-collapsed 轉。用 <button> 而非 <div>,
       等鍵盤/屏幕閱讀器都用得到。 -->
     <button type="button" class="bk-side-trigger" id="bkSideTrigger" onclick="toggleSidePanel()"
@@ -120,13 +120,13 @@
 <script src="blockly-toolbox.js?v=20261020a"></script>
 <script src="blockly-run.js?v=20261028a"></script>
 <script src="blockly-page.js?v=20261122a"></script>
-<!-- 型別化 API client (同 index.html 一樣, 一定要在提供 window.api 的 blockly-page.js 之後載入) -->
+<!-- 型別化 API client (與 index.html 一樣, 一定要在提供 window.api 的 blockly-page.js 之後載入) -->
 <script src="api-client.js"></script>
-<!-- 群控鏡像 (同 index.html 一樣; blockly.html 冇群控 tab，淨載 mirrorFanout＋scan helper，
-     等積木 Run 嗰陣寫入類 call 都會同步去跟隨名單；top-level 淨 function＋listener，安全) -->
+<!-- 群控鏡像 (與 index.html 一樣; blockly.html 沒有群控 tab，只載 mirrorFanout＋scan helper，
+     等積木 Run 的時候寫入類 call 都會同步去跟隨名單；top-level 只 function＋listener，安全) -->
 <script src="app-group.js?v=20261001a"></script>
 <script>
-// alpha2_10002 冇 PIR：讀 mic/version 後收起 toolbox 嘅 PIR block。
+// alpha2_10002 沒有 PIR：讀 mic/version 後收起 toolbox 的 PIR block。
 (function () {
   function applyHardwareUi() {
     if (typeof Alpha2Api === "undefined" || typeof Alpha2Api.micVersion !== "function") return;

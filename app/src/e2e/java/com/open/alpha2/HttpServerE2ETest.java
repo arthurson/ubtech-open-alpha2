@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * HttpServer 真 socket 整合測試 (零依賴，不用 JUnit)：
  * request line 長度上限、來源 IP 注入（客戶端偽造會被覆蓋）、429＋Retry-After 格式、同時連線上限。
- * 見 app/src/e2e/README.md（用 stub 嘅 android.*，由 scripts/test-apivalidator.py 執行）。
+ * 見 app/src/e2e/README.md（用 stub 的 android.*，由 scripts/test-apivalidator.py 執行）。
  */
 public final class HttpServerE2ETest {
     private static int passed = 0;
@@ -67,7 +67,7 @@ public final class HttpServerE2ETest {
             String r = request("GET /api/ping HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
             check(r.startsWith("HTTP/1.1 200") && handled.get() == 1, "normal GET -> 200 handled");
 
-            // --- request line 上限：8000 字元照常處理；9000 字元唔交畀 handler ---
+            // --- request line 上限：8000 字元照常處理；9000 字元不交給 handler ---
             StringBuilder p8000 = new StringBuilder("/api/");
             while (p8000.length() < 7900) p8000.append('a');
             int before = handled.get();
@@ -93,7 +93,7 @@ public final class HttpServerE2ETest {
             check(r.contains("Retry-After: 4\r\n"), "Retry-After rounds 3500 ms up to 4 s");
             check(r.contains("too many failed attempts, retry in 4s"), "429 JSON body says how long to wait");
 
-            // --- method 限制：/api、/upload 只收 GET／POST，其他回 405＋Allow，唔交畀 handler ---
+            // --- method 限制：/api、/upload 只收 GET／POST，其他回 405＋Allow，不交給 handler ---
             before = handled.get();
             for (String m : new String[] {"PUT", "DELETE", "PATCH", "HEAD"}) {
                 r = request(m + " /api/ping HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
@@ -104,7 +104,7 @@ public final class HttpServerE2ETest {
             r = request("POST /api/ping HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             check(r.startsWith("HTTP/1.1 200"), "POST /api/ still accepted");
 
-            // --- body 上限：按 endpoint 收細，超限回 413（唔交畀 handler）---
+            // --- body 上限：按 endpoint 收細，超限回 413（不交給 handler）---
             check(HttpServer.maxBodyFor("/api/x") == 256 * 1024, "api body limit 256KB");
             check(HttpServer.maxBodyFor("/upload/servo-fw") == 64 * 1024, "servo-fw body limit 64KB");
             check(HttpServer.maxBodyFor("/upload/audio") == 256 * 1024, "audio body limit 256KB");
@@ -130,7 +130,7 @@ public final class HttpServerE2ETest {
             r = request(bigUpload + "");
             check(!r.startsWith("HTTP/1.1 503"), "budget released after holders disconnect (got " + r.split("\r\n")[0] + ")");
 
-            // --- 同時連線上限：滿咗之後新連線即刻被關，釋放後恢復 ---
+            // --- 同時連線上限：滿了之後新連線立即被關，釋放後恢復 ---
             Field counterF = HttpServer.class.getDeclaredField("activeClients");
             counterF.setAccessible(true);
             AtomicInteger counter = (AtomicInteger) counterF.get(srv);

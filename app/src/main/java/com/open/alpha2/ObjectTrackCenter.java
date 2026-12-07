@@ -10,25 +10,25 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 純 Java 物件追蹤：零額外依賴（唔用 TFLite／OpenCV／ML Kit）。
+ * 純 Java 物件追蹤：零額外依賴（不用 TFLite／OpenCV／ML Kit）。
  *
- * 同顏色追蹤（認「顏色」）、人臉追蹤（認「人臉」）嘅分別：呢個認「用戶揀嘅任意物件」。
+ * 與顏色追蹤（認「顏色」）、人臉追蹤（認「人臉」）的分別：這個認「用戶選的任意物件」。
  * 鏈路：{@link CameraController} 連續預覽 JPEG 幀 → 按 intervalMs 抽樣 → 背景線程
  * downscale 到 160x120（16:9 預覽 → 160x90）→ 灰階 → {@link ObjectTrackLogic.Tracker}
- * 模板匹配（ZSAD，3 尺度，跟丟後全圖重搵）→ 框中心／大小 → 歸一化偏移 dx/dy →
- * 交 {@link WalkFollower}（同顏色／人臉共用）驅動頭部 yaw(19)/pitch(20)，可選行路跟。
+ * 模板匹配（ZSAD，3 尺度，跟丟後全圖重找）→ 框中心／大小 → 歸一化偏移 dx/dy →
+ * 交 {@link WalkFollower}（與顏色／人臉共用）驅動頭部 yaw(19)/pitch(20)，可選行路跟。
  *
- * 揀目標：start／config 帶 bx,by,bw,bh（歸一化 0-1、左上＋大小）＝喺預覽畫面框一個框，
- * 下一個偵測幀即以該框內容做模板。start 唔帶框＝以畫面正中一個框做目標（將物件對正鏡頭
- * 再開）。追蹤中再發 config 帶框＝重新揀目標。
+ * 選目標：start／config 帶 bx,by,bw,bh（歸一化 0-1、左上＋大小）＝在預覽畫面框一個框，
+ * 下一個偵測幀即以該框內容做模板。start 不帶框＝以畫面正中一個框做目標（將物件對正鏡頭
+ * 再開）。追蹤中再發 config 帶框＝重新選目標。
  *
- * 行路跟：coverage＝框面積／全圖（物件愈近愈大），同顏色追蹤一樣用夠近覆蓋率／橫移
- * 最低覆蓋率；決策與 gait 全部喺 {@link WalkFollower}。
+ * 行路跟：coverage＝框面積／全圖（物件愈近愈大），與顏色追蹤一樣用夠近覆蓋率／橫移
+ * 最低覆蓋率；決策與 gait 全部在 {@link WalkFollower}。
  *
- * 互斥：同人臉／顏色追蹤爭同一對頭舵機，互斥放 {@link CameraApi} 層（start 一邊即停
- * 另外兩邊），本類唔識對方存在。status 形狀對齊 face／color
+ * 互斥：與人臉／顏色追蹤爭同一對頭舵機，互斥放 {@link CameraApi} 層（start 一邊即停
+ * 另外兩邊），本類不懂對方存在。status 形狀對齊 face／color
  * （running／faces／fx/fy/fw/fh／confidence／effectiveIntervalMs／config／servo），
- * 前端同一個畫框邏輯食得落。
+ * 前端同一個畫框邏輯吃得落。
  */
 public final class ObjectTrackCenter {
     private static final String TAG = "ObjectTrackCenter";
@@ -52,7 +52,7 @@ public final class ObjectTrackCenter {
     /** 預設目標框（畫面正中）：寬 25%、高 30%。 */
     public static final float DEFAULT_BOX_W = 0.25f;
     public static final float DEFAULT_BOX_H = 0.30f;
-    /** 紋理量低過呢個（0-255 平均絕對偏差）當純色／白牆，跟唔穩，status.lowTexture 提示。 */
+    /** 紋理量低過這個（0-255 平均絕對偏差）當純色／白牆，跟不穩，status.lowTexture 提示。 */
     public static final float LOW_TEXTURE = 6f;
     public static final int DETECT_W = 160;
 
@@ -71,7 +71,7 @@ public final class ObjectTrackCenter {
     private volatile float matchThreshold = DEFAULT_MATCH_THRESHOLD;
     private volatile boolean adapt = true;
 
-    /** 待套用嘅目標框（HTTP 線程寫、偵測線程讀走並清空）：{x,y,w,h} 歸一化，null＝冇。 */
+    /** 待套用的目標框（HTTP 線程寫、偵測線程讀走並清空）：{x,y,w,h} 歸一化，null＝沒有。 */
     private volatile float[] pendingBox = null;
 
     // ── 狀態／統計 ──
@@ -163,7 +163,7 @@ public final class ObjectTrackCenter {
     /** 從 query 讀可選參數並套用（start/config 共用；缺席即保留現值）。 */
     public void applyConfigFromQuery(Map<String, String> query) {
         if (query == null) return;
-        // 先全部驗證落局部變量（非法即拋，現值唔動）→ follower 自己亦係原子 → 最後先賦值。
+        // 先全部驗證落局部變量（非法即拋，現值不動）→ follower 自己亦是原子 → 最後才賦值。
         final int nIntervalMs = ApiValidator.optionalIntRange(query, "intervalMs", 100, 3000, intervalMs);
         final int nTrackIntervalMs = ApiValidator.optionalIntRange(query, "trackIntervalMs", 100, 3000, trackIntervalMs);
         final int nStepDeg = ApiValidator.optionalIntRange(query, "stepDeg", 1, 30, stepDeg);
@@ -176,7 +176,7 @@ public final class ObjectTrackCenter {
                 ? ApiValidator.optionalBoolean(query, "autoInterval", autoInterval) : autoInterval;
         final boolean nAdapt = has(query, "adapt")
                 ? ApiValidator.optionalBoolean(query, "adapt", adapt) : adapt;
-        // 目標框：四個齊先算（左上 bx,by＋大小 bw,bh，歸一化）。
+        // 目標框：四個齊才算（左上 bx,by＋大小 bw,bh，歸一化）。
         float[] nBox = null;
         if (has(query, "bx") || has(query, "by") || has(query, "bw") || has(query, "bh")) {
             if (!(has(query, "bx") && has(query, "by") && has(query, "bw") && has(query, "bh"))) {
@@ -207,7 +207,7 @@ public final class ObjectTrackCenter {
         }
         applyConfigFromQuery(query);
         if (pendingBox == null) {
-            // 冇框＝以畫面正中做目標（將物件對正鏡頭再開）。
+            // 沒有框＝以畫面正中做目標（將物件對正鏡頭再開）。
             pendingBox = new float[] {
                     (1f - DEFAULT_BOX_W) / 2f, (1f - DEFAULT_BOX_H) / 2f,
                     DEFAULT_BOX_W, DEFAULT_BOX_H };
@@ -328,7 +328,7 @@ public final class ObjectTrackCenter {
             ObjectTrackLogic.toGray(pxBuf, n, grayBuf);
             framesProcessed++;
 
-            // 有新框：以今幀該框內容做模板（init 同幀唔再 update，位置即框中心）。
+            // 有新框：以今幀該框內容做模板（init 與幀不再 update，位置即框中心）。
             float[] box = pendingBox;
             if (box != null) {
                 pendingBox = null;
@@ -387,7 +387,7 @@ public final class ObjectTrackCenter {
 
     private float maxScoreNow() { return matchThreshold; }
 
-    /** 記低跟到嘅框＋驅動執行層（init 同幀／update 命中共用）。 */
+    /** 記下跟到的框＋驅動執行層（init 與幀／update 命中共用）。 */
     private void publishFound(float cx, float cy, float bw, float bh, float score, float thr) {
         lastFound = 1;
         lastFx = cx;

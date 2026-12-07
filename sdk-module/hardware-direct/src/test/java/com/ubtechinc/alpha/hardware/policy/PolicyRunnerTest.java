@@ -8,10 +8,10 @@ import java.util.List;
 
 /**
  * OnnxMlp／Alpha2PolicyIo／PolicyManifest／PolicyRunner 單元測試（零依賴 main() runner，
- * 同 GaitWalkerTest 一樣經 scripts/test-policy.py 用 javac/java 執行）。
+ * 與 GaitWalkerTest 一樣經 scripts/test-policy.py 用 javac/java 執行）。
  *
- * <p>args[0]＝由 {@code scripts/policy_tool.py make-fixtures} 生成嘅 fixtures 目錄
- * （含 onnxruntime 對照向量，所以每次跑都係同真 ORT 比較）。時間斷言留足寬容。</p>
+ * <p>args[0]＝由 {@code scripts/policy_tool.py make-fixtures} 生成的 fixtures 目錄
+ * （含 onnxruntime 對照向量，所以每次跑都是與真 ORT 比較）。時間斷言留足寬容。</p>
  */
 public final class PolicyRunnerTest {
     private static int passed = 0;
@@ -36,7 +36,7 @@ public final class PolicyRunnerTest {
     private static final int[] HI = {235, 210, 185, 235, 190, 185, 200, 220, 230, 215, 190, 140, 220, 205, 205, 140, 125, 125, 165, 155};
     private static final double[] UPRIGHT = {0, 0, 9.81};
 
-    // ---- fakes ----------------------------------------------------------------
+    // ---- 偽造物件 ----------------------------------------------------------------
 
     private static class Sink implements PolicyRunner.Sender {
         final List<int[]> sent = new ArrayList<int[]>();
@@ -78,7 +78,7 @@ public final class PolicyRunnerTest {
         return new PolicyRunner.PoseSource() { @Override public int[] pose() { return p == null ? null : p.clone(); } };
     }
 
-    /** 喺獨立線程跑，等到結束或 timeout。 */
+    /** 在獨立線程跑，等到結束或 timeout。 */
     private static void runFor(PolicyRunner r, long timeoutMs) throws Exception {
         Thread t = new Thread(r);
         t.start();
@@ -86,7 +86,7 @@ public final class PolicyRunnerTest {
         if (t.isAlive()) { t.interrupt(); t.join(2000); }
     }
 
-    // ---- ONNX parity ----------------------------------------------------------
+    // ---- ONNX 一致性 ----------------------------------------------------------
 
     private static void parity(String onnx, String vec) throws Exception {
         OnnxMlp m = OnnxMlp.load(bytes(onnx));
@@ -120,7 +120,7 @@ public final class PolicyRunnerTest {
         catch (IllegalArgumentException e) { check(true, "garbage rejected"); }
         try { OnnxMlp.load(bytes("syn.onnx")).run(new float[3]); check(false, "wrong obs length rejected"); }
         catch (IllegalArgumentException e) { check(true, "wrong obs length rejected"); }
-        // 截斷檔案唔可以 crash 成其他例外
+        // 截斷檔案不可以 crash 成其他例外
         byte[] full = bytes("walk_forward.onnx");
         byte[] cut = java.util.Arrays.copyOf(full, full.length / 2);
         try { OnnxMlp.load(cut); check(false, "truncated model rejected"); }
@@ -128,7 +128,7 @@ public final class PolicyRunnerTest {
         catch (RuntimeException e) { check(false, "truncated model threw " + e.getClass().getSimpleName()); }
     }
 
-    // ---- contract math ----------------------------------------------------------
+    // ---- 契約數學 ----------------------------------------------------------
 
     private static void testIo() {
         int[] d = Alpha2PolicyIo.servoDefault();
@@ -223,7 +223,7 @@ public final class PolicyRunnerTest {
         return r;
     }
 
-    // ---- manifest ----------------------------------------------------------------
+    // ---- 清單 ----------------------------------------------------------------
 
     private static PolicyManifest man() {
         PolicyManifest m = new PolicyManifest();
@@ -282,7 +282,7 @@ public final class PolicyRunnerTest {
         m = man(); m.schema = 2; expectBad(m, "schema 2");
     }
 
-    // ---- runner -----------------------------------------------------------------
+    // ---- 執行器 -----------------------------------------------------------------
 
     private static int expectedServo(int i, double b, double scale) {
         long v = Math.round(Math.toDegrees(Math.toRadians(Alpha2PolicyIo.Q_INIT_DEG[i]) + scale * b) + Alpha2PolicyIo.SERVO_AT_Q0[i]);
@@ -292,7 +292,7 @@ public final class PolicyRunnerTest {
     private static void testRunner() throws Exception {
         int[] def = Alpha2PolicyIo.servoDefault();
 
-        // 1) zero action：停喺預設姿勢；move 時間＝period×overlap
+        // 1) zero action：停在預設姿勢；move 時間＝period×overlap
         Sink s = new Sink();
         PolicyRunner.Config c = cfg(20); c.maxRunMs = 300;
         PolicyRunner r = make("zero43.onnx", c, s, new double[][] {UPRIGHT}, def);
@@ -303,7 +303,7 @@ public final class PolicyRunnerTest {
         eq(Integer.valueOf(21), s.ms.get(0), "move time = period*overlap");
         check(!r.isRunning(), "zero: not running after end");
 
-        // 2) const action：落喺 q0+0.3*B 對應嘅 servo（速度包絡放寬）
+        // 2) const action：落在 q0+0.3*B 對應的 servo（速度包絡放寬）
         double[] B = new double[20];
         String[] bs = new String(Files.readAllBytes(fx.resolve("const43.txt")), "UTF-8").trim().split(" ");
         for (int i = 0; i < 20; i++) B[i] = Float.parseFloat(bs[i]);
@@ -348,7 +348,7 @@ public final class PolicyRunnerTest {
         check(envOk, "action clip: never overshoots q0+0.3 rad");
         for (int[] cmd : s.sent) for (int i = 0; i < 20; i++) check(cmd[i] >= LO[i] && cmd[i] <= HI[i], "in calibrated range");
 
-        // 3b) fast（50Hz）：move 21ms，speed 200°/s ⇒ floor(4.2)=4°/格；到位後唔再動
+        // 3b) fast（50Hz）：move 21ms，speed 200°/s ⇒ floor(4.2)=4°/格；到位後不再動
         s = new Sink();
         c = cfg(20); c.maxRunMs = 500; c.maxSpeedDps = 200;
         r = make("big43.onnx", c, s, new double[][] {UPRIGHT}, def);
@@ -411,14 +411,14 @@ public final class PolicyRunnerTest {
         check(tr.length > 0 && Math.abs(tr[tr.length - 1][1] - 60) < 1e-3 && Math.abs(tr[0][7] - 9.81 * Math.cos(tot)) < 1e-3, "fall: trace holds tilt and raw accel");
         check(Math.abs(r.tiltDeg() - 60) < 1e-6, "fall: tilt reported");
 
-        // 5b) 單次尖峰唔算跌：第 2 格傾角 60°，其餘正常 ⇒ 繼續跑
+        // 5b) 單次尖峰不算跌：第 2 格傾角 60°，其餘正常 ⇒ 繼續跑
         s = new Sink();
         c = cfg(20); c.maxRunMs = 300;
         r = make("zero43.onnx", c, s, new double[][] {UPRIGHT, {-9.81 * Math.sin(tot), 0, 9.81 * Math.cos(tot)}, UPRIGHT}, def);
         runFor(r, 3000);
         eq("max_run", r.endReason(), "single tilt spike does not stop the run");
         check(s.n() >= 5, "spike: kept sending");
-        // 5b2) 持續傾倒：先企直，之後一直 60° ⇒ 連續 3 格超標先停（已送 3 格）
+        // 5b2) 持續傾倒：先站直，之後一直 60° ⇒ 連續 3 格超標先停（已送 3 格）
         s = new Sink();
         r = make("zero43.onnx", cfg(20), s, new double[][] {UPRIGHT, {-9.81 * Math.sin(tot), 0, 9.81 * Math.cos(tot)}}, def);
         runFor(r, 3000);
@@ -447,7 +447,7 @@ public final class PolicyRunnerTest {
         runFor(r, 3000);
         eq("gravity_invalid", r.endReason(), "3 consecutive bad samples stop");
 
-        // 7) NaN action
+        // 7) NaN 動作
         s = new Sink();
         r = make("nan43.onnx", cfg(20), s, new double[][] {UPRIGHT}, def);
         runFor(r, 3000);
@@ -467,7 +467,7 @@ public final class PolicyRunnerTest {
         runFor(r, 3000);
         eq("send_failed", r.endReason(), "5 send failures stop");
 
-        // 9b) 短暫送失敗（<5 次）後恢復：唔停；失敗輪次唔推進 step（t），steps 只計成功送出
+        // 9b) 短暫送失敗（<5 次）後恢復：不停；失敗輪次不推進 step（t），steps 只計成功送出
         final int[] failLeft = {3};
         Sink flaky = new Sink() {
             @Override public boolean send(int[] a, int t) {
@@ -506,7 +506,7 @@ public final class PolicyRunnerTest {
         runFor(r, 3000);
         check(!r.isRunning(), "running cleared after the run ends");
 
-        // 11) dry：唔送，但照推進
+        // 11) dry：不送，但照推進
         s = new Sink();
         c = cfg(20); c.dry = true; c.maxRunMs = 250; c.maxSpeedDps = 100000;
         r = make("const43.onnx", c, s, new double[][] {UPRIGHT}, def);
@@ -546,7 +546,7 @@ public final class PolicyRunnerTest {
         try { new PolicyRunner.Ref(rr, 2, 6, 0); check(false, "bad ref dt rejected"); }
         catch (IllegalArgumentException e) { check(true, "bad ref dt rejected"); }
 
-        // 13) obs 維度唔對
+        // 13) obs 維度不對
         try { make("zero43.onnx", w, new Sink(), new double[][] {UPRIGHT}, def); check(false, "obs_dim mismatch rejected"); }
         catch (IllegalArgumentException e) { check(true, "obs_dim mismatch rejected"); }
     }
@@ -571,14 +571,14 @@ public final class PolicyRunnerTest {
         final int[] def = Alpha2PolicyIo.servoDefault();
         double[] q0 = Alpha2PolicyIo.qDefault();
 
-        // convertPrev：目標 q → 新 policy 嘅 action 單位（clip、null 安全）
+        // convertPrev：目標 q → 新 policy 的 action 單位（clip、null 安全）
         double[] tgt = new double[20], base = q0.clone();
         for (int i = 0; i < 20; i++) tgt[i] = q0[i] + (i == 0 ? 0.1 : (i == 1 ? 0.5 : (i == 2 ? -0.5 : 0.0)));
         float[] cp = PolicyRunner.convertPrev(tgt, base, 0.2);
         check(Math.abs(cp[0] - 0.5f) < 1e-6 && cp[1] == 1f && cp[2] == -1f && cp[3] == 0f, "convertPrev: scale + clip");
         check(java.util.Arrays.equals(new float[20], PolicyRunner.convertPrev(null, base, 0.2)), "convertPrev: null target => zeros");
 
-        // 兩個 slot：stand（zero43，20ms）＋ walk（walkconst65，40ms，ref 同預設姿勢差 0.2 rad）
+        // 兩個 slot：stand（zero43，20ms）＋ walk（walkconst65，40ms，ref 與預設姿勢差 0.2 rad）
         PolicyRunner.Config a = cfg(20); a.maxRunMs = 8000; a.maxSpeedDps = 100000;
         PolicyRunner.Config w = cfg(40); w.maxRunMs = 8000; w.maxSpeedDps = 100000;
         w.obsDim = 65; w.actScale = 0.2;
@@ -615,7 +615,7 @@ public final class PolicyRunnerTest {
         eq(1, r.switchLog().size(), "hot-swap: switch logged");
         check(r.switchLog().get(0).endsWith(":stand>walk"), "hot-swap: log has from>to (" + r.switchLog() + ")");
         Thread.sleep(250);
-        // walk ref 由頭開始：第一個同 stand 唔同嘅 command ＝ ref frame 0 對應嘅 servo；之後 move 時間＝40*1.05
+        // walk ref 由頭開始：第一個與 stand 不同的 command ＝ ref frame 0 對應的 servo；之後 move 時間＝40*1.05
         int firstWalk = -1;
         synchronized (s.sent) {
             for (int i = 0; i < s.sent.size(); i++) if (!java.util.Arrays.equals(def, s.sent.get(i))) { firstWalk = i; break; }
@@ -623,7 +623,7 @@ public final class PolicyRunnerTest {
             eq(Integer.valueOf(21), s.ms.get(0), "hot-swap: stand move time 20*1.05");
             eq(Integer.valueOf(42), s.ms.get(s.ms.size() - 1), "hot-swap: walk move time 40*1.05");
         }
-        // 切返 stand（會話中途多次切換）
+        // 切回 stand（會話中途多次切換）
         eq("", r.requestSwitch("stand"), "requestSwitch back accepted");
         check(waitFor(new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return "stand".equals(r.activeName()); } }, 2000), "hot-swap: switched back to stand");
         eq(2, r.switches(), "hot-swap: two switches");
@@ -631,8 +631,8 @@ public final class PolicyRunnerTest {
         check(waitFor(new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return java.util.Arrays.equals(def, s.last()); } }, 2000), "hot-swap: stand returns to default stance");
 
 
-        // prev action 換算（integration）：stand 以 const43 長期輸出 q0+0.3*B；切去「action＝prev action」嘅 echo65
-        // walk slot 後，新 policy 要見到換算後嘅 prev，令佢喺切換後繼續指向同一個目標（連貫），而唔係跳去 ref。
+        // prev action 換算（integration）：stand 以 const43 長期輸出 q0+0.3*B；切去「action＝prev action」的 echo65
+        // walk slot 後，新 policy 要見到換算後的 prev，令它在切換後繼續指向同一個目標（連貫），而不是跳去 ref。
         double[] Bc = new double[20];
         String[] bs2 = new String(Files.readAllBytes(fx.resolve("const43.txt")), "UTF-8").trim().split(" ");
         for (int i = 0; i < 20; i++) Bc[i] = Float.parseFloat(bs2[i]);
@@ -668,7 +668,7 @@ public final class PolicyRunnerTest {
         check(allCont, "continuity: every command across the switch keeps the same target (prev action converted)");
         check(!anyRef, "continuity: no jump to ref frame 0 (prev action was not zeroed)");
 
-        // 使用中嘅 slot 唔准取代／移除；空閒嘅可以
+        // 使用中的 slot 不准取代／移除；空閒的可以
         try { r.removeSlot("stand"); check(false, "remove active slot refused"); }
         catch (IllegalStateException e) { check(true, "remove active slot refused"); }
         try { r.putSlot(slot("stand", "zero43.onnx", cfg(20))); check(false, "replace active slot refused"); }
@@ -679,7 +679,7 @@ public final class PolicyRunnerTest {
         check(waitFor(new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return "extra".equals(r.activeName()); } }, 2000), "hot-swap: switched to mid-run slot");
         check(r.removeSlot("walk"), "idle slot can be removed");
         check(!r.removeSlot("walk"), "removing a missing slot reports false");
-        r.putSlot(slot("stand", "zero43.onnx", cfg(20)));      // stand 而家閒置＝可以取代（更新 policy）
+        r.putSlot(slot("stand", "zero43.onnx", cfg(20)));      // stand 現在閒置＝可以取代（更新 policy）
         eq(2, r.slotNames().size(), "idle slot replaced in place");
 
         th.interrupt(); th.join(3000);
@@ -712,9 +712,9 @@ public final class PolicyRunnerTest {
     }
 
 
-    // ---- get-up（由躺低企返起身）---------------------------------------------------
+    // ---- get-up（由躺下站回起身）---------------------------------------------------
 
-    /** 令 gravityBase 得出「躺低」嘅加速度（頭 yaw/pitch 取預設姿勢）：back＝g_base(-1,0,0)，front＝(+1,0,0)。 */
+    /** 令 gravityBase 得出「躺下」的加速度（頭 yaw/pitch 取預設姿勢）：back＝g_base(-1,0,0)，front＝(+1,0,0)。 */
     private static double[] lyingAccel(String side, int[] def) {
         double[] q = Alpha2PolicyIo.servoToQ(def);
         double cp = Math.cos(q[19]), sp = Math.sin(q[19]);
@@ -744,9 +744,9 @@ public final class PolicyRunnerTest {
         double[][] rq = new double[T][];
         for (int i = 0; i < T; i++) {
             rq[i] = q0.clone();
-            for (int j = 0; j < 18; j++) rq[i][j] += 0.3 * (T - 1 - i) / (T - 1);   // 頭（18/19）唔郁，令 lying 加速度一直成立
+            for (int j = 0; j < 18; j++) rq[i][j] += 0.3 * (T - 1 - i) / (T - 1);   // 頭（18/19）不動，令 lying 加速度一直成立
         }
-        // -- 契約：obs helper、躺低判斷
+        // -- 契約：obs helper、躺下判斷
         float[] go = Alpha2PolicyIo.obsGetUp(q0, new float[20], new double[] {0, 0, -1}, rq[3], 0.25, false);
         check(go.length == 65 && go[63] == 0.25f && go[64] == 0f, "obsGetUp: tail = [progress, over=0]");
         go = Alpha2PolicyIo.obsGetUp(q0, new float[20], new double[] {0, 0, -1}, rq[3], 7.0, true);
@@ -761,7 +761,7 @@ public final class PolicyRunnerTest {
         eq("front", Alpha2PolicyIo.lyingKind(Alpha2PolicyIo.gravityBase(lyingAccel("front", def), new int[] {1, 2, 3},
                 Alpha2PolicyIo.servoToQ(def)[18], Alpha2PolicyIo.servoToQ(def)[19])), "lyingAccel(front) round-trips through gravityBase");
 
-        // -- manifest
+        // -- 清單
         PolicyManifest m = man();
         m.obs = "getup"; m.obsDim = 65; m.ref = "ref.json"; m.actScale = 0.2;
         try { m.validate(); check(false, "getup manifest needs a task"); } catch (IllegalArgumentException e) { check(true, "getup manifest needs a task"); }
@@ -782,7 +782,7 @@ public final class PolicyRunnerTest {
         try { PolicyManifest nm = man(); nm.obs = "getup"; nm.obsDim = 65; nm.task = "getup_back"; nm.validate(); check(false, "getup needs ref"); }
         catch (IllegalArgumentException e) { check(true, "getup needs ref"); }
 
-        // -- 真機（非 dry）：起步前要確認躺住喺啱嘅一面
+        // -- 真機（非 dry）：起步前要確認躺住在對的一面
         PolicyRunner.Config c = getupCfg(rq, 0.1); c.dry = false;
         Sink s = new Sink();
         PolicyRunner r = make("echo63.onnx", c, s, new double[][] {UPRIGHT}, def);
@@ -795,7 +795,7 @@ public final class PolicyRunnerTest {
         eq("not_lying", r.endReason(), "real back-getup refused when lying on the front");
         eq(0, s.n(), "wrong side: servos untouched");
 
-        // -- 躺低（back）真機：echo63 令 action[0..1]＝[progress, over]，驗證 obs 尾二格同 ref 推進
+        // -- 躺下（back）真機：echo63 令 action[0..1]＝[progress, over]，驗證 obs 尾二格與 ref 推進
         c = getupCfg(rq, 0.1); c.dry = false; s = new Sink();
         r = make("echo63.onnx", c, s, accelSeq(lyingAccel("back", def), SETTLE + T + 2, UPRIGHT), def);
         runFor(r, 20000);
@@ -816,14 +816,14 @@ public final class PolicyRunnerTest {
             check(mid, "get-up: mid-run obs progress = t/T with over=0 (ref advances 1 frame/step)");
         }
 
-        // -- fall guard：ref 播緊唔查；播完仍然傾倒＝冇起到身
+        // -- fall guard：ref 正在播不查；播完仍然傾倒＝沒有起到身
         c = getupCfg(rq, 0.1); c.dry = true;
         r = make("walkconst65.onnx", c, new Sink(), new double[][] {lyingAccel("back", def)}, def);
         runFor(r, 20000);
         eq("fall", r.endReason(), "still lying after the reference => fall (failed get-up)");
         check(r.steps() >= SETTLE + T, "no fall verdict during settle/reference (steps=" + r.steps() + ")");
 
-        // -- dry 唔查躺低；then 交接
+        // -- dry 不查躺下；then 交接
         PolicyRunner.Config g = getupCfg(rq, 0.1); g.dry = true; g.then = "hold";
         PolicyRunner.Config hc = cfg(20); hc.dry = true; hc.maxRunMs = 20000;
         List<PolicyRunner.Slot> sl = new ArrayList<PolicyRunner.Slot>();
@@ -955,7 +955,7 @@ public final class PolicyRunnerTest {
             try {
                 if (k == 0) v.enableAutoRecover(null, null, 1);
                 if (k == 1) v.enableAutoRecover("nope", null, 1);
-                if (k == 2) v.enableAutoRecover("stand", null, 1);               // 唔係 getup
+                if (k == 2) v.enableAutoRecover("stand", null, 1);               // 不是 getup
                 if (k == 3) v.enableAutoRecover("up-front", "up-back", 1);        // 躺邊面對錯
                 check(false, "enableAutoRecover validation #" + k);
             } catch (IllegalArgumentException e) { check(true, "enableAutoRecover validation #" + k); }
@@ -963,13 +963,13 @@ public final class PolicyRunnerTest {
         try { v.enableAutoRecover("up-back", null, 0); check(false, "recover max >= 1"); } catch (IllegalArgumentException e) { check(true, "recover max >= 1"); }
         check(!v.autoRecover(), "not enabled by default");
 
-        // -- 冇啟用：跌低照舊即停
+        // -- 沒有啟用：跌低照舊即停
         Sink s = new Sink();
         PolicyRunner r = recoverRunner(fallSeq(lyingAccel("back", def), 10, 500, UPRIGHT), s, 2, 100, 400, false);
         runFor(r, 5000);
         eq("fall", r.endReason(), "auto recover off: a fall still stops the run");
 
-        // -- 啟用：跌 back → 穩定 dwell 後切去 up-back，完成後 then 交返 stand；跌低期間唔送 servo
+        // -- 啟用：跌 back → 穩定 dwell 後切去 up-back，完成後 then 交回 stand；跌低期間不送 servo
         s = new Sink();
         final PolicyRunner rb = recoverRunner(fallSeq(lyingAccel("back", def), 10, 12, UPRIGHT), s, 2, 100, 400, true);
         Thread th = new Thread(rb);
@@ -984,7 +984,7 @@ public final class PolicyRunnerTest {
         th.interrupt(); th.join(3000);
         eq("stopped", rb.endReason(), "recovered run stops normally");
 
-        // -- 跌 front → 揀 up-front
+        // -- 跌 front → 選 up-front
         s = new Sink();
         final PolicyRunner rf = recoverRunner(fallSeq(lyingAccel("front", def), 10, 12, UPRIGHT), s, 2, 100, 400, true);
         th = new Thread(rf);
@@ -994,7 +994,7 @@ public final class PolicyRunnerTest {
         check(rf.switchLog().get(0).endsWith(":stand>up-front"), "lying on the front picks the front get-up (" + rf.switchLog() + ")");
         th.interrupt(); th.join(3000);
 
-        // -- 跌低期間唔郁舵機（等 dwell 時）
+        // -- 跌低期間不動舵機（等 dwell 時）
         s = new Sink();
         final PolicyRunner rw = recoverRunner(fallSeq(lyingAccel("back", def), 10, 500, UPRIGHT), s, 2, 3000, 6000, true);
         final Sink sw = s;
@@ -1008,21 +1008,21 @@ public final class PolicyRunnerTest {
         eq(0, rw.switches(), "still waiting (dwell not reached)");
         th.interrupt(); th.join(3000);
 
-        // -- 側躺：唔係 back／front → 唔起身，等夠 giveUp 就停機
+        // -- 側躺：不是 back／front → 不起身，等夠 giveUp 就停機
         s = new Sink();
         PolicyRunner rs = recoverRunner(fallSeq(new double[] {0, -9.81, 0}, 10, 500, UPRIGHT), s, 2, 100, 400, true);
         runFor(rs, 5000);
         eq("fall", rs.endReason(), "lying on the side: no recovery, run stops with fall");
         eq(0, rs.recoveries(), "side lying: no recovery attempted");
 
-        // -- 用晒次數：起身後仍然傾倒 → fall
+        // -- 用完次數：起身後仍然傾倒 → fall
         s = new Sink();
         PolicyRunner rx = recoverRunner(fallSeq(lyingAccel("back", def), 10, 100000, UPRIGHT), s, 1, 100, 400, true);
         runFor(rx, 20000);
         eq("fall", rx.endReason(), "still fallen after the get-up and no attempts left => fall");
         eq(1, rx.recoveries(), "exactly one recovery attempt");
 
-        // -- 起步已躺低（t==0）：唔係「跌」，照舊即停
+        // -- 起步已躺下（t==0）：不是「跌」，照舊即停
         s = new Sink();
         PolicyRunner r0 = recoverRunner(fallSeq(lyingAccel("back", def), 0, 500, UPRIGHT), s, 2, 100, 400, true);
         runFor(r0, 3000);
@@ -1059,13 +1059,13 @@ public final class PolicyRunnerTest {
         FallRecoveryDetector d = new FallRecoveryDetector(cfg);
         long t = 0;
 
-        // -- 躺低方向 → 內建起身動作（唔使 ONNX policy）
+        // -- 躺下方向 → 內建起身動作（不必 ONNX policy）
         eq("BackStand", FallRecoveryDetector.getUpAction("back"), "fall: back => BackStand");
         eq("FrontStand", FallRecoveryDetector.getUpAction("front"), "fall: front => FrontStand");
         eq("", FallRecoveryDetector.getUpAction(""), "fall: unknown side => no action");
         eq("", FallRecoveryDetector.getUpAction(null), "fall: null side => no action");
 
-        // -- 要企直 armMs 先武裝；傾角確認 + 躺穩 dwell 之後先要求起身
+        // -- 要站直 armMs 先武裝；傾角確認 + 躺穩 dwell 之後才要求起身
         eq(FallRecoveryDetector.State.DISARMED, d.state(), "fall: starts disarmed");
         t = 0; d.update(t, up, false);
         t = 999; d.update(t, up, false);
@@ -1088,7 +1088,7 @@ public final class PolicyRunnerTest {
         eq(FallRecoveryDetector.State.RECOVERING, d.state(), "fall: upright 100 ms < recoverUprightMs");
         t = 2400; d.update(t, up, true);
         eq(FallRecoveryDetector.State.ARMED, d.state(), "fall: recovered => armed");
-        // 起身交咗俾外面嘅 stand policy：一見到其他 policy 控制就 disarm，避免搶。
+        // 起身交了給外面的 stand policy：一見到其他 policy 控制就 disarm，避免搶。
         t = 2500; d.update(t, up, true);
         eq(FallRecoveryDetector.State.DISARMED, d.state(), "fall: external policy => disarmed");
         t = 3500; d.update(t, up, false);
@@ -1096,7 +1096,7 @@ public final class PolicyRunnerTest {
         t = 4500; d.update(t, up, false);
         eq(FallRecoveryDetector.State.ARMED, d.state(), "fall: re-arms after the policy ends");
 
-        // -- 一開啟就已經躺低：唔會自動起身
+        // -- 一開啟就已經躺下：不會自動起身
         d.reset();
         t = 0;
         FallRecoveryDetector.Event e = FallRecoveryDetector.Event.NONE;
@@ -1105,24 +1105,24 @@ public final class PolicyRunnerTest {
         eq(FallRecoveryDetector.State.DISARMED, d.state(), "fall: lying at enable stays disarmed");
         eq("", d.side(), "fall: lying at enable has no side");
 
-        // -- 側躺：等 settleGiveUpMs 之後 FAILED，唔郁舵機
+        // -- 側躺：等 settleGiveUpMs 之後 FAILED，不動舵機
         d = new FallRecoveryDetector(fdCfg());
         t = 0; d.update(t, up, false);
-        t = 1000; d.update(t, up, false);                 // armed
+        t = 1000; d.update(t, up, false);                 // 已武裝
         t = 1200; d.update(t, tiltGravity(60), false);    // 100 ms
-        t = 1400; d.update(t, tiltGravity(60), false);    // 200 ms -> fallen
+        t = 1400; d.update(t, tiltGravity(60), false);    // 200 ms -> 跌倒
         t = 1500; d.update(t, side, false);
         eq("", d.side(), "fall: side-lying has no get-up side");
         t = 4500; e = d.update(t, side, false);
         eq(FallRecoveryDetector.State.FAILED, d.state(), "fall: side-lying gives up");
         eq(FallRecoveryDetector.Event.NONE, e, "fall: side-lying never asks for get-up");
         check(d.lastError().contains("side-lying"), "fall: side-lying error says why");
-        // 扶返直先重新武裝
+        // 扶回直先重新武裝
         t = 5500; d.update(t, up, false);
         t = 6500; d.update(t, up, false);
         eq(FallRecoveryDetector.State.ARMED, d.state(), "fall: upright after failure re-arms");
 
-        // -- 啟動失敗：FAILED（唔會無限重試）
+        // -- 啟動失敗：FAILED（不會無限重試）
         d = new FallRecoveryDetector(fdCfg());
         t = 0; d.update(t, up, false);
         t = 1000; d.update(t, up, false);
@@ -1140,7 +1140,7 @@ public final class PolicyRunnerTest {
         t = 4100; d.update(t, up, false);
         eq(FallRecoveryDetector.State.ARMED, d.state(), "fall: failed re-arms after upright");
 
-        // -- 兩次 getup 都未完就 FAILED；policy 自己結束唔會搶
+        // -- 兩次 getup 都未完就 FAILED；policy 自己結束不會搶
         d = new FallRecoveryDetector(fdCfg());
         t = 0; d.update(t, up, false);
         t = 1000; d.update(t, up, false);
@@ -1149,9 +1149,9 @@ public final class PolicyRunnerTest {
         t = 1500; d.update(t, back, false);
         t = 2000; eq(FallRecoveryDetector.Event.START_RECOVERY, d.update(t, back, false), "fall: retry test first start");
         d.onRecoveryStarted(true, null);
-        t = 2100; d.update(t, back, false);              // policy ended, still lying => FALLEN again
+        t = 2100; d.update(t, back, false);              // 策略結束，仍躺著 => 再次判定為跌倒
         eq(FallRecoveryDetector.State.FALLEN, d.state(), "fall: failed get-up returns to fallen for a retry");
-        t = 2600; e = d.update(t, back, false);          // re-detect the lying side, dwell starts here
+        t = 2600; e = d.update(t, back, false);          // 重新偵測躺臥側，停留計時從此開始
         eq(FallRecoveryDetector.Event.NONE, e, "fall: retry waits for dwell again");
         t = 3100; e = d.update(t, back, false);
         eq(FallRecoveryDetector.Event.START_RECOVERY, e, "fall: retry asks get-up again");
@@ -1187,7 +1187,7 @@ public final class PolicyRunnerTest {
         return Alpha2PolicyIo.qToServo(t, LO, HI);
     }
 
-    // ---- 統一格式嘅預設姿勢：零位（default_pose=zero）vs 官方開機姿勢（init）----------------------------
+    // ---- 統一格式的預設姿勢：零位（default_pose=zero）vs 官方開機姿勢（init）----------------------------
 
     private static int firstIndex(java.util.List<int[]> sent, int[] want) {
         synchronized (sent) {
@@ -1200,10 +1200,10 @@ public final class PolicyRunnerTest {
 
     private static void testUnifiedAccel() throws Exception {
         final int[] def = Alpha2PolicyIo.servoDefault();
-        final int[] ID = Alpha2PolicyIo.parseAxes("+x+y+z");   // identity: sensor axes = head axes
+        final int[] ID = Alpha2PolicyIo.parseAxes("+x+y+z");   // 恆等：感測器軸 = 頭部軸
         double[] qi = Alpha2PolicyIo.qDefault();
 
-        // -- accelBase：-a/g、唔正規化、經頭角轉入 base、無效讀數 null
+        // -- accelBase：-a/g、不正規化、經頭角轉入 base、無效讀數 null
         double[] r = Alpha2PolicyIo.accelBase(new double[] {0, 0, 9.81}, ID, 0, 0);
         check(r != null && Math.abs(r[0]) < 1e-12 && Math.abs(r[1]) < 1e-12 && Math.abs(r[2] + 1.0) < 1e-12, "accelBase: upright and still = (0,0,-1) g");
         double[] r2 = Alpha2PolicyIo.accelBase(new double[] {0, 0, 12.0}, ID, 0, 0);
@@ -1217,7 +1217,7 @@ public final class PolicyRunnerTest {
         check(ab != null && gb != null && Math.abs(ab[0] / n - gb[0]) < 1e-12 && Math.abs(ab[1] / n - gb[1]) < 1e-12 && Math.abs(ab[2] / n - gb[2]) < 1e-12
                 && Math.abs(n - Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) / 9.81) < 1e-12, "accelBase direction == gravityBase, length = |a|/g (head angles rotate, never scale)");
 
-        // -- obsUnified 74：前 68 維同舊格式一樣，[68:71] acc、[71:74] accPrev
+        // -- obsUnified 74：前 68 維與舊格式一樣，[68:71] acc、[71:74] accPrev
         double[] g = {0, 0, -1}, acc = {0.1, -0.2, -0.9}, accPrev = {0.3, 0.4, -1.1};
         float[] o74 = Alpha2PolicyIo.obsUnified(qi, new float[20], g, null, 0, 1, new double[20], new double[20], acc, accPrev);
         float[] o68 = Alpha2PolicyIo.obsUnified(qi, new float[20], g, null, 0, 1, new double[20], new double[20]);
@@ -1226,7 +1226,7 @@ public final class PolicyRunnerTest {
         check(pre && o74[68] == (float) 0.1 && o74[69] == (float) -0.2 && o74[70] == (float) -0.9 && o74[71] == (float) 0.3 && o74[72] == (float) 0.4 && o74[73] == (float) -1.1,
                 "obsUnified 74 = obs 68 + acc + accPrev");
 
-        // -- manifest：統一格式 obs_dim 68 或 74，其他唔准
+        // -- manifest：統一格式 obs_dim 68 或 74，其他不准
         PolicyManifest m = new PolicyManifest();
         m.name = "ua"; m.obs = "unified"; m.task = "walk"; m.obsDim = 74; m.controlHz = 5;
         m.validate();
@@ -1243,7 +1243,7 @@ public final class PolicyRunnerTest {
         double[] s0 = {0, 0, 9.81}, s1 = {1.5, -0.8, 10.5}, s2 = {0, 0, 0.5};
         PolicyRunner.Config c = ucfg("stand", 100, 0.3);
         c.accelObs = true; c.obsDim = 74;   // zeroDefault=false：基準＝開機姿勢，易對
-        double[] a0 = Alpha2PolicyIo.accelBase(s0, c.axes, qi[18], qi[19]), a1 = Alpha2PolicyIo.accelBase(s1, c.axes, qi[18], qi[19]);   // c.axes = the runner's sensor->head mapping
+        double[] a0 = Alpha2PolicyIo.accelBase(s0, c.axes, qi[18], qi[19]), a1 = Alpha2PolicyIo.accelBase(s1, c.axes, qi[18], qi[19]);   // c.axes = 執行器的感測器->頭部對應
         Sink sk = new Sink();
         PolicyRunner pr = make("uni_accprobe.onnx", c, sk, new double[][] {s0, s1, s2}, def);
         runFor(pr, 700);
@@ -1253,7 +1253,7 @@ public final class PolicyRunnerTest {
                 "runner obs 74: frames follow [acc, accPrev] = (rest,rest) -> (new,rest) -> invalid sample keeps (new,new)  [" + iRest + "," + iNew + "," + iHeld + "]");
     }
 
-    /** [acc, accPrev] × 0.5（float32，同 ONNX 一樣）攤入頭 6 格 delta */
+    /** [acc, accPrev] × 0.5（float32，與 ONNX 一樣）攤入頭 6 格 delta */
     private static double[] six(double[] a, double[] b) {
         double[] d = new double[6];
         for (int i = 0; i < 3; i++) { d[i] = (double) (0.5f * (float) a[i]); d[3 + i] = (double) (0.5f * (float) b[i]); }
@@ -1264,9 +1264,9 @@ public final class PolicyRunnerTest {
         final int[] def = Alpha2PolicyIo.servoDefault();
         double[] qz = Alpha2PolicyIo.qZero(), qi = Alpha2PolicyIo.qDefault();
         double[] half = new double[20];
-        for (int i = 0; i < 20; i++) half[i] = (double) (0.5f * (float) qi[i]);   // ONNX computes in float32 (half-degree values sit on rounding edges)
+        for (int i = 0; i < 20; i++) half[i] = (double) (0.5f * (float) qi[i]);   // ONNX 以 float32 計算（半度的值落在捨入邊界上）
 
-        // -- manifest：統一格式預設零位，舊格式預設開機姿勢；default_pose 只准 zero|init，舊格式唔准 zero
+        // -- manifest：統一格式預設零位，舊格式預設開機姿勢；default_pose 只准 zero|init，舊格式不准 zero
         PolicyManifest m = new PolicyManifest();
         m.name = "u"; m.obs = "unified"; m.task = "stand"; m.obsDim = 68; m.controlHz = 5;
         m.validate();
@@ -1296,7 +1296,7 @@ public final class PolicyRunnerTest {
         check(okI, "obsUnified(default q0 = boot stance): obs[0:20] = q - q_init (legacy behaviour kept)");
         check(Alpha2PolicyIo.qZero().length == 20 && java.util.Arrays.equals(Alpha2PolicyIo.qZero(), new double[20]), "qZero = 20 zeros");
 
-        // -- runner：uni_qprobe 令 delta＝0.5×obs[0:20]，睇 runner 餵俾 policy 嘅 q−q0
+        // -- runner：uni_qprobe 令 delta＝0.5×obs[0:20]，看 runner 餵給 policy 的 q−q0
         PolicyRunner.Config zc = ucfg("stand", 100, 0.3);
         zc.zeroDefault = true;
         Sink s = new Sink();
@@ -1315,7 +1315,7 @@ public final class PolicyRunnerTest {
                     "runner init default: obs[0:20] = q - q_init = 0 and base = boot stance");
         }
 
-        // -- settleToBase：由開機姿勢先零殘差慢慢擺去零位（有速度包絡），到位後先行 policy
+        // -- settleToBase：由開機姿勢先零殘差慢慢擺去零位（有速度包絡），到位後才行 policy
         double[] dB = new double[20];
         String[] bs = new String(Files.readAllBytes(fx.resolve("uni_const.txt")), "UTF-8").trim().split(" ");
         for (int i = 0; i < 20; i++) dB[i] = 0.3 * Float.parseFloat(bs[i]);
@@ -1371,7 +1371,7 @@ public final class PolicyRunnerTest {
 
         // -- probe：速度指令／phase／基準目標
         double[] cm = {0.05, 0.03, 0.4};
-        // 指令只喺 walk 用，按 cmd_max 截斷，過 timeout 歸零
+        // 指令只在 walk 用，按 cmd_max 截斷，過 timeout 歸零
         PolicyRunner.Config wc = ucfg("walk", 100, 0.5);
         s = new Sink();
         r = make("uni_probe.onnx", wc, s, new double[][] {UPRIGHT}, def);
@@ -1397,7 +1397,7 @@ public final class PolicyRunnerTest {
         synchronized (s.sent) {
             check(java.util.Arrays.equals(uTarget(q0, new double[] {0.5 * cm[0], -0.5 * cm[1], 0.5 * cm[2], 0.0, 0.5, 0.0}), s.sent.get(0)), "walk: command clamped to cmd_max");
         }
-        // 非 walk task 唔睇指令
+        // 非 walk task 不看指令
         s = new Sink();
         r = make("uni_probe.onnx", ucfg("stand", 100, 0.3), s, new double[][] {UPRIGHT}, def);
         r.setCommand(0.04, 0.02, 0.3);
@@ -1407,7 +1407,7 @@ public final class PolicyRunnerTest {
         }
         try { r.setCommand(Double.NaN, 0, 0); check(false, "NaN command refused"); } catch (IllegalArgumentException e) { check(true, "NaN command refused"); }
 
-        // -- walk_ref：循環 ref 嘅相位同基準目標（ref 一個循環窗口 [2,6)，dt 0.02，100ms 一步＝5 格）
+        // -- walk_ref：循環 ref 的相位與基準目標（ref 一個循環窗口 [2,6)，dt 0.02，100ms 一步＝5 格）
         double[][] rq = new double[8][];
         for (int i = 0; i < 8; i++) { rq[i] = q0.clone(); for (int j = 0; j < 18; j++) rq[i][j] += 0.2; }
         PolicyRunner.Config rc = ucfg("walk_ref", 100, 0.2);
@@ -1450,7 +1450,7 @@ public final class PolicyRunnerTest {
             check(java.util.Arrays.equals(uTarget(gq[11], g4), s.sent.get(s.sent.size() - 1)), "unified get-up: ends with progress=1, over=1 on the held last pose");
         }
 
-        // -- 統一格式喺多 slot 入面同舊格式混用：切換時 prev action 用 act_scale 換算
+        // -- 統一格式在多 slot 裡面與舊格式混用：切換時 prev action 用 act_scale 換算
         PolicyRunner.Config u1 = ucfg("stand", 100, 0.3);
         PolicyRunner.Config l1 = cfg(100); l1.maxRunMs = 20000; l1.dry = false;
         List<PolicyRunner.Slot> sl = new ArrayList<PolicyRunner.Slot>();

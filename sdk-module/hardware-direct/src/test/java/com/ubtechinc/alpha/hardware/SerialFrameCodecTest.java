@@ -5,20 +5,20 @@ import java.util.Arrays;
 /**
  * SerialFrameCodec 單元測試 (零依賴，不用 JUnit)。
  *
- * 點解唔用 JUnit：同 app/src/test 的 ApiValidatorTest 一樣——本專案離線編譯
- * (`--offline`)，gradle cache 入面冇 junit，加 `testImplementation` 會整斷
- * 每個人嘅 offline build。呢個 file 係純 Java + `main()` runner，經
- * `scripts/test-serialcodec.py` 用 `javac`/`java` 直接編譯執行 (CI 同本機都得，
- * 連 android.jar 都唔使——SerialFrameCodec 只掂 java.*)，`./gradlew
- * assembleDebug` 完全唔受影響 (唔喺 main sourceSet)。
+ * 為何不用 JUnit：與 app/src/test 的 ApiValidatorTest 一樣——本專案離線編譯
+ * (`--offline`)，gradle cache 裡面沒有 junit，加 `testImplementation` 會整斷
+ * 每個人的 offline build。這個 file 是純 Java + `main()` runner，經
+ * `scripts/test-serialcodec.py` 用 `javac`/`java` 直接編譯執行 (CI 與本機都得，
+ * 連 android.jar 都不必——SerialFrameCodec 只碰 java.*)，`./gradlew
+ * assembleDebug` 完全不受影響 (不在 main sourceSet)。
  *
- * 點解要測：SerialFrameCodec (嚴格 SUM/ED 校验) 同 MainActivity 側
- * stripSerialFrame() (無校验硬切) 係雙解析器分叉，收斂之前呢份 test 將
- * 651 幀實證過嘅線格式釘死——serial 嗰邊一改錯即紅。注意呢度只測 codec
- * 本身；同 stripSerialFrame 嘅 differential test 要成個 app classpath
- * 先編到 MainActivity，留待收斂嗰陣先做。
+ * 為何要測：SerialFrameCodec (嚴格 SUM/ED 校验) 與 MainActivity 側
+ * stripSerialFrame() (無校验硬切) 是雙解析器分叉，收斂之前這份 test 將
+ * 651 幀實證過的線格式釘死——serial 那邊一改錯即紅。注意這裡只測 codec
+ * 本身；與 stripSerialFrame 的 differential test 要整個 app classpath
+ * 先編到 MainActivity，留待收斂的時候先做。
  *
- * 向量來源：全部出自 code 註解／實機 logcat 捉到嘅真幀，唔係現編嘅。
+ * 向量來源：全部出自 code 註解／實機 logcat 捉到的真幀，不是現編的。
  *
  * 執行：`python scripts/test-serialcodec.py`
  */
@@ -68,7 +68,7 @@ public final class SerialFrameCodecTest {
 
     public static void main(String[] args) {
         // -- encode：官方實證向量 (javadoc §真實線格式) --
-        // 單舵機官方幀：12+5+0+5+3+0+123+0+100=248=0xF8 (計埋 SRC 先啱)
+        // 單舵機官方幀：12+5+0+5+3+0+123+0+100=248=0xF8 (計埋 SRC 先對)
         eqBytes(hex("f8 8f 0c 05 00 05 03 00 7b 00 64 f8 ed"),
                 SerialFrameCodec.encode((byte) 0x05, hex("03 00 7b 00 64")),
                 "encode single-servo official");
@@ -81,7 +81,7 @@ public final class SerialFrameCodecTest {
         eqBytes(hex("f8 8f 07 05 00 33 3f ed"),
                 SerialFrameCodec.encode((byte) 0x33, null),
                 "encode version query null-param");
-        // 空 param 同 null 同形
+        // 空 param 與 null 與形
         eqBytes(SerialFrameCodec.encode((byte) 0x33, null),
                 SerialFrameCodec.encode((byte) 0x33, new byte[0]),
                 "encode null==empty");
@@ -90,7 +90,7 @@ public final class SerialFrameCodecTest {
                 SerialFrameCodec.encode((byte) 0x44, hex("01")),
                 "encode mute-led");
 
-        // -- decode round-trip (encode 出嚟嘅嘢自己解得返) --
+        // -- decode round-trip (encode 出來的東西自己解得回) --
         byte[] enc = SerialFrameCodec.encode((byte) 0x44, hex("01"));
         SerialFrameCodec.DecodeResult rt = SerialFrameCodec.tryDecode(enc, 0, enc.length);
         eqBytes(enc, rt.frame, "roundtrip frame");
@@ -109,13 +109,13 @@ public final class SerialFrameCodecTest {
         eqBytes(mute, n.frame, "decode skip garbage");
         eq(11, n.consumed, "decode skip consumed");
 
-        // -- decode offset>0 --
+        // -- 解碼 offset>0 --
         byte[] pad = hex("aa f8 8f 08 00 00 91 01 9a ed bb");
         SerialFrameCodec.DecodeResult o = SerialFrameCodec.tryDecode(pad, 1, 9);
         eqBytes(mute, o.frame, "decode offset frame");
         eq(9, o.consumed, "decode offset consumed");
 
-        // -- decode 唔夠 bytes：回 null 等齊 --
+        // -- decode 不夠 bytes：回 null 等齊 --
         SerialFrameCodec.DecodeResult t = SerialFrameCodec.tryDecode(
                 hex("f8 8f 08 00 00"), 0, 5);
         isNull(t, "decode truncated");
@@ -138,7 +138,7 @@ public final class SerialFrameCodecTest {
         eqBytes(shortFrame, s.frame, "decode short form");
         eq(7, s.consumed, "decode short consumed");
 
-        // -- decode 完全冇幀頭 / 太短 --
+        // -- decode 完全沒有幀頭 / 太短 --
         isNull(SerialFrameCodec.tryDecode(hex("00 11 22 33 44 55"), 0, 6), "decode no-head");
         isNull(SerialFrameCodec.tryDecode(hex("f8 8f 08"), 0, 3), "decode too-short");
 
@@ -149,12 +149,12 @@ public final class SerialFrameCodecTest {
                         hex("00 01 a7 48")),
                 "encodeUpgrade start");
         // 49 page 回覆 [01 idx7 01]：8+1+7+49+1=66=0x42。
-        // 呢隻舊版解唔到（ID!=05/00 跌落短式誤解）——假 success 幫兇，釘死佢。
+        // 這隻舊版解不到（ID!=05/00 跌落短式誤解）——假 success 幫兇，釘死它。
         byte[] upgReply = hex("f8 8f 08 01 07 31 01 42 ed");
         SerialFrameCodec.DecodeResult ur = SerialFrameCodec.tryDecode(upgReply, 0, upgReply.length);
         eqBytes(upgReply, ur.frame, "decode upgrade reply");
         eq(9, ur.consumed, "decode upgrade reply consumed");
-        // 升級 round-trip（ID/INDEX 照帶返出嚟）
+        // 升級 round-trip（ID/INDEX 照帶回出來）
         byte[] upg = SerialFrameCodec.encodeUpgrade((byte) 1, (byte) 5, (byte) 50,
                 hex("00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f"));
         SerialFrameCodec.DecodeResult ut = SerialFrameCodec.tryDecode(upg, 0, upg.length);

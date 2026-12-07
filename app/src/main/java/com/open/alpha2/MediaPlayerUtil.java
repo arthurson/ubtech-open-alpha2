@@ -27,7 +27,7 @@ public final class MediaPlayerUtil {
         try {
             p.release();
         } catch (Exception ignored) {
-            // already released/invalid - ignore
+            // 已釋放／無效——忽略
         }
     }
 

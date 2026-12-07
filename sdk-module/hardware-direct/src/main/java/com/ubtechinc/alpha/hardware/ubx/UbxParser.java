@@ -36,7 +36,7 @@ import java.util.Map;
  *   type==2/3/4…（燈/音樂等）原樣存 {@code track.blocks} 並提取音樂名/路徑，不丟棄。
  * a.a 幀角度（a.m 私有發送原文）：groups=f()/8（上限20）；
  * angles[i]=LE32(e[i*8+8..+4])&amp;0xFF；不足 20 組餘軸自然為 0。
- * 發送 time 實參 = b*timeBase（f.b.f() 原文 {@code send(f, f.b()*p.a)}，以同 track 時間基計）。
+ * 發送 time 實參 = b*timeBase（f.b.f() 原文 {@code send(f, f.b()*p.a)}，以與 track 時間基計）。
  * 胸串口發送：cmd 3 [20軸byte + short time]（a.m 原文，與 StaticValue.CHEST_CMD_SENDMOTOR 一致）。
  * </pre>
  * </p>
@@ -50,12 +50,12 @@ public final class UbxParser {
 
     public static UbxFile parseFile(File f) throws IOException, UbxParseException {
         long flen = f.length();
-        // 先擋：空檔/超大檔唔好 new byte[]（>2GB 轉 int 變負數即 NegativeArraySize
-        // Error，調用方 catch (Exception) 接唔住會成條 worker 線程死）。
-        // 註：下面各段 p+len 檢查係 int 加法，惡意 len 理論上 wrap 得到，
+        // 先擋：空檔/超大檔不要 new byte[]（>2GB 轉 int 變負數即 NegativeArraySize
+        // Error，調用方 catch (Exception) 接不住會整條 worker 線程死）。
+        // 註：下面各段 p+len 檢查是 int 加法，惡意 len 理論上 wrap 得到，
         // 但 Java array 存取全部有 bounds check + le() overrun 一律掟
-        // UbxParseException（調用方當 parse failed 回 500，唔會 corrupt），
-        // 所以唔逐個改 long，擋 OOM 呢個真係會死 process 嘅就夠。
+        // UbxParseException（調用方當 parse failed 回 500，不會 corrupt），
+        // 所以不逐個改 long，擋 OOM 這個真是會死 process 的就夠。
         if (flen <= 0) throw new UbxParseException("empty file: " + f.getName());
         if (flen > 64L * 1024L * 1024L) throw new UbxParseException("file too large: " + flen);
         byte[] data = new byte[(int) flen];
@@ -93,7 +93,7 @@ public final class UbxParser {
         int motionStart = r.pos;
         if (eLen < 0 || motionStart + eLen > data.length) throw new UbxParseException("bad motion len " + eLen);
         parseMotion(data, motionStart, eLen, out);
-        // 回填：同 track 時間基可能在 servo 幀之後才出現（多 d.a），統一按終態重算。
+        // 回填：與 track 時間基可能在 servo 幀之後才出現（多 d.a），統一按終態重算。
         for (UbxFile.UbxTrack t : out.tracks) {
             int base = t.timeBaseMs > 0 ? t.timeBaseMs
                     : (out.timeBaseMs > 0 ? out.timeBaseMs : 0);
@@ -173,12 +173,12 @@ public final class UbxParser {
      * 入口＝(a==-1,b==0) 葉（f/e.play 用 track.b() 同款過濾）；逐葉跟鏈：
      * leaf.c 對 d/a.e 選段（d/b.a(I) 搜 e==I），v7＝keyframe[a==leaf.d]
      * 的 d 值、非 0/3 即 skip，c==-2 鏈終止（f/c.a completed 分支）。
-     * 段播完按出索引搵下一批 (a==e,b==outIdx) 葉：servo(f==0)→2、
+     * 段播完按出索引找下一批 (a==e,b==outIdx) 葉：servo(f==0)→2、
      * f/e(f==1)→0、voice(f==4)→2（鏈續行假設，corpus 內罕見）、
      * e/d(f==2)→True/False 具名 keyframe 的 a 值——全量 217 檔零具名，
      * 一律 -1 斷鏈（跟官方在機上行為一致）。
-     * 回 null＝無鏈頭（調用方回退解析序，行為同舊版一字不差）；
-     * 回空表＝鏈指明唔播（跟官方播零格）。
+     * 回 null＝無鏈頭（調用方回退解析序，行為與舊版一字不差）；
+     * 回空表＝鏈指明不播（跟官方播零格）。
      */
     static List<Integer> computePlayOrder(UbxFile.UbxTrack track) {
         List<int[]> entry = new ArrayList<>();
@@ -198,15 +198,15 @@ public final class UbxParser {
         while (!pending.isEmpty() && guard++ < 1024) {
             int[] leaf = pending.remove(0);
             String k = leaf[0] + "," + leaf[1] + "," + leaf[2] + "," + leaf[3];
-            if (!seen.add(k)) continue; // 防環（官方會 hang 機，呢度斷鏈保命）
+            if (!seen.add(k)) continue; // 防環（官方會 hang 機，這裡斷鏈保命）
             int c = leaf[2];
             int d = leaf[3];
-            // c==-2：鏈終止（f/c.a completed 分支：全動作完，後續 track 唔播；
+            // c==-2：鏈終止（f/c.a completed 分支：全動作完，後續 track 不播；
             // 前進 track1、後退 track0（鏈尾）實證，真機片對過）。
             if (c == -2) { track.chainTerminated = true; break; }
             if (hasKeys) {
                 Integer v7 = keyD.get(d);
-                if (v7 == null || (v7 != 0 && v7 != 3)) continue; // v7 gate
+                if (v7 == null || (v7 != 0 && v7 != 3)) continue; // v7 閘門
             }
             int dai = -1;
             for (int i = 0; i < track.daAll.size(); i++) {
@@ -250,16 +250,16 @@ public final class UbxParser {
     }
 
     /**
-     * 官方（Alpha2Services 1.1.7.3）播放計劃：完整流程模擬，回傳按序要播嘅 servo 節點。
+     * 官方（Alpha2Services 1.1.7.3）播放計劃：完整流程模擬，回傳按序要播的 servo 節點。
      *
      * <p>照 com.ubtechinc.util.f.b／f.c、d.*、e.a 原文移植：
-     * 入口＝id==0 track 嘅 (a==-1,b==0) 葉；gate＝block 內置 f 表 row[a==leaf.d].d
+     * 入口＝id==0 track 的 (a==-1,b==0) 葉；gate＝block 內置 f 表 row[a==leaf.d].d
      * （0/3 播、1 中斷分支、2 跳過、其餘死路）；f==1＝跳 track id==g；
      * f==2 subtype2＝Loop（(track,block) 快取 f/g/h）；f==4＝TTS（outIdx＝row[d==2].a）；
-     * 節點完成後跟 (a==block.e, b==outIdx) 搵同 track 下一批葉；
-     * 葉 c==-2：track id==0 全完，否則跳去有 block.g==當前 track id 嘅 track
-     * （跨 track 搵法跟 d.c.b：逐 track 首個命中、跨 track 後者優先），
-     * 由 marker（該 block 內置表 row[d==2] 嘅 a）續播。timebase＝static 後蓋前。
+     * 節點完成後跟 (a==block.e, b==outIdx) 找與 track 下一批葉；
+     * 葉 c==-2：track id==0 全完，否則跳去有 block.g==當前 track id 的 track
+     * （跨 track 找法跟 d.c.b：逐 track 首個命中、跨 track 後者優先），
+     * 由 marker（該 block 內置表 row[d==2] 的 a）續播。timebase＝static 後蓋前。
      */
     public static List<UbxPlanNode> computeOfficialPlan(UbxFile ubx) {
         List<UbxPlanNode> plan = new ArrayList<>();
@@ -328,7 +328,7 @@ public final class UbxParser {
                     for (int[] lf : track.leafRows) if (lf.length >= 2 && lf[0] == blkE && lf[1] == outIdx) queue.add(new Object[]{track, lf});
                 }
             }
-            // iC==1：中斷分支（corpus 未用，保守當死路）；iC==2：跳過唔續
+            // iC==1：中斷分支（corpus 未用，保守當死路）；iC==2：跳過不續
         }
         return plan;
     }
@@ -344,7 +344,7 @@ public final class UbxParser {
         int p = off + 8;
         for (int i = 0; i < count; i++) {
             int l1 = le(b, p); p += 4;
-            if (l1 <= 0) { track.skipped++; continue; } // 空 marker：原廠 if>0 同語義
+            if (l1 <= 0) { track.skipped++; continue; } // 空 marker：原廠 if>0 與語義
             if (p + l1 > off + len) throw new UbxParseException("bad dleaf len " + l1);
             if (le(b, p) != l1) throw new UbxParseException("dleaf len check");
             int a = le(b, p + 4);
@@ -372,7 +372,7 @@ public final class UbxParser {
         int p = off + 8;
         for (int i = 0; i < count; i++) {
             int l1 = le(b, p); p += 4;
-            if (l1 <= 0) { track.skipped++; continue; } // 空 marker：原廠 if>0 同語義
+            if (l1 <= 0) { track.skipped++; continue; } // 空 marker：原廠 if>0 與語義
             if (le(b, p) != l1) throw new UbxParseException("aframe echo");
             if (p + l1 > off + len) throw new UbxParseException("bad aframe len " + l1);
             parseFrameA(b, p, l1, track, out);
@@ -387,7 +387,7 @@ public final class UbxParser {
  * 只看 f（f.b.f 分發原文）：f==0 走 f.i/a.d servo 鏈；f==4 走 voice/b（聯網 TTS，
  * 不作解析）；b 實測恆非零，非判據。配樂 mp3 來自 servo 鏈內 type==4 塊（a/d 原文
  * 按 type 建 handler：1→a/h servo，2→a/f，3→a/e，4→a/j/mp3，5→a/i），a/j 內為
- * 同形 a/c→a/b→a.a，幀 e-blob 去頭尾 8B 即 GBK 歌名（a/o.a() 原文）。
+ * 與形 a/c→a/b→a.a，幀 e-blob 去頭尾 8B 即 GBK 歌名（a/o.a() 原文）。
      */
     private static void parseFrameA(byte[] f, int off, int declaredLen, UbxFile.UbxTrack track, UbxFile out) throws UbxParseException {
         if (le(f, off) != declaredLen) throw new UbxParseException("aframe len check");
@@ -430,7 +430,7 @@ public final class UbxParser {
         p += 100; // d[50]
         int fe = le(f, p); p += 4; // e＝d/a.a()：官方 leaf.c 選段鍵（f/b.f 實證）
         int ff = le(f, p); p += 4; // f：==0 即 servo（f.b.f→f.i 原文）
-        int fg = le(f, p); p += 4; // g（f==1 跳 track 目標 id；-2 跨 track 搵法用）
+        int fg = le(f, p); p += 4; // g（f==1 跳 track 目標 id；-2 跨 track 找法用）
         int fh = le(f, p); p += 4; // h＝i blob 長
         if (fh < 0 || p + fh > itemEnd) throw new UbxParseException("bad aframe iblob " + fh);
         if (p + fh != itemEnd) throw new UbxParseException("aframe slack " + (itemEnd - p - fh));
@@ -475,7 +475,7 @@ public final class UbxParser {
             track.nonServoFrames++;
         }
         track.blockTicks.set(blkIdx, tickHold[0]);
-        // servo d.a 段記 span（鏈式排序＋player 取幀用；半截鏈都記，播嗰陣照出）
+        // servo d.a 段記 span（鏈式排序＋player 取幀用；半截鏈都記，播的時候照出）
         track.daSpans.add(new int[]{spanStart, track.frames.size()});
     }
 
@@ -490,7 +490,7 @@ public final class UbxParser {
      * servo/voice 執行鏈（a.d 多軌分發）：[len==self][count][type][len][data]*（pos 指向 len）。
      * type==0 且 len==8 → 時間基 [a][b]（static，a.p 語義；記入本 track，out 取首個）；
      * type==1 → data → a.h servo 幀；
-     * type==4 → data → a/j 配樂鏈（同形 a/c→a/b→a.a，幀標 voice 供配樂調度，不進舵機）；
+     * type==4 → data → a/j 配樂鏈（與形 a/c→a/b→a.a，幀標 voice 供配樂調度，不進舵機）；
      * 其餘 type（2/3/5…）原樣保留並提取音樂名/路徑（回退）。
      */
     static void parseServoChain(byte[] eBytes, int off, int eLen, UbxFile out, UbxFile.UbxTrack track, boolean voice, int[] tickHold) throws UbxParseException {
@@ -507,7 +507,7 @@ public final class UbxParser {
                 track.timeBaseMs = base;
                 track.timeBaseB = le(eBytes, p + 4);
                 if (out.timeBaseMs <= 0) out.timeBaseMs = base;
-                if (tickHold != null && base > 0) tickHold[0] = base; // 後蓋前（官方 static 同語義）
+                if (tickHold != null && base > 0) tickHold[0] = base; // 後蓋前（官方 static 與語義）
             } else if (type == 1) {
                 parseTrackH(eBytes, p, len, out, track, voice);
             } else if (type == 4) {
@@ -646,7 +646,7 @@ public final class UbxParser {
         int p = off + 4;
         p += 4; // a
         p += 4; // b＝start（塊級，幀級 start 為準）
-        p += 4; // c＝end
+        p += 4; // c＝結束
         p += 60; // d[30]
         int count = le(bl, p); p += 4;
         for (int i = 0; i < count; i++) {
@@ -665,7 +665,7 @@ public final class UbxParser {
      * servo：角度（a.m 私有發送原文）groups=f()/8（上限20）；
      * angles[i]=LE32(e[i*8+8..+4])&amp;0xFF；不足 20 組餘軸保持 0。
      * voice（a/o 原文）：e-blob 為 [8B頭][GBK路徑][8B尾]，取中段解歌名，不提角度。
-     * 發送 time = b*timeBase（以同 track 時間基計，解析後統一回填）。
+     * 發送 time = b*timeBase（以與 track 時間基計，解析後統一回填）。
      */
     private static void parseServoFrame(byte[] f, int off, int len, UbxFile out, UbxFile.UbxTrack track, boolean voice) throws UbxParseException {
         if (le(f, off) != len) throw new UbxParseException("sframe len check");

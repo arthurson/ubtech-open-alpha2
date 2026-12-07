@@ -9,9 +9,9 @@ import android.util.Log;
  * 自研 DexSig 解析確認）：
  * {@code Java_com_ubtechinc_alpha_jni_headkey_HeadKeyMgr_Init/nativeInit/
  * nativeThreadStart/nativeThreadStop}（均為 public 實例 native），外加
- * 原裝同包私有樁 {@code convertHeadKeyEvent(I)[B / newConvertHeadKeyEvent(I)V /
+ * 原裝與包私有樁 {@code convertHeadKeyEvent(I)[B / newConvertHeadKeyEvent(I)V /
  * publishEvent(B)V}（native 可能 GetMethodID，直接缺席會導致 native 線程靜默死，
- * 故保留同簽名樁；調用即打 log 供核對）。</p>
+ * 故保留與簽名樁；調用即打 log 供核對）。</p>
  *
  * <p>回調：native 按鍵線程調 {@code onNativeCallback(I)}（public 實例方法，原裝本意由
  * 子類/本類實現轉換後 publish）。本類空實現，app 侧 HeadKeyPoller 繼承並 override，
@@ -53,7 +53,7 @@ public class HeadKeyMgr {
     public void onNativeCallback(int code) {
     }
 
-    // ---- 原裝同簽名私有樁（防 native GetMethodID 落空；被調即 log） ----
+    // ---- 原裝與簽名私有樁（防 native GetMethodID 落空；被調即 log） ----
     @SuppressWarnings("unused")
     private byte[] convertHeadKeyEvent(int code) {
         Log.d(TAG, "convertHeadKeyEvent(" + code + ") stub hit");

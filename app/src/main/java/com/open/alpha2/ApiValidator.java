@@ -34,7 +34,7 @@ import java.util.Map;
 public final class ApiValidator {
     private ApiValidator() {}
 
-    /** servo 範圍單一來源（同 openapi spec／MCP schema／McpToolsGenerated 約束一致）：
+    /** servo 範圍單一來源（與 openapi spec／MCP schema／McpToolsGenerated 約束一致）：
      *  id 1-22、angle 0-255、time 20-32767ms。之前 UbxApi／ApiDispatcher／
      *  XiaozhiBridge 各寫裸 literal，改漏一處即前後端驗證不一致，收斂到這裡。 */
     public static final int SERVO_ID_MIN = 1;
@@ -47,13 +47,13 @@ public final class ApiValidator {
     public static final int SERVO_ANGLE_MAX = 255;
     public static final int SERVO_TIME_MIN_MS = 20;
     public static final int SERVO_TIME_MAX_MS = 32767;
-    /** trim/offset 同 servo/one、前端 tuner 一致嘅安全範圍。 */
+    /** trim/offset 與 servo/one、前端 tuner 一致的安全範圍。 */
     public static final int SERVO_TRIM_MIN = -1000;
     public static final int SERVO_TRIM_MAX = 1000;
 
-    /** 每軸行程＋原點（同 app-core.js SERVO_CALIBRATION 一字不差，實機量度；
-     *  改一邊記得改另一邊——servo tab slider 同手柄 jog 共用同一套，
-     *  邊個都唔可以將舵機頂過機械限位）。
+    /** 每軸行程＋原點（與 app-core.js SERVO_CALIBRATION 一字不差，實機量度；
+     *  改一邊記得改另一邊——servo tab slider 與手柄 jog 共用同一套，
+     *  哪個都不可以將舵機頂過機械限位）。
      *  index 0＝1 號舵機；未知軸回 0-255 wire 範圍（fail-safe）。 */
     private static final int[] SERVO_CAL_MIN = {
             5, 50, 55, 5, 30, 55, 100, 20, 35, 35,
@@ -83,7 +83,7 @@ public final class ApiValidator {
         return SERVO_CAL_HOME[id - 1];
     }
 
-    /** 校準 clamp（未知軸回 0-255 wire clamp；同 app-core.js clampServoAngle 一致）。 */
+    /** 校準 clamp（未知軸回 0-255 wire clamp；與 app-core.js clampServoAngle 一致）。 */
     public static int clampServoAngle(int id, int value) {
         int lo = servoCalMin(id);
         int hi = servoCalMax(id);
@@ -92,11 +92,11 @@ public final class ApiValidator {
         return value;
     }
 
-    /** LED 範圍單一來源（同 openapi spec／MCP schema／McpToolsGenerated 約束一致）：
+    /** LED 範圍單一來源（與 openapi spec／MCP schema／McpToolsGenerated 約束一致）：
      *  color 1-7、brightness 1-9、mouth speed 100-1000ms。之前 HTTP（requireColor
-     *  等）同 MCP（LedCenter mcpLedSet*）各寫裸 literal／直情唔驗，MCP 超範圍
+     *  等）與 MCP（LedCenter mcpLedSet*）各寫裸 literal／直情不驗，MCP 超範圍
      *  靜默落 JNI——收斂到這裡，兩邊同一套。
-     *  注意：TTS／disco 內部直調 breathing(0)（最快）唔經呢度驗——0 只係
+     *  注意：TTS／disco 內部直調 breathing(0)（最快）不經這裡驗——0 只是
      *  內部保留值，公開 API（HTTP／MCP／UI slider）一律 100-1000。 */
     public static final int LED_COLOR_MIN = 1;
     public static final int LED_COLOR_MAX = 7;
@@ -132,7 +132,7 @@ public final class ApiValidator {
     private static float parseFloatOrThrow(String key, String v) {
         try {
             float f = Float.parseFloat(v.trim());
-            // "NaN" 解析成功但同任何 min/max 比較都 false，會穿過範圍檢查；Infinity 亦唔係合法輸入
+            // "NaN" 解析成功但與任何 min/max 比較都 false，會穿過範圍檢查；Infinity 亦不是合法輸入
             if (Float.isNaN(f) || Float.isInfinite(f)) throw new NumberFormatException(v);
             return f;
         } catch (Exception e) {
@@ -143,7 +143,7 @@ public final class ApiValidator {
     private static double parseDoubleOrThrow(String key, String v) {
         try {
             double f = Double.parseDouble(v.trim());
-            // "NaN" 解析成功但同任何 min/max 比較都 false，會穿過範圍檢查；Infinity 亦唔係合法輸入
+            // "NaN" 解析成功但與任何 min/max 比較都 false，會穿過範圍檢查；Infinity 亦不是合法輸入
             if (Double.isNaN(f) || Double.isInfinite(f)) throw new NumberFormatException(v);
             return f;
         } catch (Exception e) {
@@ -205,8 +205,8 @@ public final class ApiValidator {
         return rangeCheck(key, parseIntOrThrow(key, v), min, max);
     }
 
-    /** 浮點參數嘅範圍驗證。min/max 用 double：浮點範圍通常係小數（比例、增益、門檻），
-     *  唔係整數。 */
+    /** 浮點參數的範圍驗證。min/max 用 double：浮點範圍通常是小數（比例、增益、門檻），
+     *  不是整數。 */
     public static float optionalFloatRange(Map<String, String> q, String key,
                                            double min, double max, float defaultValue) {
         String v = q.get(key);
@@ -219,11 +219,11 @@ public final class ApiValidator {
         return f;
     }
 
-    /** TTS 音高／語速範圍 (speech/tts、speech/tts_prosody/set 嘅 pitch／rate；1.0＝正常)。 */
+    /** TTS 音高／語速範圍 (speech/tts、speech/tts_prosody/set 的 pitch／rate；1.0＝正常)。 */
     public static final float TTS_PROSODY_MIN = 0.5f;
     public static final float TTS_PROSODY_MAX = 2.0f;
 
-    /** speech/tts、speech/tts_prosody/set 嘅 pitch／rate：可選，null＝無帶。
+    /** speech/tts、speech/tts_prosody/set 的 pitch／rate：可選，null＝無帶。
      *  範圍 TTS_PROSODY_MIN..MAX，NaN／Infinity 一律拒收。 */
     public static Float optionalTtsProsody(Map<String, String> q, String key) {
         String v = q.get(key);
@@ -267,7 +267,7 @@ public final class ApiValidator {
     }
 
     // ── Nullable (缺席/空字串回 null, 有值則嚴格解析, 非法拋錯) ──────
-    // 用於「兩個可選參數要一齊給先有效」(camera w/h) 同「有參數=設定, 無=查詢」
+    // 用於「兩個可選參數要一起給先有效」(camera w/h) 與「有參數=設定, 無=查詢」
     // (speech/offline_auto_switch on) 這類三態邏輯, 取代 query.get() + 手動判空。
     public static Integer optionalInteger(Map<String, String> q, String key) {
         String v = q.get(key);
@@ -303,7 +303,7 @@ public final class ApiValidator {
         return checkEnumOrThrow(key, v, allowed);
     }
 
-    // ── Boolean ────────────────────────────────────────────────────
+    // ── 布林值 ────────────────────────────────────────────────────
     public static boolean requireBoolean(Map<String, String> q, String key) {
         return parseBoolOrNull(key, require(q, key).trim()).booleanValue();
     }
@@ -447,7 +447,7 @@ public final class ApiValidator {
         }
         int[] out = new int[parts.length];
         for (int i = 0; i < parts.length; i++) {
-            // 逐顆 0-255（同 spec/MCP schema；同 servo/one 一致，防靜默截 byte wrap 落舵機）。
+            // 逐顆 0-255（與 spec/MCP schema；與 servo/one 一致，防靜默截 byte wrap 落舵機）。
             int v;
             try {
                 v = Integer.parseInt(parts[i].trim());
@@ -464,7 +464,7 @@ public final class ApiValidator {
 
     /**
      * 校準用 trim CSV：20 或 22 個 comma-separated 值，空字串／"-"／"null"
-     * 代表該軸跳過（未掃描／無回授）。回傳長度同輸入一致，未提供 'trims'
+     * 代表該軸跳過（未掃描／無回授）。回傳長度與輸入一致，未提供 'trims'
      * 時回 null（由 caller 決定是否 required）。
      */
     public static Integer[] optionalTrims20or22(Map<String, String> q) {

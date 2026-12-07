@@ -11,7 +11,7 @@
 CodecOpus codec;
 
 //
-// Encoding
+// 編碼
 //
 
 extern "C"
@@ -76,7 +76,7 @@ Java_com_theeasiestway_opus_Opus_encoderRelease(JNIEnv *env, jobject thiz) {
 }
 
 //
-// Decoding
+// 解碼
 //
 
 extern "C"
@@ -132,7 +132,7 @@ Java_com_theeasiestway_opus_Opus_decoderRelease(JNIEnv *env, jobject thiz) {
 }
 
 //
-// Utils
+// 工具
 //
 
 extern "C"

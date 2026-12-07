@@ -33,22 +33,22 @@ import java.util.zip.ZipInputStream;
 /**
  * ONNX policy 載入／運行（Microduck 式「policy.onnx ＋ manifest」部署，見 docs/onnx-policy.md）。
  *
- * <p>Policy 放喺 {@code <externalFilesDir>/policies/<name>/}（{@code adb push}）：
+ * <p>Policy 放在 {@code <externalFilesDir>/policies/<name>/}（{@code adb push}）：
  * {@code policy.onnx}、{@code manifest.json}、{@code selftest.json}、（walk）{@code ref.json}；
- * 由 {@code scripts/policy_tool.py pack} 生成。推論由純 Java 嘅 {@link OnnxMlp} 做，迴圈由
- * {@link PolicyRunner} 喺 {@link UbxPlayer#startTask} 嘅 play 線程跑，所以其他動作／
+ * 由 {@code scripts/policy_tool.py pack} 生成。推論由純 Java 的 {@link OnnxMlp} 做，迴圈由
+ * {@link PolicyRunner} 在 {@link UbxPlayer#startTask} 的 play 線程跑，所以其他動作／
  * {@code ubx/stop} 自動搶佔（硬停，舵機保持末位姿）。</p>
  *
- * <p>安全預設：{@code policy/start} 預設 {@code dry=true}（只計算、唔送 servo，排練用）；
+ * <p>安全預設：{@code policy/start} 預設 {@code dry=true}（只計算、不送 servo，排練用）；
  * 真機要明確 {@code dry=false}，而且 manifest 必須通過 sha256 吻合、selftest 通過、加速度計有數、
- * 命令位姿已知。Policy 永遠按自己訓練嘅 control_hz 跑；period &lt; 200ms（例如 50 Hz）嘅高頻
+ * 命令位姿已知。Policy 永遠按自己訓練的 control_hz 跑；period &lt; 200ms（例如 50 Hz）的高頻
  * policy 真機要再加 {@code fast=true}（實驗：實機穩定性未驗證，靠 overrun 偵測自保）。</p>
  *
- * <p>多 policy 預載＋即時切換（Microduck 式 hot-swap）：{@code policy/load} 係「加入預載組（bank）」而唔係取代，
- * 最多 {@link #MAX_BANK} 個／合共 {@link #MAX_BANK_BYTES} bytes（呢個上限係 Alpha2 自己定嘅，Microduck 冇公開硬上限）。
- * 同一時間只有一個 policy 控制機身；{@code policy/switch} 喺運行中即時切換（下一格開頭生效，換入新 policy 嘅
+ * <p>多 policy 預載＋即時切換（Microduck 式 hot-swap）：{@code policy/load} 是「加入預載組（bank）」而不是取代，
+ * 最多 {@link #MAX_BANK} 個／合共 {@link #MAX_BANK_BYTES} bytes（這個上限是 Alpha2 自己定的，Microduck 沒有公開硬上限）。
+ * 同一時間只有一個 policy 控制機身；{@code policy/switch} 在運行中即時切換（下一格開頭生效，換入新 policy 的
  * period／速度包絡／ref，prev action 由上一個目標換算，見 {@link PolicyRunner}）。真機運行只會預載「有資格」
- * 嘅 policy（通過 sha256／selftest，非 fast 唔含高頻 policy）；唔合資格嘅會留喺 bank 但唔入 runner，切換被拒。</p>
+ * 的 policy（通過 sha256／selftest，非 fast 不含高頻 policy）；不合資格的會留在 bank 但不入 runner，切換被拒。</p>
  */
 public final class PolicyCenter {
     private static final String TAG = "PolicyCenter";
@@ -65,34 +65,34 @@ public final class PolicyCenter {
         PolicyRunner.Ref ref;
         String dir;
         boolean hashOk;          // manifest 有 sha256 且吻合
-        boolean selftestOk;      // selftest.json 存在且全部喺容差內
-        boolean selftestPresent; // 有 selftest.json（面板上載冇；有就必須過）
+        boolean selftestOk;      // selftest.json 存在且全部在容差內
+        boolean selftestPresent; // 有 selftest.json（面板上載沒有；有就必須過）
         String warnings = "";
         String selftestInfo = "";
-        String realBlock = "";   // 非空＝唔准真機（原因；唔計 fast）
+        String realBlock = "";   // 非空＝不准真機（原因；不計 fast）
         boolean needsFast;       // period < 200ms：真機要 fast=true
         long onnxBytes;          // policy.onnx 檔案大小（bank 總量上限用）
-        String fastBlock = "";   // 非空＝連 fast 都唔准（例如 period < 20ms）
+        String fastBlock = "";   // 非空＝連 fast 都不准（例如 period < 20ms）
     }
 
     private final Context appContext;
     private final UbxPlayer ubxPlayer;
     private final DeviceStatus deviceStatus;
 
-    /** 角色＝manifest 嘅 task：可以用「換 walk」代替記具體名。 */
+    /** 角色＝manifest 的 task：可以用「換 walk」代替記具體名。 */
     public static final String[] ROLES = {"stand", "walk", "walk_ref", "getup_back", "getup_front"};
-    /** 明確綁定：role → policy 名（未綁就用「最後載入嘅同角色 policy」）。同步靠 synchronized(this)。 */
+    /** 明確綁定：role → policy 名（未綁就用「最後載入的與角色 policy」）。同步靠 synchronized(this)。 */
     private final Map<String, String> roleBind = new HashMap<String, String>();
-    /** 預載組（bank）：name → 已驗證嘅 policy。同步靠 synchronized(this)。 */
+    /** 預載組（bank）：name → 已驗證的 policy。同步靠 synchronized(this)。 */
     private final Map<String, Loaded> bank = new LinkedHashMap<String, Loaded>();
-    /** 揀咗嘅 policy：下一次 start 嘅目標；運行中跟住最近一次 switch，面板顯示用。 */
+    /** 選了的 policy：下一次 start 的目標；運行中跟住最近一次 switch，面板顯示用。 */
     private volatile Loaded loaded;
     private volatile PolicyRunner runner;
     private volatile boolean runnerDry = true;
     private volatile boolean runnerFast = false;
-    private volatile float runSpeedOverride = 0f;   // 本次運行嘅覆寫（之後預載嘅 policy 都跟）
+    private volatile float runSpeedOverride = 0f;   // 本次運行的覆寫（之後預載的 policy 都跟）
     private volatile float runTiltOverride = 0f;
-    private volatile int runPeriodOverride = 0;       // 本次運行嘅決策週期覆寫（ms，0＝policy 自己嘅）
+    private volatile int runPeriodOverride = 0;       // 本次運行的決策週期覆寫（ms，0＝policy 自己的）
     private volatile String lastError = "";
 
     public PolicyCenter(Context context, UbxPlayer ubxPlayer, DeviceStatus deviceStatus) {
@@ -123,7 +123,7 @@ public final class PolicyCenter {
             while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
             return bo.toByteArray();
         } finally {
-            try { in.close(); } catch (Exception ignore) { /* ignore */ }
+            try { in.close(); } catch (Exception ignore) { /* 忽略 */ }
         }
     }
 
@@ -168,7 +168,7 @@ public final class PolicyCenter {
         return m;
     }
 
-    /** 載入並驗證；失敗 throw IllegalArgumentException（訊息直接回俾 API）。 */
+    /** 載入並驗證；失敗 throw IllegalArgumentException（訊息直接回給 API）。 */
     private synchronized Loaded load(String name) throws Exception {
         if (!PolicyManifest.validName(name)) throw new IllegalArgumentException("bad policy name");
         File dir = new File(policiesDir(), name);
@@ -207,7 +207,7 @@ public final class PolicyCenter {
                 for (int j = 0; j < row.length(); j++) q[i][j] = row.getDouble(j);
             }
             if ("getup".equals(l.man.obs) || !l.man.lyingSide().isEmpty()) {
-                // get-up：ref 唔循環（播完維持末格）；loop 參數 runner 唔用，填成全段。
+                // get-up：ref 不循環（播完維持末格）；loop 參數 runner 不用，填成全段。
                 l.ref = new PolicyRunner.Ref(q, 0, q.length, r.optDouble("dt", 0.02));
             } else {
                 JSONArray lp = r.getJSONArray("loop");
@@ -221,12 +221,12 @@ public final class PolicyCenter {
         else if (!l.hashOk) l.realBlock = "sha256 not verified";
         else if (!l.selftestPresent) l.realBlock = "no selftest.json: on-device output not cross-checked against onnxruntime (dry-run still allowed)";
         else if (!l.selftestOk) l.realBlock = "selftest failed: " + l.selftestInfo;
-        // 冇 selftest.json：可載入同 dry-run，但唔准 real-run（有效 sha256 唔等於輸出尺度／mapping 同訓練端對齊）。
+        // 沒有 selftest.json：可載入與 dry-run，但不准 real-run（有效 sha256 不等於輸出尺度／mapping 與訓練端對齊）。
         if (!l.selftestPresent) l.warnings = "no selftest.json: on-device output not cross-checked against onnxruntime";
         return l;
     }
 
-    /** 機上推論同 onnxruntime 對照（Microduck parity evidence 嘅機上版）。 */
+    /** 機上推論與 onnxruntime 對照（Microduck parity evidence 的機上版）。 */
     private static void runSelftest(Loaded l, File f) {
         try {
             if (!f.isFile()) { l.selftestInfo = "none"; return; }
@@ -265,11 +265,11 @@ public final class PolicyCenter {
         return r != null && r.isRunning();
     }
 
-    /** 跌倒看門狗用：runner 而家有冇 policy 喺度控制機身。 */
+    /** 跌倒看門狗用：runner 現在有沒有 policy 在這裡控制機身。 */
     public boolean policyRunning() { return running(); }
 
-    /** 真機（非 dry）時，呢個 policy 可唔可以入 runner：通過資格檢查，而且高頻 policy 要本次運行有 fast。 */
-    /** 實際決策週期（ms）：有覆寫用覆寫，否則 policy 自己嘅。 */
+    /** 真機（非 dry）時，這個 policy 可不可以入 runner：通過資格檢查，而且高頻 policy 要本次運行有 fast。 */
+    /** 實際決策週期（ms）：有覆寫用覆寫，否則 policy 自己的。 */
     private static int effPeriodMs(Loaded b, int ov) { return ov > 0 ? ov : b.man.periodMs(); }
 
     private static boolean needsFastEff(Loaded b, int ov) { return effPeriodMs(b, ov) < PolicyManifest.MIN_PERIOD_MS; }
@@ -285,11 +285,11 @@ public final class PolicyCenter {
         return "";
     }
 
-    /** 每個 policy 自己嘅 runner 設定（period／act_scale／ref／速度包絡…）；speed／tilt 覆寫套用於所有 slot。 */
+    /** 每個 policy 自己的 runner 設定（period／act_scale／ref／速度包絡…）；speed／tilt 覆寫套用於所有 slot。 */
     private PolicyRunner.Config buildConfig(Loaded l, boolean dry, float speedOverride, float tiltOverride) {
         PolicyRunner.Config c = new PolicyRunner.Config();
         PolicyManifest m = l.man;
-        // Policy 永遠按自己嘅 control_hz 跑（唔放慢）；非 fast 且 period < 200ms 嘅只可能係 dry（真機已擋）。
+        // Policy 永遠按自己的 control_hz 跑（不放慢）；非 fast 且 period < 200ms 的只可能是 dry（真機已擋）。
         c.periodMs = Math.max(m.periodMs(), dry ? 1 : PolicyManifest.FAST_MIN_PERIOD_MS);
         c.moveOverlap = (float) m.moveOverlap;
         c.actScale = m.actScale;
@@ -328,11 +328,11 @@ public final class PolicyCenter {
             }
             c.holdS = m.holdS;
             c.then = m.then;
-            // 運行時間至少夠：settle（最長 6 s）＋ ref ＋ hold ＋ 餘裕，唔好俾 manifest 嘅 max_run_s 提早切斷起身動作。
+            // 運行時間至少夠：settle（最長 6 s）＋ ref ＋ hold ＋ 餘裕，不要給 manifest 的 max_run_s 提早切斷起身動作。
             long need = (long) ((6.0 + l.ref.frames() * l.ref.dtSec() + m.holdS + 10.0) * 1000);
             if (c.maxRunMs < need) c.maxRunMs = need;
             // get-up policy 通常長過 manifest 預設 5 秒 lease：手動 policy/start
-            // （冇面板 heartbeat）都要行得完，唔好中途 lease 停。
+            // （沒有面板 heartbeat）都要行得完，不要中途 lease 停。
             if (c.leaseMs < need) c.leaseMs = need;
         }
         return c;
@@ -340,7 +340,7 @@ public final class PolicyCenter {
 
     private synchronized HttpServer.ApiResponse start(String name, boolean dry, boolean fast, float speedOverride, float tiltOverride, int periodOverride,
                                                       boolean autoRecover, int recoverMax, int recoverDwellMs) {
-        // 可選 name：由預載組揀起步 policy（運行中再叫 start 只係續租約，唔改揀選——要換就用 policy/switch）。
+        // 可選 name：由預載組選起步 policy（運行中再叫 start 只是續租約，不改選選——要換就用 policy/switch）。
         if (name != null && !name.isEmpty() && !running()) {
             Loaded pick = bank.get(name);
             if (pick == null) return HttpServer.ApiResponse.badRequest("policy not preloaded: " + name + " (policy/load first)");
@@ -348,7 +348,7 @@ public final class PolicyCenter {
         }
         Loaded l = loaded;
         if (l == null) return HttpServer.ApiResponse.badRequest("no policy loaded (policy/load first)");
-        if (running()) { runner.beat(); return statusResponse(); }   // 同 walk/start 一樣：再叫即續租約
+        if (running()) { runner.beat(); return statusResponse(); }   // 與 walk/start 一樣：再叫即續租約
         if (!MainActivity.isBootServoReady()) return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"booting\"}");
         final DirectChestController chest = HardwareDirectManager.get(appContext).chest();
         if (!dry) {
@@ -367,7 +367,7 @@ public final class PolicyCenter {
         }
         PolicyManifest m = l.man;
         PolicyRunner.Config c = buildConfig(l, dry, speedOverride, tiltOverride);
-        // 預載組入面全部合資格嘅 policy 一齊入 runner（起步嗰個一定合資格：上面已擋）。
+        // 預載組裡面全部合資格的 policy 一起入 runner（起步那個一定合資格：上面已擋）。
         List<PolicyRunner.Slot> slots = new ArrayList<PolicyRunner.Slot>();
         for (Loaded b : bank.values()) {
             if (!eligible(b, dry, fast, periodOverride)) continue;
@@ -380,7 +380,7 @@ public final class PolicyCenter {
                 @Override public boolean send(int[] angles, int timeMs) {
                     try {
                         if (chest.playAllServos(angles, (short) timeMs)) {
-                            ubxPlayer.notePose(angles);          // 命令位姿追踪（成功先記）
+                            ubxPlayer.notePose(angles);          // 命令位姿追蹤（成功先記）
                             return true;
                         }
                     } catch (Exception e) {
@@ -393,14 +393,14 @@ public final class PolicyCenter {
             }, new PolicyRunner.PoseSource() {
                 @Override public int[] pose() {
                     int[] p = ubxPlayer.pose();
-                    // dry 排練：位姿未知就當喺預設企姿（反正唔送 servo）
+                    // dry 排練：位姿未知就當在預設站姿（反正不送 servo）
                     return p != null ? p : (fdry ? Alpha2PolicyIo.servoDefault() : null);
                 }
             });
         } catch (IllegalArgumentException e) {
             return HttpServer.ApiResponse.badRequest(e.getMessage());
         }
-        // 跌倒自動起身（opt-in）：用角色解析 getup_back／getup_front，要喺 runner 入面（真機＝合資格）先算。
+        // 跌倒自動起身（opt-in）：用角色解析 getup_back／getup_front，要在 runner 裡面（真機＝合資格）才算。
         if (autoRecover) {
             Loaded lb = resolveRole("getup_back"), lf = resolveRole("getup_front");
             String back = null, front = null;
@@ -419,7 +419,7 @@ public final class PolicyCenter {
                 return HttpServer.ApiResponse.badRequest(e.getMessage());
             }
         }
-        // 普通動作播放中：搶佔（同 WalkCenter 一致）。
+        // 普通動作播放中：搶佔（與 WalkCenter 一致）。
         if (ubxPlayer.isPlaying()) ubxPlayer.stop();
         final PolicyRunner fr = r;
         if (periodOverride > 0) fr.requestPeriod(periodOverride);
@@ -429,11 +429,11 @@ public final class PolicyCenter {
                 try {
                     // 高頻控制：提高線程優先級、關閉每幀 TX log；結束必還原。
                     try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY); }
-                    catch (Throwable ignore) { /* best effort */ }
+                    catch (Throwable ignore) { /* 盡力而為 */ }
                     if (quiet) chest.setQuietTx(true);
                     fr.run();
                 } finally {
-                    // adb logcat -s PolicyCenter 睇結束原因（面板亦會顯示）
+                    // adb logcat -s PolicyCenter 看結束原因（面板亦會顯示）
                     float[][] tr = fr.trace();
                     float[] last = tr.length > 0 ? tr[tr.length - 1] : null;
                     Log.i(TAG, "policy end reason=" + fr.endReason() + " steps=" + fr.steps()
@@ -461,13 +461,13 @@ public final class PolicyCenter {
 
     // -- 預載組（bank）-------------------------------------------------------
 
-    /** 呢個 policy 而家係咪運行會話入面用緊／排緊切換嘅目標（用緊嘅唔准取代／移除）。 */
+    /** 這個 policy 現在是否運行會話裡面正在用／正在排切換的目標（正在用的不准取代／移除）。 */
     private boolean inUse(String name) {
         PolicyRunner r = runner;
         return r != null && r.isRunning() && (name.equals(r.activeName()) || name.equals(r.pendingSwitch()));
     }
 
-    /** 檢查加入 l 會唔會超出預載組上限（唔改任何嘢）。呼叫者持鎖。 */
+    /** 檢查加入 l 會不會超出預載組上限（不改任何東西）。呼叫者持鎖。 */
     private void bankCheck(Loaded l) {
         String n = l.man.name;
         if (!bank.containsKey(n) && bank.size() >= MAX_BANK) {
@@ -480,7 +480,7 @@ public final class PolicyCenter {
         }
     }
 
-    /** 加入／取代預載組；運行中同步入 runner（取代同名閒置 slot；用緊嘅 policy 唔准取代）。呼叫者持鎖。 */
+    /** 加入／取代預載組；運行中同步入 runner（取代同名閒置 slot；正在用的 policy 不准取代）。呼叫者持鎖。 */
     private void bankPut(Loaded l) {
         bankCheck(l);
         String n = l.man.name;
@@ -490,7 +490,7 @@ public final class PolicyCenter {
                 if (eligible(l, runnerDry, runnerFast, runPeriodOverride)) {
                     r.putSlot(new PolicyRunner.Slot(n, l.model, buildConfig(l, runnerDry, runSpeedOverride, runTiltOverride)));
                 } else {
-                    r.removeSlot(n);        // 新版唔合資格：舊版都唔應該留喺 runner
+                    r.removeSlot(n);        // 新版不合資格：舊版都不應該留在 runner
                 }
             } catch (IllegalStateException e) {
                 throw new IllegalArgumentException("policy '" + n + "' is in use by the running session: policy/switch to another one first");
@@ -499,7 +499,7 @@ public final class PolicyCenter {
         bank.put(n, l);
     }
 
-    /** 角色對應嘅 policy：有明確綁定（而且仲喺預載組、角色吻合）就用佢，否則用最後載入嘅同角色 policy。呼叫者持鎖。 */
+    /** 角色對應的 policy：有明確綁定（而且還在預載組、角色吻合）就用它，否則用最後載入的與角色 policy。呼叫者持鎖。 */
     private Loaded resolveRole(String role) {
         String bound = roleBind.get(role);
         if (bound != null) {
@@ -511,7 +511,7 @@ public final class PolicyCenter {
         return found;
     }
 
-    /** name／role 二揀一：回傳 policy 名；兩個都冇回 ""；錯誤時 throw IllegalArgumentException（dispatcher 轉 400）。 */
+    /** name／role 二選一：回傳 policy 名；兩個都沒有回 ""；錯誤時 throw IllegalArgumentException（dispatcher 轉 400）。 */
     private String nameOrRole(Map<String, String> query) {
         String name = ApiValidator.optional(query, "name", "");
         String role = ApiValidator.optionalEnum(query, "role", ROLES, "");
@@ -524,7 +524,7 @@ public final class PolicyCenter {
         }
     }
 
-    /** 由預載組（同運行中嘅 runner）移除；呼叫者持鎖，並且已經確認唔係用緊。 */
+    /** 由預載組（與運行中的 runner）移除；呼叫者持鎖，並且已經確認不是正在用。 */
     private void bankRemove(String name) {
         PolicyRunner r = runner;
         if (r != null && r.isRunning()) {
@@ -570,7 +570,7 @@ public final class PolicyCenter {
     /**
      * /upload/policy?name=…&amp;kind=zip|onnx[&amp;obs=&amp;control_hz=&amp;act_scale=&amp;max_speed_dps=&amp;accel_axes=]。
      * kind=zip：zip 內取 policy.onnx（或唯一一個 *.onnx）、ref.json、manifest.json、selftest.json，其他檔
-     * （model.zip、meta.json、*.pth…）一律唔讀；kind=onnx：body 就係 .onnx。冇 manifest 就按參數生成
+     * （model.zip、meta.json、*.pth…）一律不讀；kind=onnx：body 就是 .onnx。沒有 manifest 就按參數生成
      * （obs 缺省由模型輸入維度推斷 43/65）。sha256 由 server 計；上載即載入（驗證通過先覆蓋舊目錄）。
      */
     public HttpServer.ApiResponse handleUpload(Map<String, String> query, byte[] body) {
@@ -595,7 +595,7 @@ public final class PolicyCenter {
                     boolean known = false;
                     for (String k : KNOWN) if (k.equals(bn)) known = true;
                     boolean isOnnx = bn.endsWith(".onnx");
-                    if (!known && !isOnnx) continue;                    // 其他檔唔讀（防 zip bomb／model.zip）
+                    if (!known && !isOnnx) continue;                    // 其他檔不讀（防 zip bomb／model.zip）
                     byte[] data = readCapped(zin, "policy.onnx".equals(bn) || isOnnx ? MAX_ONNX_BYTES : MAX_SMALL_BYTES, bn);
                     if (known) files.put(bn, data);
                     else if (otherOnnx == null) otherOnnx = data;
@@ -627,7 +627,7 @@ public final class PolicyCenter {
                 man.put("obs", obs);
                 man.put("obs_dim", "walk".equals(obs) ? Alpha2PolicyIo.OBS_WALK : Alpha2PolicyIo.OBS_STAND);
                 man.put("action_dim", Alpha2PolicyIo.N);
-                // float→double 會出 0.20000000298…：經字串轉返十進位。
+                // float→double 會出 0.20000000298…：經字串轉回十進位。
                 man.put("act_scale", dec(ApiValidator.optionalFloatRange(query, "act_scale", 0.01f, 0.6f, "walk".equals(obs) ? 0.2f : 0.3f)));
                 man.put("control_hz", dec(ApiValidator.optionalFloatRange(query, "control_hz", 0.1f, 100f, 50f)));
                 man.put("max_speed_dps", dec(ApiValidator.optionalFloatRange(query, "max_speed_dps", 10f, (float) PolicyManifest.MAX_SPEED_DPS_CAP, 90f)));
@@ -651,14 +651,14 @@ public final class PolicyCenter {
                 Loaded l;
                 synchronized (this) {
                     l = loadFrom(staging, name);            // 驗證（結構／算子／ref／sha）過先覆蓋舊目錄
-                    bankCheck(l);                           // 預載組超限就唔好動舊目錄
+                    bankCheck(l);                           // 預載組超限就不要動舊目錄
                     File dst = new File(root, name);
                     if (dst.exists()) deleteRecursive(dst);
                     if (!staging.renameTo(dst)) return HttpServer.ApiResponse.error("cannot move policy into place");
                     committed = true;
                     l.dir = dst.getAbsolutePath();
                     bankPut(l);
-                    // 閒置：揀呢個做下次起步；運行中：只加入預載組（要用就 policy/switch）。
+                    // 閒置：選這個做下次起步；運行中：只加入預載組（要用就 policy/switch）。
                     if (!running() || (loaded != null && name.equals(loaded.man.name))) loaded = l;
                     lastError = "";
                 }
@@ -683,7 +683,7 @@ public final class PolicyCenter {
         try { out.write(data); out.getFD().sync(); } finally { out.close(); }
     }
 
-    /** policy/delete?name=：刪除機上 policy 目錄（跑緊唔准）。 */
+    /** policy/delete?name=：刪除機上 policy 目錄（正在跑不准）。 */
     public HttpServer.ApiResponse deleteResponse(Map<String, String> query) {
         String name = ApiValidator.require(query, "name");
         if (!PolicyManifest.validName(name)) return HttpServer.ApiResponse.badRequest("bad policy name");
@@ -732,7 +732,7 @@ public final class PolicyCenter {
         try {
             synchronized (this) {
                 Loaded l = load(name);
-                bankPut(l);                                  // 加入預載組（唔取代其他已載入嘅）
+                bankPut(l);                                  // 加入預載組（不取代其他已載入的）
                 if (!running() || (loaded != null && name.equals(loaded.man.name))) loaded = l;
             }
             lastError = "";
@@ -748,9 +748,9 @@ public final class PolicyCenter {
     }
 
     /**
-     * policy/switch?name=：即時切換去預載組入面嘅另一個 policy（Microduck 式 hot-swap）。
-     * 運行中：喺下一格開頭生效（回應當刻 status 會見到 pendingSwitch，之後 active 變成新名）；
-     * 真機運行只可以切去「有資格」嘅 policy。閒置：只係揀呢個做下次 policy/start 嘅目標。
+     * policy/switch?name=：即時切換去預載組裡面的另一個 policy（Microduck 式 hot-swap）。
+     * 運行中：在下一格開頭生效（回應當刻 status 會見到 pendingSwitch，之後 active 變成新名）；
+     * 真機運行只可以切去「有資格」的 policy。閒置：只是選這個做下次 policy/start 的目標。
      */
     public HttpServer.ApiResponse switchResponse(Map<String, String> query) {
         String name = nameOrRole(query);
@@ -773,9 +773,9 @@ public final class PolicyCenter {
     }
 
     /**
-     * policy/period?ms=：運行中即時改決策週期（50..500 ms；0＝清除覆寫，用返各 policy 自己嘅 period）。
-     * 下一格開頭生效；ref 仍按真實時間前進，所以動作軌跡連續，只係「幾耐決定一次」變。真機非 fast 運行唔准低過 200 ms
-     * （同 policy/start 一樣），亦唔准清除覆寫令有 policy 跌返去自己嘅高頻 period。
+     * policy/period?ms=：運行中即時改決策週期（50..500 ms；0＝清除覆寫，用回各 policy 自己的 period）。
+     * 下一格開頭生效；ref 仍按真實時間前進，所以動作軌跡連續，只是「幾耐決定一次」變。真機非 fast 運行不准低過 200 ms
+     * （與 policy/start 一樣），亦不准清除覆寫令有 policy 跌回去自己的高頻 period。
      */
     public HttpServer.ApiResponse periodResponse(Map<String, String> query) {
         int ms = ApiValidator.optionalInt(query, "ms", -1);
@@ -807,8 +807,8 @@ public final class PolicyCenter {
     }
 
     /**
-     * policy/role?role=&name=：綁定角色（stand／walk／getup_back／getup_front）去預載組入面一個 policy（task 要吻合）；
-     * name 留空＝解除綁定（之後用「最後載入嘅同角色 policy」）。之後 policy/switch?role=walk 就唔使記具體名。
+     * policy/role?role=&name=：綁定角色（stand／walk／getup_back／getup_front）去預載組裡面一個 policy（task 要吻合）；
+     * name 留空＝解除綁定（之後用「最後載入的與角色 policy」）。之後 policy/switch?role=walk 就不必記具體名。
      */
     public HttpServer.ApiResponse roleResponse(Map<String, String> query) {
         String role = ApiValidator.optionalEnum(query, "role", ROLES, "");
@@ -830,9 +830,9 @@ public final class PolicyCenter {
     }
 
     /**
-     * policy/command?vx=&vy=&wz=：速度指令（vx m/s 向前、vy m/s 向左、wz rad/s 逆時針），畀統一格式嘅 walk policy。
-     * 各軸按該 policy 嘅 cmd_max 截斷；指令要持續更新，超過 commandTimeoutMs（預設 1500 ms）冇更新就自動歸零。
-     * 只喺運行中接受；非 walk policy 會忽略指令（obs 入面係 0）。全部留空／0＝停。
+     * policy/command?vx=&vy=&wz=：速度指令（vx m/s 向前、vy m/s 向左、wz rad/s 逆時針），給統一格式的 walk policy。
+     * 各軸按該 policy 的 cmd_max 截斷；指令要持續更新，超過 commandTimeoutMs（預設 1500 ms）沒有更新就自動歸零。
+     * 只在運行中接受；非 walk policy 會忽略指令（obs 裡面是 0）。全部留空／0＝停。
      */
     public HttpServer.ApiResponse commandResponse(Map<String, String> query) {
         float vx = ApiValidator.optionalFloatRange(query, "vx", -2.0, 2.0, 0f);
@@ -844,7 +844,7 @@ public final class PolicyCenter {
         return statusResponse();
     }
 
-    /** policy/unload?name=：由預載組移除（磁碟檔案保留）。運行中用緊／排緊切換嘅唔准。 */
+    /** policy/unload?name=：由預載組移除（磁碟檔案保留）。運行中正在用／正在排切換的不准。 */
     public HttpServer.ApiResponse unloadResponse(Map<String, String> query) {
         String name = ApiValidator.require(query, "name");
         if (!PolicyManifest.validName(name)) return HttpServer.ApiResponse.badRequest("bad policy name");
@@ -856,16 +856,16 @@ public final class PolicyCenter {
         return statusResponse();
     }
 
-    /** policy/start：dry 預設 true（排練）；真機 dry=false。已經跑緊＝續租約。 */
+    /** policy/start：dry 預設 true（排練）；真機 dry=false。已經正在跑＝續租約。 */
     public HttpServer.ApiResponse startResponse(Map<String, String> query) {
         boolean dry = ApiValidator.optionalBoolean(query, "dry", true);
         boolean fast = ApiValidator.optionalBoolean(query, "fast", false);
-        // 速度包絡覆寫（°/s）：逐步加大去測試，唔使重新打包；0＝用 manifest 值。
+        // 速度包絡覆寫（°/s）：逐步加大去測試，不必重新打包；0＝用 manifest 值。
         float sp = ApiValidator.optionalFloatRange(query, "max_speed_dps", 10, PolicyManifest.MAX_SPEED_DPS_CAP, 0f);
         float tilt = ApiValidator.optionalFloatRange(query, "tilt_limit_deg", 10, 60, 0f);
-        // 決策週期覆寫（ms）：50..500，用嚟試測 policy 幾慢仲穩；0／唔填＝用 policy 自己嘅 control_hz。
+        // 決策週期覆寫（ms）：50..500，用來試測 policy 幾慢還穩；0／不填＝用 policy 自己的 control_hz。
         int period = ApiValidator.optionalIntRange(query, "period_ms", 50, 500, 0);
-        // 跌倒自動起身（opt-in，預設關）：跌低並穩定躺住就切去預載嘅 getup_back／getup_front policy。
+        // 跌倒自動起身（opt-in，預設關）：跌低並穩定躺住就切去預載的 getup_back／getup_front policy。
         boolean autoRecover = ApiValidator.optionalBoolean(query, "auto_recover", false);
         int recoverMax = ApiValidator.optionalIntRange(query, "recover_max", 1, 5, 2);
         int recoverDwell = ApiValidator.optionalIntRange(query, "recover_dwell_ms", 500, 10000, 1500);
@@ -873,8 +873,8 @@ public final class PolicyCenter {
     }
 
     /**
-     * policy/beat：只係續租約並回狀態；冇運行就乜都唔做（唔會啟動）——面板心跳專用，
-     * 避免用 policy/start 做心跳時喺 policy 剛結束嘅一刻意外重新開跑。
+     * policy/beat：只是續租約並回狀態；沒有運行就什麼都不做（不會啟動）——面板心跳專用，
+     * 避免用 policy/start 做心跳時在 policy 剛結束的一刻意外重新開跑。
      */
     public HttpServer.ApiResponse beatResponse() {
         PolicyRunner r = runner;
@@ -882,7 +882,7 @@ public final class PolicyCenter {
         return statusResponse();
     }
 
-    /** policy/stop：硬停（舵機保持末位姿）。只停 policy，唔會掂其他播放。 */
+    /** policy/stop：硬停（舵機保持末位姿）。只停 policy，不會碰其他播放。 */
     public HttpServer.ApiResponse stopResponse() {
         if (running()) ubxPlayer.stop();
         return statusResponse();
@@ -924,7 +924,7 @@ public final class PolicyCenter {
         sb.append(",\"running\":").append(run);
         sb.append(",\"dry\":").append(runnerDry);
         sb.append(",\"fast\":").append(runnerFast);
-        // 預載組：每個 policy 一項（active＝運行會話而家控制機身；selected＝下次起步／最近揀嘅；inRun＝已入 runner）
+        // 預載組：每個 policy 一項（active＝運行會話現在控制機身；selected＝下次起步／最近選的；inRun＝已入 runner）
         String activeNow = r != null ? r.activeName() : "";
         List<String> inRunNames = run ? r.slotNames() : new ArrayList<String>();
         sb.append(",\"bankMax\":").append(MAX_BANK).append(",\"bank\":[");
@@ -954,7 +954,7 @@ public final class PolicyCenter {
             }
         }
         sb.append(']');
-        // 角色（manifest task）對應而家邊個 policy：明確綁定優先，否則最後載入嘅同角色 policy；冇＝空字串
+        // 角色（manifest task）對應現在哪個 policy：明確綁定優先，否則最後載入的與角色 policy；沒有＝空字串
         synchronized (this) {
             sb.append(",\"roles\":{");
             for (int i = 0; i < ROLES.length; i++) {
@@ -995,7 +995,7 @@ public final class PolicyCenter {
             sb.append(",\"maxSpeedDps\":").append(r.config().maxSpeedDps);
             sb.append(",\"tiltLimitDeg\":").append(String.format(java.util.Locale.US, "%.1f", Math.toDegrees(r.config().tiltLimitRad)));
             if (!run) {
-                // 停低後附最近 64 步診斷（欄位見 traceCols；非有限值＝null）
+                // 停下後附最近 64 步診斷（欄位見 traceCols；非有限值＝null）
                 sb.append(",\"traceCols\":[");
                 for (int i = 0; i < PolicyRunner.TRACE_COLS.length; i++) {
                     if (i > 0) sb.append(',');

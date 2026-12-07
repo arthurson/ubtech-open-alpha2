@@ -10,11 +10,11 @@ import java.util.Set;
 /**
  * 純 Java 最小 ONNX 推論器（只做前饋 MLP 子集，單 batch、float32）。
  *
- * <p>點解唔用 onnxruntime-android：呢個 APK 要裝到 API 19 (Android 4.4) 同 armeabi-v7a
- * 機，ORT AAR 要 minSdk 21 而且每個 ABI 十幾 MB；Alpha2 嘅 policy 係百幾 KB 嘅 MLP，
- * 自己讀 protobuf＋做幾個算子更細更穩。代價係<b>只支援下面呢啲算子</b>，遇到唔識嘅
- * 會喺 {@link #load} 即 throw（列出算子名），唔會靜靜地跑錯。LSTM／Conv 等 recurrent／
- * 卷積 policy（例如 Microduck 嘅 h_in/c_in 版）暫不支援。</p>
+ * <p>為何不用 onnxruntime-android：這個 APK 要裝到 API 19 (Android 4.4) 與 armeabi-v7a
+ * 機，ORT AAR 要 minSdk 21 而且每個 ABI 十幾 MB；Alpha2 的 policy 是百幾 KB 的 MLP，
+ * 自己讀 protobuf＋做幾個算子更細更穩。代價是<b>只支援下面這些算子</b>，遇到不懂的
+ * 會在 {@link #load} 即 throw（列出算子名），不會靜靜地跑錯。LSTM／Conv 等 recurrent／
+ * 卷積 policy（例如 Microduck 的 h_in/c_in 版）暫不支援。</p>
  *
  * <p>支援算子：Gemm（alpha/beta/transA/transB）、MatMul、Add、Sub、Mul、Div、Neg、Relu、
  * LeakyRelu、Elu、Tanh、Sigmoid、Clip（opset ≥ 11 輸入式 min/max，或 opset &lt; 11 屬性式）、
@@ -22,15 +22,15 @@ import java.util.Set;
  * 權重只讀 float32（raw_data 或 float_data）；int64 常量（Reshape shape／Flatten）亦讀。
  * 不支援 external data、sparse、subgraph。</p>
  *
- * <p>Observation normalizer 如果焗咗入 ONNX 圖（Microduck 做法：Sub/Div 常量），自然會被
- * 執行，runtime <b>唔可以再 normalize 一次</b>。</p>
+ * <p>Observation normalizer 如果焗了入 ONNX 圖（Microduck 做法：Sub/Div 常量），自然會被
+ * 執行，runtime <b>不可以再 normalize 一次</b>。</p>
  */
 public final class OnnxMlp {
 
-    /** 單一張量元素上限（4M float＝16MB）：MLP policy 遠細過呢個數；防畸形 shape 觸發 OOM（Error，唔會被 catch Exception 接住）。 */
+    /** 單一張量元素上限（4M float＝16MB）：MLP policy 遠細過這個數；防畸形 shape 觸發 OOM（Error，不會被 catch Exception 接住）。 */
     private static final long MAX_TENSOR_ELEMS = 4L * 1024 * 1024;
 
-    /** 張量：float 資料＋形狀（最多二維夠用，仍保留任意 rank 嘅 dims）。 */
+    /** 張量：float 資料＋形狀（最多二維夠用，仍保留任意 rank 的 dims）。 */
     private static final class T {
         final float[] d;
         final int[] shape;
@@ -70,15 +70,15 @@ public final class OnnxMlp {
     public int outputDim() { return outputDim; }
     public String inputName() { return inputName; }
     public String outputName() { return outputName; }
-    /** 所有輸出名（多輸出 policy，例如統一格式嘅 action＋delta）。 */
+    /** 所有輸出名（多輸出 policy，例如統一格式的 action＋delta）。 */
     public List<String> outputNames() { return new ArrayList<String>(outputNames); }
     public boolean hasOutput(String name) { return outputDims.containsKey(name); }
-    /** 指定輸出嘅維度；冇呢個輸出回 -1。 */
+    /** 指定輸出的維度；沒有這個輸出回 -1。 */
     public int outputDim(String name) { Integer d = outputDims.get(name); return d == null ? -1 : d; }
 
     // ---------------------------------------------------------------- 讀 protobuf
 
-    /** Protobuf wire reader（只做呢個用途嘅最小子集）。 */
+    /** Protobuf wire reader（只做這個用途的最小子集）。 */
     private static final class Pb {
         final byte[] b;
         int p;
@@ -131,7 +131,7 @@ public final class OnnxMlp {
         }
     }
 
-    /** 載入 .onnx 位元組。唔支援嘅算子／結構會 throw IllegalArgumentException（訊息列出原因）。 */
+    /** 載入 .onnx 位元組。不支援的算子／結構會 throw IllegalArgumentException（訊息列出原因）。 */
     public static OnnxMlp load(byte[] model) {
         OnnxMlp m = new OnnxMlp();
         Pb pb = new Pb(model, 0, model.length);
@@ -174,7 +174,7 @@ public final class OnnxMlp {
             int[] r = g.bytes();
             switch (f) {
                 case 1: nodes.add(readNode(b, r[0], r[1])); break;
-                case 5: {                                         // initializer
+                case 5: {                                         // 初始化器
                     String[] nm = new String[1];
                     T t = readTensor(b, r[0], r[1], nm);
                     consts.put(nm[0], t);
@@ -203,7 +203,7 @@ public final class OnnxMlp {
         int[] id = inputDims.get(idx);
         inputDim = id.length > 0 ? id[id.length - 1] : 0;
         if (outputs.isEmpty()) throw new IllegalArgumentException("model has no output");
-        // 一個輸出：照舊。多輸出：必須有一個叫 "action"（主輸出）——統一格式嘅 action＋delta。
+        // 一個輸出：照舊。多輸出：必須有一個叫 "action"（主輸出）——統一格式的 action＋delta。
         int pi = 0;
         if (outputs.size() > 1) {
             pi = outputs.indexOf("action");
@@ -299,14 +299,14 @@ public final class OnnxMlp {
             else if (f == 3 && w == 0) val = Long.valueOf(p.varint());
             else if (f == 5 && w == 2) { int[] r = p.bytes(); val = readTensor(b, r[0], r[1], new String[1]); }
             else if (f == 7 && w == 5) floats.add(Float.valueOf(Float.intBitsToFloat(p.fixed32())));
-            else if (f == 7 && w == 2) {                           // packed floats
+            else if (f == 7 && w == 2) {                           // 打包的浮點數
                 int[] r = p.bytes();
                 for (int i = r[0]; i + 4 <= r[1]; i += 4) {
                     floats.add(Float.valueOf(Float.intBitsToFloat(
                             (b[i] & 0xFF) | (b[i + 1] & 0xFF) << 8 | (b[i + 2] & 0xFF) << 16 | (b[i + 3] & 0xFF) << 24)));
                 }
             } else if (f == 8 && w == 0) ints.add(Long.valueOf(p.varint()));
-            else if (f == 8 && w == 2) {                           // packed ints
+            else if (f == 8 && w == 2) {                           // 打包的整數
                 int[] r = p.bytes();
                 Pb q = new Pb(b, r[0], r[1]);
                 while (q.more()) ints.add(Long.valueOf(q.varint()));
@@ -422,7 +422,7 @@ public final class OnnxMlp {
         return take(env, outputName, outputDim);
     }
 
-    /** 單次推論，回全部輸出（名 → 值，次序同 graph.output）。統一格式 policy 用：{@code action}＋{@code delta}。 */
+    /** 單次推論，回全部輸出（名 → 值，次序與 graph.output）。統一格式 policy 用：{@code action}＋{@code delta}。 */
     public Map<String, float[]> runAll(float[] obs) {
         Map<String, T> env = exec(obs);
         Map<String, float[]> r = new java.util.LinkedHashMap<String, float[]>();

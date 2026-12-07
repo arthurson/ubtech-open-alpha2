@@ -3,9 +3,9 @@
 // 全部檔案共用 window/global scope (沒有用 ES module), 載入順序由 index.html 的
 // <script src="..."> 順序決定 - 詳見 index.html 頭那段 comment。
 
-// Open Alpha2 — client logic.
-// Talks to the on-robot HTTP server (HttpServer.java) via /api/*, and to the
-// WebSocket event log (WebSocketServer.java) via /ws.
+// Open Alpha2 — 用戶端邏輯。
+// 透過 /api/* 與機器人上的 HTTP 伺服器（HttpServer.java）通訊，並透過
+// /ws 與 WebSocket 事件日誌（WebSocketServer.java）通訊。
 
 const API = "/api/";
 
@@ -15,20 +15,19 @@ const API = "/api/";
 // 正在顯示 http://<ip>:8888/ 那版)。
 const XIAOZHI_CONSOLE_URL = "https://xiaozhi.me/";
 
-// ---------------- UI language (whole-panel zh/en translation) ----------------
+// ---------------- 介面語言（整個面板的中／英翻譯）----------------
 //
-// Single source of truth for language across the whole panel - this drives both the
-// surrounding UI chrome (headings, button labels, static hints) via [data-i18n]-tagged
-// elements, AND which language action names display as (chips in the Actions tab -
-// see displayNameOf() below). There's only ever one language switch
-// in the whole app - see README.
+//整個面板語言的單一事實來源——它同時驅動周圍的 UI 外框（標題、按鈕標籤、
+//靜態提示，透過標有 [data-i18n] 的元素），以及動作名稱以哪種語言顯示
+//（動作分頁中的標籤——見下方 displayNameOf()）。整個應用程式中只有一個語
+//言切換——見 README。
 let uiLang = localStorage.getItem("ui_lang") || "zh";
 
-// key -> {zh, en}. Applied to any element carrying data-i18n="key" via textContent,
-// except elements also carrying data-i18n-attr (see applyUiLanguage) which are
-// translated via an attribute (title/placeholder) instead.
+// 鍵 -> {zh, en}。透過 textContent 套用到任何帶有 data-i18n="key" 的元素，
+// 但同時帶有 data-i18n-attr 的元素（見 applyUiLanguage）除外，這類元素改
+// 為透過屬性（title／placeholder）翻譯。
 const I18N = {
-  // -- nav bar --
+  // -- 導覽列 --
   nav_status:             { zh: "📊 狀態",          en: "📊 Status" },
   nav_actions:            { zh: "🕺 動作",          en: "🕺 Actions" },
   nav_servo:              { zh: "⚙️ 舵機",          en: "⚙️ Servo" },
@@ -40,7 +39,7 @@ const I18N = {
   nav_brand_sub:          { zh: "機械人控制台",    en: "Robot Console" },
   nav_blockly_title:      { zh: "在新分頁開啟 Blockly 積木編程", en: "Open Blockly visual programming in a new tab" },
 
-  // -- status tab --
+  // -- 狀態分頁 --
   lang_switch_label:     { zh: "語言：", en: "Language:" },
   device_info_heading:   { zh: "裝置資訊",        en: "Device Info" },
   device_battery:        { zh: "🔋 電池",         en: "🔋 Battery" },
@@ -52,6 +51,8 @@ const I18N = {
   device_chest_fw:       { zh: "🧠 胸板固件",    en: "🧠 Chest FW" },
   device_mic_fw:         { zh: "🎙️ MIC 固件",   en: "🎙️ MIC FW" },
   device_battery_fw:     { zh: "🔋 電池固件",    en: "🔋 Battery FW" },
+  device_update_btn:     { zh: "🔄 更新",         en: "🔄 Update" },
+  device_update_hint:    { zh: "按「更新」先會讀 UUID、胸板固件、電池固件。", en: "Press Update to read UUID, chest FW and battery FW." },
   uuid_query_btn:        { zh: "查詢",            en: "Query" },
   uuid_random_btn:       { zh: "🎲 隨機碼",       en: "🎲 Random" },
   sonar_heading:         { zh: "聲納",            en: "Sonar" },
@@ -79,7 +80,7 @@ const I18N = {
   uuid_manual_reboot_hint:{ zh: "寫入後請手動重開機（長按機身電源鍵關機再開），新 ID 先會生效。App 沒有系統權限自動重開機。",
                            en: "After writing, reboot manually (long-press the power button) for the new ID to take effect. The app has no system permission to reboot itself." },
 
-  // -- actions tab --
+  // -- 動作分頁 --
   actions_heading:       { zh: "動作 (Actions)",  en: "Actions" },
   actions_load_btn:      { zh: "取得動作列表",      en: "Load Action List" },
   action_name_placeholder:{ zh: "動作名稱 e.g. ACT0", en: "Action name e.g. ACT0" },
@@ -216,7 +217,7 @@ const I18N = {
   gamepad_dual_rg:     { zh: "紅綠", en: "Red-Green" },
   gamepad_dual_rb:     { zh: "紅藍", en: "Red-Blue" },
 
-  // -- servo tab --
+  // -- 舵機分頁 --
   servo_heading:         { zh: "舵機 (Servos, 1–22)", en: "Servos (1–22)" },
   servo_hint:            { zh: "拖動滑桿即時跟隨（約 8Hz），放手用時間欄完成；數值自動限制在安全範圍內。", en: "Drag a slider to follow live (~8 Hz); release finishes with the time value. Values are auto-clamped to a safe range." },
   servo_time_label:      { zh: "時間(ms)：",       en: "Time (ms):" },
@@ -239,7 +240,7 @@ const I18N = {
   servo_enable_all_off:  { zh: "全部關閉",             en: "All off" },
   servo_read_done:       { zh: "✅ 已更新",            en: "✅ Updated" },
   servo_read_failed_prefix: { zh: "❌ 讀取失敗：",     en: "❌ Read failed: " },
-  // -- servo tab: IK action card --
+  // -- 舵機分頁：IK 動作卡片 --
   ik_heading:            { zh: "IK 動作",             en: "IK Actions" },
   ik_direct_label:       { zh: "直接轉移",           en: "Direct transition" },
   ik_squat_lean:         { zh: "蹲仰",               en: "Squat–Lean" },
@@ -342,7 +343,7 @@ const I18N = {
   speech_chat_text_placeholder: { zh: "打字模擬 ASR 辨識結果…", en: "Type to simulate an ASR result…" },
   speech_chat_send_btn:       { zh: "送出",           en: "Send" },
   speech_chat_clear_btn:      { zh: "清空",           en: "Clear" },
-  // -- speech tab: Vosk ASR --
+  // -- 語音分頁：Vosk ASR --
   vosk_heading:             { zh: "🎙️ 語音辨識 (Vosk 離線)", en: "🎙️ Speech Recognition (Vosk offline)" },
   vosk_hint:               { zh: "模型放 sdcard 頂層（如 vosk-model-small-cn-0.22），開啟頁面自動偵測，不跟 App。載入需幾秒＋約 200MB 記憶體，一次一粒。",
                              en: "Put models at sdcard top level (e.g. vosk-model-small-cn-0.22), auto-detected on page load, not bundled. Loading takes seconds + ~200MB RAM, one at a time." },
@@ -387,7 +388,7 @@ const I18N = {
                   en: "One download at a time (Vosk models, the actions pack and Google TTS share one slot). Vosk auto-loads when done, a new button appears in the Speech tab; reload the list in the Actions tab for the pack; Google TTS opens the system installer when done." },
   res_dl_show_unsupported: { zh: "顯示未支持模型 ▸", en: "Show unsupported models ▸" },
   res_dl_hide_unsupported: { zh: "▾ 收起未支持模型", en: "▾ Hide unsupported models" },
-  // -- 資源下載卡 Google TTS 區（見 ApkDownloadController，淨下載去 sdcard） --
+  // -- 資源下載卡 Google TTS 區（見 ApkDownloadController，只下載去 sdcard） --
   apk_dl_heading: { zh: "📱 Google TTS 下載", en: "📱 Google TTS Download" },
   apk_dl_hint: { zh: "下載指定版本 Google TTS，落完自動開系統安裝器（經 scrcpy mouse 撳確認）。同卡其他下載共用通道，一次一樣。",
                   en: "Download the pinned Google TTS; the system installer opens when done (confirm with the scrcpy mouse). Shares the one download slot." },
@@ -492,7 +493,7 @@ const I18N = {
   pol_end_not_lying: { zh: "唔准起身：機身冇躺喺呢個 policy 要求嘅一面（back／front）——真機先查，睇診斷嘅 gravity", en: "Get-up refused: the robot is not lying on the side this policy needs (back/front) — checked on real runs only, see gravity in the diagnostics" },
   pol_end_overrun: { zh: "錯過節拍太多（算或送唔切）", en: "too many missed beats (compute/send too slow)" },
 
-  // -- Fall recovery (app-level watchdog; independent of a policy session) --
+  // -- 跌倒復原（應用層看門狗；獨立於策略工作階段）--
   fall_toggle_label: { zh: "跌倒時放鬆頭同雙手（雙腳保持上力），並自動起身", en: "On a fall, relax the head and both arms (legs stay powered), then get up automatically" },
   fall_axes_label: { zh: "加速度軸映射", en: "Accelerometer axis mapping" },
 
@@ -503,7 +504,7 @@ const I18N = {
   volume_hint:           { zh: "控制機械人喇叭的媒體音量 (STREAM_MUSIC)，和實體 +/- 按鈕共用同一個音量。",
                             en: "Controls the robot speaker's media volume (STREAM_MUSIC) — shares the same level as the physical +/- buttons." },
 
-  // -- LED tab (Alpha2) --
+  // -- LED 分頁（Alpha2）--
   led_head_heading:      { zh: "頭部 LED",         en: "Head LED" },
   led_eye_heading:       { zh: "眼睛 LED",         en: "Eye LED" },
   led_mouth_heading:     { zh: "嘴部 LED",         en: "Mouth LED" },
@@ -524,7 +525,7 @@ const I18N = {
   led_perled_left:        { zh: "左",                en: "L" },
   led_perled_right:       { zh: "右",                en: "R" },
 
-  // -- camera tab --
+  // -- 相機分頁 --
   camera_heading:        { zh: "相機",             en: "Camera" },
   camera_feature_key:    { zh: "功能鍵",           en: "Feature Key" },
   camera_pad_label:       { zh: "手柄",             en: "Gamepad" },
@@ -569,6 +570,32 @@ const I18N = {
   cam_shoot_fail:         { zh: "✗ {w}x{h} 失敗: {msg}", en: "✗ {w}x{h} failed: {msg}" },
   cam_dl_photo:           { zh: "⬇ 下載相片", en: "⬇ Download photo" },
   cam_dl_video:           { zh: "⬇ 下載影片", en: "⬇ Download video" },
+  power_heading:          { zh: "電源", en: "Power" },
+  power_save_on_btn:      { zh: "🌙 進入省電", en: "🌙 Enter power save" },
+  power_save_off_btn:     { zh: "☀ 離開省電", en: "☀ Leave power save" },
+  power_off_btn:          { zh: "⏻ 關機", en: "⏻ Power off" },
+  power_reboot_btn:       { zh: "🔄 重開機", en: "🔄 Reboot" },
+  power_reboot_confirm:   { zh: "確定要重開機？\n\n• 試驗性命令（頭板 cmd 0x21），未經真機證實\n• 成功的話面板會斷線，等機器重開再重新整理\n• 重開期間舵機可能鬆脫，請先扶穩或者放好機器人", en: "Reboot the robot?\n\n• Experimental command (head cmd 0x21), not verified on hardware\n• If it works this panel disconnects — wait for the robot to come back, then reload\n• Servos may go limp during the reboot — support the robot or lay it down first" },
+  power_hint:             { zh: "試驗性功能：命令未經真機證實，下面會顯示實際發出嘅 cmd。「成功」只代表命令已寫入串口，機身有冇反應要睇實機。關機成功會斷電，重開機成功會暫時斷線。", en: "Experimental: the commands are not verified on hardware; the command actually sent is shown below. \"Sent\" only means the frame was written to the serial port — check the robot itself. A successful power-off cuts power and a reboot drops the connection for a while." },
+  power_ctx:              { zh: "電源", en: "Power" },
+  power_sent:             { zh: "✓ 已送出 {target} cmd 0x{cmd} [{param}]（機身有冇反應請睇實機）", en: "✓ Sent {target} cmd 0x{cmd} [{param}] (check the robot for any reaction)" },
+  power_send_fail:        { zh: "✗ 命令寫入失敗（串口未開？）{target} cmd 0x{cmd}", en: "✗ Write failed (serial port not open?) {target} cmd 0x{cmd}" },
+  power_off_confirm:      { zh: "確定要關機？\n\n• 試驗性命令（頭板 cmd 0x16），未經真機證實\n• 成功的話機器人會斷電，面板會斷線，要用電源鍵再開\n• 斷電時舵機會即刻鬆脫，請先扶穩或者放好機器人", en: "Power off the robot?\n\n• Experimental command (head cmd 0x16), not verified on hardware\n• If it works the robot loses power, this panel disconnects and you must use the power button to turn it back on\n• Servos go limp the moment power is cut — support the robot or lay it down first" },
+  album_heading:          { zh: "相簿", en: "Photo album" },
+  album_refresh:          { zh: "🔄 重新整理", en: "🔄 Refresh" },
+  album_count:            { zh: "共 {n} 張（機端 /sdcard/DCIM/Alpha2）", en: "{n} photos (on robot: /sdcard/DCIM/Alpha2)" },
+  album_empty:            { zh: "相簿暫時冇相片，影咗相就會喺度出現", en: "No photos yet — they will appear here after you take one" },
+  album_loading:          { zh: "載入緊…", en: "Loading…" },
+  album_load_more:        { zh: "載入更多", en: "Load more" },
+  album_load_fail:        { zh: "相簿載入失敗: {msg}", en: "Failed to load album: {msg}" },
+  album_ctx:              { zh: "相簿", en: "Album" },
+  album_download:         { zh: "⬇ 下載", en: "⬇ Download" },
+  album_delete:           { zh: "🗑 刪除", en: "🗑 Delete" },
+  album_close:            { zh: "✕ 關閉", en: "✕ Close" },
+  album_confirm_delete:   { zh: "永久刪除相片 {name}？（冇得復原）", en: "Permanently delete photo {name}? (cannot be undone)" },
+  album_deleted:          { zh: "已刪除 {name}", en: "Deleted {name}" },
+  album_delete_fail:      { zh: "刪除失敗: {msg}", en: "Delete failed: {msg}" },
+  album_full_loading:     { zh: "載入原圖…", en: "Loading full image…" },
   cam_need_open:          { zh: "請先開啟鏡頭先可以錄影", en: "Open the camera before recording" },
   cam_no_mediarecorder:   { zh: "此瀏覽器不支援錄影 (MediaRecorder)", en: "This browser does not support recording (MediaRecorder)" },
   cam_no_frame:           { zh: "找不到鏡頭畫面", en: "Camera frame not found" },
@@ -618,7 +645,7 @@ const I18N = {
   tts_android_engine_label: { zh: "TTS 引擎：", en: "TTS Engine:" },
   tts_android_lang_label: { zh: "語言：", en: "Language:" },
   tts_android_lang_keep_option: { zh: "（沿用引擎目前語言）", en: "(Keep engine's current language)" },
-  // Google TTS 每個語言多把聲，選完語言再選聲（無具體語言就成行收起）。
+  // Google TTS 每個語言多把聲，選完語言再選聲（無具體語言就整行收起）。
   // 顯示跟足 Google 系統設定：「語音 I、II、III…」編號（英文面板就 "Voice I…"）。
   tts_android_voice_label: { zh: "聲音：", en: "Voice:" },
   tts_pitch_label: { zh: "音高：", en: "Pitch:" },
@@ -629,7 +656,7 @@ const I18N = {
   tts_android_voice_name: { zh: "語音", en: "Voice" },
   tts_android_voice_keep_option: { zh: "（預設聲）", en: "(Default voice)" },
   tts_android_voice_loading: { zh: "載入聲音中…", en: "Loading voices…" },
-  // TTS 跟隨 Vosk（語音 tab 手動掣：開＝手動選擇，關＝自動跟隨，見 TtsCenter 跟隨開關）。
+  // TTS 跟隨 Vosk（語音 tab 手動按鈕：開＝手動選擇，關＝自動跟隨，見 TtsCenter 跟隨開關）。
   tts_follow_vosk_label: { zh: "✋ 手動選擇", en: "✋ Manual selection" },
   tts_follow_vosk_hint: { zh: "開＝手動選擇語言／聲音；關＝自動跟 Vosk 語言包走",
                            en: "On = pick language/voice manually; off = auto-follow the Vosk pack" },
@@ -651,7 +678,7 @@ const I18N = {
                                     en: "(No match found among the 1000 phrases — no response)" },
   speech_chat_simulate_action_prefix: { zh: "已觸發動作 ", en: "Triggered action " },
 
-  // -- Alpha2 speech tab (service config + 3-in-1 test dynamic strings) --
+  // -- Alpha2 語音分頁（服務設定＋三合一測試的動態字串）--
   speech_test_enter_text_alert: { zh: "請輸入文字", en: "Please enter some text" },
 
   // -- xiaozhi (小智 AI 對話) --
@@ -716,7 +743,7 @@ const I18N = {
   xiaozhi_console_heading:    { zh: "🌐 小智控制台",          en: "🌐 XiaoZhi Console" },
   xiaozhi_console_open_btn:   { zh: "前往 xiaozhi.me",       en: "Open xiaozhi.me" },
 
-  // -- music tab --
+  // -- 音樂分頁 --
   nav_music:                   { zh: "🎵 音樂",                en: "🎵 Music" },
   music_heading:                { zh: "🎵 本地音樂",            en: "🎵 Local Music" },
   music_scan_hint:              { zh: "機身音樂資料夾: /mnt/internal_sd/music/",
@@ -725,6 +752,27 @@ const I18N = {
                                     en: "📂 Drop music files here, or click to choose" },
   music_refresh_btn:            { zh: "🔄 重新整理清單",        en: "🔄 Refresh list" },
   music_list_empty:             { zh: "未找到音樂檔案",         en: "No music files found" },
+  music_rename_title:           { zh: "改名",                   en: "Rename" },
+  music_rename_placeholder:     { zh: "新檔名（唔使打副檔名）", en: "New file name (extension optional)" },
+  music_rename_ext_hint:        { zh: "副檔名 {ext} 會保留",    en: "Extension {ext} is kept" },
+  music_rename_save:            { zh: "✓ 儲存",                 en: "✓ Save" },
+  music_rename_cancel:          { zh: "✕ 取消",                 en: "✕ Cancel" },
+  music_rename_working:         { zh: "改名中…",                en: "Renaming…" },
+  music_rename_done:            { zh: "已改名：{name}",         en: "Renamed: {name}" },
+  music_rename_unchanged:       { zh: "檔名冇變",               en: "Name unchanged" },
+  music_rename_err_notfound:    { zh: "搵唔到呢個檔案（清單可能過時，請重新整理）", en: "File not found (list may be stale — refresh)" },
+  music_rename_err_invalid:     { zh: "檔名無效（唔可以空白、以「.」開頭、含控制字元或超過 200 字）", en: "Invalid name (empty, leading '.', control characters, or over 200 chars)" },
+  music_rename_err_ext:         { zh: "唔可以更改副檔名",       en: "The file extension can't be changed" },
+  music_rename_err_exists:      { zh: "已經有同名檔案",         en: "A file with that name already exists" },
+  music_rename_err_playing:     { zh: "呢首正在播放，請先停止先改名", en: "This track is playing — stop it before renaming" },
+  music_rename_err_failed:      { zh: "改名失敗",               en: "Rename failed" },
+  music_delete_title:           { zh: "刪除",                   en: "Delete" },
+  music_delete_confirm:         { zh: "確定刪除「{name}」？刪咗就冇得復原。", en: "Delete \"{name}\"? This can't be undone." },
+  music_delete_btn:             { zh: "🗑 刪除",                en: "🗑 Delete" },
+  music_delete_working:         { zh: "刪除中…",                en: "Deleting…" },
+  music_delete_done:            { zh: "已刪除：{name}",         en: "Deleted: {name}" },
+  music_delete_err_playing:     { zh: "呢首正在播放，請先停止先刪除", en: "This track is playing — stop it before deleting" },
+  music_delete_err_failed:      { zh: "刪除失敗",               en: "Delete failed" },
   music_list_loading:           { zh: "載入中…",               en: "Loading…" },
   music_now_playing_heading:    { zh: "播放中",                en: "Now Playing" },
   music_now_playing_none:       { zh: "未選擇歌曲",            en: "No track selected" },
@@ -753,7 +801,7 @@ const I18N = {
   music_upload_uploading:       { zh: "上載中…",               en: "Uploading…" },
   music_upload_done:            { zh: "上載完成",              en: "Upload complete" },
   music_upload_failed:          { zh: "上載失敗",              en: "Upload failed" },
-  // -- YouTube Music (music tab) --
+  // -- YouTube Music（音樂分頁）--
   yt_heading:                   { zh: "▶️ YouTube Music",      en: "▶️ YouTube Music" },
   yt_hint:                      { zh: "免登入搜尋 YouTube Music；撳歌即由機械人喇叭播放（無廣告）。",
                                   en: "Search YouTube Music without login; tap a song to play it on the robot speaker (ad-free)." },
@@ -836,7 +884,7 @@ const I18N = {
   yt_lyrics_none:               { zh: "搵唔到呢首歌嘅歌詞",      en: "No lyrics found for this song" },
   yt_lyrics_error:              { zh: "歌詞載入失敗",           en: "Could not load lyrics" },
   yt_lyrics_instrumental:       { zh: "純音樂（無歌詞）",        en: "Instrumental (no lyrics)" },
-  // -- radio (radio-browser.info) --
+  // -- 電台（radio-browser.info）--
   radio_heading:                { zh: "📻 網絡電台",           en: "📻 Internet Radio" },
   radio_browser_hint:          { zh: "全球公開電台：搜尋即列出 50 個隨機結果，點擊名稱即播", en: "Worldwide public stations: search lists 50 random results, tap a name to play" },
   radio_search_placeholder:     { zh: "搜尋電台名稱、國家、標籤…", en: "Search station name, country or tag…" },
@@ -866,7 +914,7 @@ const I18N = {
   xiaozhi_filler_heading:        { zh: "💃 隨機動作",         en: "💃 Random move" },
   xiaozhi_tts_engine_xiaozhi_btn: { zh: "小智",              en: "XiaoZhi" },
 
-  // -- advanced tab --
+  // -- 進階分頁 --
   nav_advanced:              { zh: "🧪 實驗",              en: "🧪 Experimental" },
   advanced_uuid_heading:     { zh: "🤖 機械人 ID 變更器",   en: "🤖 Robot ID Changer" },
   uuid_card_disabled_hint:   { zh: "開啟先會顯示機械人 ID 變更功能", en: "Turn on to show the robot ID changer" },
@@ -924,7 +972,7 @@ const I18N = {
   servo_up_done_ok:         { zh: "✅ 燒錄完成（舵機 #{id}），請去固件版本卡重新讀取驗證", en: "✅ Flash done (servo #{id}) — re-read versions in the firmware card to verify" },
   servo_up_fail_prefix:     { zh: "❌ 失敗：", en: "❌ Failed: " },
 
-  // -- chest firmware --
+  // -- 胸板韌體 --
   chest_title:           { zh: "胸板固件",         en: "Chest Firmware" },
   chest_hint_disabled:   { zh: "開啟後顯示胸板固件版本與升級", en: "Enable to show chest firmware version and upgrade" },
   chest_current_version: { zh: "當前版本：",       en: "Current version:" },
@@ -963,7 +1011,7 @@ const I18N = {
   panel_pw_show:         { zh: "顯示輸入",         en: "Show input" },
   panel_pw_hide:         { zh: "隱藏輸入",         en: "Hide input" },
 
-  // -- 群控鏡像（實驗 tab 新卡，見 app-group.js；開總開關先展開，Mirror 掣在內） --
+  // -- 群控鏡像（實驗 tab 新卡，見 app-group.js；開總開關先展開，Mirror 按鈕在內） --
   group_heading:         { zh: "👯 群控鏡像",      en: "👯 Group Mirror" },
   group_card_disabled_hint: { zh: "開啟後才會顯示群控鏡像設定", en: "Turn on to show group mirror settings" },
   group_mirror_label:    { zh: "開＝自動搜尋＋跟隨，關＝停止", en: "On = auto-find + follow, Off = stop" },
@@ -985,8 +1033,9 @@ const I18N = {
                              en: "Follower list is empty — turning the mirror on will auto-scan" },
   group_checking:        { zh: "正在檢測…",        en: "Checking…" },
 
-  // -- event log --
-  event_log_heading:     { zh: "即時事件 Log (WebSocket)", en: "Live Event Log (WebSocket)" },
+  // -- 事件日誌 --
+  event_log_heading:     { zh: "WebSocket", en: "WebSocket" },
+  event_log_toggle_hint: { zh: "按一下放大／縮細", en: "Click to expand / collapse" },
   clear_log_btn:         { zh: "清空 Log",         en: "Clear Log" },
   copy_log_btn:          { zh: "複製 Log",         en: "Copy Log" },
   log_copied:            { zh: "已複製 ✓",         en: "Copied ✓" },
@@ -995,8 +1044,8 @@ const I18N = {
   log_unknown_cmd:       { zh: "未知 cmd",        en: "Unknown cmd" },
   log_unknown_frame:     { zh: "未知 frame",      en: "Unknown frame" },
 
-  // -- 原生 <input type=file> 嘅「選擇檔案／未選擇檔案」字樣跟瀏覽器語言，唔跟面板語言，
-  //    所以隱藏原生 input，改用下面兩條 key 畫自己嘅掣＋檔名（見 enhanceFilePickers）。
+  // -- 原生 <input type=file> 的「選擇檔案／未選擇檔案」字樣跟瀏覽器語言，不跟面板語言，
+  //    所以隱藏原生 input，改用下面兩條 key 畫自己的按鈕＋檔名（見 enhanceFilePickers）。
   file_choose_btn:       { zh: "📁 選擇檔案",       en: "📁 Choose file" },
   file_none_chosen:      { zh: "未選擇檔案",         en: "No file chosen" },
   file_n_chosen:         { zh: "已選擇 {n} 個檔案",  en: "{n} files selected" },
@@ -1045,11 +1094,10 @@ const I18N = {
   xz_ph_token:           { zh: "Access Token（留空自動）", en: "Access Token (leave empty for auto)" },
 };
 
-/** Looks up a translated string for the current uiLang, falling back to zh if
- *  the key or language is missing. Used for dynamic (JS-set) text that isn't
- *  a static [data-i18n] element - e.g. status messages written via
- *  el.textContent = "..." from event handlers. See applyUiLanguage() below for
- *  the static-element equivalent. */
+/** 查詢目前 uiLang 的翻譯字串，若缺少鍵或語言則退回 zh。用於不屬於靜態
+ * [data-i18n] 元素的動態（由 JS 設定的）文字——例如事件處理器透過
+ * el.textContent = "..." 寫入的狀態訊息。靜態元素的對應做法見下方
+ * applyUiLanguage()。 */
 function t(key, params) {
   const entry = I18N[key];
   // 缺 key 即 warn。
@@ -1067,16 +1115,15 @@ function t(key, params) {
   return s;
 }
 
-/** Applies uiLang to every [data-i18n]-tagged element currently in the DOM.
- *  Elements tagged data-i18n-attr="placeholder" (etc) get the translation written to
- *  that attribute instead of textContent - needed for <input placeholder="...">
- *  where the text isn't a child text node. data-i18n-attr="html" is a special case:
- *  writes to innerHTML instead of an attribute, for the handful of long hint blocks
- *  that contain inline <b>/<code> markup which must survive translation (the I18N
- *  entry's zh/en values contain literal HTML in that case, not plain text). */
+/** 將 uiLang 套用到目前 DOM 中每個標有 [data-i18n] 的元素。標有
+ * data-i18n-attr="placeholder"（等）的元素，其翻譯會寫入該屬性而非
+ * textContent——這是 <input placeholder="..."> 所需要的，因為文字不是子文
+ * 字節點。data-i18n-attr="html" 是特例：改寫入 innerHTML 而非屬性，用於
+ * 少數包含行內 <b>/<code> 標記且翻譯後必須保留的長提示區塊（此情況下
+ * I18N 條目的 zh/en 值含有字面的 HTML，而非純文字）。 */
 function applyUiLanguage() {
-  document.documentElement.lang = uiLang === "en" ? "en" : "zh-Hant"; // 輔助技術／瀏覽器翻譯靠呢個判斷頁面語言
-  // 先將原生 file input 換成 i18n 掣（新生嘅掣自帶 data-i18n，下面一併翻譯）。
+  document.documentElement.lang = uiLang === "en" ? "en" : "zh-Hant"; // 輔助技術／瀏覽器翻譯靠這個判斷頁面語言
+  // 先將原生 file input 換成 i18n 按鈕（新生的按鈕自帶 data-i18n，下面一併翻譯）。
   try { enhanceFilePickers(); } catch (e) { if (typeof console !== "undefined") console.warn("enhanceFilePickers:", e); }
   document.querySelectorAll("[data-i18n]").forEach(function (el) {
     const entry = I18N[el.dataset.i18n];
@@ -1091,7 +1138,7 @@ function applyUiLanguage() {
       el.textContent = text;
     }
   });
-  // data-i18n-title：只翻 title（tooltip），唔郁元素本身文字——畀已經有 data-i18n 管文字嘅元素用。
+  // data-i18n-title：只翻 title（tooltip），不動元素本身文字——給已經有 data-i18n 管文字的元素用。
   document.querySelectorAll("[data-i18n-title]").forEach(function (el) {
     const entry = I18N[el.dataset.i18nTitle];
     if (entry) el.setAttribute("title", entry[uiLang] || entry.zh);
@@ -1100,15 +1147,15 @@ function applyUiLanguage() {
     btn.classList.toggle("active", btn.dataset.uiLangBtn === uiLang);
   });
   refreshFilePickers();
-  // 動態清單（YouTube Music 分組／browse）唔在 data-i18n 管轄，語言一轉要重畫。
+  // 動態清單（YouTube Music 分組／browse）不在 data-i18n 管轄，語言一轉要重畫。
   if (typeof ytRenderResults === "function") {
     try { ytRenderResults(true); } catch (e) { if (typeof console !== "undefined") console.warn("ytRenderResults:", e); }
   }
 }
 
-/** 原生 <input type="file"> 嘅「選擇檔案／未選擇任何檔案」字樣由瀏覽器按自己嘅介面語言畫，
- *  面板選咗英文都會見到中文。凡帶 data-file-picker 嘅 file input：隱藏原生控件（仍然留喺 DOM，
- *  .files／change 事件／onchange 照舊），喺佢後面加一個 i18n 按鈕＋檔名文字。冪等，可重複呼叫。 */
+/** 原生 <input type="file"> 的「選擇檔案／未選擇任何檔案」字樣由瀏覽器按自己的介面語言畫，
+ *  面板選了英文都會見到中文。凡帶 data-file-picker 的 file input：隱藏原生控件（仍然留在 DOM，
+ *  .files／change 事件／onchange 照舊），在它後面加一個 i18n 按鈕＋檔名文字。冪等，可重複呼叫。 */
 function enhanceFilePickers() {
   document.querySelectorAll('input[type="file"][data-file-picker]').forEach(function (inp) {
     if (inp.dataset.filePickerReady) return;
@@ -1131,7 +1178,7 @@ function enhanceFilePickers() {
   });
 }
 
-/** 按目前選咗嘅檔案同 uiLang 重寫所有自製 file picker 嘅檔名文字。 */
+/** 按目前選了的檔案與 uiLang 重寫所有自製 file picker 的檔名文字。 */
 function refreshFilePickers() {
   document.querySelectorAll('input[type="file"][data-file-picker]').forEach(function (inp) {
     const el = inp._filePickerName;
@@ -1147,32 +1194,31 @@ function setUiLanguage(lang) {
   uiLang = lang;
   localStorage.setItem("ui_lang", lang);
   applyUiLanguage();
-  // Category tab labels (基本/跳舞/... and 全部) are built dynamically from
-  // ACTION_CATEGORIES, not tagged with data-i18n, so applyUiLanguage() alone won't
-  // update them - re-run the builders if the action lists are already loaded.
+  // 類別分頁標籤（基本／跳舞／... 與 全部）是由
+  // ACTION_CATEGORIES 動態建立的，沒有標 data-i18n，因此單靠 applyUiLanguage() 不會
+  // 更新它們——若動作清單已載入，請重新執行建構函式。
   if (allActions.length > 0) {
     buildActionSubTabs();
     renderActionList();
   }
-  // Servo group/slider labels are also built dynamically (not [data-i18n]-tagged) -
-  // relabel in place rather than calling buildServoGrid() again, since a full rebuild
-  // would reset every slider back to its calibrated home position and lose whatever
-  // angle the person currently has dialled in.
+  // 舵機群組／滑桿標籤同樣是動態建立的（沒有標 [data-i18n]）——就地重新標示，
+  // 而不是再次呼叫 buildServoGrid()，因為完整重建會把每個滑桿重設回其校準
+  // 後的原位，並失去使用者目前轉好的任何角度。
   relabelServoGrid();
   try { if (typeof buildServoEnablePanel === "function") buildServoEnablePanel(); } catch (e) {}
   // 網絡電台：狀態行／收藏／搜尋結果／播放中全部動態起，轉語言就地重畫。
   try { if (typeof radioApplyUiLanguage === "function") radioApplyUiLanguage(); } catch (e) {}
-  // LED 色點 tooltip 同聲納圖上嘅「門檻」字都係 JS 畫出嚟。
+  // LED 色點 tooltip 與聲納圖上的「門檻」字都是 JS 畫出來。
   try { if (typeof buildHeadColorPicker === "function") buildHeadColorPicker(); } catch (e) {}
   try { if (typeof buildEyeColorPicker === "function") buildEyeColorPicker(); } catch (e) {}
   try { if (typeof drawSonarChart === "function") drawSonarChart(); } catch (e) {}
   // 電池／藍牙狀態字由後端數據拼出，重讀一次就帶住新語言。
   try { if (typeof refreshDeviceInfo === "function") refreshDeviceInfo(); } catch (e) {}
-  // Event Log 嘅 cmd 解釋跟語言重畫（用記住的 raw msg，不重跑 side effects）。
+  // Event Log 的 cmd 解釋跟語言重畫（用記住的 raw msg，不重跑 side effects）。
   try { if (typeof relabelEventLog === "function") relabelEventLog(); } catch (e) {}
-  // 音樂清單（空清單提示）同面板驗證狀態行都係 JS 寫入，轉語言要重畫；兩者都唔會重 build 清單。
+  // 音樂清單（空清單提示）與面板驗證狀態行都是 JS 寫入，轉語言要重畫；兩者都不會重 build 清單。
   try { if (typeof musicRenderList === "function") musicRenderList(); } catch (e) {}
-  // YouTube Music：帶數量嘅工具列／browse 列／歌詞面板都係 JS 寫入，轉語言即重寫。
+  // YouTube Music：帶數量的工具列／browse 列／歌詞面板都是 JS 寫入，轉語言即重寫。
   try { if (typeof ytApplyUiLanguage === "function") ytApplyUiLanguage(); } catch (e) {}
   try { if (typeof panelAuthRefreshStatus === "function") panelAuthRefreshStatus(); } catch (e) {}
   // 進階 Tuner 同步重建以更新每格中英對照（範圍/角度/偏移）
@@ -1197,7 +1243,7 @@ function setUiLanguage(lang) {
   try {
     if (typeof ikApplyUiLanguage === "function") ikApplyUiLanguage();
   } catch(e) {}
-  // 舵機 ID 卡左右接口提示行一樣動態起（跟輸入＋語言），轉語言即重畫（唔使再撳）。
+  // 舵機 ID 卡左右接口提示行一樣動態起（跟輸入＋語言），轉語言即重畫（不必再按）。
   try { if (typeof servoIdBusUpdate === "function") servoIdBusUpdate(); } catch(e) {}
   // TTS 跟隨狀態行一樣動態起，重畫一次就轉語言（不用再問後端）。
   try {
@@ -1215,20 +1261,19 @@ function setUiLanguage(lang) {
   try {
     if (typeof groupApplyUiLanguage === "function") groupApplyUiLanguage();
   } catch(e) {}
-  // 音樂 EQ preset 藍掣＋播放中行隨機動作／節奏燈狀態字一樣動態起，就地重標
-  // （唔 rebuild，推桿位／開關狀態唔郁）。
+  // 音樂 EQ preset 藍按鈕＋播放中行隨機動作／節奏燈狀態字一樣動態起，就地重標
+  // （不 rebuild，推桿位／開關狀態不動）。
   try {
     if (typeof musicEqApplyUiLanguage === "function") musicEqApplyUiLanguage();
   } catch(e) {}
-  // 手柄映射表動態下拉一樣動態起，就地重標（唔 rebuild，未存改動保留，唔問後端）。
+  // 手柄映射表動態下拉一樣動態起，就地重標（不 rebuild，未存改動保留，不問後端）。
   try {
     if (typeof gamepadApplyUiLanguage === "function") gamepadApplyUiLanguage();
   } catch(e) {}
 }
 
-/** Re-applies servo group headings and #id-name slider labels for the current
- *  uiLang, without touching slider positions/values (see setUiLanguage() above for
- *  why not to rebuild). */
+/** 為目前的 uiLang 重新套用舵機群組標題與 #id-name 滑桿標籤，不觸碰滑桿位
+ * 置／數值（為何不重建，見上方 setUiLanguage()）。 */
 function relabelServoGrid() {
   document.querySelectorAll(".servo-group").forEach(function (groupEl, idx) {
     const group = SERVO_GROUPS[idx % SERVO_GROUPS.length];
@@ -1259,22 +1304,23 @@ function relabelServoGrid() {
 // currentBackend 保留：app-camera.js/app-mic.js 有 "if (currentBackend !== 'alpha2') return;" guard，留常數等它們照樣 work。
 const currentBackend = "alpha2";
 
-// Surface any uncaught JS exception to console.error, which MainActivity's
-// WebChromeClient.onConsoleMessage() forwards to logcat (tag "WebViewConsole"). Without
-// this, an exception thrown during page init - e.g. connectWs() failing on an older
-// WebView's WebSocket implementation - fails completely silently with no trace anywhere.
+// 將任何未捕捉的 JS 例外輸出到 console.error，MainActivity 的
+// WebChromeClient.onConsoleMessage() 會將其轉送到 logcat（標籤
+// 「WebViewConsole」）。沒有這個的話，頁面初始化期間拋出的例外——例如
+// connectWs() 在較舊 WebView 的 WebSocket 實作上失敗——會完全無聲地失敗，
+// 任何地方都不留痕跡。
 window.onerror = function (message, source, lineno, colno, error) {
   console.error("Uncaught: " + message + " at " + source + ":" + lineno + ":" + colno);
-  return false; // still let the browser's own default error handling happen too
+  return false; // 同時仍讓瀏覽器自己的預設錯誤處理也發生
 };
 
 // ---------------- Servo calibration ----------------
-// Measured on the physical robot (home point via the official "二代舵機校準軟件
-// 1.0.0.4", min/max travel via on-robot testing). These are NOT protocol defaults
-// from the SDK - they're per-unit hardware calibration and could differ on another
-// robot. Used to clamp input so a typo or an out-of-range value can't be sent to a
-// servo and force it against its mechanical limit.
-// Home-point values confirmed directly against the robot by the user.
+// 於實體機器人上量測（原位點取自官方「二代舵機校準軟件
+// 1.0.0.4」，最小／最大行程由機器人上實測）。這些「不是」SDK 的
+// 協定預設值——它們是每台個別的硬體校準，另一台
+// 機器人可能不同。用於限制輸入，使打錯字或超出範圍的值不會被送到
+// 舵機而迫使它頂到機械極限。
+// 原位點的值已由使用者直接對照機器人確認。
 // 手柄 jog／搖桿／觸控板行同一套（見 ApiValidator SERVO_CAL_*，一字不差 copy；
 // 改一邊記得改另一邊＋跑 test-apivalidator.py）。
 const SERVO_CALIBRATION = {
@@ -1302,15 +1348,15 @@ const SERVO_CALIBRATION = {
   22: { min: 5,   max: 235, home: 120 },
 };
 
-/** Clamps a value into [min,max] for the given servo id; returns the raw value unchanged
- *  if the id isn't in the calibration table (shouldn't happen for 1-22). */
+/** 將值限制在指定舵機 id 的 [min,max] 內；若該 id 不在校準表中（1-22 不應
+ * 發生），則原樣回傳原始值。 */
 function clampServoAngle(id, value) {
   const cal = SERVO_CALIBRATION[id];
   if (!cal) return value;
   return Math.max(cal.min, Math.min(cal.max, value));
 }
 
-// Official servo names, per the user's mapping.
+// 官方舵機名稱，依使用者的對應。
 const SERVO_NAMES = {
   1:  { zh: "右肩上下", en: "R Shoulder Pitch" },
   2:  { zh: "右肩左右", en: "R Shoulder Roll" },
@@ -1343,9 +1389,8 @@ function servoNameOf(id) {
   return uiLang === "en" ? (entry.en || entry.zh) : (entry.zh || entry.en);
 }
 
-// Body-part grouping for the servo panel, per the user's mapping:
-// head 19/20, right arm 1/2/3/17, left arm 4/5/6/18,
-// right leg 7/8/9/10/11, left leg 12/13/14/15/16.
+// 舵機面板的身體部位分組，依使用者的對應：頭部 19/20、右臂 1/2/3/17、左
+// 臂 4/5/6/18、右腿 7/8/9/10/11、左腿 12/13/14/15/16。
 const SERVO_GROUPS = [
   { key: "head",       label: "頭",  labelEn: "Head",      icon: "🧠", ids: [19, 20] },
   { key: "right-arm",  label: "右手", labelEn: "R Arm",     icon: "💪", ids: [1, 2, 3, 17] },
@@ -1355,10 +1400,10 @@ const SERVO_GROUPS = [
   { key: "extra",      label: "擴展", labelEn: "Extra",     icon: "🧩", ids: [21, 22] },
 ];
 
-// ---------------- Global error surface ----------------
-// Any uncaught JS error used to fail silently (a button's onclick handler would just
-// stop executing with nothing visible in the page). Both a global handler and every
-// api() call now route failures through here so the UI always shows *something*.
+// ---------------- 全域錯誤呈現 ----------------
+// 任何未捕捉的 JS 錯誤過去都會無聲地失敗（按鈕的 onclick 處理器就此停止
+// 執行，頁面上看不到任何東西）。現在全域處理器與每個 api() 呼叫都會把失
+// 敗導向這裡，使 UI 永遠會顯示「某些」內容。
 
 function showError(context, err) {
   // 鎖屏中：後面 init 的 API 401 是預期之內，不洗版（浮層已經講明要解鎖）。
@@ -1385,8 +1430,8 @@ window.addEventListener("unhandledrejection", function (e) {
 
 function api(path, params) {
   clearError();
-  // 鏡像模式（群控 tab，見 app-group.js）：開咗掣就將呢次寫入同步去跟隨名單，其他機同做。
-  // fire-and-forget，跟隨失敗靜默略過，本機回傳唔變。typeof guard 保證 app-group.js 未 load 都唔爆。
+  // 鏡像模式（群控 tab，見 app-group.js）：開了按鈕就將這次寫入同步去跟隨名單，其他機與做。
+  // fire-and-forget，跟隨失敗靜默略過，本機回傳不變。typeof guard 保證 app-group.js 未 load 都不爆。
   try { if (typeof mirrorFanout === "function") mirrorFanout("alpha2", path, params); } catch (e) {}
   const qs = apiQuery(params);
   return fetch(API + "alpha2/" + path + qs, { headers: panelAuthHeaders(params) }).then(function (res) {
@@ -1399,22 +1444,21 @@ function api(path, params) {
       return json;
     });
   }).catch(function (networkErr) {
-    // fetch() itself throws on network failure (robot unreachable, CORS, etc). Before
-    // this catch existed, this would silently abort the calling function and the button
-    // would appear completely unresponsive.
+    // fetch() 本身在網路失敗時（機器人無法連線、CORS 等）會拋出例外。在這個
+    // catch 存在之前，這會悄悄中止呼叫它的函式，按鈕看起來會完全沒有反應。
     showError("Network error calling /" + path, networkErr);
     return { ok: false, error: String(networkErr) };
   });
 }
 
-// Camera and audio-testtone/volume/play are plain Android hardware access, not
-// implemented by the AIDL backend itself - same physical camera/mic/speaker
-// regardless of robot SDK version, so this is really just an alias for api().
+// 相機與 audio-testtone/volume/play 是普通的 Android 硬體存取，不由 AIDL
+// 後端自己實作——不論機器人 SDK 版本為何，都是同一個實體相機／麥克風／喇
+// 叭，因此這實際上只是 api() 的別名。
 function hwApi(path, params) {
   return api(path, params);
 }
 
-// Namespaced fetch helpers - 同 api() 一樣形狀, 僅前綴不同, 對應
+// Namespaced fetch helpers - 與 api() 一樣形狀, 僅前綴不同, 對應
 // MainActivity 三個獨立路由 (見開頭 dispatch): sysApi() -> /api/system/*
 // (handleSystemApi), directApi() -> /api/direct/* (handleDirectApi)。
 // xiaozhiApi() 住在 app-xiaozhi.js (它要跟小智 UI 狀態, 不放這裡)。
@@ -1462,12 +1506,12 @@ function directApi(path, params) {
 //
 // 範圍：預設啟用（首次啟動自動生成，顯示在機身畫面）；停用＝全開。啟用後整個面板上鎖
 // （全部 /api/*＋/upload/*＋/stream/*＋/ws 要帶 token；僅 auth/*＋靜態頁開放），
-// 其他 tab／Blockly 照跟同一粒 token（下面自動帶）。
+// 其他 tab／Blockly 照跟同一個 token（下面自動帶）。
 // token 放 localStorage（同一個 browser＋同一個面板地址跨 tab 共用，關 browser 都還記得；
 // 要忘記就按「停用」）。
 // 傳遞：/api／upload 行 Authorization: Bearer header（不入 URL／logcat，見 panelAuthHeaders）；
 // 設不到 header 的 <img>／WebSocket 先用 ?panel_token= query fallback（見 withPanelToken）。
-// 舊 ?token= 別名已移除（同小智 ota token 撞名，見 PanelAuth），curl 請用 header 或 panel_token。
+// 舊 ?token= 別名已移除（與小智 ota token 撞名，見 PanelAuth），curl 請用 header 或 panel_token。
 function panelTokenGet() {
   try { return localStorage.getItem("panel_token") || ""; } catch (e) { return ""; }
 }
@@ -1480,15 +1524,15 @@ function panelTokenSet(t) {
 }
 
 /** 記住的 token 轉 Authorization header（無 token 即 {}，fetch 照發）。
- *  params 顯式帶 panel_token 時優先用佢（舊調用位向後兼容；query 本身會經 strip 剝走）。 */
+ *  params 顯式帶 panel_token 時優先用它（舊調用位向後兼容；query 本身會經 strip 剝走）。 */
 function panelAuthHeaders(params) {
   const tok = (params && params.panel_token) ? params.panel_token : panelTokenGet();
   if (!tok) return {};
   return { "Authorization": "Bearer " + tok };
 }
 
-/** 去掉 params 入面嘅 panel_token 認證 key（轉咗行 header，唔再放 URL；token／current
- *  業務參數唔郁——auth/set 新值、ota token、current 證明照行 query）。 */
+/** 去掉 params 裡面的 panel_token 認證 key（轉了行 header，不再放 URL；token／current
+ *  業務參數不動——auth/set 新值、ota token、current 證明照行 query）。 */
 function stripPanelToken(params) {
   if (!params) return params;
   if (params.panel_token == null) return params;
@@ -1504,7 +1548,7 @@ function apiQuery(params) {
 }
 
 /** 將記住的 token 混入 params query（只給設不到 header 的 <img>／WebSocket／舊調用位用；
- *  /api／upload 新 code 請用 panelAuthHeaders()＋apiQuery()，唔經呢度。
+ *  /api／upload 新 code 請用 panelAuthHeaders()＋apiQuery()，不經這裡。
  *  無 token 即原樣；已有 panel_token 不覆寫）。 */
 function withPanelToken(params) {
   const tok = panelTokenGet();
@@ -1515,7 +1559,7 @@ function withPanelToken(params) {
   return out;
 }
 
-// ---------------- 認證卡開關（同 UUID 卡 uuidCardToggle 一致寫法） ----------------
+// ---------------- 認證卡開關（與 UUID 卡 uuidCardToggle 一致寫法） ----------------
 // 預設收起詳情，用戶揭開先看到／用到；不記狀態，每次入頁預設關。
 function panelAuthCardToggle() {
   const enabled = document.getElementById("panelAuthCardEnabled");
@@ -1526,7 +1570,7 @@ function panelAuthCardToggle() {
   if (hint) hint.style.display = on ? "none" : "block";
 }
 
-// 最近一次 auth/status 結果：決定動作掣係「啟用」定「解鎖」。
+// 最近一次 auth/status 結果：決定動作按鈕是「啟用」定「解鎖」。
 let panelAuthEnabledState = false;
 
 function panelAuthElements() {
@@ -1584,7 +1628,7 @@ function panelAuthRefreshStatus() {
 
 /** 啟用（未啟用時）／解鎖（已啟用時）。單一輸入框：
  * 送 token（新值）＋current（舊值證明，同一個值）：未啟用→後端忽略 current，
- * 直接啟用；已啟用＋相符現有值→後端當無改（set 同值）回 ok，前端記住＝解鎖；
+ * 直接啟用；已啟用＋相符現有值→後端當無改（set 與值）回 ok，前端記住＝解鎖；
  * 已啟用＋打錯→401。要換新值就先停用再啟用。成功即記住（localStorage）。 */
 function panelAuthSet() {
   const els = panelAuthElements();
@@ -1602,7 +1646,7 @@ function panelAuthSet() {
   });
 }
 
-/** 停用（清除 token）。單一輸入框：打現有值證明擁有權（防同網段人亂停用）；
+/** 停用（清除 token）。單一輸入框：打現有值證明擁有權（防與網段人亂停用）；
  * 已解鎖時可留空（自動用記住的 token 做 Bearer 證明）。 */
 function panelAuthClear() {
   const els = panelAuthElements();
@@ -1619,7 +1663,7 @@ function panelAuthClear() {
   });
 }
 
-/** 中英雙語（鎖屏浮層＋眼仔 title 用：語言按鈕收起在面版後面，不知正在看邊種文，兩種一次過 show）。 */
+/** 中英雙語（鎖屏浮層＋眼仔 title 用：語言按鈕收起在面版後面，不知正在看哪種文，兩種一次性 show）。 */
 function tBoth(key) {
   const entry = (typeof I18N !== "undefined" && I18N[key]) || null;
   if (!entry) return key;
@@ -1640,8 +1684,8 @@ function togglePwVisibility(inputId, btn) {
 }
 
 // ---------------- 面板鎖屏浮層（見 index.html #panelLockOverlay） ----------------
-// auth 啟用＋記住的 token 驗不過→開浮層蓋住整個面版不 show 內容。浮層解鎖同儲存
-// 同一個語義（token＋current 同值），得即記住＋reload，成頁用正常流程重行。
+// auth 啟用＋記住的 token 驗不過→開浮層蓋住整個面版不 show 內容。浮層解鎖與儲存
+// 同一個語義（token＋current 與值），得即記住＋reload，成頁用正常流程重行。
 // 注意：HTML／JS 靜態檔本身擋不住下載（瀏覽器要載入先行到），真正敏感數據靠後端
 // 全面板閘口（未解鎖 API 一律 401）；浮層只是不 show 操作面。
 function panelLockCheck() {
@@ -1675,7 +1719,7 @@ function panelLockUnlock() {
       panelTokenSet(token);
       location.reload();
     } else if (res && res.error && /too many/i.test(res.error)) {
-      // 被節流（HTTP 429）：照實顯示要等幾耐，唔好誤報「Token 不正確」。
+      // 被節流（HTTP 429）：照實顯示要等幾耐，不要誤報「Token 不正確」。
       say("panel_auth_failed_prefix", res.error);
     } else {
       say("panel_lock_fail");

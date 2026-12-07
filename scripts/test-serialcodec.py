@@ -2,12 +2,12 @@
 """
 SerialFrameCodec 單元測試執行器 (零依賴，不用 JUnit/gradle/SDK)。
 
-同 scripts/test-apivalidator.py 同一格局：不想整斷 `--offline` build，
-所以不經 gradle `test` task。分別：SerialFrameCodec 只掂 java.*，
+與 scripts/test-apivalidator.py 同一格局：不想整斷 `--offline` build，
+所以不經 gradle `test` task。分別：SerialFrameCodec 只碰 java.*，
 連 android.jar stub 都不用找——僅要 PATH 有 javac/java。
 
 流程：javac 編 SerialFrameCodec + SerialFrameCodecTest → 跑 main() →
-非零 exit = 失敗 (啱 CI 用)。
+非零 exit = 失敗 (適合 CI 用)。
 
 用法: python scripts/test-serialcodec.py
 """

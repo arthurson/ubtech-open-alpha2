@@ -15,7 +15,7 @@
 3. 開場 2 秒 lead-in：由站直 home pose 慢慢沉入起步 pose（v2 無這段，
    首格 50ms 直扯 85 格，部機發狂 reboot）。
 4. 2 pass 鄰域平均磨走 CR 過關鍵幀那下曲率突變（步態 wrap，起收段釘死首尾）。
-5. 全部角度 clamp 入 SERVO_CALIBRATION（同 blockly-servo-data.js 一致），
+5. 全部角度 clamp 入 SERVO_CALIBRATION（與 blockly-servo-data.js 一致），
    防插值 overshoot 整壞舵機。
 5. 非舵機字節（燈 type2/3、ftable、d.d 葉、eblob 非角度字節、aux 副段）
    全部原樣保留；只重算各層長度（outer/echo/count）。
@@ -24,14 +24,14 @@
   python scripts/ubx_walk_humanize.py dump <in.ubx>
   python scripts/ubx_walk_humanize.py humanize <in.ubx> <out.ubx>
 
-驗證：重建後用同檔 parser 回讀（長度/echo/幀數/總時長對比），
-另可直編 sdk-module/hardware-direct 嘅 UbxParser（Android SDK android.jar＋JDK8
+驗證：重建後用與檔 parser 回讀（長度/echo/幀數/總時長對比），
+另可直編 sdk-module/hardware-direct 的 UbxParser（Android SDK android.jar＋JDK8
 javac）回讀，並用 scripts/ubx_corpus_order.py 對照官方播序。
 """
 import struct
 import sys
 
-# 同 app/.../blockly-servo-data.js SERVO_CALIBRATION（min/max/home），
+# 與 app/.../blockly-servo-data.js SERVO_CALIBRATION（min/max/home），
 # 插值後 clamp 用，不要超出硬件校準範圍。
 CAL = {
     1: (5, 235), 2: (50, 210), 3: (55, 185), 4: (5, 235), 5: (30, 190),
@@ -48,22 +48,22 @@ LEAD_TICKS = 0  # 開場 lead-in（預設沒有；官方原檔是即時起步）
 # 即 40 ticks x 50ms = 2000ms；教訓：v2 首格由站直 50ms 直扯 K0 致發狂 reboot）。
 # 預設 0 ＝跟官方即時起步。
 LEAD_TICKS = 0
-# 開場第一格 move tick 數（0＝唔用，跟 SUB_S）。原檔開場第一格 s=20（tb50＝1000ms）
+# 開場第一格 move tick 數（0＝不用，跟 SUB_S）。原檔開場第一格 s=20（tb50＝1000ms）
 # 由現有姿態慢慢入起步 pose；急扯（例：5 tick＝250ms）會扯到胸板 reboot。
-# 只喺有 lead-in 嗰段（＝播放序第一段）生效，會延長總時長 (FIRST_MOVE_TICKS-SUB_S)。
+# 只在有 lead-in 那段（＝播放序第一段）生效，會延長總時長 (FIRST_MOVE_TICKS-SUB_S)。
 FIRST_MOVE_TICKS = 0
 # >1：合併子幀——每 m 格子幀併成 1 格大格（move=SUB_S*m tick），減少胸板命令
 # 密度。原因：官方 202 招 move 96% ≥500ms、最細 150ms；太密（例 100ms/格）胸板
-# 行唔到指定速度，真機手腳會「忽然快」。唔整除時自動揀最大可用因數
-# （例 10%4→2、152%4→4）。預設 1＝唔併（HTML 邏輯）。
+# 行不到指定速度，真機手腳會「忽然快」。不整除時自動選最大可用因數
+# （例 10%4→2、152%4→4）。預設 1＝不併（HTML 邏輯）。
 MERGE_SUB = 1
-# >1：再喺每個 d.a 內合併「已建成嘅格」（跨原格；MERGE_SUB 只合併單格內子位姿）。
-# 用途：加快（SPEEDUP）會縮短每格 move，真機唔穩；併格＝命令變疏，每格 move
-# 加長返（例：MERGE_SUB=4 + MERGE_FRAME=2 + SPEEDUP=1.5 → 每格 40t×13ms=520ms），
-# 總時長／軌跡不變（最後一格保留、時長相加）。唔整除時自動揀最大可用因數。
+# >1：再在每個 d.a 內合併「已建成的格」（跨原格；MERGE_SUB 只合併單格內子位姿）。
+# 用途：加快（SPEEDUP）會縮短每格 move，真機不穩；併格＝命令變疏，每格 move
+# 加長回（例：MERGE_SUB=4 + MERGE_FRAME=2 + SPEEDUP=1.5 → 每格 40t×13ms=520ms），
+# 總時長／軌跡不變（最後一格保留、時長相加）。不整除時自動選最大可用因數。
 MERGE_FRAME = 1
-# 手臂唔好一字：servo2/5 = 120 係手臂攤平一字（PC 展示姿）；205/35 = 手臂自然垂低。
-# 站定／收步／lead-in 一律垂低手（唔好再出現一字手）。
+# 手臂不要一字：servo2/5 = 120 是手臂攤平一字（PC 展示姿）；205/35 = 手臂自然垂低。
+# 站定／收步／lead-in 一律垂低手（不要再出現一字手）。
 HOME_POSE = [120, 205, 120, 120, 35, 120, 120, 65, 145, 140,
              120, 120, 175, 95, 100, 120, 120, 120, 120, 120]
 # 步數＋變速（只限明確版本參數化；預設 N_CYCLES=2 即原循環數，SPEEDUP=1 即原速）。
@@ -78,18 +78,18 @@ UNIFORM_RESAMPLE = 0
 # 背景：步態尾格是風車手（膊頭 204/37），播完凍住＋慢鬆開，看來似無端擘開；
 # 收起入站定就站定收尾（真機片實證）。預設 0＝不做（跟原檔尾格）。
 # BLEND_ARMS/BLEND_LEGS：手／腳各用尾幾個循環收（手可早過腳開始收）；
-# OUTRO_HOME：id==2 收步段單格手臂按返 HOME（原 O0 擘開 200/40，
+# OUTRO_HOME：id==2 收步段單格手臂按回 HOME（原 O0 擘開 200/40，
 # 播不播都好，留在這裡是計時炸彈）。
 END_BLEND = 0
 BLEND_ARMS = 1
 BLEND_LEGS = 1
-# START_BLEND：>0 時，步態頭 N 個循環由 STAND 漸入（smoothstep，同收步對稱），
-# 令「起腳」唔會突然扯起（真機回饋：起腳唔順）。預設 0＝跟原檔即時起腳。
+# START_BLEND：>0 時，步態頭 N 個循環由 STAND 漸入（smoothstep，與收步對稱），
+# 令「起腳」不會突然扯起（真機回饋：起腳不順）。預設 0＝跟原檔即時起腳。
 START_BLEND = 0
 OUTRO_HOME = 0
-# OUTRO_STAND：最尾一段（官方播放序最後嘅 servo d.a）壓成企定 STAND
+# OUTRO_STAND：最尾一段（官方播放序最後的 servo d.a）壓成站定 STAND
 # （保留格數／時長；由上一段尾 pose 平滑埋位再定住）。專治「行完尾段又慢慢
-# 擘開雙手 205/35 停死」——前進 1508999860568 嘅收尾段就係噉。預設 0。
+# 擘開雙手 205/35 停死」——前進 1508999860568 的收尾段就是這樣。預設 0。
 OUTRO_STAND = 0
 STAND_POSE = [120, 205, 120, 120, 35, 120, 120, 65, 145, 140,
               120, 120, 175, 95, 100, 120, 120, 120, 120, 120]
@@ -250,14 +250,14 @@ def angles_of_eblob_template(raw):
 
 
 # ---------------------------------------------------------------------------
-# 官方播放流程引擎（Alpha2Services 1.1.7.3 反編譯語意；同 web/ubx-parse.js
+# 官方播放流程引擎（Alpha2Services 1.1.7.3 反編譯語意；與 web/ubx-parse.js
 # buildOfficial 及 sdk UbxParser.computeOfficialPlan 逐格對齊，全語料 202 招
 # 驗證一致）。入口 (-1,0) 葉 → block（e==leaf.c）內置 f 表 gate（row[a==leaf.d].d：
 # 0/3 播、1 中斷、2 跳過、其餘死路）→ 按 block f 分派：
 #   f0 servo（timebase static 後蓋前）；f1 跳 track（g＝目標 id，當前鏈完）；
 #   f2 subtype2 Loop（(trk,block) 快取 i/g/h，i>=h 走 d==2 行否則 "Loop" 行）；
 #   f4 TTS（d==2 行）；c==-2：trk0＝全完，否則跨 track 續接（最後一條有
-#   block.g==當前 id 嘅 track，marker row[d==2].a）。
+#   block.g==當前 id 的 track，marker row[d==2].a）。
 # ---------------------------------------------------------------------------
 
 
@@ -342,7 +342,7 @@ def voice_music(b):
 
 
 def parse_voice_windows(data):
-    """type4 視窗（同 parse_trackh 結構，幀 payload 係歌名）。"""
+    """type4 視窗（與 parse_trackh 結構，幀 payload 是歌名）。"""
     if le(data, 0) != len(data):
         raise ValueError("voice block len check")
     nblk = le(data, 4)
@@ -598,7 +598,7 @@ def build_block(template_raw, frame_bytes_list, win=None):
     body = b"".join(w32(len(f)) + f for f in frame_bytes_list)
     new_l1 = 80 + len(body)
     out = bytearray()
-    out += w32(new_l1)  # echo（调用方再寫 outer）
+    out += w32(new_l1)  # echo（調用方再寫 outer）
     out += head[4:76]   # a/b/c/d[30]（72B）
     if win is not None:
         struct.pack_into("<i", out, 8, win[0])   # b=start
@@ -663,7 +663,7 @@ def smooth_seq(poses, cyclic, passes=SMOOTH_PASSES):
 
 def smooth_pairs(keys2, ticks, sub_ticks=None):
     """keys2 首為 ghost（上一 pose），ticks[i] 為 keys2[i]→keys2[i+1] 間隔 tick。
-    每幀即一次過渡（含首幀 ghost→K0），故 n keys 對 n 間隔，總時長守恆。
+    每幀即一次性渡（含首幀 ghost→K0），故 n keys 對 n 間隔，總時長守恆。
     sub_ticks：每子幀 tick（預設 SUB_TICKS；=1 取 1-tick 精細採樣供勻速重參用）。"""
     assert len(keys2) == len(ticks) + 1, (len(keys2), len(ticks))
     st = sub_ticks if sub_ticks else SUB_TICKS
@@ -758,12 +758,12 @@ def dump(path):
 def humanize(in_path, out_path):
     m = parse_ubx(in_path)
     d = m["raw"]
-    # 先算播放序上每個 servo d.a 的首/尾 pose，供 ghost 過渡（跨 track 跳步順滑）。
-    # 播放序用官方流程（leaf 鏈）計——parse 序≠播序嘅檔（例：前進）ghost 先唔會撈亂。
+    # 才算播放序上每個 servo d.a 的首/尾 pose，供 ghost 過渡（跨 track 跳步順滑）。
+    # 播放序用官方流程（leaf 鏈）計——parse 序≠播序的檔（例：前進）ghost 才不會撈亂。
     segs, voices, total, logs = official_plan(m)
     ti_of = {t["id"]: i for i, t in enumerate(m["tracks"])}
     order = list(dict.fromkeys((ti_of[sg["track"]], sg["idx"]) for sg in segs))
-    parsed = {}  # (ti, di) -> da（同一物件，id 穩定；包括唔會播嘅段照重建）
+    parsed = {}  # (ti, di) -> da（同一物件，id 穩定；包括不會播的段照重建）
     for ti, t in enumerate(m["tracks"]):
         for di, da in enumerate(parse_blist_frames(d, t["blist_off"])):
             if da["fh"] > 0 and da["f"] == 0:
@@ -787,8 +787,8 @@ def humanize(in_path, out_path):
     # ghost 用重建後尾 pose（串行跟進）：blend 改尾當時，下一段不可以再用原尾
     # （否則 track1 收 HOME、track2 由舊 W5 起步，中間斷一截——實證捉到）。
     rebuilt_end = {}
-    # 按播放序 pre-rebuild（ghost 要跟播序串行；檔案序 ≠ 播序，例：前進嘅
-    # 收尾段喺檔案排前但播最後，唔可以早過 gait 重建）。
+    # 按播放序 pre-rebuild（ghost 要跟播序串行；檔案序 ≠ 播序，例：前進的
+    # 收尾段在檔案排前但播最後，不可以早過 gait 重建）。
     rebuilt = {}  # (ti, di) -> (new_type1, new_ticks)
     for key in order:
         ti_k, di_k = key
@@ -832,7 +832,7 @@ def humanize(in_path, out_path):
             if (ti, di) in rebuilt:
                 new_type1, new_ticks = rebuilt[(ti, di)]
             else:
-                # 唔喺播放序（死段）：自我起步重建，保持檔案完整
+                # 不在播放序（死段）：自我起步重建，保持檔案完整
                 for (ty, data) in blks:
                     if ty == 1:
                         new_type1, new_ticks, _ = rebuild_type1(data, None, 0, t["id"])
@@ -909,7 +909,7 @@ def rebuild_type1(data, ghost_prev, lead_ticks=0, tid=None, stand_outro=False):
         g = ghost_prev if ghost_prev is not None else ck[-1]
         keys2 = [g] + ek
         if UNIFORM_RESAMPLE:
-            # 密採樣（1-tick）→ 弦長勻速重取樣 → 輕磨：同格數同總時長，速度拉勻
+            # 密採樣（1-tick）→ 弦長勻速重取樣 → 輕磨：與格數與總時長，速度拉勻
             fine = smooth_seq(smooth_pairs(keys2, et, 1), False)
             n_out = sum(et) // SUB_TICKS
             new_poses = smooth_seq(resample_uniform(fine, n_out), False)
@@ -934,7 +934,7 @@ def rebuild_type1(data, ghost_prev, lead_ticks=0, tid=None, stand_outro=False):
                                                for k, (a, b) in enumerate(zip(row, STAND_POSE))]
         if START_BLEND:
             # 起腳緩入：頭 N 個循環由縫位 pose（g＝上一段尾格）漸入，
-            # 速度由 0 起（smoothstep），之後先全幅步態——同收步對稱
+            # 速度由 0 起（smoothstep），之後才全幅步態——與收步對稱
             cyc_per = len(new_poses) // N_CYCLES
             assert cyc_per * N_CYCLES == len(new_poses), (len(new_poses), N_CYCLES)
             n = min(START_BLEND, N_CYCLES) * cyc_per
@@ -946,7 +946,7 @@ def rebuild_type1(data, ghost_prev, lead_ticks=0, tid=None, stand_outro=False):
                 new_poses[j] = [a + te * (b - a) for a, b in zip(ref, row)]
         # 分回原 block 數（tick 均分；窗口按官方格式重計：end=start+ticks，
         # 下一格 start=end+1，原檔例 0-190/191-381；player 忽略窗口，
-        # 但 alpha2services 為準就要啱）
+        # 但 alpha2services 為準就要對）
         per = len(new_poses) // len(blks)
         groups = [new_poses[i * per:(i + 1) * per] for i in range(len(blks))]
         bt_total = sum(et)
@@ -959,11 +959,11 @@ def rebuild_type1(data, ghost_prev, lead_ticks=0, tid=None, stand_outro=False):
         tmpl_frames = [b["frames"] for b in blks]
     else:
         if stand_outro:
-            # 收尾段壓成企定：保留格數／時長，全部 key 換做 STAND，
-            # 由上一段（gait）尾 pose 平滑埋位；唔再擘開手。
+            # 收尾段壓成站定：保留格數／時長，全部 key 換做 STAND，
+            # 由上一段（gait）尾 pose 平滑埋位；不再擘開手。
             keys = [list(STAND_POSE) for _ in keys]
         if OUTRO_HOME and tid == 2 and len(keys) == 1:
-            # 收步段單格：手臂按返 HOME（原 O0 擘開，播出來就是尾段十字；
+            # 收步段單格：手臂按回 HOME（原 O0 擘開，播出來就是尾段十字；
             # 腳本來已站定，成格置 HOME 等於站定 1.25 秒，時長不變）
             keys = [list(STAND_POSE)]
         if lead_ticks > 0:
@@ -1005,7 +1005,7 @@ def rebuild_type1(data, ghost_prev, lead_ticks=0, tid=None, stand_outro=False):
             new_ticks += fm - SUB_S * m_first
     built = []  # (s, e, pose, blk_raw, tmpl_raw, win)
     for blk, poses, tfrms, win in zip(blks, groups, tmpl_frames, wins):
-        tmpl = tfrms[-1]["raw"]  # 該 blk 尾幀模板（eblob 雜湊字節同構）
+        tmpl = tfrms[-1]["raw"]  # 該 blk 尾幀模板（eblob 雜湊字節與構）
         m = max(1, MERGE_SUB)
         while m > 1 and len(poses) % m:
             m -= 1
@@ -1038,8 +1038,8 @@ def rebuild_type1(data, ghost_prev, lead_ticks=0, tid=None, stand_outro=False):
 
 
 def chain(path):
-    """官方模型模擬播序：全局 leaf 鏈（同 Java computeOfficialPlan／web
-    buildOfficial 同規則），印每段 tick＋時長＋全檔總時長。
+    """官方模型模擬播序：全局 leaf 鏈（與 Java computeOfficialPlan／web
+    buildOfficial 與規則），印每段 tick＋時長＋全檔總時長。
     原檔 vs 改檔對比用（步數/時長差異一目了然）。"""
     m = parse_ubx(path)
     segs, voices, total, logs = official_plan(m)
@@ -1061,8 +1061,8 @@ def chain(path):
 
 
 def droptrack(in_path, out_path, keep_ids):
-    """抌走指定外 track（試驗用：驗證收步段是否 spread 元兇）。
-    只重算 motion 層長度，保留段一字不改；keep_ids 以外全抌。"""
+    """丟走指定外 track（試驗用：驗證收步段是否 spread 元兇）。
+    只重算 motion 層長度，保留段一字不改；keep_ids 以外全丟。"""
     d = open(in_path, "rb").read()
     ms = 21
     e_len = le(d, 17)

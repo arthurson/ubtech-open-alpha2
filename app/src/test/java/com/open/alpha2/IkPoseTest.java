@@ -3,8 +3,8 @@ package com.open.alpha2;
 /**
  * IkPose 單元測試（零依賴，不用 JUnit）。
  *
- * <p>期望值由 {@code app/src/main/assets/web/app-ik.js} 同一組參數直接跑出嚟
- * （Node harness），所以呢個 test 同時守住 Java 移植同 web IK 卡唔會走樣。
+ * <p>期望值由 {@code app/src/main/assets/web/app-ik.js} 同一組參數直接跑出來
+ * （Node harness），所以這個 test 同時守住 Java 移植與 web IK 卡不會走樣。
  * 執行：{@code python scripts/test-apivalidator.py}。</p>
  */
 public final class IkPoseTest {
@@ -61,7 +61,7 @@ public final class IkPoseTest {
                 pose("110,190,140,130,50,100,130,80,150,140,110,110,190,90,110,120,120,120,120,120")
         };
 
-        // home base
+        // 起始位置
         eq(pose("120,120,120,120,120,120,120,26,40,205,120,120,214,200,35,120,120,120,120,120"),
                 IkPose.compute("squat", 100, bases[0]), "home.100.squat");
         eq(pose("120,140,120,120,100,120,190,65,145,140,190,50,175,95,100,50,120,120,120,120"),
@@ -101,7 +101,7 @@ public final class IkPoseTest {
         eq(pose("145,205,150,135,35,90,120,23,135,107,120,120,156,163,25,120,120,120,120,120"),
                 IkPose.compute("fsplit2", 50, bases[1]), "stand.50.fsplit2");
 
-        // 任意 base（蹲下只郁腳，其他軸保持該 base）
+        // 任意 base（蹲下只動腳，其他軸保持該 base）
         eq(pose("110,190,140,130,50,100,120,26,40,205,120,120,214,200,35,120,120,120,120,120"),
                 IkPose.compute("squat", 100, bases[2]), "odd.100.squat");
         eq(pose("110,140,140,130,100,100,200,80,150,140,180,40,190,90,110,50,120,120,120,120"),
@@ -123,7 +123,7 @@ public final class IkPoseTest {
         eq(pose("140,190,140,140,50,100,130,69,190,89,110,110,179,122,67,120,120,120,120,120"),
                 IkPose.compute("fsplit2", 50, bases[2]), "odd.50.fsplit2");
 
-        // 開機企姿（#19 官方原文 250 已改為 120，喺 app 安全範圍內）。
+        // 開機站姿（#19 官方原文 250 已改為 120，在 app 安全範圍內）。
         int[] boot = IkPose.bootPose();
         eq(pose("120,205,120,120,35,120,120,63,145,135,120,120,177,95,105,120,120,120,120,120"),
                 boot, "boot.pose");
@@ -150,7 +150,7 @@ public final class IkPoseTest {
                 IkPose.compute("fsplit2", 50, boot), "boot.50.fsplit2");
         eq(boot, IkPose.compute("squat", 0, boot), "boot.pct0");
 
-        // base 有超出 app 安全範圍嘅值時，clampPose 只放寬到 base 本身。
+        // base 有超出 app 安全範圍的值時，clampPose 只放寬到 base 本身。
         int[] wide = boot.clone();
         wide[18] = 250;
         eq(pose("120,205,120,120,35,120,120,63,145,135,120,120,177,95,105,120,120,120,250,120"),
@@ -162,7 +162,7 @@ public final class IkPoseTest {
         eq(IkPose.compute("squat", 100, bases[0]),
                 IkPose.compute("squat", 999, bases[0]), "pctHigh.clamp");
 
-        // 五個動作嘅 100% 目標：蹲式 2/5=180/60，左右 2/5=140/100，
+        // 五個動作的 100% 目標：蹲式 2/5=180/60，左右 2/5=140/100，
         // 左前 1/4=90/70，右前 1/4=170/150。
         int[] ys100 = IkPose.compute("ysquat", 100, boot);
         int[] lr100 = IkPose.compute("lr", 100, boot);
@@ -177,7 +177,7 @@ public final class IkPoseTest {
         eq(170, fs2_100[0], "fsplit2.servo1.100");
         eq(150, fs2_100[3], "fsplit2.servo4.100");
 
-        // 前後一字馬二合一：-100＝左前、+100＝右前、0＝企姿。
+        // 前後一字馬二合一：-100＝左前、+100＝右前、0＝站姿。
         eq(fs100, IkPose.computeFb(-100, boot), "fb.-100.left");
         eq(fs2_100, IkPose.computeFb(100, boot), "fb.+100.right");
         eq(IkPose.compute("fsplit", 50, boot), IkPose.computeFb(-50, boot),
@@ -188,7 +188,7 @@ public final class IkPoseTest {
         eq(fs100, IkPose.computeSigned("fb", -100, boot, null), "fb.signed.-100");
         eq(fs2_100, IkPose.computeSigned("fb", 100, boot, null), "fb.signed.+100");
 
-        // 4-arg compute：IK 唔控制嘅軸用 current，唔會拉返 base。
+        // 4-arg compute：IK 不控制的軸用 current，不會拉回 base。
         int[] current = boot.clone();
         current[18] = 150; // 19 號頭
         current[2] = 160;  // 3 號肘
@@ -220,7 +220,7 @@ public final class IkPoseTest {
         eq(150, curZero[1], "current.squat0.servo2");
         eq(boot[7], curZero[7], "current.squat0.legs");
 
-        // 新增 IK 動作（同 ubx-player.html／app-ik.js 同一組目標）。
+        // 新增 IK 動作（與 ubx-player.html／app-ik.js 同一組目標）。
         eq(pose("5,190,137,235,47,105,128,157,138,183,125,111,79,103,56,114,120,120,120,120"),
                 IkPose.compute("laugh", 100, boot), "boot.100.laugh");
         eq(pose("75,191,180,176,45,80,123,115,140,163,122,118,120,101,76,118,120,120,120,120"),
@@ -243,7 +243,7 @@ public final class IkPoseTest {
                 IkPose.computeSigned("hamlet", 100, boot, null), "boot.+100.hamlet");
         eq(pose("71,164,150,166,34,90,144,57,139,133,141,134,176,101,101,127,120,120,84,120"),
                 IkPose.computeSigned("hamlet", -100, boot, null), "boot.-100.hamlet");
-        // 0% 一律回開機企姿。
+        // 0% 一律回開機站姿。
         eq(boot, IkPose.compute("laugh", 0, boot), "boot.0.laugh");
         eq(boot, IkPose.computeSigned("kick", 0, boot, null), "boot.0.kick");
         eq(boot, IkPose.computeSigned("sirius", 0, boot, null), "boot.0.sirius");
@@ -265,7 +265,7 @@ public final class IkPoseTest {
         eq(true, IkPose.affects("sirius", 19), "affects.sirius.servo20");
         eq(true, IkPose.affects("hulu", 0), "affects.hulu.servo1");
 
-        // 動作名驗證（fb 係 fsplit 別名）
+        // 動作名驗證（fb 是 fsplit 別名）
         eq(true, IkPose.isKind("squat"), "kind.squat");
         eq(true, IkPose.isKind("ysquat"), "kind.ysquat");
         eq(true, IkPose.isKind("lr"), "kind.lr");
@@ -289,7 +289,7 @@ public final class IkPoseTest {
                 "kind.fb.alias.pose");
 
         // 二合一 squatlean（-＝laugh、+＝squat）／squatsplit（-＝ysquat、+＝lr）：
-        // 同 Web IK 卡 蹲仰／蹲劈 slider 一致，0＝企姿。
+        // 與 Web IK 卡 蹲仰／蹲劈 slider 一致，0＝站姿。
         eq(IkPose.compute("laugh", 60, boot), IkPose.computeSigned("squatlean", -60, boot, null), "combo.squatlean.-60=laugh60");
         eq(IkPose.compute("squat", 60, boot), IkPose.computeSigned("squatlean", 60, boot, null), "combo.squatlean.+60=squat60");
         eq(IkPose.compute("ysquat", 40, boot), IkPose.computeSigned("squatsplit", -40, boot, null), "combo.squatsplit.-40=ysquat40");

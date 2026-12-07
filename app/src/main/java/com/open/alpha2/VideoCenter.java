@@ -11,19 +11,19 @@ import java.io.File;
 import java.util.Map;
 
 /**
- * 機端錄影（mp4，legacy Camera1＋MediaRecorder；同 CameraController 交接相機）。
+ * 機端錄影（mp4，legacy Camera1＋MediaRecorder；與 CameraController 交接相機）。
  *
  * 流程（見 start）：開鏡（CameraController.start）→ 掛 dummy listener 頂住
  * stopIfIdle 誤放 → beginRecorderHandoff（unlock；預覽回調保留，錄影期間 MJPEG
  * 照出）→ 配 MediaRecorder（先試 MIC 有聲，prepare／start 炸即 reset 重配純畫面，
- * 唔會成單失敗）→ start。
+ * 不會成單失敗）→ start。
  * 收尾（見 stop）：recorder.stop／reset／release → endRecorderHandoff（lock＋
- * 重掛預覽回調）→ 媒體掃描。用家撳停為止，不設時長上限。
+ * 重掛預覽回調）→ 媒體掃描。使用者按停為止，不設時長上限。
  *
  * 並發約束：
  * - 錄影期間預覽照出：本機 HAL 一入 MediaRecorder 就完全停派 preview callback，但
  *   MediaRecorder 仍將真實預覽 render 入 dummyPreviewTexture；CameraController 由
- *   texture drain listener 做 GL readback 出 JPEG 餵返 listeners（見該類
+ *   texture drain listener 做 GL readback 出 JPEG 餵回 listeners（見該類
  *   recorderHandoffActive），所以 MJPEG／追蹤訂閱者錄影期間照有新幀（約 5-8fps）。
  * - takePhoto／snapshot／snapshotSave／resolution 錄影期間直接拒（CameraApi 守衛），
  *   否則 takePicture 停預覽會打斷編碼器。
@@ -38,7 +38,7 @@ public final class VideoCenter {
     private static final int VIDEO_FPS = 30;
     private static final int VIDEO_BITRATE = 2000000;
     private static final int AUDIO_SAMPLERATE = 44100;
-    // 剩餘空間少過呢個數即拒錄（爛尾 mp4 寫一半無意義）。
+    // 剩餘空間少過這個數即拒錄（爛尾 mp4 寫一半無意義）。
     private static final long MIN_FREE_BYTES = 50L * 1024 * 1024;
 
     private final Context appContext;
@@ -57,7 +57,7 @@ public final class VideoCenter {
     private boolean lastHasAudio;
 
     // stopIfIdle 誤放頂：錄影期間 listeners 隨時可能清空（MJPEG 超時自斷等），
-    // 呢個空訂閱令 stopIfIdle 永遠見到非空。
+    // 這個空訂閱令 stopIfIdle 永遠見到非空。
     private final CameraController.FrameListener keepAlive =
             new CameraController.FrameListener() {
                 @Override public void onFrame(CameraController.Frame frame) {
@@ -74,7 +74,7 @@ public final class VideoCenter {
         return recording;
     }
 
-    /** 存檔目錄（同相片同一目錄，相簿即見）。 */
+    /** 存檔目錄（與相片同一目錄，相簿即見）。 */
     private static File videoDir() {
         File dir = new File("/sdcard/DCIM/Alpha2");
         if (!dir.exists()) dir.mkdirs();
@@ -87,7 +87,7 @@ public final class VideoCenter {
         return new File(dir, "alpha2_vid_" + ts + ".mp4").getAbsolutePath();
     }
 
-    /** 單次配＋錄（withAudio＝配唔配 MIC；回 null＝錄緊，否則回錯）。 */
+    /** 單次配＋錄（withAudio＝配不配 MIC；回 null＝正在錄，否則回錯）。 */
     private String tryStart(CameraController.RecorderHandoff h, String path, boolean withAudio) {
         MediaRecorder rec = new MediaRecorder();
         Surface surface = null;
@@ -129,7 +129,7 @@ public final class VideoCenter {
         return null;
     }
 
-    /** 開始錄影（query 暫無參數，留 dispatcher 一致性）。有聲優先，搶唔到咪自動轉純畫面。 */
+    /** 開始錄影（query 暫無參數，留 dispatcher 一致性）。有聲優先，搶不到麥克風自動轉純畫面。 */
     public synchronized HttpServer.ApiResponse start(Map<String, String> query) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return HttpServer.ApiResponse.error("low battery power lock"); // 低電量鎖
         if (recording) {
@@ -191,7 +191,7 @@ public final class VideoCenter {
                 + MainActivity.jsonSafe(path) + "\",\"hasAudio\":" + audio + "}");
     }
 
-    /** 停錄影（唔係錄緊即報錯；stop 炸即刪爛檔回錯）。 */
+    /** 停錄影（不是正在錄即報錯；stop 炸即刪爛檔回錯）。 */
     public synchronized HttpServer.ApiResponse stop() {
         if (!recording) {
             return HttpServer.ApiResponse.error("not recording");
@@ -262,7 +262,7 @@ public final class VideoCenter {
                 + ",\"bytes\":" + f.length() + ",\"hasAudio\":" + audio + "}");
     }
 
-    /** 錄影狀態（錄緊回經過時間，閒置回上次成品）。 */
+    /** 錄影狀態（正在錄回經過時間，閒置回上次成品）。 */
     public synchronized HttpServer.ApiResponse status() {
         if (recording) {
             long elapsed = SystemClock.elapsedRealtime() - startElapsedMs;
@@ -275,7 +275,7 @@ public final class VideoCenter {
                 + ",\"lastBytes\":" + lastBytes + ",\"lastHasAudio\":" + lastHasAudio + "}");
     }
 
-    /** onDestroy 共用：錄緊即停（唔掟錯，免 camera shutdown 同編碼器打架）。 */
+    /** onDestroy 共用：正在錄即停（不掟錯，免 camera shutdown 與編碼器打架）。 */
     public void stopIfRecording() {
         try {
             if (isRecording()) stop();

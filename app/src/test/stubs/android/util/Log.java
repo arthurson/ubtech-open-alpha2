@@ -1,6 +1,6 @@
 package android.util;
 
-/** JVM 測試用：android.jar 嘅 Log 每個方法都 throw "Stub!"。 */
+/** JVM 測試用：android.jar 的 Log 每個方法都 throw "Stub!"。 */
 public final class Log {
     private Log() {}
     public static int v(String t, String m) { return 0; }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate MCP tool definitions from OpenAPI spec + sync table (v2 全自動生成).
+由 OpenAPI 規格＋同步表產生 MCP 工具定義（v2 全自動生成）。
 
 來源:
   openapi/open-alpha2-openapi.yml (參數約束: type/enum/minimum/maximum/default)

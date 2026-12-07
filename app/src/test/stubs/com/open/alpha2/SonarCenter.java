@@ -1,6 +1,6 @@
 package com.open.alpha2;
 
-/** JVM 測試用 stub：只提供 McpResult（同真 SonarCenter.McpResult 一樣），因為真 SonarCenter 拖住硬件。 */
+/** JVM 測試用 stub：只提供 McpResult（與真 SonarCenter.McpResult 一樣），因為真 SonarCenter 拖住硬件。 */
 public final class SonarCenter {
     private SonarCenter() {}
 

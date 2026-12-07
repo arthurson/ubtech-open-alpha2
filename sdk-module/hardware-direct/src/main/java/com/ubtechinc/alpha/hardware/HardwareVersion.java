@@ -13,11 +13,11 @@ import java.io.InputStreamReader;
  * 0x01/0x02/0x08，頭頂鍵經 1.1.7.3 libNativeClassJni.so，
  * 胸/頭串口 /dev/ttySAC0、/dev/ttySAC1；失敗 fallback ttyS1/ttyS3）。</p>
  *
- * <p>讀取方式同 app 層 {@code com.open.alpha2.SysProps} 一致：先反射
+ * <p>讀取方式與 app 層 {@code com.open.alpha2.SysProps} 一致：先反射
  * {@code android.os.SystemProperties}，失敗再 fallback {@code getprop}。
- * property 係唯讀，讀到就 cache。</p>
+ * property 是唯讀，讀到就 cache。</p>
  *
- * <p>未知值（例如開發機冇呢個 property）一律當 5-mic，保留現有行為；
+ * <p>未知值（例如開發機沒有這個 property）一律當 5-mic，保留現有行為；
  * 只有明確 {@code alpha2_10002} 先行 2-mic 分支。</p>
  */
 public final class HardwareVersion {
@@ -29,12 +29,12 @@ public final class HardwareVersion {
     private HardwareVersion() {
     }
 
-    /** 原始 property 值；讀唔到回 ""。 */
+    /** 原始 property 值；讀不到回 ""。 */
     public static String get() {
         String v = sVersion;
         if (v == null) {
             v = getProperty("ro.hardware.version", "");
-            // 空值唔 cache：極少數早期開機時序未 set，留待下次再讀。
+            // 空值不 cache：極少數早期開機時序未 set，留待下次再讀。
             if (!v.isEmpty()) {
                 sVersion = v;
             }
@@ -53,7 +53,7 @@ public final class HardwareVersion {
         return VERSION_2MIC.equals(get());
     }
 
-    /** 非 2-mic（包括 alpha2_10005 同未知值）行原有 5-mic 路徑。 */
+    /** 非 2-mic（包括 alpha2_10005 與未知值）行原有 5-mic 路徑。 */
     public static boolean is5Mic() {
         return !is2Mic();
     }

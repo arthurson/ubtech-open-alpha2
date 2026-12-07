@@ -27,40 +27,38 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Wraps the legacy android.hardware.Camera API (see docs/capabilities.md "Cameras /
- * vision" in the Alpha2OpenSdk repo): the robot forces camera2 into legacy mode
- * (camera2.portability.force_api=1), so the classic Camera API is what actually works
- * here, not android.hardware.camera2.
+ * 包裝舊版 android.hardware.Camera API（見 Alpha2OpenSdk 儲存庫中
+ * docs/capabilities.md 的「Cameras / vision」）：機器人強制 camera2 進入
+ * 舊版模式（camera2.portability.force_api=1），因此在這裡實際可用的是傳
+ * 統 Camera API，而不是 android.hardware.camera2。
  *
- * Camera indices are NOT the usual 0=back/1=front - the robot documents 98/99 for
- * front/back, but real-device testing (firmware v1.1.7.3.20, logcat_2026-07-27) shows
- * 98/99 both fail immediately with "invalid cameraId" and 0 is what actually opens on
- * this hardware. CAMERA_INDEX_CANDIDATES therefore tries 0/1 first - the two guaranteed-
- * fail attempts otherwise cost a CameraService round trip on every single stream start
- * for no benefit on this firmware - and keeps 98/99 as a fallback for any other
- * firmware build where the documented indices turn out to be the real ones.
+ * 相機索引「不是」一般的 0=後置／1=前置——機器人文件記載前／後置為 98/99，
+ * 但真機測試（韌體 v1.1.7.3.20，logcat_2026-07-27）顯示 98/99 都會立即以
+ * 「invalid cameraId」失敗，而在此硬體上實際能開啟的是 0。因此
+ * CAMERA_INDEX_CANDIDATES 先嘗試 0/1——否則那兩次必定失敗的嘗試，會在每一
+ * 次串流啟動時多花一次 CameraService 往返，在此韌體上毫無好處——並保留
+ * 98/99 作為其他韌體版本的退路，萬一在那些版本上文件記載的索引才是真的。
  *
- * Continuous webcam-style streaming, NOT single-shot photos: the camera is opened ONCE
- * and left in preview mode. Every preview frame is delivered to
- * {@link Camera#setPreviewCallbackWithBuffer} (buffer-queue variant - the plain
- * setPreviewCallback() re-allocates a new byte[] for every single frame, which at
- * 30fps is enough garbage-collector churn to itself cap the achievable frame rate),
- * converted from the camera's native NV21 to JPEG in-process with
- * {@link YuvImage#compressToJpeg}, and fanned out to every subscribed streaming client.
- * There is no takePicture()/stopPreview()/release() cycle per frame any more - that
- * open/close round trip alone costs low hundreds of ms and made 30fps physically
- * impossible; capture() used to pay that cost on every single call.
+ * 連續的網路攝影機式串流，「不是」單次拍照：相機只開啟「一次」並維持在預
+ * 覽模式。每個預覽幀都交給 {@link Camera#setPreviewCallbackWithBuffer}
+ * （緩衝佇列變體——普通的 setPreviewCallback() 會為每一幀重新配置新的
+ * byte[]，在 30fps 下，光是垃圾回收的消耗就足以自己限制可達到的幀率），
+ * 在程序內以 {@link YuvImage#compressToJpeg} 從相機原生的 NV21 轉成 JPEG，
+ * 再扇出給每個已訂閱的串流用戶端。不再有每幀一次的
+ * takePicture()/stopPreview()/release() 週期——光是那個開／關往返就要花上
+ * 數百毫秒，使 30fps 在物理上不可能；capture() 過去在每次呼叫都要付出這
+ * 個代價。
  *
- * All Camera calls happen on a dedicated background thread with its own Looper: Camera's
- * callbacks are delivered on the thread that opened it, and that thread must be running
- * a Looper to receive them.
+ * 所有 Camera 呼叫都在擁有自己 Looper 的專屬背景執行緒上進行：Camera 的
+ * 回呼是在開啟它的執行緒上傳遞，而該執行緒必須正在執行 Looper 才能接收它
+ * 們。
  */
 public class CameraController {
     private static final String TAG = "CameraController";
     private static final int[] CAMERA_INDEX_CANDIDATES = {0, 1, 98, 99};
     private static final int JPEG_QUALITY = 60;
-    // 預設預覽 800x600（4:3，sensor 原生比例；人臉追蹤輸入 320x240 啱啱好除得盡，
-    // 唔使 crop/squash，見 FaceTrackCenter）。
+    // 預設預覽 800x600（4:3，sensor 原生比例；人臉追蹤輸入 320x240 對對好除得盡，
+    // 不必 crop/squash，見 FaceTrackCenter）。
     private static final int DEFAULT_PREVIEW_WIDTH = 800;
     private static final int DEFAULT_PREVIEW_HEIGHT = 600;
     private volatile int requestedWidth = DEFAULT_PREVIEW_WIDTH;
@@ -69,13 +67,12 @@ public class CameraController {
     private volatile float zoomFactor = 1.0f;
     private volatile long lastZoomChangeMs = 0;
     private volatile long previewStartedAtMs = 0;
-    // Two buffers cycled through addCallbackBuffer() so the camera driver can be filling
-    // one while the previous one is still being JPEG-encoded on this thread.
+    // 透過 addCallbackBuffer() 輪流使用兩個緩衝區，使相機驅動程式可在填充其
+    // 中一個的同時，前一個仍在此執行緒上進行 JPEG 編碼。
     private static final int PREVIEW_BUFFER_COUNT = 2;
 
-    /** One JPEG frame plus a monotonically increasing sequence number, so a stalled
-     *  subscriber can tell "no new frame yet" (same seq) from "missed some frames"
-     *  (seq jumped) without needing its own frame queue. */
+    /** 一幀 JPEG 加上單調遞增的序號，使停滯的訂閱者無需自備幀佇列，就能分辨
+     * 「尚無新幀」（序號相同）與「漏了一些幀」（序號跳號）。 */
     public static final class Frame {
         public final byte[] jpeg;
         public final long seq;
@@ -86,8 +83,8 @@ public class CameraController {
         }
     }
 
-    /** Subscribes to receive every JPEG frame as it's produced (called on the camera
-     *  thread - must not block, and must not call back into CameraController). */
+    /** 訂閱以接收產生的每一幀 JPEG（在相機執行緒上呼叫——不得阻塞，也不得回呼
+     * CameraController）。 */
     public interface FrameListener {
         void onFrame(Frame frame);
     }
@@ -104,7 +101,7 @@ public class CameraController {
     // -- 錄影期間 GL readback（實測：MediaRecorder 一錄影，preview callback 完全停派，
     //    但 MediaRecorder 照樣將真實預覽 render 入 dummyPreviewTexture ~24fps）。
     //    Texture drain listener（camera thread，EGL context 已 current）每 READBACK_EVERY_N
-    //    幀抽一次：external texture → FBO → glReadPixels → Bitmap → JPEG → 餵返 listeners，
+    //    幀抽一次：external texture → FBO → glReadPixels → Bitmap → JPEG → 餵回 listeners，
     //    令錄影期間 MJPEG／追蹤照有（活）幀。見 beginRecorderHandoff。 --
     private volatile boolean recorderHandoffActive = false;
     private boolean rbInitFailed = false;
@@ -125,7 +122,7 @@ public class CameraController {
     private long rbFrameCounter = 0;
     private static final int READBACK_EVERY_N = 3;
     private static final float[] RB_QUAD = {-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f};
-    // 實測（樣本亮度梯度對比）：SurfaceTexture v=0 直接對應畫面底行，唔使反轉。
+    // 實測（樣本亮度梯度對比）：SurfaceTexture v=0 直接對應畫面底行，不必反轉。
     private static final float[] RB_TEX = {0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f};
     private static final String RB_VS =
             "attribute vec4 aPos;\n"
@@ -141,7 +138,7 @@ public class CameraController {
     private volatile Frame lastFrame;
     private final Set<FrameListener> listeners = new CopyOnWriteArraySet<>();
 
-    /** Thread.sleep 共用形（UbxPlayer.joinQuietly 同系）：瞇 ms；被 interrupt 就補回
+    /** Thread.sleep 共用形（UbxPlayer.joinQuietly 與系）：瞇 ms；被 interrupt 就補回
      *  interrupt flag 並回 false。caller 按自己回傳型別收尾（PhotoResult.fail／
      *  return false／照行）。之前各處逐字一樣的 try/catch 收斂到這裡。 */
     private static boolean sleepQuietly(long ms) {
@@ -168,7 +165,7 @@ public class CameraController {
         latch.countDown();
     }
 
-    /** CountDownLatch.await 共用形（sleepQuietly 同系）：等 timeout；被 interrupt
+    /** CountDownLatch.await 共用形（sleepQuietly 與系）：等 timeout；被 interrupt
      *  就補回 interrupt flag 並回 false。注意：timeout 照回 true——舊碼三處都不看
      *  await() 本身回值，僅理 interrupt，這裡保留這個語義。 */
     private static boolean awaitQuietly(CountDownLatch latch, long timeout, TimeUnit unit) {
@@ -184,9 +181,9 @@ public class CameraController {
     private final java.util.ArrayDeque<Long> fpsTimestamps = new java.util.ArrayDeque<>();
     private static final int FPS_WINDOW_SIZE = 30;
 
-    /** The actual preview resolution in use (may differ from the requested size - see
-     *  closestSupportedPreviewSize()). Valid once the camera has been opened at least
-     *  once; returns the requested default beforehand. */
+    /** 實際使用中的預覽解析度（可能與請求的尺寸不同——見
+     * closestSupportedPreviewSize()）。相機至少開啟過一次後才有效；在此之前
+     * 回傳所請求的預設值。 */
     public int getPreviewWidth() {
         return previewWidth;
     }
@@ -195,18 +192,17 @@ public class CameraController {
         return previewHeight;
     }
 
-    /** Sets the resolution to request next time the camera is opened. Has no effect on
-     *  an already-running stream - stop it first (stopIfIdle()/no listeners left, or
-     *  shutdown()) and reconnect for a new resolution to take effect, since Camera
-     *  doesn't support changing preview size while streaming. */
+    /** 設定下次開啟相機時所要請求的解析度。對已在運行的串流無效——請先停止它
+     * （stopIfIdle()／已無監聽者，或 shutdown()）再重新連線，新解析度才會生
+     * 效，因為 Camera 不支援在串流時變更預覽尺寸。 */
     public void setRequestedResolution(int width, int height) {
         requestedWidth = width;
         requestedHeight = height;
     }
 
     /** 同步查詢 driver 硬件人臉偵測支援（Camera.Parameters.getMaxNumDetectedFaces，API 14+）。
-     *  回值 >0 代表可用 Camera.startFaceDetection() 零 CPU 全預覽速率攞臉框
-     *  （軟件 FaceDetector 之外另一條路，見 FaceTrackCenter）；0＝不支持，-1＝查唔到／超時。 */
+     *  回值 >0 代表可用 Camera.startFaceDetection() 零 CPU 全預覽速率取臉框
+     *  （軟件 FaceDetector 之外另一條路，見 FaceTrackCenter）；0＝不支持，-1＝查不到／超時。 */
     public int getMaxNumDetectedFacesSync(long timeoutMs) {
         final CountDownLatch latch = new CountDownLatch(1);
         final AtomicReference<Integer> result = new AtomicReference<>();
@@ -307,7 +303,7 @@ public class CameraController {
         return result.get();
     }
 
-    /** Result of opening the camera: null means success. */
+    /** 開啟相機的結果：null 表示成功。 */
     public static final class StartResult {
         public final String error;
         private StartResult(String error) { this.error = error; }
@@ -316,9 +312,8 @@ public class CameraController {
     }
 
     /**
-     * Opens the camera (if not already open) and starts continuous preview. Safe to call
-     * repeatedly - a no-op if the camera is already streaming. Blocks the calling thread
-     * (must NOT be the main thread) until the camera has either started or failed.
+     * 開啟相機（若尚未開啟）並開始連續預覽。可安全重複呼叫——若相機已在串流則
+     * 為空操作。會阻塞呼叫執行緒（不得為主執行緒），直到相機已啟動或失敗。
      */
     public StartResult start(long timeoutMs) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
@@ -375,11 +370,11 @@ public class CameraController {
         return err != null ? StartResult.fail(err) : StartResult.ok();
     }
 
-    /** Must run on the camera thread; sets up preview size, pixel format, the recycled
-     *  callback buffers, and requests the highest frame rate the camera reports
-     *  supporting (falling back to whatever default the driver picks if none is listed). */
-    /** Kept alive for the controller's lifetime so the GL texture backing dummyPreviewTexture
-     *  stays valid for as long as the camera might be streaming; torn down in shutdown(). */
+    /** 必須在相機執行緒上執行；設定預覽尺寸、像素格式、回收使用的回呼緩衝區，
+     * 並要求相機回報支援的最高幀率（若未列出任何幀率，則退回驅動程式選擇的預
+     * 設值）。 */
+    /** 在控制器的整個生命週期內保持存活，使 dummyPreviewTexture 背後的 GL 紋
+     * 理在相機可能串流的期間持續有效；於 shutdown() 中拆除。 */
     private EGLDisplay eglDisplay = EGL14.EGL_NO_DISPLAY;
     private EGLContext eglContext = EGL14.EGL_NO_CONTEXT;
     private EGLSurface eglSurface = EGL14.EGL_NO_SURFACE;
@@ -387,13 +382,13 @@ public class CameraController {
     private SurfaceTexture dummyPreviewTexture;
 
     /**
-     * Creates a minimal 1x1 pbuffer-backed EGL context purely so glGenTextures() has a
-     * current GL context to allocate a real texture name from. Camera.setPreviewTexture()
-     * requires a SurfaceTexture, but on this hardware's camera HAL, a SurfaceTexture built
-     * from texture id 0 (GL's "no texture bound" placeholder, not an allocated texture)
-     * makes cameraDisplayBufferCreate() fail with error -19 - the camera opens and
-     * startPreview() reports success, but zero preview frames are ever delivered, so the
-     * stream just hangs. A genuinely allocated texture id fixes that.
+     * 建立最小的 1x1 pbuffer 背景 EGL context，純粹是讓 glGenTextures() 有目
+     * 前的 GL context 可從中配置真正的紋理名稱。Camera.setPreviewTexture()
+     * 需要 SurfaceTexture，但在此硬體的相機 HAL 上，以紋理 id 0（GL 的「未綁
+     * 定紋理」佔位值，而非已配置的紋理）建構的 SurfaceTexture 會使
+     * cameraDisplayBufferCreate() 以錯誤 -19 失敗——相機能開啟、
+     * startPreview() 回報成功，但從未傳遞任何預覽幀，所以串流就這樣卡住。真
+     * 正配置出來的紋理 id 即可修好這個問題。
      */
     private void ensurePreviewTextureLocked() throws Exception {
         if (dummyPreviewTexture != null) {
@@ -441,10 +436,10 @@ public class CameraController {
             throw new Exception("glGenTextures returned 0 (no valid texture allocated)");
         }
         dummyPreviewTexture = new SurfaceTexture(previewTextureId);
-        // 攞走 frame 先唔會塞爆 BufferQueue：updateTexImage 要有 current EGL context，
-        // listener 喺 camera thread fire，setup 時 make current 嗰個 context 仍在。
-        // 錄影期間 MediaRecorder 將預覽 render 入呢個 texture（preview callback 停派），
-        // 就靠呢度 readback 出 JPEG 餵返 listeners（見 maybePublishReadbackFrameLocked）。
+        // 取走 frame 才不會塞爆 BufferQueue：updateTexImage 要有 current EGL context，
+        // listener 在 camera thread fire，setup 時 make current 那個 context 仍在。
+        // 錄影期間 MediaRecorder 將預覽 render 入這個 texture（preview callback 停派），
+        // 就靠這裡 readback 出 JPEG 餵回 listeners（見 maybePublishReadbackFrameLocked）。
         dummyPreviewTexture.setOnFrameAvailableListener(
                 new SurfaceTexture.OnFrameAvailableListener() {
                     @Override public void onFrameAvailable(SurfaceTexture st) {
@@ -678,7 +673,7 @@ public class CameraController {
             previewHeight = params.getPreviewSize().height;
         }
 
-        params.setPreviewFormat(ImageFormat.NV21); // YuvImage.compressToJpeg requires NV21/YUY2
+        params.setPreviewFormat(ImageFormat.NV21); // YuvImage.compressToJpeg 需要 NV21／YUY2
 
         int[] bestFpsRange = highestSupportedFpsRange(params);
         if (bestFpsRange != null) {
@@ -752,24 +747,24 @@ public class CameraController {
                         try {
                             l.onFrame(frame);
                         } catch (Exception ignored) {
-                            // One bad subscriber must not stop frames reaching the others.
+                            // 一個有問題的訂閱者不得阻止幀送達其他訂閱者。
                         }
                     }
                 } catch (Exception e) {
                     Log.w(TAG, "Failed to encode preview frame", e);
                 } finally {
-                    // Hand the same buffer back to the driver for reuse - required when
-                    // using setPreviewCallbackWithBuffer (unlike the single-buffer
-                    // setPreviewCallback(), the driver does NOT auto-recycle these).
-                    // try/catch：錄影期間相機已 unlock 畀 MediaRecorder（見
-                    // beginRecorderHandoff），呢度 fail 都唔可以炸咗相機 thread；真係
-                    // 唔收 buffer 的話回調會喺 2 格後自然停，只影響預覽唔會影響錄影。
+                    // 將同一個緩衝區交還給驅動程式重複使用——使用
+                    // setPreviewCallbackWithBuffer 時為必要（不同於單緩衝區的
+                    // setPreviewCallback()，驅動程式「不會」自動回收這些緩衝區）。
+                    // try/catch：錄影期間相機已 unlock 給 MediaRecorder（見
+                    // beginRecorderHandoff），這裡 fail 都不可以炸了相機 thread；真是
+                    // 不收 buffer 的話回調會在 2 格後自然停，只影響預覽不會影響錄影。
                     try {
                         if (camera != null) {
                             camera.addCallbackBuffer(data);
                         }
                     } catch (Throwable t) {
-                        // 診斷用：unlock 後回收 buffer 若被拒，log 出嚟（1 秒最多一次）。
+                        // 診斷用：unlock 後回收 buffer 若被拒，log 出來（1 秒最多一次）。
                         long now = android.os.SystemClock.elapsedRealtime();
                         if (now - lastBufLogMs >= 1000) {
                             lastBufLogMs = now;
@@ -780,10 +775,9 @@ public class CameraController {
             }
         });
 
-        // A preview target is still required even though nothing ever displays it -
-        // startPreview() delivers no frames at all without one set. See
-        // ensurePreviewTextureLocked() for why this must be backed by a real GL texture
-        // rather than SurfaceTexture(0).
+        // 即使從不顯示任何內容，仍需要一個預覽目標——沒有設定的話，startPreview()
+        // 完全不會傳遞任何幀。為何這必須由真正的 GL 紋理支撐，而不是
+        // SurfaceTexture(0)，見 ensurePreviewTextureLocked()。
         ensurePreviewTextureLocked();
         camera.setPreviewTexture(dummyPreviewTexture);
         camera.startPreview();
@@ -816,17 +810,16 @@ public class CameraController {
         return best;
     }
 
-    /** Picks the supported preview size with the smallest area difference from the
-     *  requested width/height, since most legacy Camera HALs reject arbitrary sizes
-     *  outright. Returns null if the driver reports no supported-size list at all. */
+    /** 挑選與請求的寬／高面積差最小的支援預覽尺寸，因為大多數舊版 Camera HAL
+     * 會直接拒絕任意尺寸。若驅動程式完全沒有回報支援尺寸清單則回傳 null。 */
     private static Camera.Size closestSupportedPreviewSize(Camera.Parameters params,
             int wantWidth, int wantHeight) {
         return closestSizeByArea(params.getSupportedPreviewSizes(), wantWidth, wantHeight);
     }
 
-    /** Picks the supported FPS range with the highest max fps (values are in
-     *  thousandths of a frame-per-second per the Camera.Parameters contract, e.g.
-     *  30000 = 30fps). Returns null if the driver reports no range list. */
+    /** 挑選最大 fps 最高的支援 FPS 範圍（依 Camera.Parameters 的約定，數值單
+     * 位為千分之一幀每秒，例如 30000 = 30fps）。若驅動程式沒有回報範圍清單則
+     * 回傳 null。 */
     private static int[] highestSupportedFpsRange(Camera.Parameters params) {
         List<int[]> ranges = params.getSupportedPreviewFpsRange();
         if (ranges == null || ranges.isEmpty()) {
@@ -843,7 +836,7 @@ public class CameraController {
         return best;
     }
 
-    /** Result of a single-shot camera.takePicture() capture (see takePhoto() below). */
+    /** 單次 camera.takePicture() 拍攝的結果（見下方 takePhoto()）。 */
     public static final class PhotoResult {
         public final byte[] jpeg;
         public final String error;
@@ -993,18 +986,17 @@ public class CameraController {
         return PhotoResult.ok(jpeg);
     }
 
-    /** Same "closest area match" strategy as closestSupportedPreviewSize(), but against
-     *  getSupportedPictureSizes() (the real single-shot capture size list) instead of
-     *  getSupportedPreviewSizes() (the streaming preview size list) - see takePhoto()
-     *  javadoc for why these need to be picked from different lists. */
+    /** 與 closestSupportedPreviewSize() 相同的「最接近面積」策略，但針對
+     * getSupportedPictureSizes()（真正的單次拍攝尺寸清單），而非
+     * getSupportedPreviewSizes()（串流預覽尺寸清單）——為何需要從不同清單挑選，
+     * 見 takePhoto() 的 javadoc。 */
     private static Camera.Size closestSupportedPictureSize(Camera.Parameters params,
             int wantWidth, int wantHeight) {
         return closestSizeByArea(params.getSupportedPictureSizes(), wantWidth, wantHeight);
     }
 
-    /** Registers a listener for every future frame. Does NOT replay {@link #lastFrame} -
-     *  callers that want an immediate first frame should read {@link #getLastFrame()}
-     *  themselves before subscribing. */
+    /** 為之後的每一幀註冊監聽器。「不會」重播 {@link #lastFrame}——想要立即取
+     * 得第一幀的呼叫端，應在訂閱前自行讀取 {@link #getLastFrame()}。 */
     public void subscribe(FrameListener listener) {
         listeners.add(listener);
     }
@@ -1013,7 +1005,7 @@ public class CameraController {
         listeners.remove(listener);
     }
 
-    /** Most recently produced frame, or null if streaming hasn't produced one yet. */
+    /** 最近產生的一幀；若串流尚未產生任何幀則為 null。 */
     public Frame getLastFrame() {
         return lastFrame;
     }
@@ -1130,7 +1122,7 @@ public class CameraController {
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
     }
 
-    // ── Zoom (x1-x5) ──────────────────────────────────────────
+    // ── 縮放（x1-x5）──────────────────────────────────────────
     public float getZoom() { return zoomFactor; }
 
     public static final class ZoomInfo {
@@ -1283,10 +1275,9 @@ public class CameraController {
     }
 
     /**
-     * Stops preview and releases the camera so another process/app can use it. Only
-     * releases when there are no remaining stream subscribers - call this from a
-     * client-disconnect path, not on a fixed schedule, so one browser tab closing
-     * doesn't cut the stream out from under another that's still watching.
+     * 停止預覽並釋放相機，使其他程序／應用程式可以使用。只有在沒有剩餘的串流
+     * 訂閱者時才會釋放——請從用戶端斷線路徑呼叫，而非依固定排程，這樣關閉一個
+     * 瀏覽器分頁時，不會把串流從仍在觀看的另一個分頁底下截斷。
      */
     public void stopIfIdle() {
         if (cameraHandler == null) {
@@ -1303,17 +1294,15 @@ public class CameraController {
     }
 
     /**
-     * Forces the camera closed regardless of remaining stream listeners, and blocks the
-     * calling thread until release has actually completed - unlike stopIfIdle(), which
-     * only closes when idle and returns immediately either way. Needed for changing
-     * resolution: an existing /stream/camera connection only notices its client
-     * disconnected (and calls stopIfIdle() itself) whenever its next out.write() happens
-     * to hit a broken pipe, which has no guaranteed timing. Racing a resolution change
-     * against that produces exactly the "new stream opens against the still-open old
-     * camera session, start() sees camera != null and no-ops, requested resolution never
-     * takes effect" bug. This instead gives the caller (camera/resolution's HTTP handler)
-     * a real synchronization point: by the time this returns, the camera is genuinely
-     * closed, so the next start() is guaranteed to actually reopen it with the new size.
+     * 無論是否還有串流監聽者都強制關閉相機，並阻塞呼叫執行緒，直到釋放確實完
+     * 成——不同於 stopIfIdle()，它只在閒置時才關閉，且無論如何都立即返回。變
+     * 更解析度時需要它：既有的 /stream/camera 連線只會在它下一次 out.write()
+     * 碰巧遇到 broken pipe 時，才會察覺用戶端已斷線（並自行呼叫 stopIfIdle()），
+     * 這沒有保證的時機。讓解析度變更與那件事競爭，正好會產生「新的串流對著仍
+     * 開啟的舊相機工作階段開啟，start() 看到 camera != null 而空操作，所要求
+     * 的解析度從未生效」這個缺陷。這個方法則為呼叫端（camera/resolution 的
+     * HTTP 處理器）提供真正的同步點：等它返回時，相機確實已關閉，因此下一次
+     * start() 保證會以新尺寸真正重新開啟它。
      */
     public void forceStopAndWait(long timeoutMs) {
         if (cameraHandler == null) {
@@ -1346,12 +1335,12 @@ public class CameraController {
     }
 
     /**
-     * 錄影交接（上半）：相機線程上 unlock，交出 Camera＋SurfaceTexture 畀 VideoCenter
+     * 錄影交接（上半）：相機線程上 unlock，交出 Camera＋SurfaceTexture 給 VideoCenter
      * 配 MediaRecorder。回 null＝失敗（相機未開／unlock 炸）。
-     * 預覽唔會斷：preview callback 保留著（本機 HAL 一錄影就停派，addCallbackBuffer
+     * 預覽不會斷：preview callback 保留著（本機 HAL 一錄影就停派，addCallbackBuffer
      * 有 try/catch 保底），錄影期間由 texture drain listener 做 GL readback 出 JPEG
-     * 餵返 listeners（見 armRecorderReadbackLocked）；停錄後（endRecorderHandoff）
-     * 自動返返正常 callback 路徑。
+     * 餵回 listeners（見 armRecorderReadbackLocked）；停錄後（endRecorderHandoff）
+     * 自動回回正常 callback 路徑。
      * 交接期間 takePhoto／resolution 等調用方要自己擋（見 VideoCenter／CameraApi 守衛）；
      * stopIfIdle 誤放靠 VideoCenter 掛住個 dummy listener 頂住（見 VideoCenter）。
      */
@@ -1381,7 +1370,7 @@ public class CameraController {
 
     /**
      * 錄影交接（下半）：lock＋停預覽＋重行 startPreviewLocked（掛返回調＋緩衝）。
-     * 還原失敗即直接放咗部相機（回 false；下次 start() 重開，錄影本身已完不受影響）。
+     * 還原失敗即直接放了部相機（回 false；下次 start() 重開，錄影本身已完不受影響）。
      */
     public boolean endRecorderHandoff(long timeoutMs) {
         if (cameraHandler == null) return false;
@@ -1433,7 +1422,7 @@ public class CameraController {
             });
         }
         HandlerThread t;
-        synchronized (this) { // startCameraThreadIfNeeded() 係 synchronized，呢度同鎖讀先唔會見到半改嘅值
+        synchronized (this) { // startCameraThreadIfNeeded() 是 synchronized，這裡與鎖讀才不會見到半改的值
             t = cameraThread;
         }
         if (t != null) {

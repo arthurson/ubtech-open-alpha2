@@ -2,11 +2,11 @@
 """
 GaitProgram / GaitWalker 單元測試執行器 (零依賴，不用 JUnit/gradle/SDK)。
 
-同 scripts/test-serialcodec.py 同一格局：GaitWalker 只掂 java.*，
-僅要 PATH 有 javac/java。非零 exit = 失敗 (啱 CI 用)。
+與 scripts/test-serialcodec.py 同一格局：GaitWalker 只碰 java.*，
+僅要 PATH 有 javac/java。非零 exit = 失敗 (適合 CI 用)。
 
-另外順手跑 `ubx_to_gait.py --check`：確保 assets/gait/walk_fwd.json 同
-scripts/gait-src/*.ubx 重新生成嘅結果一致（冇人手改 JSON／忘記重新生成）。
+另外順手跑 `ubx_to_gait.py --check`：確保 assets/gait/walk_fwd.json 與
+scripts/gait-src/*.ubx 重新生成的結果一致（沒有人手改 JSON／忘記重新生成）。
 
 用法: python scripts/test-gaitwalker.py
 """

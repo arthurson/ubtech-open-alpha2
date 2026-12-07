@@ -14,11 +14,11 @@ import javax.net.ssl.SSLSocketFactory;
  *
  * <p>Android 4.4（API 19）其實支援 TLS 1.2，但預設只會用 TLS 1.0 協商；舊機的
  * 系統 CA store 亦未必有 Google Trust Services 等新根證書。{@link BundledCaSsl}
- * 解決信任錨，這個 class 解決協議版本：兩者一齊用，MediaPlayer 後面的
+ * 解決信任錨，這個 class 解決協議版本：兩者一起用，MediaPlayer 後面的
  * HttpsURLConnection 才連得上 googlevideo.com。</p>
  *
  * <p>只影響這個 factory 建立的 socket；不改平台預設，也不放鬆任何憑證驗證。
- * 舊機（連 TLS 1.2 都冇）會保留 delegate 原本的 protocol 清單，避免 setEnabledProtocols
+ * 舊機（連 TLS 1.2 都沒有）會保留 delegate 原本的 protocol 清單，避免 setEnabledProtocols
  * 拋 IllegalArgumentException 令所有播放失敗。</p>
  */
 final class Tls12SocketFactory extends SSLSocketFactory {
@@ -46,7 +46,7 @@ final class Tls12SocketFactory extends SSLSocketFactory {
                 }
             } catch (Throwable ignored) {
                 // 保留 delegate 原本的協議清單：寧願連線失敗時有正常 TLS error，
-                // 都不要因為 setEnabledProtocols 拋錯而完全冇嘗試。
+                // 都不要因為 setEnabledProtocols 拋錯而完全沒有嘗試。
             }
         }
         return socket;

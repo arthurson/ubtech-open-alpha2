@@ -2,30 +2,33 @@
 // 本地音樂 tab: 對接 MainActivity.java 已有的 "audio/local_music/*" 這一套
 // endpoint (本身給小智語音/AI tool call 用, 現在加回一層瀏覽器 UI)。真正播放
 // (STREAM_MUSIC MediaPlayer)、隨機動作全部在 server 端做, 這個檔案
-// 純粹是 UI + 定時 poll 狀態來更新進度條, 沒有任何音訊 byte 經過瀏覽器 (同
+// 純粹是 UI + 定時 poll 狀態來更新進度條, 沒有任何音訊 byte 經過瀏覽器 (與
 // app-mic.js 那種即時串流完全不同)。
 // 全部函數共用 window/global scope (沒有用 ES module), load 順序見 index.html
 // 的 <script src="..."> 排列 - 要在 app-core.js (api()/t() 這些 helper) 之後。
 
-// ---------------- state ----------------
+// ---------------- 狀態 ----------------
 
 let musicTracks = [];            // 上次 musicRefreshList() 取回來的清單
-let musicCurrentName = null;     // 目前揀選/正在播放那首歌的檔名
+let musicRenamingName = null;    // 正在改名嗰首（檔名）；null＝冇人改名
+let musicRenameDraft = "";       // 改名輸入框內容（清單重畫時保住輸入）
+let musicDeletingName = null;    // 正在確認刪除嗰首（檔名）；null＝冇人刪
+let musicCurrentName = null;     // 目前選選/正在播放那首歌的檔名
 let musicStatusPollTimer = null;
 let musicSeekDragging = false;   // 用戶正在拖進度條當時, 不要給 poll 覆蓋個位置
 let musicPlayAllMode = false;    // 「▶ 全部」模式 - 一首播完自動接落一首 (見
                                  // musicPollStatusLoop() 的 hasTrack=false 分支)
 let musicRandomMode = false;     // 「🔀 隨機」模式 - 一首播完自動再隨機一首，
-                                 // 同「▶ 全部」二選一（撳另一邊即轉 mode）
-let musicModeStopSeq = null;     // 入 mode 嗰陣 server 嘅 stopSeq snapshot（null＝等
-                                 // 下次 poll 領養）；之後 poll 見到唔同即係出面
-                                 // 有人明確撳停（pad 94／stop API／MCP），熄 mode
-                                 // 唔接歌。自然播完唔郁世代號，照接。
+                                 // 與「▶ 全部」二選一（按另一邊即轉 mode）
+let musicModeStopSeq = null;     // 入 mode 的時候 server 的 stopSeq snapshot（null＝等
+                                 // 下次 poll 領養）；之後 poll 見到不同即是外面
+                                 // 有人明確按停（pad 94／stop API／MCP），關 mode
+                                 // 不接歌。自然播完不動世代號，照接。
 let musicLastPlayedName = null;  // 上次播過的歌名 - stop 當時 musicCurrentName 會
                                  // 清除, 但之後按「▶」應該重播剛才那首, 不是
                                  // 沒有反應
 let musicHasLoadedTrack = false; // server 端 currentMusicPlayer 還 正在load東西嗎 -
-                                 // 正在暫停都是 true; 全部停止/播完先變 false。
+                                 // 正在暫停都是 true; 全部停止/播完才變 false。
                                  // 給 musicTogglePlayPause() 分「resume」還是
                                  // 「由頭 play」用
 let musicSpectrumTimer = null;   // spectrum 輪詢 timer (setTimeout 鏈)
@@ -33,17 +36,17 @@ let musicSpectrumAnimTimer = null; // 平滑動畫 timer (~33ms 重畫)
 let musicSpectrumTargets = [];   // 最近一次 server 取回來的目標值
 let musicSpectrumSmooth = [];    // 平滑化後用來畫的值
 let sharedActiveSource = null;   // "local" 或 "radio"，記錄最後一次播放來源，用於共用上一首/下一首/隨機分流
-let ytSongs = [];                // 目前檢視緊嘅可播放歌曲（搜尋結果或 browse 頁）
+let ytSongs = [];                // 目前檢正在視的可播放歌曲（搜尋結果或 browse 頁）
 let ytSearchData = null;         // 最近一次搜尋完整結果（songs/albums/playlists/artists）
 let ytView = "search";           // "search" | "browse" | "favorites" | "downloads"
 let ytBrowsePage = null;         // 目前 browse 頁（browseResponse 內容）
-let ytBrowseStack = [];          // browse 內再入 collection 嘅返回堆疊
+let ytBrowseStack = [];          // browse 內再入 collection 的返回堆疊
 let ytDownloads = {};            // videoId -> 下載 job（audio/youtube/download/status）
 let ytDownloadPollTimer = null;  // 下載進度輪詢 timer
-let ytSettingsLoaded = false;    // 設定只喺第一次入 music tab 時載入，免得蓋過未儲存嘅輸入
-let ytDataVersion = 0;           // 每次新搜尋／browse 加一，用嚟判斷要唔要重畫
+let ytSettingsLoaded = false;    // 設定只在第一次入 music tab 時載入，免得蓋過未儲存的輸入
+let ytDataVersion = 0;           // 每次新搜尋／browse 加一，用來判斷要不要重畫
 let ytFilter = "all";            // 搜尋結果分類晶片：all/songs/albums/playlists/artists
-let ytLastRenderSig = "";        // 上次重畫嘅 signature（避免 status poll 每秒重建 DOM）
+let ytLastRenderSig = "";        // 上次重畫的 signature（避免 status poll 每秒重建 DOM）
 let ytCurrentVideoId = null;     // 目前正在播的 YouTube videoId（用來高亮）
 let ytLastSong = null;           // 最後一首 YouTube 歌；播完後按 ▶ 可以重播
 let ytSearchSeq = 0;             // 避免慢的舊搜尋 response 覆蓋新搜尋
@@ -55,31 +58,31 @@ let ytShowThumbs = true;         // 縮圖開關（localStorage: ytShowThumbs）
 let ytShowLyrics = false;        // 歌詞開關（localStorage: ytShowLyrics）
 let ytSuggestTimer = null;       // 搜尋建議 debounce
 let ytSuggestSeq = 0;            // 避免慢的舊建議覆蓋新輸入
-let ytSuggestItems = [];         // 目前顯示緊嘅建議
-let ytSuggestIndex = -1;         // 鍵盤揀緊邊條（-1 = 冇）
+let ytSuggestItems = [];         // 目前正在顯示的建議
+let ytSuggestIndex = -1;         // 鍵盤正在選哪條（-1 = 沒有）
 let ytLyricsSeq = 0;             // 避免慢的舊歌詞覆蓋新歌
-let ytLyricsFor = null;          // 歌詞面板而家屬於邊個 videoId
+let ytLyricsFor = null;          // 歌詞面板現在屬於哪個 videoId
 let ytLyricsLines = null;        // 同步歌詞 [{t(ms), text}]；純文字歌詞或未載入＝null
-let ytLyricsActive = -1;         // 目前高亮嗰行
-let ytLyricsLastPos = 0;         // 最近一次 status 嘅播放位置（ms）
-let ytLyricsCache = {};          // videoId -> 成功嘅歌詞 response
+let ytLyricsActive = -1;         // 目前高亮那行
+let ytLyricsLastPos = 0;         // 最近一次 status 的播放位置（ms）
+let ytLyricsCache = {};          // videoId -> 成功的歌詞 response
 let ytLibraryItems = [];          // 已下載清單（download/status?items=1：videoId／title／artist／filename／size）
-let ytLibrary = {};              // 本機音樂資料夾已有嘅 videoId -> true（後端 download/status.library；唔受 10 分鐘工作保留期影響）
-let ytAutoNext = true;           // 播完自動接下一首（localStorage: ytAutoNext；唔 wrap，清單尾就停）
-let ytTrackSeen = null;          // 最近一次見到 YouTube 有 track 嘅 {videoId, stopSeq}：用嚟分辨「播完」同「被停」
-let ytPlayPendingId = null;      // 撳咗播放但 play API 未返嚟：呢段時間舊歌 status 唔好搶走歌詞
-const YT_FAV_SENTINEL = { favoritesPage: true }; // browse 堆疊入面代表「返我的最愛頁」
+let ytLibrary = {};              // 本機音樂資料夾已有的 videoId -> true（後端 download/status.library；不受 10 分鐘工作保留期影響）
+let ytAutoNext = true;           // 播完自動接下一首（localStorage: ytAutoNext；不 wrap，清單尾就停）
+let ytTrackSeen = null;          // 最近一次見到 YouTube 有 track 的 {videoId, stopSeq}：用來分辨「播完」與「被停」
+let ytPlayPendingId = null;      // 按了播放但 play API 未回來：這段時間舊歌 status 不要搶走歌詞
+const YT_FAV_SENTINEL = { favoritesPage: true }; // browse 堆疊裡面代表「回我的最愛頁」
 
 // ---------------- disco LED ----------------
-// 🪩 節奏燈：播歌嗰陣眼做左右拍子機。後端跑：
-// Visualizer callback 拍點偵測＋DirectLedController 直推燈，唔經 HTTP。
-// 呢個掣淨係較後端開關（同隨機動作一樣後端持久化）；熄掣即熄頭+眼燈。
+// 🪩 節奏燈：播歌的時候眼做左右拍子機。後端跑：
+// Visualizer callback 拍點偵測＋DirectLedController 直推燈，不經 HTTP。
+// 這個按鈕只是較後端開關（與隨機動作一樣後端持久化）；關按鈕即關頭+眼燈。
 let musicDiscoEnabled = false;
 
 // ---------------- audio spectrum ----------------
 // server 端 Visualizer FFT -> audio/local_music/spectrum 每條
 // band 一個 0-255 值。輪詢 50ms 更新目標值, 另外有條 ~33ms 的動畫 timer 用
-// 「快上慢落」(attack 即刻, release 指數衰減) 插值, bar 才會順滑不會一跳一跳。
+// 「快上慢落」(attack 立即, release 指數衰減) 插值, bar 才會順滑不會一跳一跳。
 
 function musicStartSpectrumLoop() {
   if (!musicSpectrumTimer) {
@@ -110,11 +113,11 @@ function musicSpectrumLoop() {
     musicSpectrumTargets = res.bands || [];
     musicSpectrumTimer = setTimeout(musicSpectrumLoop, 50);
   }).catch(function () {
-    musicSpectrumTimer = setTimeout(musicSpectrumLoop, 300); // 斷線慢啲再試
+    musicSpectrumTimer = setTimeout(musicSpectrumLoop, 300); // 斷線慢些再試
   });
 }
 
-/** 動畫幀: 每條 band 向目標值「即刻追上、慢慢跌」, 然後畫。 */
+/** 動畫幀: 每條 band 向目標值「立即追上、慢慢跌」, 然後畫。 */
 function musicRenderSpectrumFrame() {
   const n = musicSpectrumTargets.length || 24;
   if (musicSpectrumSmooth.length !== n) {
@@ -123,20 +126,20 @@ function musicRenderSpectrumFrame() {
   for (let i = 0; i < n; i++) {
     const target = musicSpectrumTargets[i] || 0;
     const prev = musicSpectrumSmooth[i];
-    // attack: 目標高過現值即刻跟上 (不會滯後); release: 每幀衰減 18%,
-    // 跌下來順滑自然, 不會彈吓彈吓。
+    // attack: 目標高過現值立即跟上 (不會滯後); release: 每幀衰減 18%,
+    // 跌下來順滑自然, 不會彈下彈下。
     musicSpectrumSmooth[i] = target >= prev ? target : Math.max(target, prev * 0.82);
   }
   musicDrawSpectrum(musicSpectrumSmooth);
 }
 
-/** 二合一畫幀：頻譜柱做底（log 頻率橫軸，同 curve 共用）＋EQ curve 疊面＋handle。
- *  bands=null 就柱全平（停止狀態），curve 照留（EQ 態唔跟播停走）。
+/** 二合一畫幀：頻譜柱做底（log 頻率橫軸，與 curve 共用）＋EQ curve 疊面＋handle。
+ *  bands=null 就柱全平（停止狀態），curve 照留（EQ 態不跟播停走）。
  *  由 33ms 動畫 loop、拖點、preset 切換共用。 */
 function musicDrawSpectrum(bands) {
   const canvas = document.getElementById("musicEqSpectrum");
   if (!canvas || !canvas.getContext) return;
-  // EQ 盒未出（唔支援／未載入）就唔畫——舊獨立頻譜 canvas 已退役，呢度係唯一视图。
+  // EQ 盒未出（不支援／未載入）就不畫——舊獨立頻譜 canvas 已退役，這裡是唯一視圖。
   const box = document.getElementById("musicEqBands");
   if (!box || !box.classList.contains("on")) return;
   const ctx = canvas.getContext("2d");
@@ -147,7 +150,7 @@ function musicDrawSpectrum(bands) {
   if (canvas.width !== w * 2) { canvas.width = w * 2; canvas.height = h * 2; }
   ctx.setTransform(2, 0, 0, 2, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  // 底：24 柱均闊拉滿（bin 序 x，值照後端 bins；色跟 x 位，同 curve 點對齊）。
+  // 底：24 柱均闊拉滿（bin 序 x，值照後端 bins；色跟 x 位，與 curve 點對齊）。
   const n = 24;
   for (let i = 0; i < n; i++) {
     const x0 = Math.floor(i / n * w), x1 = Math.ceil((i + 1) / n * w);
@@ -158,12 +161,12 @@ function musicDrawSpectrum(bands) {
     const grad = ctx.createLinearGradient(0, y, 0, h - 3);
     grad.addColorStop(0, "hsl(" + hue + ",95%,65%)");
     grad.addColorStop(1, "hsl(" + hue + ",85%,38%)");
-    ctx.globalAlpha = 0.45; // 做底，唔好搶 curve
+    ctx.globalAlpha = 0.45; // 做底，不要搶 curve
     ctx.fillStyle = v > 0 ? grad : "#e5e7eb";
     ctx.fillRect(x0, y, Math.max(2, x1 - x0 - 1), barH);
     ctx.globalAlpha = 1;
   }
-  // 面：EQ curve（無 EQ 態就淨柱；X 尺由 paint 入面跟 geom 拎，唔經呢度傳）。
+  // 面：EQ curve（無 EQ 態就只柱；X 尺由 paint 裡面跟 geom 取，不經這裡傳）。
   if (musicEqState && musicEqState.bands && musicEqState.bands.length > 0
       && musicEqCurveDb.length === musicEqState.bands.length) {
     musicEqPaintCurve(ctx, w, h);
@@ -196,13 +199,13 @@ function musicInit() {
 }
 
 // ---------------- YouTube Music (免登入 InnerTube) ----------------
-// 搜尋／解析全部在機械人後端做（YouTube 唔准 browser CORS 直打），播放重用
-// 同一個 currentMusicPlayer；呢個檔案只係 UI＋poll。後端 endpoint 見
+// 搜尋／解析全部在機械人後端做（YouTube 不准 browser CORS 直打），播放重用
+// 同一個 currentMusicPlayer；這個檔案只是 UI＋poll。後端 endpoint 見
 // YouTubeMusicController.java / ApiDispatcher.java 的 audio/youtube/*。
 //
-// 搜尋結果分四組：歌曲／專輯／播放清單／歌手。撳專輯、播放清單或歌手會經
-// audio/youtube/browse 開該頁（頁內再撳其他專輯可以繼續入，返回鍵沿堆疊彈返）。
-// 每首歌右邊有下載掣；下載喺後端單線程跑，前端輪詢 download/status 顯示進度。
+// 搜尋結果分四組：歌曲／專輯／播放清單／歌手。按專輯、播放清單或歌手會經
+// audio/youtube/browse 開該頁（頁內再按其他專輯可以繼續入，返回鍵沿堆疊彈回）。
+// 每首歌右邊有下載按鈕；下載在後端單線程跑，前端輪詢 download/status 顯示進度。
 
 function ytOnSearchKeydown(evt) {
   if (!evt) return;
@@ -220,7 +223,7 @@ function ytOnSearchKeydown(evt) {
     return;
   }
   if (evt.key === "Enter" || evt.keyCode === 13) {
-    if (evt.isComposing) return; // 輸入法揀字嘅 Enter 唔應該觸發搜尋
+    if (evt.isComposing) return; // 輸入法選字的 Enter 不應該觸發搜尋
     if (evt.preventDefault) evt.preventDefault();
     if (open && ytSuggestIndex >= 0) {
       ytPickSuggest(ytSuggestItems[ytSuggestIndex]);
@@ -232,7 +235,7 @@ function ytOnSearchKeydown(evt) {
 
 // ---------------- 搜尋建議（audio/youtube/suggest，debounce 250ms） ----------------
 
-/** 唔經 api()：建議／歌詞搵唔到係正常情況，唔應該彈全域錯誤條，亦唔好洗走其他錯誤。 */
+/** 不經 api()：建議／歌詞找不到是正常情況，不應該彈全域錯誤條，亦不要洗走其他錯誤。 */
 function ytQuietApi(path, params) {
   return fetch(API + "alpha2/" + path + apiQuery(params), { headers: panelAuthHeaders(params) })
     .then(function (res) {
@@ -278,7 +281,7 @@ function ytRenderSuggest() {
     const item = document.createElement("div");
     item.className = "yt-suggest-item" + (i === ytSuggestIndex ? " active" : "");
     item.textContent = text;
-    // mousedown 而唔係 click：click 之前 input 已經 blur，dropdown 會先被收起。
+    // mousedown 而不是 click：click 之前 input 已經 blur，dropdown 會先被收起。
     item.onmousedown = function (evt) {
       if (evt && evt.preventDefault) evt.preventDefault();
       ytPickSuggest(text);
@@ -289,7 +292,7 @@ function ytRenderSuggest() {
 }
 
 function ytHideSuggest() {
-  ytSuggestSeq++; // 作廢未返嚟嘅建議
+  ytSuggestSeq++; // 作廢未回來的建議
   if (ytSuggestTimer) { clearTimeout(ytSuggestTimer); ytSuggestTimer = null; }
   ytSuggestItems = [];
   ytSuggestIndex = -1;
@@ -317,7 +320,7 @@ function ytSearch() {
   }
   ytHideSuggest();
   const seq = ++ytSearchSeq;
-  ytBrowseSeq++; // 新搜尋作廢任何未返嚟嘅 browse
+  ytBrowseSeq++; // 新搜尋作廢任何未回來的 browse
   if (statusEl) statusEl.textContent = t("yt_searching");
   Alpha2Api.audioYoutubeSearch({ q: q }).then(function (res) {
     if (seq !== ytSearchSeq) return; // 已經有更新的搜尋
@@ -369,16 +372,16 @@ function ytOpenCollection(collection) {
   if (statusEl) statusEl.textContent = t("yt_browse_loading") + " " + (collection.title || "");
   const seq = ++ytBrowseSeq;
   Alpha2Api.audioYoutubeBrowse({ browseId: collection.browseId }).then(function (res) {
-    if (seq !== ytBrowseSeq) return; // 已經轉咗頁／返回／新搜尋
+    if (seq !== ytBrowseSeq) return; // 已經轉了頁／返回／新搜尋
     if (!res || !res.ok) {
       if (statusEl) statusEl.textContent = t("yt_browse_error") + ": " + ((res && res.error) || "");
       return;
     }
-    // 由搜尋入去就重新開堆疊；喺 browse 頁再入就記住上一頁。
+    // 由搜尋入去就重新開堆疊；在 browse 頁再入就記住上一頁。
     if (ytView === "browse" && ytBrowsePage) {
       ytBrowseStack.push(ytBrowsePage);
     } else if (ytView === "favorites") {
-      ytBrowseStack = [YT_FAV_SENTINEL]; // 由我的最愛入嚟，返回就返最愛頁
+      ytBrowseStack = [YT_FAV_SENTINEL]; // 由我的最愛入來，返回就回最愛頁
     } else {
       ytBrowseStack = [];
     }
@@ -404,9 +407,9 @@ function ytOpenCollection(collection) {
   });
 }
 
-/** 返回：先彈 browse 堆疊，冇就返搜尋結果。 */
+/** 返回：先彈 browse 堆疊，沒有就回搜尋結果。 */
 function ytBack() {
-  ytBrowseSeq++; // 作廢任何未返嚟嘅 browse
+  ytBrowseSeq++; // 作廢任何未回來的 browse
   if (ytBrowseStack.length > 0) {
     const prev = ytBrowseStack.pop();
     if (prev === YT_FAV_SENTINEL) {
@@ -445,7 +448,7 @@ function ytLoadSettings() {
   Alpha2Api.audioYoutubeSettings().then(function (res) {
     if (!res || !res.ok) { ytSettingsLoaded = false; return; }
     ytApplySettingsView(res);
-    // 語言一律跟 Android、地區一律跟 IP：舊版手動儲存過嘅值（hl／gl）自動還原做「跟隨」。
+    // 語言一律跟 Android、地區一律跟 IP：舊版手動儲存過的值（hl／gl）自動還原做「跟隨」。
     if (res.hlSetting || res.glSetting) {
       Alpha2Api.audioYoutubeSettingsSet({ hl: "auto", gl: "auto" }).then(function (r) {
         if (r && r.ok) ytApplySettingsView(r);
@@ -456,7 +459,7 @@ function ytLoadSettings() {
   });
 }
 
-/** 語言／地區係唯讀（跟 Android／跟 IP），只有音質可以改。 */
+/** 語言／地區是唯讀（跟 Android／跟 IP），只有音質可以改。 */
 function ytApplySettingsView(res) {
   if (!res) return;
   const langEl = document.getElementById("ytLangInfo");
@@ -497,8 +500,8 @@ function ytSaveSettings() {
 
 // ---------------- 清單渲染 ----------------
 
-/** 任何會改變清單外觀嘅狀態併成 signature，避免 status poll 每秒重建 DOM。
- *  下載進度（bytes）唔入 signature：poll 會直接更新按鈕文字，唔會洗走 scroll。 */
+/** 任何會改變清單外觀的狀態併成 signature，避免 status poll 每秒重建 DOM。
+ *  下載進度（bytes）不入 signature：poll 會直接更新按鈕文字，不會洗走 scroll。 */
 function ytRenderSignature() {
   const dl = Object.keys(ytDownloads).sort().map(function (k) {
     const j = ytDownloads[k];
@@ -764,7 +767,7 @@ function ytKindLabel(kind) {
   return "";
 }
 
-/** 舊名保留：status poll 同其他模組都係叫 ytRenderList()。 */
+/** 舊名保留：status poll 與其他模組都是叫 ytRenderList()。 */
 function ytRenderList() {
   ytRenderResults(false);
 }
@@ -792,11 +795,11 @@ function ytPlaySong(song) {
   const statusEl = document.getElementById("ytSearchStatus");
   if (statusEl) statusEl.textContent = t("yt_loading") + " " + title;
   const playParams = { videoId: song.videoId, title: title };
-  // 歌長（秒）：已下載歌曲唔經 resolve，用呢個校正 FFmpeg player 偏短嘅 getDuration()。
+  // 歌長（秒）：已下載歌曲不經 resolve，用這個校正 FFmpeg player 偏短的 getDuration()。
   if (song.durationSeconds > 0) playParams.durationSeconds = String(song.durationSeconds);
   Alpha2Api.audioYoutubePlay(playParams).then(function (res) {
     if (ytPlayPendingId === song.videoId) ytPlayPendingId = null;
-    // 被更新嘅 play／stop 取代：唔係錯誤。千祈唔好 ytClearActive()，否則會洗走新歌嘅高亮。
+    // 被更新的 play／stop 取代：不是錯誤。千祈不要 ytClearActive()，否則會洗走新歌的高亮。
     if (res && res.superseded) return;
     if (!res || !res.ok) {
       if (statusEl) statusEl.textContent = t("yt_error") + ": " + ((res && res.error) || "");
@@ -820,7 +823,7 @@ function ytClearActive() {
   ytLyricsRefresh();
 }
 
-/** 換去本地／電台／總停時用：連 last song 都唔留。 */
+/** 換去本地／電台／總停時用：連 last song 都不留。 */
 function ytForget() {
   ytTrackSeen = null;
   ytClearActive();
@@ -847,7 +850,7 @@ function ytPlayNext() {
   return true;
 }
 
-/** 自然播完：接清單下一首（唔 wrap）。回傳 true＝已經開咗下一首。 */
+/** 自然播完：接清單下一首（不 wrap）。回傳 true＝已經開了下一首。 */
 function ytAutoAdvance() {
   if (ytSongs.length === 0) return false;
   const idx = ytCurrentIndex();
@@ -857,16 +860,16 @@ function ytAutoAdvance() {
 }
 
 /**
- * poll 見到「冇 track」時叫：之前係 YouTube 播緊嘅話，分辨三種情況——
- *   被人停（stopSeq 變咗）→ 乜都唔做；MediaPlayer 出錯（status.lastError）→ 顯示錯誤、唔接歌（免得壞曲連環失敗）；
- *   自然播完 → 自動續播。回傳 true＝已經接咗歌，poll loop 唔使再 apply「冇 track」。
+ * poll 見到「沒有 track」時叫：之前是 YouTube 正在播的話，分辨三種情況——
+ *   被人停（stopSeq 變了）→ 什麼都不做；MediaPlayer 出錯（status.lastError）→ 顯示錯誤、不接歌（免得壞曲連環失敗）；
+ *   自然播完 → 自動續播。回傳 true＝已經接了歌，poll loop 不必再 apply「沒有 track」。
  */
 function ytOnTrackGone(res) {
   const seen = ytTrackSeen;
   ytTrackSeen = null;
   if (!seen) return false;
-  if (ytPlayPendingId) return false; // 新歌仲喺載入，status 暫時冇 track 係正常
-  // 電台已經接手（YouTube 被電台停咗，唔係播完）：唔好接歌。
+  if (ytPlayPendingId) return false; // 新歌還在載入，status 暫時沒有 track 是正常
+  // 電台已經接手（YouTube 被電台停了，不是播完）：不要接歌。
   if (typeof radioCurrentName !== "undefined" && radioCurrentName) return false;
   if (sharedActiveSource !== "youtube") return false;
   if (res.stopSeq != null && seen.stopSeq != null && res.stopSeq !== seen.stopSeq) return false;
@@ -902,14 +905,14 @@ function ytPlayRandom() {
 
 // ---------------- 下載到本地音樂庫 ----------------
 
-/** 呢首歌而家嘅下載狀態：工作紀錄優先；冇紀錄但本機已有檔案＝done（唔受 10 分鐘保留期影響）。 */
+/** 這首歌現在的下載狀態：工作紀錄優先；沒有紀錄但本機已有檔案＝done（不受 10 分鐘保留期影響）。 */
 function ytJobOf(videoId) {
   const job = ytDownloads[videoId];
   if (job && job.state !== "cancelled") return job;
   if (ytLibrary[videoId]) return { videoId: videoId, state: "done", alreadyExists: true };
   return null;
 }
-/** 本機已有呢首歌（下載完成，或者音樂資料夾本身已有）。 */
+/** 本機已有這首歌（下載完成，或者音樂資料夾本身已有）。 */
 function ytIsDownloaded(videoId) {
   const job = ytJobOf(videoId);
   return !!(job && job.state === "done");
@@ -939,7 +942,7 @@ function ytApplyDownloadButton(btn, videoId) {
   }
 }
 
-/** 只更新下載掣，唔重建成個清單（保住 scroll 位）。 */
+/** 只更新下載按鈕，不重建成個清單（保住 scroll 位）。 */
 function ytUpdateDownloadButtons() {
   const box = document.getElementById("ytListContainer");
   if (!box || !box.querySelectorAll) return;
@@ -956,7 +959,7 @@ function ytUpdateDownloadButtons() {
   ytUpdateBrowseBarButtons();
 }
 
-/** 提交一首落後端下載隊列。resolve {ok, skipped?, error?}：skipped＝已喺隊列／已下載。 */
+/** 提交一首落後端下載隊列。resolve {ok, skipped?, error?}：skipped＝已在隊列／已下載。 */
 function ytQueueDownload(song) {
   if (!song || !song.videoId) return Promise.resolve({ ok: false, skipped: true });
   const existing = ytJobOf(song.videoId);
@@ -1003,7 +1006,7 @@ function ytDownloadSong(song) {
   });
 }
 
-/** 整張專輯／播放清單：逐首排入後端單線程下載隊列（已有／已排隊嘅會略過）。 */
+/** 整張專輯／播放清單：逐首排入後端單線程下載隊列（已有／已排隊的會略過）。 */
 function ytDownloadAll(songs, label) {
   const statusEl = document.getElementById("ytSearchStatus");
   const list = (songs || []).filter(function (s) { return s && s.videoId; });
@@ -1046,7 +1049,7 @@ function ytDownloadBrowsePage() {
   ytDownloadAll(ytBrowsePage.songs, ytBrowsePage.title);
 }
 
-/** 搜尋結果／最愛入面嘅專輯、清單行上嘅 ⬇：未開頁就先 browse 攞歌單再下載。 */
+/** 搜尋結果／最愛裡面的專輯、清單行上的 ⬇：未開頁就先 browse 取歌單再下載。 */
 function ytDownloadCollection(item, btn) {
   if (!item || !item.browseId) return;
   if (ytView === "browse" && ytBrowsePage && ytBrowsePage.browseId === item.browseId) {
@@ -1070,7 +1073,7 @@ function ytDownloadCollection(item, btn) {
   });
 }
 
-/** browse 頁頂部掣：♡ 同「下載全部」（含進度）。 */
+/** browse 頁頂部按鈕：♡ 與「下載全部」（含進度）。 */
 function ytUpdateBrowseBarButtons() {
   const favBtn = document.getElementById("ytBrowseFavBtn");
   const dlBtn = document.getElementById("ytBrowseDlAllBtn");
@@ -1117,7 +1120,7 @@ function ytStartDownloadPolling() {
   ytDownloadPollTimer = setTimeout(ytPollDownloads, 800);
 }
 
-/** 套用 download/status：更新工作表同 library；回傳係咪仲有進行中／排隊中嘅工作。 */
+/** 套用 download/status：更新工作表與 library；回傳是否還有進行中／排隊中的工作。 */
 function ytApplyDownloadStatus(res) {
   const map = {};
   let active = 0;
@@ -1146,11 +1149,11 @@ function ytPollDownloads() {
       musicRefreshList();
     }
   }).catch(function () {
-    // 一次失敗就停；再撳下載會重新開始輪詢。
+    // 一次失敗就停；再按下載會重新開始輪詢。
   });
 }
 
-/** 入 music tab 時同步一次：恢復未完成／已完成嘅下載狀態。 */
+/** 入 music tab 時同步一次：恢復未完成／已完成的下載狀態。 */
 function ytRefreshDownloadStatus() {
   return Alpha2Api.audioYoutubeDownloadStatus().then(function (res) {
     if (!res || !res.ok) return;
@@ -1158,7 +1161,7 @@ function ytRefreshDownloadStatus() {
   }).catch(function () {});
 }
 
-/** 取消全部排隊中／下載中嘅下載。 */
+/** 取消全部排隊中／下載中的下載。 */
 function ytCancelDownloads() {
   const statusEl = document.getElementById("ytSearchStatus");
   Alpha2Api.audioYoutubeDownloadCancel({ all: "true" }).then(function (res) {
@@ -1173,7 +1176,7 @@ function ytCancelDownloads() {
   });
 }
 
-/** 取消掣：有排隊中／下載中工作先顯示；數量由本地工作表即時計（唔使等下一次 poll）。 */
+/** 取消按鈕：有排隊中／下載中工作先顯示；數量由本地工作表即時計（不必等下一次 poll）。 */
 function ytUpdateCancelButton() {
   const btn = document.getElementById("ytCancelDlBtn");
   if (!btn) return;
@@ -1186,20 +1189,20 @@ function ytUpdateCancelButton() {
   btn.textContent = t("yt_download_cancel") + " (" + active + ")";
 }
 
-/** 語言一轉（中／英）：重寫所有由 JS 產生嘅文字。
- *  data-i18n 嘅靜態掣由 applyUiLanguage() 負責；呢度補返帶數量／狀態嘅
- *  工具列、browse 列同歌詞面板，唔使等下一次 status poll。 */
+/** 語言一轉（中／英）：重寫所有由 JS 產生的文字。
+ *  data-i18n 的靜態按鈕由 applyUiLanguage() 負責；這裡補回帶數量／狀態的
+ *  工具列、browse 列與歌詞面板，不必等下一次 status poll。 */
 function ytApplyUiLanguage() {
   ytUpdateFavToolbar();
   ytUpdateBrowseBarButtons();
   ytUpdateCancelButton();
   if (ytShowLyrics && ytCurrentVideoId) {
-    ytLyricsFor = null; // 強制重畫（有 cache 就即刻，唔會重新上網）
+    ytLyricsFor = null; // 強制重畫（有 cache 就立即，不會重新上網）
     ytLyricsRefresh();
   }
 }
 
-// ---------------- 縮圖／歌詞開關（記喺瀏覽器 localStorage） ----------------
+// ---------------- 縮圖／歌詞開關（記在瀏覽器 localStorage） ----------------
 
 function ytLoadPrefs() {
   try {
@@ -1211,8 +1214,8 @@ function ytLoadPrefs() {
   ytLyricsRefresh();
 }
 
-/** 縮圖／歌詞／自動續播係平常方型掣：藍＝開，灰（secondary）＝關。
- *  同「我的最愛」一樣用亮起狀態，唔用 checkbox／tick。 */
+/** 縮圖／歌詞／自動續播是平常方型按鈕：藍＝開，灰（secondary）＝關。
+ *  與「我的最愛」一樣用亮起狀態，不用 checkbox／tick。 */
 function ytSyncToolButtons() {
   const toggles = [["ytThumbToggle", ytShowThumbs], ["ytLyricsToggle", ytShowLyrics], ["ytAutoNextToggle", ytAutoNext]];
   for (let i = 0; i < toggles.length; i++) {
@@ -1220,7 +1223,7 @@ function ytSyncToolButtons() {
   }
 }
 
-/** 方型 toggle 掣：開＝預設藍色 active，關＝secondary 灰色。 */
+/** 方型 toggle 按鈕：開＝預設藍色 active，關＝secondary 灰色。 */
 function ytSetToolButtonState(el, on) {
   if (!el) return;
   el.classList.toggle("active", !!on);
@@ -1315,7 +1318,7 @@ function ytBuildFavButton(type, item) {
   return btn;
 }
 
-/** 只更新 ♡／♥ 外觀，唔重建清單（保住 scroll 位）。 */
+/** 只更新 ♡／♥ 外觀，不重建清單（保住 scroll 位）。 */
 function ytUpdateFavButtons() {
   const buttons = document.querySelectorAll(".yt-fav-btn");
   for (let i = 0; i < buttons.length; i++) {
@@ -1337,9 +1340,9 @@ function ytUpdateFavToolbar() {
   }
 }
 
-// ---------------- 已下載清單（本機音樂資料夾入面有 [videoId] 標記嘅檔案） ----------------
+// ---------------- 已下載清單（本機音樂資料夾裡面有 [videoId] 標記的檔案） ----------------
 
-/** download/status?items=1 → 清單；撳歌即用本機檔案播放（唔上網）。 */
+/** download/status?items=1 → 清單；按歌即用本機檔案播放（不上網）。 */
 function ytLoadLibraryItems() {
   return Alpha2Api.audioYoutubeDownloadStatus({ items: "1" }).then(function (res) {
     if (!res || !res.ok) return;
@@ -1377,13 +1380,13 @@ function ytToggleDownloadsView() {
   const statusEl = document.getElementById("ytSearchStatus");
   if (statusEl) statusEl.textContent = "";
   ytRenderResults(true);
-  ytLoadLibraryItems(); // 順手攞最新清單
+  ytLoadLibraryItems(); // 順手取最新清單
 }
 
 function ytToggleFavorite(type, item) {
   const id = type === "song" ? item.videoId : item.browseId;
   if (!id || !ytFavType(type)) return;
-  // 明確指定目標狀態（favorite=true|false）：重試、雙擊、另一部裝置同時撳都唔會反轉。
+  // 明確指定目標狀態（favorite=true|false）：重試、雙擊、另一部裝置同時按都不會反轉。
   const params = { type: type, id: id, favorite: ytIsFav(type, id) ? "false" : "true" };
   ["title", "artist", "album", "subtitle", "thumbnail", "duration"].forEach(function (k) {
     if (item[k]) params[k] = String(item[k]);
@@ -1396,7 +1399,7 @@ function ytToggleFavorite(type, item) {
       return;
     }
     ytSetFavorites(res.favorites);
-    if (ytView === "favorites") ytRenderResults(true); // 最愛頁：移走嗰行要即刻消失
+    if (ytView === "favorites") ytRenderResults(true); // 最愛頁：移走那行要立即消失
   }).catch(function (e) {
     const statusEl = document.getElementById("ytSearchStatus");
     if (statusEl) statusEl.textContent = t("yt_fav_error") + ": " + e;
@@ -1421,7 +1424,7 @@ function ytToggleFavoritesView() {
   const statusEl = document.getElementById("ytSearchStatus");
   if (statusEl) statusEl.textContent = "";
   ytRenderResults(true);
-  ytLoadFavorites(); // 順手同後端同步（可能喺另一部裝置改過）
+  ytLoadFavorites(); // 順手與後端同步（可能在另一部裝置改過）
 }
 
 // ---------------- 歌詞（audio/youtube/lyrics → lrclib.net；有同步歌詞就跟住播放位置高亮） ----------------
@@ -1446,7 +1449,7 @@ function ytParseLrc(lrc) {
   return out;
 }
 
-/** 按目前狀態顯示／隱藏歌詞面板；同一首歌唔重複載入。titleHint＝status 俾嘅歌名（後備）。 */
+/** 按目前狀態顯示／隱藏歌詞面板；同一首歌不重複載入。titleHint＝status 給的歌名（後備）。 */
 function ytLyricsRefresh(titleHint) {
   const box = document.getElementById("ytLyricsBox");
   if (!box) return;
@@ -1476,7 +1479,7 @@ function ytLyricsRefresh(titleHint) {
   if (song.album) params.album = song.album;
   if (song.durationSeconds > 0) params.duration = String(song.durationSeconds);
   (cached ? Promise.resolve(cached) : ytQuietApi("audio/youtube/lyrics", params)).then(function (res) {
-    if (seq !== ytLyricsSeq) return; // 已換歌／已熄開關
+    if (seq !== ytLyricsSeq) return; // 已換歌／已關開關
     if (res && res.ok) {
       if (Object.keys(ytLyricsCache).length >= 30) ytLyricsCache = {};
       ytLyricsCache[videoId] = res;
@@ -1561,17 +1564,17 @@ function ytLyricsSync(posMs) {
   }
 }
 
-/** musicApplyStatus 喺 source=youtube 時叫：處理外部換歌（語音／API）＋同步位置。 */
+/** musicApplyStatus 在 source=youtube 時叫：處理外部換歌（語音／API）＋同步位置。 */
 function ytLyricsOnStatus(res) {
   ytLyricsLastPos = res.positionMs || 0;
   if (!ytShowLyrics) return;
-  // 撳咗播放但 play API 未返嚟：status 仲係舊歌，唔好搶走新歌嘅歌詞。
+  // 按了播放但 play API 未回來：status 還是舊歌，不要搶走新歌的歌詞。
   if (ytPlayPendingId && res.videoId !== ytPlayPendingId) return;
   ytLyricsRefresh(res.name);
   ytLyricsSync(ytLyricsLastPos);
 }
 
-// ---------------- track list ----------------
+// ---------------- 曲目清單 ----------------
 
 function musicRefreshList() {
   const container = document.getElementById("musicListContainer");
@@ -1601,9 +1604,88 @@ function musicRenderList() {
     container.appendChild(p);
     return;
   }
+  let renameInput = null;
   musicTracks.forEach(function (track) {
     const row = document.createElement("div");
     row.className = "music-track-row" + (track.name === musicCurrentName ? " active" : "");
+
+    if (track.name === musicDeletingName) {
+      // 刪除確認模式：永久刪除冇得復原，所以要再撳一次「刪除」。整行唔再 click 播放。
+      row.classList.add("deleting");
+      row.style.cursor = "default";
+      const q = document.createElement("span");
+      q.className = "music-delete-question";
+      q.textContent = t("music_delete_confirm", { name: track.name });
+      const actions = document.createElement("div");
+      actions.className = "music-track-meta";
+      const hint = document.createElement("span");
+      hint.className = "music-track-size";
+      hint.textContent = musicFormatSize(track.sizeBytes || 0);
+      const btns = document.createElement("span");
+      btns.className = "music-track-actions";
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "music-rename-btn danger-btn";
+      delBtn.textContent = t("music_delete_btn");
+      delBtn.onclick = function () { musicSubmitDelete(track.name); };
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "music-rename-btn secondary";
+      cancelBtn.textContent = t("music_rename_cancel");
+      cancelBtn.onclick = function () { musicCancelDelete(); };
+      btns.appendChild(delBtn);
+      btns.appendChild(cancelBtn);
+      actions.appendChild(hint);
+      actions.appendChild(btns);
+      row.appendChild(q);
+      row.appendChild(actions);
+      container.appendChild(row);
+      return;
+    }
+
+    if (track.name === musicRenamingName) {
+      // 改名模式：輸入框（唔含副檔名／[videoId]，後端會補返）＋ 儲存／取消。整行唔再 click 播放。
+      row.classList.add("renaming");
+      row.style.cursor = "default";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "music-rename-input";
+      input.value = musicRenameDraft;
+      input.setAttribute("aria-label", t("music_rename_placeholder"));
+      input.placeholder = t("music_rename_placeholder");
+      input.oninput = function () { musicRenameDraft = input.value; };
+      input.onkeydown = function (e) {
+        if (e.key === "Enter") { e.preventDefault(); musicSubmitRename(track.name); }
+        else if (e.key === "Escape") { e.preventDefault(); musicCancelRename(); }
+      };
+      renameInput = input;
+
+      const actions = document.createElement("div");
+      actions.className = "music-track-meta";
+      const hint = document.createElement("span");
+      hint.className = "music-track-size";
+      hint.textContent = t("music_rename_ext_hint", { ext: musicFileExt(track.name) });
+      const btns = document.createElement("span");
+      btns.className = "music-track-actions";
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "music-rename-btn";
+      okBtn.textContent = t("music_rename_save");
+      okBtn.onclick = function () { musicSubmitRename(track.name); };
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "music-rename-btn secondary";
+      cancelBtn.textContent = t("music_rename_cancel");
+      cancelBtn.onclick = function () { musicCancelRename(); };
+      btns.appendChild(okBtn);
+      btns.appendChild(cancelBtn);
+      actions.appendChild(hint);
+      actions.appendChild(btns);
+      row.appendChild(input);
+      row.appendChild(actions);
+      container.appendChild(row);
+      return;
+    }
 
     const nameSpan = document.createElement("span");
     nameSpan.className = "music-track-name";
@@ -1613,16 +1695,170 @@ function musicRenderList() {
     sizeSpan.className = "music-track-size";
     sizeSpan.textContent = musicFormatSize(track.sizeBytes || 0);
 
-    // 成行 click 就播 (user-select:none + cursor:pointer 在 style.css 度)。
+    const meta = document.createElement("div");
+    meta.className = "music-track-meta";
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "music-rename-btn icon";
+    editBtn.textContent = "✏️";
+    editBtn.title = t("music_rename_title");
+    editBtn.setAttribute("aria-label", t("music_rename_title"));
+    // 唔好觸發整行嘅「播放」。
+    editBtn.onclick = function (e) { e.stopPropagation(); musicStartRename(track.name); };
+    const delIconBtn = document.createElement("button");
+    delIconBtn.type = "button";
+    delIconBtn.className = "music-rename-btn icon";
+    delIconBtn.textContent = "🗑️";
+    delIconBtn.title = t("music_delete_title");
+    delIconBtn.setAttribute("aria-label", t("music_delete_title"));
+    delIconBtn.onclick = function (e) { e.stopPropagation(); musicStartDelete(track.name); };
+    const iconBox = document.createElement("span");
+    iconBox.className = "music-track-actions";
+    iconBox.appendChild(editBtn);
+    iconBox.appendChild(delIconBtn);
+    meta.appendChild(sizeSpan);
+    meta.appendChild(iconBox);
+
+    // 整行 click 就播 (user-select:none + cursor:pointer 在 style.css 度)。
     row.onclick = function () { musicPlay(track.name); };
 
     row.appendChild(nameSpan);
-    row.appendChild(sizeSpan);
+    row.appendChild(meta);
     container.appendChild(row);
+  });
+  if (renameInput) {
+    // 重畫後輸入框已係新元素：補返焦點（游標放最後）。
+    renameInput.focus();
+    const len = renameInput.value.length;
+    try { renameInput.setSelectionRange(len, len); } catch (e) { /* 舊瀏覽器 */ }
+  }
+}
+
+// ---------------- 改名 ----------------
+// 後端 audio/local_music/rename（AudioCenter.localMusicRename）：副檔名自動保留、下載檔尾嘅
+// [videoId] 標記自動保留、唔覆蓋同名檔、正在播放嗰首唔准改。前端只負責輸入同顯示結果。
+
+/** 檔名嘅副檔名（含「.」，無則空字串）。 */
+function musicFileExt(name) {
+  const i = name.lastIndexOf(".");
+  return i >= 0 ? name.slice(i) : "";
+}
+
+/** 改名輸入框預設值：去走副檔名同尾巴 [videoId]（後端會補返，唔使用戶見到）。 */
+function musicRenameBaseName(name) {
+  let base = name.replace(/\.[A-Za-z0-9]+$/, "");
+  base = base.replace(/\s*\[[A-Za-z0-9_-]{11}\]$/, "");
+  return base;
+}
+
+function musicStartRename(name) {
+  musicDeletingName = null;
+  musicRenamingName = name;
+  musicRenameDraft = musicRenameBaseName(name);
+  musicSetListStatus("");
+  musicRenderList();
+  // 預設全選方便直接打新名（musicRenderList 已 focus；select 一次）。
+  const el = document.querySelector("#musicListContainer .music-rename-input");
+  if (el) el.select();
+}
+
+function musicCancelRename() {
+  musicRenamingName = null;
+  musicRenameDraft = "";
+  musicRenderList();
+}
+
+function musicSetListStatus(msg) {
+  const el = document.getElementById("musicListStatus");
+  if (el) el.textContent = msg || "";
+}
+
+/** 後端 error 字串 → i18n；未知就原文顯示。 */
+function musicRenameErrorText(err) {
+  const map = {
+    "file not found": "music_rename_err_notfound",
+    "invalid file name": "music_rename_err_invalid",
+    "cannot change file extension": "music_rename_err_ext",
+    "a file with that name already exists": "music_rename_err_exists",
+    "file is playing, stop it first": "music_rename_err_playing",
+    "rename failed": "music_rename_err_failed"
+  };
+  return map[err] ? t(map[err]) : String(err || t("music_rename_err_failed"));
+}
+
+function musicSubmitRename(oldName) {
+  const newName = (musicRenameDraft || "").trim();
+  if (!newName) { musicSetListStatus(t("music_rename_err_invalid")); return; }
+  musicSetListStatus(t("music_rename_working"));
+  Alpha2Api.audioLocalMusicRename({ name: oldName, new_name: newName }).then(function (res) {
+    if (!res || !res.ok) {
+      // 保持改名模式，俾用戶改咗再試。
+      musicSetListStatus(musicRenameErrorText(res && res.error));
+      return;
+    }
+    const finalName = res.name || newName;
+    // 清單／狀態入面記住嘅舊檔名要跟住轉，否則「上次播過」會指住唔存在嘅檔。
+    if (musicCurrentName === oldName) musicCurrentName = finalName;
+    if (musicLastPlayedName === oldName) musicLastPlayedName = finalName;
+    musicRenamingName = null;
+    musicRenameDraft = "";
+    musicSetListStatus(res.unchanged ? t("music_rename_unchanged") : t("music_rename_done", { name: finalName }));
+    return musicRefreshList();
+  }).catch(function (err) {
+    musicSetListStatus(t("err_prefix", { msg: err && err.message ? err.message : String(err) }));
   });
 }
 
-// ---------------- playback controls ----------------
+// ---------------- 刪除 ----------------
+// 後端 audio/local_music/delete（AudioCenter.localMusicDelete）：檔名完全相同先刪、只刪音樂資料夾內嘅音訊檔、
+// 正在播放嗰首唔准刪。永久刪除冇得復原，所以前端要喺清單行內再確認一次。
+
+function musicStartDelete(name) {
+  musicRenamingName = null;
+  musicRenameDraft = "";
+  musicDeletingName = name;
+  musicSetListStatus("");
+  musicRenderList();
+}
+
+function musicCancelDelete() {
+  musicDeletingName = null;
+  musicRenderList();
+}
+
+function musicDeleteErrorText(err) {
+  const map = {
+    "file not found": "music_rename_err_notfound",
+    "file is playing, stop it first": "music_delete_err_playing",
+    "delete failed": "music_delete_err_failed"
+  };
+  return map[err] ? t(map[err]) : String(err || t("music_delete_err_failed"));
+}
+
+function musicSubmitDelete(name) {
+  musicSetListStatus(t("music_delete_working"));
+  Alpha2Api.audioLocalMusicDelete({ name: name }).then(function (res) {
+    if (!res || !res.ok) {
+      // 失敗（例如正在播放）：收返確認，狀態行講原因。
+      musicDeletingName = null;
+      musicRenderList();
+      musicSetListStatus(musicDeleteErrorText(res && res.error));
+      return;
+    }
+    // 記住嘅檔名指住已刪嘅檔就清走，免得「播放／上次播過」去播一個唔存在嘅檔。
+    if (musicCurrentName === name) musicCurrentName = null;
+    if (musicLastPlayedName === name) musicLastPlayedName = null;
+    musicDeletingName = null;
+    musicSetListStatus(t("music_delete_done", { name: name }));
+    return musicRefreshList();
+  }).catch(function (err) {
+    musicDeletingName = null;
+    musicRenderList();
+    musicSetListStatus(t("err_prefix", { msg: err && err.message ? err.message : String(err) }));
+  });
+}
+
+// ---------------- 播放控制 ----------------
 
 function musicPlay(name) {
   musicCurrentName = name;
@@ -1679,14 +1915,14 @@ function musicPlayRandom() {
   if (isYouTubeActive() && ytPlayRandom()) return;
   if (isRadioActive() && typeof radioPlayRandom === "function") { radioPlayRandom(); return; }
   if (musicTracks.length === 0) return;
-  // 隨機連播 mode：播完自動再隨機（見 poll loop），同「▶ 全部」二選一
+  // 隨機連播 mode：播完自動再隨機（見 poll loop），與「▶ 全部」二選一
   musicRandomMode = true;
   musicPlayAllMode = false;
   musicModeStopSeq = null; // 入 mode：下次 poll 領養最新世代號做 baseline
   musicAdvanceRandom();
 }
 
-/** 「🔀 隨機」模式底下抽下一首 - 避開而家呢首（得一首歌嗰陣無得避）。 */
+/** 「🔀 隨機」模式底下抽下一首 - 避開現在這首（得一首歌的時候無得避）。 */
 function musicAdvanceRandom() {
   if (!musicRandomMode || musicTracks.length === 0) return;
   let idx = Math.floor(Math.random() * musicTracks.length);
@@ -1764,9 +2000,9 @@ function musicTogglePlayPause() {
 }
 
 /**
- * 音樂 tab「⏹ 全部停止」— 同語音 tab 總停鍵
+ * 音樂 tab「⏹ 全部停止」— 與語音 tab 總停鍵
  * (xiaozhiStopAll(), 見 app-xiaozhi.js) 看齊: action/stop + speech/stop +
- * audio/local_music/stop + audio/radio/stop 四樣一齊停, 另加上自己個
+ * audio/local_music/stop + audio/radio/stop 四樣一起停, 另加上自己個
  * 「▶ 全部」自動接歌模式。直接重用 xiaozhiStopAll() 不另寫一套, 保證兩邊
  * 行為永遠一致; 它裡面 Promise.all 已經包了單一 endpoint 失敗不影響其餘。
  */
@@ -1812,13 +2048,13 @@ function musicSeekTo(value) {
 }
 
 // 共用音量（系統 STREAM_MUSIC，同時影響本地與電台）— 前端共用滑桿。
-// 拖曳嗰陣即刻推（150ms 節流，唔洗等放手）；放手嗰下 onchange 再送一次準數。
+// 拖曳的時候立即推（150ms 節流，不洗等放手）；放手那下 onchange 再送一次準數。
 let musicVolLastPushAt = 0;
 function onSharedVolumeInput(value) {
   const valEl = document.getElementById("sharedVolumeVal");
   if (valEl) valEl.textContent = value;
-  // 反向同步 guard（見 app-servo.js onVolumeChangedEvent）：本地拖緊 400ms
-  // 內唔好畀 WS echo 郁返轉頭。markVolLocalInput 住在 app-servo.js，typeof
+  // 反向同步 guard（見 app-servo.js onVolumeChangedEvent）：本地正在拖 400ms
+  // 內不要給 WS echo 動回轉頭。markVolLocalInput 住在 app-servo.js，typeof
   // guard 防 load 序問題。
   if (typeof markVolLocalInput === "function") markVolLocalInput();
   const now = Date.now();
@@ -1851,9 +2087,9 @@ function setSharedVolume(value) {
       if (statusVal) statusVal.textContent = String(res.volume != null ? res.volume : v);
     }
   });
-  // 同時將本地 per-track 音量設為 100%，避免兩級音量疊加導致偏細聲；
-  // 得個真係有歌 load 緊先打——無歌嗰陣打會食 "no track loaded" 兼彈 error，
-  // 而新起嘅 player 預設本來就係 100%，唔打唔會有分別。
+  // 同時將本地 per-track 音量設為 100%，避免兩級音量疊加導致偏小聲；
+  // 得個真是有歌 load 中先打——無歌的時候打會吃 "no track loaded" 兼彈 error，
+  // 而新起的 player 預設本來就是 100%，不打不會有分別。
   if (typeof musicHasLoadedTrack !== "undefined" && musicHasLoadedTrack) {
     Alpha2Api.audioLocalMusicVolume( { percent: "100" });
   }
@@ -1870,8 +2106,8 @@ function refreshSharedVolume() {
 
 // ---------------- status polling ----------------
 //
-// 用 setTimeout 鏈 (同 xiaozhiPollActivationStatus() 一致), 保證上一次
-// request 拿到結果先至排下一次, 網絡慢當時不會越疊越多。僅在實際有東西
+// 用 setTimeout 鏈 (與 xiaozhiPollActivationStatus() 一致), 保證上一次
+// request 拿到結果才排下一次, 網絡慢當時不會越疊越多。僅在實際有東西
 // 正在播 (hasTrack=true) 先繼續 poll。
 function musicStartStatusPolling() {
   musicStopStatusPolling();
@@ -1891,13 +2127,13 @@ function musicPollStatusLoop() {
     if (!res.ok) return;
     if (!res.hasTrack && ytOnTrackGone(res)) return; // YouTube 播完：已接下一首（ytPlaySong 會重啟 polling）
     if (res.stopSeq != null && musicModeStopSeq == null) {
-      musicModeStopSeq = res.stopSeq; // 初次見：領養做 baseline（唔比對）
+      musicModeStopSeq = res.stopSeq; // 初次見：領養做 baseline（不比對）
     }
     if (!res.hasTrack && (musicPlayAllMode || musicRandomMode)) {
-      // 出面有人明確撳停（pad 94 總停鍵／stop API／MCP stop／panel 總停）：
-      // 世代號郁咗——熄 mode，唔接歌，跌落去 shared tail 收尾（停 spectrum、
-      // 唔再 poll）。自然播完世代號唔郁，先至 advance。
-      // （入 mode 到第一次 poll 之間撞正撳停會漏一次，窗口得幾百 ms，接受。）
+      // 外面有人明確按停（pad 94 總停鍵／stop API／MCP stop／panel 總停）：
+      // 世代號動了——關 mode，不接歌，跌落去 shared tail 收尾（停 spectrum、
+      // 不再 poll）。自然播完世代號不動，才 advance。
+      // （入 mode 到第一次 poll 之間撞正按停會漏一次，窗口得幾百 ms，接受。）
       if (res.stopSeq != null && musicModeStopSeq != null && res.stopSeq !== musicModeStopSeq) {
         musicPlayAllMode = false;
         musicRandomMode = false;
@@ -1979,7 +2215,7 @@ function musicApplyStatus(res) {
     ytLyricsOnStatus(res);
   } else if (res.source === "local") {
     if (sharedActiveSource !== "radio") sharedActiveSource = "local";
-    ytTrackSeen = null; // 本地歌接手：之後本地歌播完唔可以觸發 YouTube 續播
+    ytTrackSeen = null; // 本地歌接手：之後本地歌播完不可以觸發 YouTube 續播
     ytClearActive();
   }
   musicCurrentName = res.name;
@@ -2000,7 +2236,7 @@ function musicApplyStatus(res) {
   musicRenderList();
 }
 
-// ---------------- random filler action toggle ----------------
+// ---------------- 隨機填充動作開關 ----------------
 
 function musicRefreshFillerToggle() {
   Alpha2Api.audioLocalMusicFillerActionGet().then(function (res) {
@@ -2024,7 +2260,7 @@ function musicApplyFillerToggleUi(enabled) {
 }
 
 // ---------------- disco LED toggle ----------------
-// 同隨機動作一樣：後端 prefs 持久化，唔開瀏覽器都記得；推燈本身後端跑。
+// 與隨機動作一樣：後端 prefs 持久化，不開瀏覽器都記得；推燈本身後端跑。
 
 function musicRefreshDiscoToggle() {
   Alpha2Api.audioLocalMusicDiscoGet().then(function (res) {
@@ -2050,8 +2286,8 @@ function musicApplyDiscoToggleUi(enabled) {
 }
 
 // ---------------- equalizer ----------------
-// 後端 prefs 持久化（唔開瀏覽器都記得）；推桿行 dB（後端 mB÷100），
-// preset 表喺後端 MusicEq，band 數／頻率／範圍全部跟 eq/get 動態起。
+// 後端 prefs 持久化（不開瀏覽器都記得）；推桿行 dB（後端 mB÷100），
+// preset 表在後端 MusicEq，band 數／頻率／範圍全部跟 eq/get 動態起。
 let musicEqState = null; // 最後一次 eq/get|cfg 回包
 let musicEqPushTimer = null;
 
@@ -2065,8 +2301,8 @@ function musicEqPresetLabel(name) {
 function musicRefreshEq() {
   Alpha2Api.audioLocalMusicEqGet().then(function (res) {
     if (!res || !res.ok) return;
-    // 無開關掣：預設開。後端舊 pref 仲係關（或第一版預設關留低）即推返開，
-    // 之後播歌自動係標準 preset flat（除非用戶之前揀過其他 preset，有就跟）。
+    // 無開關：預設開。後端舊 pref 還是關（或第一版預設關留下）即推回開，
+    // 之後播歌自動是標準 preset flat（除非用戶之前選過其他 preset，有就跟）。
     if (!res.enabled) {
       Alpha2Api.audioLocalMusicEqSet({ enabled: "true" }).then(function (res2) {
         if (!res2 || !res2.ok) return;
@@ -2094,7 +2330,7 @@ function musicRenderEq() {
   const unsupported = document.getElementById("musicEqUnsupported");
   if (!row || !musicEqState) return;
   if (!musicEqState.supported) {
-    // 後端 latch 證實過真係無 EQ：成列收起，唔阻位。
+    // 後端 latch 證實過真是無 EQ：成列收起，不阻位。
     row.style.display = "none";
     if (bandsBox) bandsBox.classList.remove("on");
     return;
@@ -2106,7 +2342,7 @@ function musicRenderEq() {
     MUSIC_EQ_PRESETS.forEach(function (p) {
       const btn = document.createElement("button");
       btn.type = "button";
-      // 同電台快搜同一隻方鍵（secondary），選中加藍。
+      // 與電台快搜同一隻方鍵（secondary），選中加藍。
       btn.className = "secondary eq-preset-sq" + (p === musicEqState.preset ? " selected" : "");
       btn.dataset.preset = p;
       btn.textContent = musicEqPresetLabel(p);
@@ -2115,7 +2351,7 @@ function musicRenderEq() {
     });
   }
   if (unsupported) unsupported.style.display = musicEqState.bandsKnown ? "none" : "";
-  // Curve 直拖：band 數未知唔起，preset 掣照用得。推桿列已拆（定案：淨 curve）。
+  // Curve 直拖：band 數未知不起，preset 按鈕照用得。推桿列已拆（定案：只 curve）。
   if (!bandsBox) return;
   bandsBox.classList.remove("on");
   const bands = musicEqState.bands || [];
@@ -2136,24 +2372,24 @@ function musicRenderEq() {
   musicEqDrawCurve();
 }
 
-// Curve 直拖即時態（唔經後端，拖嗰下就變；送後端行 debounce／放手即送）。
+// Curve 直拖即時態（不經後端，拖那下就變；送後端行 debounce／放手即送）。
 let musicEqCurveDb = [];
 let musicEqCurveMinDb = -15;
 let musicEqCurveMaxDb = 15;
 let musicEqDragBand = -1;
 
-// 二合一 x 軸：後端 bin 序（0-24），唔係真 log 頻率。
-// 點解：後端 24 bins 係 (b/24)^2 疏密分佈，真 log 位擺會低頻縮成碎條、高頻一嚿嚿
-// （實測 7 條塞 8% 闊，睇唔到）。全幅統一用 bin 序：柱均闊，curve 點企返自己
-// 頻率對應嘅 bin 位——同 x 位永遠對齊，唔會再錯位。
-// 頻率→bin 位（同後端 buildMusicSpectrumBinMap 同一條式：
+// 二合一 x 軸：後端 bin 序（0-24），不是真 log 頻率。
+// 為何：後端 24 bins 是 (b/24)^2 疏密分佈，真 log 位擺會低頻縮成碎條、高頻一塊塊
+// （實測 7 條塞 8% 闊，看不到）。全幅統一用 bin 序：柱均闊，curve 點站回自己
+// 頻率對應的 bin 位——與 x 位永遠對齊，不會再錯位。
+// 頻率→bin 位（與後端 buildMusicSpectrumBinMap 同一條式：
 // 真 log 均分 40Hz-16kHz，b = 24*log(f/40)/log(400)，夾實 0-24）。
 function musicFreqBin(fHz) {
   const fr = Math.log(Math.max(40.0001, Math.min(15999.999, fHz)) / 40) / Math.log(400);
   return Math.max(0, Math.min(24, 24 * fr));
 }
 
-// 色跟 x 位（bin 序）：同 x 同色，柱同點永遠對得上。
+// 色跟 x 位（bin 序）：與 x 與色，柱與點永遠對得上。
 function musicFreqHue(fHz) {
   return Math.round(120 * (1 - musicFreqBin(fHz) / 24));
 }
@@ -2164,11 +2400,11 @@ function musicEqBandHex(bi, n) {
   return "hsl(" + musicFreqHue(f) + ",90%,40%)";
 }
 
-// Curve 座標（draw＋hit test 共用，唔好各自計兩套）。
+// Curve 座標（draw＋hit test 共用，不要各自計兩套）。
 function musicEqCurveGeom(w, h) {
   const lo = musicEqCurveMinDb, hi = musicEqCurveMaxDb;
   return {
-    // curve x 同柱共用 bin 序（唔係 log 頻率）：X(f)＝個頻率對應邊個 bin 位。
+    // curve x 與柱共用 bin 序（不是 log 頻率）：X(f)＝個頻率對應哪個 bin 位。
     X: function (f) { return musicFreqBin(f) / 24 * w; },
     Y: function (db) { return h - 4 - (db - lo) / (hi - lo) * (h - 8); }
   };
@@ -2220,7 +2456,7 @@ function musicEqHookCurvePointer() {
     if (musicEqDragBand < 0) return;
     musicEqDragBand = -1;
     cv.style.cursor = "grab";
-    // 放手即送（唔等多 400ms；debounce 有剩一齊清，唔好送兩次）。
+    // 放手即送（不等多 400ms；debounce 有剩一起清，不要送兩次）。
     if (musicEqPushTimer) { clearTimeout(musicEqPushTimer); musicEqPushTimer = null; }
     musicEqPushLevels();
   }
@@ -2257,7 +2493,7 @@ function musicEqDrawCurve() {
   } catch (e) {}
 }
 
-/** 二合一上面嗰層：grid＋curve＋fill＋handle（由 musicDrawSpectrum 調用）。 */
+/** 二合一上面那層：grid＋curve＋fill＋handle（由 musicDrawSpectrum 調用）。 */
 function musicEqPaintCurve(ctx, w, h) {
   try {
     const bands = (musicEqState && musicEqState.bands) || [];
@@ -2295,7 +2531,7 @@ function musicEqPaintCurve(ctx, w, h) {
       px.push(X(f)); py.push(musicEqCurveDb[i]);
     }
     px.push(w); py.push(dbN);
-    // Catmull-Rom（index 參數，log-x 已經喺 X 入面）。
+    // Catmull-Rom（index 參數，log-x 已經在 X 裡面）。
     ctx.beginPath();
     const SEG = 64;
     for (let k = 0; k <= SEG; k++) {
@@ -2311,7 +2547,7 @@ function musicEqPaintCurve(ctx, w, h) {
     ctx.strokeStyle = accent;
     ctx.lineWidth = 2;
     ctx.stroke();
-    // 0dB 以下淡填（有色先係 EQ 郁過嘅位）。
+    // 0dB 以下淡填（有色才是 EQ 動過的位）。
     ctx.lineTo(w, Y(0)); ctx.lineTo(0, Y(0)); ctx.closePath();
     let fill = accent;
     try {
@@ -2323,7 +2559,7 @@ function musicEqPaintCurve(ctx, w, h) {
     } catch (e) {}
     ctx.fillStyle = fill;
     ctx.fill();
-    // 5 粒 handle：band 色波＋dB 數（直拖用，hit 半徑 26px 見 hook）。
+    // 5 個 handle：band 色波＋dB 數（直拖用，hit 半徑 26px 見 hook）。
     try {
       ctx.font = "11px sans-serif";
       ctx.textAlign = "center";
@@ -2359,7 +2595,7 @@ function musicEqPushLevels() {
   Alpha2Api.audioLocalMusicEqSet({ levels: mbs.join(",") }).then(function (res) {
     if (!res || !res.ok) return;
     musicEqState = res;
-    // 推緊桿唔 rebuild（會打斷拖曳），淨同步 preset 藍掣（已轉 custom）。
+    // 正在推桿不 rebuild（會打斷拖曳），只同步 preset 藍按鈕（已轉 custom）。
     musicEqMarkPresetSelected(res.preset);
   });
 }
@@ -2374,9 +2610,9 @@ function musicEqMarkPresetSelected(preset) {
   }
 }
 
-// 中英切換：動態起嘅 preset 藍掣逐粒重標（唔 rebuild，推桿位唔郁）；
-// 順手將搬咗去「播放中」嗰行嘅隨機動作／節奏燈狀態字（開／On）一齊轉
-// （呢兩個之前淨係撳嗰陣先 t()，切語言會留舊字）。
+// 中英切換：動態起的 preset 藍按鈕逐粒重標（不 rebuild，推桿位不動）；
+// 順手將搬了去「播放中」那行的隨機動作／節奏燈狀態字（開／On）一起轉
+// （這兩個之前只是按的時候先 t()，切語言會留舊字）。
 function musicEqApplyUiLanguage() {
   try {
     const presetBox = document.getElementById("musicEqPreset");
@@ -2399,7 +2635,7 @@ function musicEqApplyUiLanguage() {
   } catch (e) {}
 }
 
-// ---------------- drag & drop import ----------------
+// ---------------- 拖放匯入 ----------------
 
 function musicOnDragOver(evt) {
   evt.preventDefault();
@@ -2446,7 +2682,7 @@ function musicUploadFiles(fileList) {
       statusEl.textContent = t("music_upload_uploading") + " (" + index + "/" + files.length + ") " + file.name;
     }
     clearError();
-    // 面板 token：啟用中 /upload/music 要驗（Bearer header 主，見 PanelAuth；同 api() 系列一樣
+    // 面板 token：啟用中 /upload/music 要驗（Bearer header 主，見 PanelAuth；與 api() 系列一樣
     // 由 localStorage 拿，panelAuthHeaders 全局，見 app-core.js）。
     const hdrs = (typeof panelAuthHeaders === "function") ? panelAuthHeaders() : {};
     fetch("/upload/music?" + new URLSearchParams({ name: file.name }).toString(), {

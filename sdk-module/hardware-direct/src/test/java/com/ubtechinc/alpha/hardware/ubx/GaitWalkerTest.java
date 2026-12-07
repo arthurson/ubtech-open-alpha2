@@ -4,10 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * GaitProgram／GaitWalker 單元測試（零依賴，同 SerialFrameCodecTest 一樣 main() runner，
- * 經 scripts/test-gaitwalker.py 用 javac/java 直接編譯執行；GaitWalker 只掂 java.*）。
+ * GaitProgram／GaitWalker 單元測試（零依賴，與 SerialFrameCodecTest 一樣 main() runner，
+ * 經 scripts/test-gaitwalker.py 用 javac/java 直接編譯執行；GaitWalker 只碰 java.*）。
  *
- * 用即時時鐘＋極短格長（20-60ms），所以量時間嘅斷言全部留足寬容，唔會喺慢機器上誤紅。
+ * 用即時時鐘＋極短格長（20-60ms），所以量時間的斷言全部留足寬容，不會在慢機器上誤紅。
  */
 public final class GaitWalkerTest {
     private static int passed = 0;
@@ -32,7 +32,7 @@ public final class GaitWalkerTest {
         check(ok, name);
     }
 
-    // ---- fake sender ---------------------------------------------------------
+    // ---- 偽造的傳送端 ---------------------------------------------------------
 
     private static final class Rec {
         final int[] a;
@@ -148,18 +148,18 @@ public final class GaitWalkerTest {
             eq("released", w.endReason(), "sequence: endReason released");
         }
 
-        // ---- 2) 放手延遲：大格（600ms）中途放手要即刻收步 ----
+        // ---- 2) 放手延遲：大格（600ms）中途放手要立即收步 ----
         {
             FakeSender fs = new FakeSender();
             final GaitWalker w = new GaitWalker(prog(600), fs, null, 1.0f, 0);
             Thread t = start(w);
-            Thread.sleep(150);                       // 喺第一格等待中
+            Thread.sleep(150);                       // 在第一格等待中
             long t0 = nowMs();
             w.release();
             check(waitFor(new java.util.concurrent.Callable<Boolean>() {
                 public Boolean call() { return w.phase() >= GaitWalker.PHASE_STANDING; }
             }, 1000), "release: enters standing");
-            // 收步指令要喺放手後極短時間內送出（唔使等完 600ms）
+            // 收步指令要在放手後極短時間內送出（不必等完 600ms）
             check(waitFor(new java.util.concurrent.Callable<Boolean>() {
                 public Boolean call() { return true; }
             }, 1), "noop");
@@ -171,7 +171,7 @@ public final class GaitWalkerTest {
             t.join(2000);
         }
 
-        // ---- 3) 硬停：interrupt 唔送收步 ----
+        // ---- 3) 硬停：interrupt 不送收步 ----
         {
             FakeSender fs = new FakeSender();
             final GaitWalker w = new GaitWalker(prog(40), fs, null, 1.0f, 0);
@@ -188,7 +188,7 @@ public final class GaitWalkerTest {
             eq("stopped", w.endReason(), "hard stop: endReason");
         }
 
-        // ---- 4) 租約：冇 beat 自動放手；有 beat 持續 ----
+        // ---- 4) 租約：沒有 beat 自動放手；有 beat 持續 ----
         {
             FakeSender fs = new FakeSender();
             final GaitWalker w = new GaitWalker(prog(30), fs, null, 1.0f, 120);
@@ -203,7 +203,7 @@ public final class GaitWalkerTest {
             eq(120, fs.last().a[0], "lease: home sent");
         }
 
-        // ---- 5) 變速（1x→2x 格時長約減半；低過 1x 夾返 1x）----
+        // ---- 5) 變速（1x→2x 格時長約減半；低過 1x 夾回 1x）----
         {
             FakeSender fs = new FakeSender();
             final GaitWalker w = new GaitWalker(prog(60), fs, null, 1.0f, 0);
@@ -228,7 +228,7 @@ public final class GaitWalkerTest {
             check(!t.isAlive(), "speed: ends");
         }
 
-        // ---- 6) 起步第一格：離 home 好遠要慢過限速 ----
+        // ---- 6) 起步第一格：離 home 很遠要慢過限速 ----
         {
             FakeSender fs = new FakeSender();
             GaitWalker w = new GaitWalker(prog(40), fs, pose(20), 1.0f, 0);   // 差 80 → 80*3=240ms
@@ -241,7 +241,7 @@ public final class GaitWalkerTest {
             t.join(2000);
         }
 
-        // ---- 7) 未開始已放手：乜都唔送 ----
+        // ---- 7) 未開始已放手：什麼都不送 ----
         {
             FakeSender fs = new FakeSender();
             GaitWalker w = new GaitWalker(prog(40), fs, null, 1.0f, 0);
@@ -252,7 +252,7 @@ public final class GaitWalkerTest {
             check(!t.isAlive(), "release-before-start: thread ends");
         }
 
-        // ---- 8) 連續送失敗：放棄，唔死循環 ----
+        // ---- 8) 連續送失敗：放棄，不死循環 ----
         {
             FakeSender fs = new FakeSender();
             fs.fail = true;
@@ -264,7 +264,7 @@ public final class GaitWalkerTest {
             eq(0, fs.size(), "send-fail: nothing recorded");
         }
 
-        // ---- 8b) 偶發送失敗：下一格 move 時間補返欠嘅一格，之後回復正常 ----
+        // ---- 8b) 偶發送失敗：下一格 move 時間補回欠的一格，之後回復正常 ----
         {
             FakeSender fs = new FakeSender();
             GaitWalker w = new GaitWalker(prog(30), fs, null, 1.0f, 0);
@@ -280,7 +280,7 @@ public final class GaitWalkerTest {
             check(n > before + 3, "send-hiccup: keeps walking after one dropped frame");
             eq("released", w.endReason(), "send-hiccup: not aborted");
             int doubled = 0, normal = 0;
-            for (int k = before; k < n - 1; k++) {      // 最後一格係收步 home，唔計
+            for (int k = before; k < n - 1; k++) {      // 最後一格是收步 home，不計
                 int ms = fs.get(k).ms;
                 if (ms >= 55 && ms <= 65) doubled++;
                 else if (ms >= 25 && ms <= 35) normal++;
@@ -317,8 +317,8 @@ public final class GaitWalkerTest {
             Thread t = start(w);
             Thread.sleep(150);
             w.release();
-            // 用 >= STANDING：慢機／線程未起步就 release 嘅話，可能一瞬由
-            // STANDING 跳到 DONE，5ms poll 會捉唔到剛好相等。
+            // 用 >= STANDING：慢機／線程未起步就 release 的話，可能一瞬由
+            // STANDING 跳到 DONE，5ms poll 會捉不到剛好相等。
             check(waitFor(new java.util.concurrent.Callable<Boolean>() {
                 public Boolean call() { return w.phase() >= GaitWalker.PHASE_STANDING; }
             }, 1000), "stand-down: phase STANDING");
@@ -329,7 +329,7 @@ public final class GaitWalkerTest {
             check(!t.isAlive() && nowMs() - t0 < 500, "stand-down: interrupt ends quickly");
         }
 
-        // ---- 11) 實機設定：送出間隔 >= 300ms（2x 都唔例外），步態格 move = 間隔 x overlap ----
+        // ---- 11) 實機設定：送出間隔 >= 300ms（2x 都不例外），步態格 move = 間隔 x overlap ----
         {
             FakeSender fs = new FakeSender();
             final GaitWalker w = new GaitWalker(prog(40), fs, null, 2.0f, 0);  // 2x → 格長 20ms，遠低過下限
@@ -342,7 +342,7 @@ public final class GaitWalkerTest {
             check(!t.isAlive(), "min update: ends after release");
             List<Rec> walk = new ArrayList<Rec>();
             synchronized (fs.sent) {
-                for (Rec r : fs.sent) if (r.a[0] != 120) walk.add(r);   // 起步 2 格＋步態格（唔計收步）
+                for (Rec r : fs.sent) if (r.a[0] != 120) walk.add(r);   // 起步 2 格＋步態格（不計收步）
             }
             check(walk.size() >= 6, "min update: >= 6 frames sent (" + walk.size() + ")");
             long minGap = Long.MAX_VALUE;

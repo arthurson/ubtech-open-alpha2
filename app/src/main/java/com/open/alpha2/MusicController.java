@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * 本地音樂播放 - 用標準 android.media.MediaPlayer 直接播 /sdcard 裡面的音樂檔,
- * 經 STREAM_MUSIC 出到機器人本身的喇叭 (這條路由 AudioPlaybackController 那個
+ * 經 STREAM_MUSIC 出到機器人本身的了叭 (這條路由 AudioPlaybackController 那個
  * class javadoc 確認過行得通)。
  *
  * 和 AudioController/AudioPlaybackController 不同, 這裡沒有涉及任何 AIDL 或者
@@ -137,7 +137,7 @@ public class MusicController {
                 @Override
                 public void onCompletion(MediaPlayer mp) {
                     // 播完自然停 - 保留 currentPath/prepared 狀態給 status() 可以
-                    // 反映「上一首play完喇」, isPlaying() 會自然回傳 false。
+                    // 反映「上一首play完了」, isPlaying() 會自然回傳 false。
                     Log.i(TAG, "Playback completed: " + currentPath);
                 }
             });
@@ -156,7 +156,7 @@ public class MusicController {
                 return "failed to prepare: " + e.getMessage();
             }
         }
-        return null; // null = success
+        return null; // null = 成功
     }
 
     public String pause() {

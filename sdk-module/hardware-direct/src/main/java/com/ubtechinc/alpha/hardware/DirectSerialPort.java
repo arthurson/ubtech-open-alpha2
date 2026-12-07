@@ -16,10 +16,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>打開順序（依次嘗試主/備/備2設備）：
  * 1) JNI 路徑：{@code com.ubtechinc.alpha.jni.SerialPortFile}（libserial_port.so，
- *    native 內走 termios 配好 115200 8N1 raw）。此類與 .so 同模塊打包，
+ *    native 內走 termios 配好 115200 8N1 raw）。此類與 .so 與模塊打包，
  *    Class.forName 一般都能找到；找不到才走 2)。
  * 2) 純 File 路徑：FileInputStream/FileOutputStream 直開，之後用 busybox stty
- *    把波特率改成 115200（實測係統預設 9600，不改 MCU 收到的全是亂碼——2026-09
+ *    把波特率改成 115200（實測系統預設 9600，不改 MCU 收到的全是亂碼——2026-09
  *    實測 servo TX 發得出但舵機不動的根因之一）。</p>
  *
  * <p>本機 ttyS1/ttyS3 為 777，普通應用也可 open；失敗則 isAvailable()=false，
@@ -44,12 +44,12 @@ public final class DirectSerialPort {
     private Thread readerThread;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final CopyOnWriteArraySet<OnFrameListener> listeners = new CopyOnWriteArraySet<>();
-    // 跨實例獨佔：胸/頭 ALT2 同指 /dev/ttyS0，兩邊齊開會分流幀互搶。
-    // 開咗嘅 path 記低，另一邊見到就跳過試下一個。
+    // 跨實例獨佔：胸/頭 ALT2 與指 /dev/ttyS0，兩邊齊開會分流幀互搶。
+    // 開了的 path 記下，另一邊見到就跳過試下一個。
     private static final java.util.Set<String> sOpenedPaths =
             java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
 
-    /** 該 path 係咪已經被另一個 port 攞咗（獨佔檢查用）。 */
+    /** 該 path 是否已經被另一個 port 取了（獨佔檢查用）。 */
     private static boolean claimPath(String path) {
         synchronized (sOpenedPaths) {
             if (sOpenedPaths.contains(path)) return false;
@@ -77,10 +77,10 @@ public final class DirectSerialPort {
     public static DirectSerialPort forChest() {
         if (HardwareVersion.is2Mic()) {
             // 1.1.7.3 官方 AlphaSerialPortServices 先讀 ro.front.serial，
-            // 冇先用 /dev/ttySAC0；RK 板後備 ttyS1/ttyS0。
+            // 沒有先用 /dev/ttySAC0；RK 板後備 ttyS1/ttyS0。
             String primary = HardwareVersion.getProperty("ro.front.serial",
                     DirectSerialConfig.CHEST_TTY_2MIC);
-            // primary 已經係 ttySAC0 就唔好重複試；後備保留 5-mic ttyS1 同舊 RK ttyS0。
+            // primary 已經是 ttySAC0 就不要重複試；後備保留 5-mic ttyS1 與舊 RK ttyS0。
             String alt = DirectSerialConfig.CHEST_TTY_2MIC.equals(primary)
                     ? DirectSerialConfig.CHEST_TTY
                     : DirectSerialConfig.CHEST_TTY_2MIC;
@@ -94,8 +94,8 @@ public final class DirectSerialPort {
 
     public static DirectSerialPort forHead() {
         if (HardwareVersion.is2Mic()) {
-            // 1.1.7.3 官方 2-mic 路徑；RK 板後備 ttyS3。ttyS0 同胸板共用，
-            // 唔加落 head，免得搶錯 port。
+            // 1.1.7.3 官方 2-mic 路徑；RK 板後備 ttyS3。ttyS0 與胸板共用，
+            // 不加落 head，免得搶錯 port。
             return new DirectSerialPort(DirectSerialConfig.HEAD_TTY_2MIC,
                     DirectSerialConfig.HEAD_TTY, null,
                     DirectSerialConfig.BAUDRATE);
@@ -107,7 +107,7 @@ public final class DirectSerialPort {
 
     public synchronized boolean open() {
         if (running.get()) return true;
-        // reader 遇 EOF 自行停咗但未 close：先清走舊 stream／path 獨佔，否則 claimPath 會因舊 path 仲被佔而重開失敗
+        // reader 遇 EOF 自行停了但未 close：先清走舊 stream／path 獨佔，否則 claimPath 會因舊 path 還被佔而重開失敗
         if (input != null || output != null || serialPortFileObj != null) closeQuietly();
         // 1) JNI 路徑（自帶 termios 配 baud）
         if (tryOpenViaJni(primaryPath) || tryOpenViaJni(altPath) || (altPath2 != null && tryOpenViaJni(altPath2))) {
@@ -175,8 +175,8 @@ public final class DirectSerialPort {
         } catch (ClassNotFoundException e) {
             Log.d(TAG, className + " not found, fallback: " + e.getMessage());
         } catch (Throwable t) {
-            // UnsatisfiedLinkError/NoSuchMethodError（Error 非 Exception）唔接會
-            // 穿透撞死調用線程；一律當開唔到，試下一個。
+            // UnsatisfiedLinkError/NoSuchMethodError（Error 非 Exception）不接會
+            // 穿透撞死調用線程；一律當開不到，試下一個。
             Log.d(TAG, "JNI open failed for " + path + " (" + className + ", "
                     + t.getClass().getSimpleName() + "): " + t.getMessage());
         }
@@ -202,7 +202,7 @@ public final class DirectSerialPort {
             try {
                 fout = new FileOutputStream(dev);
             } catch (Exception e) {
-                // 第二步炸咗要閂返第一個 fd，唔係漏。
+                // 第二步炸了要關回第一個 fd，不是漏。
                 try { fin.close(); } catch (Exception ignore) {}
                 fin = null;
                 throw e;
@@ -213,7 +213,7 @@ public final class DirectSerialPort {
             this.openedPath = path;
             // 純 Java 開不出 termios，必須用 stty 把波特率從預設 9600 改到 115200，
             // 否則 MCU 侧全是亂碼（2026-09 實測教訓）。busybox 自帶 stty。
-            // 改唔到就當開唔到：留喺 9600 嘅 port 只會靜默發亂碼（舵機唔郁、
+            // 改不到就當開不到：留在 9600 的 port 只會靜默發亂碼（舵機不動、
             // 回覆全爛），比誠實失敗更難查——寧願 isAvailable()=false 等重試。
             if (!configureBaudStty(path, baudrate)) {
                 Log.w(TAG, "File path stty 配 baud 失敗（port 會留喺 9600 發亂碼），放棄 " + path);
@@ -236,10 +236,10 @@ public final class DirectSerialPort {
     }
 
     /**
-     * 2-mic（Android 4.4.2 / Exynos）嘅 /dev/ttySAC* 未必係 777：普通 app
-     * 可能無 rw。官方 1.1.7.3 android_serialport_api.SerialPort 喺 canRead/
-     * canWrite 失敗時會經 su chmod 666；呢度照做（先試直接 chmod，再試 su）。
-     * 5-mic 唔行，避免無謂 su。
+     * 2-mic（Android 4.4.2 / Exynos）的 /dev/ttySAC* 未必是 777：普通 app
+     * 可能無 rw。官方 1.1.7.3 android_serialport_api.SerialPort 在 canRead/
+     * canWrite 失敗時會經 su chmod 666；這裡照做（先試直接 chmod，再試 su）。
+     * 5-mic 不行，避免無謂 su。
      */
     private static void ensure2MicAccess(String path) {
         if (!HardwareVersion.is2Mic()) return;
@@ -251,7 +251,7 @@ public final class DirectSerialPort {
             return;
         }
         // 官方 SerialPort 同款：echo "chmod 666 ..." | su。
-        // 4.4.2 嘅 su 可能喺 /system/bin 或 /system/xbin，PATH 未必搵到。
+        // 4.4.2 的 su 可能在 /system/bin 或 /system/xbin，PATH 未必找到。
         String[] suPaths = {"/system/bin/su", "/system/xbin/su", "su"};
         for (String su : suPaths) {
             Process p = null;
@@ -287,7 +287,7 @@ public final class DirectSerialPort {
         }
     }
 
-    /** 等子進程，逾時 destroy（su 可能等授權而唔返）。 */
+    /** 等子進程，逾時 destroy（su 可能等授權而不回）。 */
     private static boolean waitForProcess(Process p, long timeoutMs) {
         final Process proc = p;
         Thread t = new Thread(new Runnable() {
@@ -310,8 +310,8 @@ public final class DirectSerialPort {
     }
 
     /** 用 busybox stty 配波特率+8N1 raw（File 路徑專用，JNI 路徑 native 已配好）。
-     *  回 true = 已讀回確認 baudrate 生效；false = 兩條 stty 都配唔到（調用方必須
-     *  當開 port 失敗，唔可以留喺 9600 發亂碼）。 */
+     *  回 true = 已讀回確認 baudrate 生效；false = 兩條 stty 都配不到（調用方必須
+     *  當開 port 失敗，不可以留在 9600 發亂碼）。 */
     private static boolean configureBaudStty(String path, int baudrate) {
         String[] cmds = {
                 "busybox stty -F " + path + " " + baudrate + " cs8 -cstopb -parenb raw -echo",
@@ -327,7 +327,7 @@ public final class DirectSerialPort {
                     StringBuilder sb = new StringBuilder();
                     String line;
                     while ((line = r.readLine()) != null) sb.append(line).append(' ');
-                    // stdout 讀完都要排乾 stderr，唔係子進程寫滿 pipe 會卡死 waitFor。
+                    // stdout 讀完都要排乾 stderr，不是子進程寫滿 pipe 會卡死 waitFor。
                     java.io.InputStream err = p.getErrorStream();
                     try {
                         byte[] drain = new byte[256];
@@ -335,7 +335,7 @@ public final class DirectSerialPort {
                     } catch (Exception ignore) {}
                     p.waitFor();
                     Log.i(TAG, "stty " + path + " [" + cmd.split(" ")[0] + "] -> " + sb.toString().trim());
-                    if (sb.toString().contains(String.valueOf(baudrate))) return true; // 讀回確認配好先算成功
+                    if (sb.toString().contains(String.valueOf(baudrate))) return true; // 讀回確認配好才算成功
                 } finally {
                     try { r.close(); } catch (Exception ignore) {}
                 }
@@ -352,7 +352,7 @@ public final class DirectSerialPort {
 
     private volatile boolean quietTx = false;
 
-    /** true＝送出時唔寫 TX debug log（高頻控制用；用完要設返 false）。 */
+    /** true＝送出時不寫 TX debug log（高頻控制用；用完要設回 false）。 */
     public void setQuietTx(boolean quiet) { quietTx = quiet; }
 
     public synchronized boolean send(byte cmd, byte[] param) {
@@ -362,21 +362,21 @@ public final class DirectSerialPort {
             byte[] frame = SerialFrameCodec.encode(cmd, param);
             out.write(frame);
             out.flush();
-            // 高頻（50Hz policy）時唔砌 hex 字串／唔寫 logcat：每幀少一次分配同 IO。
+            // 高頻（50Hz policy）時不砌 hex 字串／不寫 logcat：每幀少一次分配與 IO。
             if (!quietTx) Log.d(TAG, "TX(" + openedPath + ") " + SerialFrameCodec.toHex(frame));
             return true;
         } catch (IOException e) {
             Log.w(TAG, "send failed: " + e.getMessage());
             return false;
         } catch (RuntimeException e) {
-            // encode() 參數超限（plen>248）等：唔好送壞幀落 MCU，直接失敗。
+            // encode() 參數超限（plen>248）等：不要送壞幀落 MCU，直接失敗。
             Log.w(TAG, "send rejected (" + e.getMessage() + ")");
             return false;
         }
     }
 
     /** 升級幀直發（官方 upgrade APK 同款 ID/INDEX 頭，見 SerialFrameCodec.encodeUpgrade；
-     *  servo/LED 等 LAP 流量行上面 send()，唔好混用）。 */
+     *  servo/LED 等 LAP 流量行上面 send()，不要混用）。 */
     public synchronized boolean sendUpgrade(byte id, byte index, byte cmd, byte[] param) {
         OutputStream out = output;
         if (!isAvailable() || out == null) return false;
@@ -422,8 +422,8 @@ public final class DirectSerialPort {
                         if (in == null) { Thread.sleep(50); continue; }
                         int n = in.read(buf, pos, buf.length - pos);
                         if (n < 0) {
-                            // EOF（拔線／fd 失效）：唔係「暫時冇資料」。標記斷線令 isAvailable()=false，
-                            // 發送端即時失敗；stream 留俾下次 open()／close() 清理（唔喺 reader 自己 join 自己）。
+                            // EOF（拔線／fd 失效）：不是「暫時沒有資料」。標記斷線令 isAvailable()=false，
+                            // 發送端即時失敗；stream 留給下次 open()／close() 清理（不在 reader 自己 join 自己）。
                             Log.w(TAG, "serial EOF on " + openedPath + ", reader stopping (port marked unavailable)");
                             running.set(false);
                             break;
@@ -470,9 +470,9 @@ public final class DirectSerialPort {
     private long periodicLastLogMs = 0;
 
     /** 收幀 log：胸板週期 telemetry（0x8B 聲納 ~1Hz、0x8D 過熱 ~5s）逐幀印會洗
-     *  logcat，呢度淨係唔印，dispatch 照行（上唔上 WebSocket 由
-     *  MainActivity.onDirectChestFrame 決定，嗰邊一樣濾咗呢兩隻）。60 秒報一次
-     *  數，等人知串口仲生勾勾。 */
+     *  logcat，這裡只是不印，dispatch 照行（上不上 WebSocket 由
+     *  MainActivity.onDirectChestFrame 決定，那邊一樣濾了這兩隻）。60 秒報一次
+     *  數，等人知串口還生勾勾。 */
     private void logRxFrame(byte[] frame) {
         if (isPeriodicTelemetry(frame)) {
             periodicSuppressed++;
@@ -499,16 +499,16 @@ public final class DirectSerialPort {
 
     public synchronized void close() {
         running.set(false);
-        // 先閂 stream 鬆開 blocking read（FileInputStream.read 唔食 interrupt，
-        // 唔閂就 join 實超時留孤兒線程），再 join。
+        // 先關 stream 鬆開 blocking read（FileInputStream.read 不吃 interrupt，
+        // 不關就 join 實超時留孤兒線程），再 join。
         closeQuietly();
         if (readerThread != null) { try { readerThread.interrupt(); readerThread.join(500); } catch (InterruptedException ignore) {} readerThread = null; }
     }
 
     private void closeQuietly() {
-        // JNI 路徑：input/output 係 SerialPortFile 包住同一個 native fd 嘅 view，
+        // JNI 路徑：input/output 是 SerialPortFile 包住同一個 native fd 的 view，
         // 逐個 close 再加 native close = double-close（fd 號復用會誤關別人文件）。
-        // 呢條路只行 native close 一次。File 路徑：fin/fout 係兩個獨立 fd，兩個都要閂。
+        // 這條路只行 native close 一次。File 路徑：fin/fout 是兩個獨立 fd，兩個都要關。
         if (serialPortFileObj != null) {
             try { serialPortFileObj.getClass().getMethod("close").invoke(serialPortFileObj); } catch (Exception ignore) {}
         } else {

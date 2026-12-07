@@ -3,11 +3,11 @@
 // 全部檔案共用 window/global scope (沒有用 ES module), 載入順序由 index.html 的
 // <script src="..."> 順序決定 - 詳見 index.html 頭那段 comment。
 
-// ---------------- WebSocket event log ----------------
+// ---------------- WebSocket 事件日誌 ----------------
 
 let ws;
 let wsBootId = null; // server 每次起身派新 bootId（見 WebSocketServer.BOOT_ID）——
-function connectWs() { // 舊 tab（裝機嗰陣開住）斷線重連見到唔同即 reload 攞新 JS。
+function connectWs() { // 舊 tab（裝機的時候開住）斷線重連見到不同即 reload 取新 JS。
   const proto = location.protocol === "https:" ? "wss://" : "ws://";
   // 面板 token：WebSocket 設不到 header，鎖機時用 ?panel_token= query fallback（見 PanelAuth）。
   let wsUrl = proto + location.host + "/ws";
@@ -22,12 +22,12 @@ function connectWs() { // 舊 tab（裝機嗰陣開住）斷線重連見到唔�
   };
   ws.onclose = function () {
     appendLog({ type: "connection", time: nowTimeStr(), data: t("ws_disconnected_retry") });
-    // 機械人死機／reboot：停 IK 動畫，唔好重連後自動做返舊動作。
+    // 機械人死機／reboot：停 IK 動畫，不要重連後自動做回舊動作。
     try { if (typeof ikOnLinkDown === "function") ikOnLinkDown(); } catch (ign) {}
     setTimeout(connectWs, 3000);
   };
   ws.onerror = function () {
-    // 有啲死機情況 TCP 未即刻斷，onclose 可能唔會即時嚟；onerror 先停 IK。
+    // 有些死機情況 TCP 未立即斷，onclose 可能不會即時來；onerror 先停 IK。
     try { if (typeof ikOnLinkDown === "function") ikOnLinkDown(); } catch (ign) {}
     ws.close();
   };
@@ -36,7 +36,7 @@ function connectWs() { // 舊 tab（裝機嗰陣開住）斷線重連見到唔�
       const msg = JSON.parse(evt.data);
       if (msg && msg.type === "connected" && msg.bootId) {
         if (wsBootId && wsBootId !== msg.bootId) {
-          location.reload(); // app 重裝/重啟，呢頁 JS 舊咗——即刻攞新版。
+          location.reload(); // app 重裝/重啟，這頁 JS 舊了——立即取新版。
           return;
         }
         wsBootId = msg.bootId;
@@ -53,7 +53,7 @@ function nowTimeStr() {
 }
 
 /** 統一的語意配對＋TTS＋動作觸發函數 — 各種輸入方法（文字輸入等）都用這個
- *  方法處理，同 sendSpeechChatText() 後半段邏輯一致。 */
+ *  方法處理，與 sendSpeechChatText() 後半段邏輯一致。 */
 function triggerSemanticSimulate(text, fromVoice) {
   if (!text) return;
   Alpha2Api.speechSemanticSimulate( { text: text }).then(function (res) {
@@ -83,13 +83,13 @@ function cleanChatText(s) {
 }
 
 const MAX_LOG_LINES = 500;
-// 後台 buffer 比畫面大：toggle 關住時收到嘅 chest_rcv 都會記住，
-// 開返 toggle 可以即刻補顯示（畫面仍然最多 MAX_LOG_LINES 行）。
+// 後台 buffer 比畫面大：toggle 關住時收到的 chest_rcv 都會記住，
+// 開回 toggle 可以立即補顯示（畫面仍然最多 MAX_LOG_LINES 行）。
 const MAX_LOG_BUFFER = 2000;
 const logBuffer = [];
 
-// chest_rcv toggle：開=顯示所有已記錄嘅胸板 raw frame（包括 toggle 關住時收到嘅），
-// 關=即刻 hide 晒所有 chest_rcv（其他 event 照舊）。預設關，記 localStorage。
+// chest_rcv toggle：開=顯示所有已記錄的胸板 raw frame（包括 toggle 關住時收到的），
+// 關=立即 hide 晒所有 chest_rcv（其他 event 照舊）。預設關，記 localStorage。
 let chestRcvVisible = false;
 try { chestRcvVisible = localStorage.getItem("chestRcvVisible") === "1"; } catch (ign) {}
 function setChestRcvToggle(on) {
@@ -100,14 +100,14 @@ function setChestRcvToggle(on) {
 
 // chest_broadcast_debug / mic_broadcast_debug 這兩個 event type 純粹是
 // RobotEventReceiver.java 度收集「未知 payload」用的診斷 event (見
-// RobotEventReceiver 個 CHEST_ACTION 同那 8 個 mic-related case 的 comment) -
+// RobotEventReceiver 個 CHEST_ACTION 與那 8 個 mic-related case 的 comment) -
 // 沒有對應的 UI tile/chart, 印落 Event Log 僅洗版, 沒有實質資訊價值 (真正想看
-// payload 要靠 logcat 的 Log.i, 不是靠這個 WebSocket event)。同 accel 一樣,
+// payload 要靠 logcat 的 Log.i, 不是靠這個 WebSocket event)。與 accel 一樣,
 // 跳過 log DOM, 但不阻擋這個 event 本身經 EventBus 繼續 publish - 這裡僅
 // 前端不顯示, RobotEventReceiver.java 那邊的收集機制完全沒有改。
 const SILENCED_LOG_TYPES = ["accel", "chest_broadcast_debug", "mic_broadcast_debug"];
 
-// 解釋型 event 對應嘅來源 chest cmd：顯示喺 type 前面，方便同 raw frame 對照。
+// 解釋型 event 對應的來源 chest cmd：顯示在 type 前面，方便與 raw frame 對照。
 // 升級類 event 橫跨多個 cmd，所以用範圍／斜線表示。
 const LOG_TYPE_CMD = {
   robot_uuid: "0x37",
@@ -188,7 +188,7 @@ const LOG_TYPE_LABELS = {
   xiaozhi_tts: { zh: "小智 TTS", en: "Xiaozhi TTS" }
 };
 
-/** 取目前語言嘅 event type 顯示名；未知 type 回原字串。 */
+/** 取目前語言的 event type 顯示名；未知 type 回原字串。 */
 function logTypeLabel(type) {
   const e = LOG_TYPE_LABELS[type];
   if (!e) return type;
@@ -196,19 +196,19 @@ function logTypeLabel(type) {
   return en ? (e.en || e.zh) : (e.zh || e.en);
 }
 
-// 已知 chest cmd 嘅人話解釋（跟 uiLang 切中／英）；raw chest_rcv 顯示時直接取代 "chest_rcv"。
+// 已知 chest cmd 的人話解釋（跟 uiLang 切中／英）；raw chest_rcv 顯示時直接取代 "chest_rcv"。
 const CHEST_CMD_NAMES = {
-  0x01: { zh: "開始／電源初始化", en: "Start / power init" },
+  0x01: { zh: "開機握手", en: "Boot handshake" },
   0x02: { zh: "停止", en: "Stop" },
-  0x03: { zh: "舵機群組指令", en: "Servo group command" },
-  0x04: { zh: "設定 ACK · 聲納 subcmd 0x0A", en: "Setting ACK · sonar subcmd 0x0A" },
+  0x03: { zh: "動作播放", en: "Play action" },
+  0x04: { zh: "聲納開關", en: "Sonar switch" },
   0x05: { zh: "單舵機角度", en: "Single servo angle" },
-  0x06: { zh: "讀舵機角度（舊）", en: "Read servo angle (legacy)" },
+  0x06: { zh: "讀舵機角度", en: "Read servo angle" },
   0x07: { zh: "暫停", en: "Pause" },
   0x09: { zh: "停止", en: "Stop" },
   0x0A: { zh: "改舵機 ID", en: "Change servo ID" },
   0x0C: { zh: "寫舵機 trim", en: "Write servo trim" },
-  0x0D: { zh: "讀舵機", en: "Read servo" },
+  0x0D: { zh: "讀舵機 trim", en: "Read servo trim" },
   0x0E: { zh: "讀舵機版本", en: "Read servo version" },
   0x10: { zh: "舵機升級開始", en: "Servo upgrade start" },
   0x11: { zh: "舵機升級資料", en: "Servo upgrade data" },
@@ -227,15 +227,15 @@ const CHEST_CMD_NAMES = {
   0x31: { zh: "胸板升級分頁", en: "Chest upgrade page" },
   0x32: { zh: "胸板升級完成", en: "Chest upgrade end" },
   0x33: { zh: "胸板固件版本", en: "Chest firmware version" },
-  0x34: { zh: "全部舵機角度", en: "All servo angles" },
-  0x35: { zh: "充電播放設定", en: "Charge-play setting" },
+  0x34: { zh: "全舵機角度", en: "All servo angles" },
+  0x35: { zh: "充電播放查詢", en: "Charge-play query" },
   0x36: { zh: "寫 UUID", en: "Write UUID" },
   0x37: { zh: "讀 UUID", en: "Read UUID" },
   0x38: { zh: "蹲下", en: "Squat" },
   0x39: { zh: "電池固件版本", en: "Battery firmware version" },
   0x40: { zh: "省電模式", en: "Power save" },
   0x44: { zh: "mute LED", en: "Mute LED" },
-  0x48: { zh: "PIR 開關（未實測）", en: "PIR switch (unverified)" },
+  0x48: { zh: "被動式紅外線開關", en: "PIR switch" },
   0x80: { zh: "電量", en: "Battery level" },
   0x81: { zh: "聲納障礙", en: "Sonar obstacle" },
   0x82: { zh: "角度回報", en: "Angle report" },
@@ -247,13 +247,13 @@ const CHEST_CMD_NAMES = {
   0x8B: { zh: "聲納距離", en: "Sonar distance" },
   0x8D: { zh: "過熱警示", en: "Overheat warning" },
   0x91: { zh: "mute 鍵", en: "Mute key" },
-  0x92: { zh: "過熱通知（舊常數 -110）", en: "Overheat notice (legacy -110)" },
-  0x93: { zh: "PIR", en: "PIR" },
+  0x92: { zh: "過熱通知", en: "Overheat notice" },
+  0x93: { zh: "被動式紅外線感應", en: "PIR" },
   0x96: { zh: "姿態轉換", en: "Pose transition" },
   0x97: { zh: "跌倒", en: "Fall down" }
 };
 
-/** 取目前語言嘅 cmd 解釋；缺 en 就 fallback zh。 */
+/** 取目前語言的 cmd 解釋；缺 en 就 fallback zh。 */
 function chestCmdName(cmd) {
   const e = CHEST_CMD_NAMES[cmd];
   if (!e) return null;
@@ -265,7 +265,7 @@ function formatCmd(cmd) {
   return "0x" + (cmd < 16 ? "0" : "") + cmd.toString(16).toUpperCase();
 }
 
-/** 由 raw wire hex 抽 cmd（長式 cmd 喺 index 5，短式喺 index 3）。 */
+/** 由 raw wire hex 抽 cmd（長式 cmd 在 index 5，短式在 index 3）。 */
 function chestCmdFromHex(hex) {
   const parts = String(hex || "").trim().split(/\s+/);
   if (parts.length < 6) return null;
@@ -296,7 +296,7 @@ function logLabel(msg) {
     return t("log_unknown_frame");
   }
   let cmd = LOG_TYPE_CMD[msg.type] || null;
-  // battery 有機會係 Android fallback，唔好扮係 0x80。
+  // battery 有機會是 Android fallback，不要扮是 0x80。
   if (msg.type === "battery" && msg.data && msg.data.source === "android") cmd = null;
   return (cmd ? cmd + " " : "") + logTypeLabel(msg.type);
 }
@@ -339,7 +339,7 @@ function appendLogLine(msg) {
   }
 }
 
-/** 由 logBuffer 重畫成個 Event Log（跟 chestRcvVisible 過濾 chest_rcv）。 */
+/** 由 logBuffer 重畫整個 Event Log（跟 chestRcvVisible 過濾 chest_rcv）。 */
 function renderLogFromBuffer() {
   const log = document.getElementById("eventLog");
   if (!log) return;
@@ -365,8 +365,8 @@ function relabelEventLog() {
 
 function appendLog(msg) {
   if (SILENCED_LOG_TYPES.indexOf(msg.type) === -1) {
-    // 所有 event（包括 toggle 關住時嘅 chest_rcv）都入 buffer；
-    // 開返 toggle 時可以補顯示，關 toggle 時再重畫走晒 chest_rcv。
+    // 所有 event（包括 toggle 關住時的 chest_rcv）都入 buffer；
+    // 開回 toggle 時可以補顯示，關 toggle 時再重畫全部走 chest_rcv。
     logBuffer.push(msg);
     while (logBuffer.length > MAX_LOG_BUFFER) {
       logBuffer.shift();
@@ -376,9 +376,9 @@ function appendLog(msg) {
     }
   }
 
-  // A couple of event types also update a dedicated tile, not just the scrolling log,
-  // since the HTTP call that triggered them (requestRobotUUID(), the battery receiver)
-  // doesn't carry the actual result back in its own response.
+  // 有幾種事件類型除了捲動日誌之外，還會更新專屬的資訊方塊，因為觸發它們的
+  // HTTP 呼叫（requestRobotUUID()、電池接收器）在自己的回應中並不帶回實際
+  // 結果。
   if (msg.type === "robot_uuid" && msg.data) {
     const el = document.getElementById("uuidOut");
     // 後端讀不到 (timeout/空) 會 publish {"uuid":null}；uuid:null 顯示讀取失敗，有 uuid 先走清洗+顯示流程。
@@ -444,7 +444,7 @@ function appendLog(msg) {
       voskPollDownload();
     }
   }
-  // 動作包下載進度（後端 ActionsPackController.publishPack 主動推，同 vosk_download 一致）。
+  // 動作包下載進度（後端 ActionsPackController.publishPack 主動推，與 vosk_download 一致）。
   if (msg.type === "actions_pack" && msg.data) {
     if (typeof actionsPackRenderStatus === "function") actionsPackRenderStatus(msg.data);
     if (msg.data.state === "done" || msg.data.state === "error" || msg.data.state === "cancelled") {
@@ -473,10 +473,10 @@ function appendLog(msg) {
   if (msg.type === "alpha2_pir_state" && msg.data) {
     onAlpha2PirState(msg.data);
   }
-  // 音量反向同步：機械人嗰邊改音量（頭頂 +/- 鍵／語音大細聲／第二個分頁條
+  // 音量反向同步：機械人那邊改音量（頭頂 +/- 鍵／語音大小聲／第二個分頁條
   // slider）→ LedCenter volume receiver 播 volume_changed → 兩邊 slider
   // 即時跟（見 app-servo.js onVolumeChangedEvent；正向 HTML→機械人經 API
-  // 回包同步，唔經呢度）。
+  // 回包同步，不經這裡）。
   if (msg.type === "volume_changed" && msg.data) {
     if (typeof onVolumeChangedEvent === "function") onVolumeChangedEvent(msg.data);
   }
@@ -485,7 +485,7 @@ function appendLog(msg) {
   }
   // 跌倒後自動起身的開關狀態（FallRecoveryCenter 於狀態改變時發佈；僅用於同步加速度計卡片的開關）。
   if (msg.type === "fall_recovery" && msg.data && typeof fallApplyStatus === "function") {
-    try { fallApplyStatus(msg.data); } catch (e) { /* ignore */ }
+    try { fallApplyStatus(msg.data); } catch (e) { /* 忽略 */ }
   }
   // 小智 (XiaoZhi) AI 對話 - 全部 xiaozhi_* event type 交給 app-xiaozhi.js 的
   // xiaozhiHandleEvent() 統一處理 (state/stt/llm/tts/mcp/system/alert), 這裡僅
@@ -495,13 +495,13 @@ function appendLog(msg) {
   if (msg.type.indexOf("xiaozhi_") === 0 && msg.data) {
     xiaozhiHandleEvent(msg.type, msg.data);
   }
-  // 手柄事件直達手柄頁「最後按鍵」等即時位 (gamepad_key/bt/axis)，唔經 Log 先顯示。
-  // app-gamepad.js 雖然排在這個檔案之前 load，但呢度係 WS message 到先 call，
+  // 手柄事件直達手柄頁「最後按鍵」等即時位 (gamepad_key/bt/axis)，不經 Log 先顯示。
+  // app-gamepad.js 雖然排在這個檔案之前 load，但這裡是 WS message 到先 call，
   // 實質一定已定義；加 typeof 守衛防舊緩存頁。
   if ((msg.type === "gamepad_key" || msg.type === "gamepad_bt" || msg.type === "gamepad_axis"
       || msg.type === "gamepad_state")
       && msg.data && typeof onGamepadKeyEvent === "function") {
-    try { onGamepadKeyEvent(msg.type, msg.data); } catch (e) { /* ignore */ }
+    try { onGamepadKeyEvent(msg.type, msg.data); } catch (e) { /* 忽略 */ }
   }
   // tts_end 不帶 "xiaozhi_" 前綴 (機身/Android 本地 TTS 讀完一句的全域訊號,
   // 不止小智專用, 見 MainActivity 個 onServerPlayEnd/
@@ -535,7 +535,7 @@ function copyLog() {
     btn.textContent = t("log_copied");
     setTimeout(function () { btn.textContent = t("copy_log_btn"); }, 1500);
   }
-  // 舊 WebView（http 區網）冇 navigator.clipboard，用 textarea＋execCommand fallback。
+  // 舊 WebView（http 區網）沒有 navigator.clipboard，用 textarea＋execCommand fallback。
   function fallback() {
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -564,7 +564,29 @@ function escapeHtml(s) {
   return div.innerHTML;
 }
 
-// ---------------- init ----------------
+// ---------------- 初始化 ----------------
+
+// 即時事件 Log 固定喺視窗最底（dock）：預設縮到最細（只有標題列），按標題列放大，再按縮返最細。
+function setEventLogOpen(open) {
+  const card = document.getElementById("eventLogDock");
+  if (!card) return;
+  if (open) card.classList.add("open"); else card.classList.remove("open");
+  const head = document.getElementById("eventLogHead");
+  if (head) head.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) {
+    // 縮細時 <pre> 係 display:none（scrollHeight=0）；展開後要自己捲到底。
+    const pre = document.getElementById("eventLog");
+    const auto = document.getElementById("autoScroll");
+    if (pre && (!auto || auto.checked)) pre.scrollTop = pre.scrollHeight;
+  }
+}
+function toggleEventLog() {
+  const card = document.getElementById("eventLogDock");
+  setEventLogOpen(!(card && card.classList.contains("open")));
+}
+function eventLogHeadKey(e) {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleEventLog(); }
+}
 
 window.addEventListener("DOMContentLoaded", function () {
   // 鎖屏檢查行先：啟用＋未解鎖即開浮層蓋住面版＋壓住後面 init 的 401 誤報（見 app-core.js）。
@@ -579,17 +601,17 @@ window.addEventListener("DOMContentLoaded", function () {
   if (document.getElementById("voskModelBtns") && typeof voskRefreshModels === "function") {
     voskRefreshModels();
   }
-  // 裝置資訊 UUID＋胸板固件改入頁自動直顯 (不用再按鈕)。
+  // 裝置資訊：入頁只自動讀電量／藍牙／MIC 固件（純讀 property／狀態，唔經胸板串口）；
+  // UUID／胸板固件／電池固件要按「更新」掣先讀（refreshDeviceExtra），reflash HTML 唔會自動打胸板。
+  setEventLogOpen(false);
   refreshDeviceInfo();
   refreshAppVersion();
-  requestUuid();
-  refreshChestFw();
   // 實驗 tab 面板 token 狀態行（有卡先做；auth/status 永遠開放，不用驚 401）。
   if (typeof panelAuthRefreshStatus === "function") panelAuthRefreshStatus();
   applyUiLanguage();
   refreshVolume();
   if (typeof gamepadInitPage === "function") gamepadInitPage();
-  // 掣淨識推唔識讀嗰幾組：入頁問返機身真態擺返個掣（mapping toggle 改過都會對返）。
+  // 按鈕只識推不懂讀那幾組：入頁問回機身真態擺回個按鈕（mapping toggle 改過都會對回）。
   if (typeof syncSonarUi === "function") syncSonarUi();
   if (typeof syncPirUi === "function") syncPirUi();
   if (typeof syncAccelToggle === "function") syncAccelToggle();

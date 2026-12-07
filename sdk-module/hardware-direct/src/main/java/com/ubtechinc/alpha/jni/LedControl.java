@@ -3,7 +3,7 @@ package com.ubtechinc.alpha.jni;
 import android.util.Log;
 
 /**
- * 3.002 版 libhead_led.so 的 JNI 橋（/dev/led_eye，ioctl 與 1.1.7.3 同 ABI：
+ * 3.002 版 libhead_led.so 的 JNI 橋（/dev/led_eye，ioctl 與 1.1.7.3 與 ABI：
  * On=0x4c00 / OFF=0x4c01 / Eye=0x4c02 / Head=0x4c03 / Mouth=0x4c04，均 _IOW('L')，
  * 反匯編逐個核對過）。
  *
@@ -16,9 +16,9 @@ import android.util.Log;
  * 包名不同；{@code ledSetOFF(I)} 多一個 int（反匯編證實該參數只進 log，不落硬件，
  * 傳 0 即可）。其餘簽名逐字相同。</p>
  *
- * <p>返回值：淨係 ledSet* 反轉（native 成功回 0/false，失敗回 0xF2/true——
- * 反匯編證實 ioctl 成功即回 0，見 MouthLedData:95-103）；open()/close() 唔反轉，
- * 照字面用（DirectLedController.callLedReflect 嘅 `if(!open)fail` 就係咁解）。</p>
+ * <p>返回值：只是 ledSet* 反轉（native 成功回 0/false，失敗回 0xF2/true——
+ * 反匯編證實 ioctl 成功即回 0，見 MouthLedData:95-103）；open()/close() 不反轉，
+ * 照字面用（DirectLedController.callLedReflect 的 `if(!open)fail` 就是這樣解）。</p>
  */
 public class LedControl {
     private static final String TAG = "LedControl3002";

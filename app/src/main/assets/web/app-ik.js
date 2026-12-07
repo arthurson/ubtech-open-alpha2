@@ -1,49 +1,49 @@
-// Open Alpha2 — Servo tab: IK action card
-// (squat / squat 2 / left-right split / front-back split / laugh / kick /
-//  Sirius side lunge / Hulu half squat / Hamlet bent-arm reach)
+// Open Alpha2 — 舵機分頁：IK 動作卡片
+// （深蹲／深蹲 2／左右劈腿／前後劈腿／大笑／踢腿／
+//  天狼星側弓步／葫蘆半蹲／哈姆雷特彎臂伸展）
 //
-// Ported from alpha2_description/web/ubx-player.html (the sliders that were
-// tested against the URDF + real robot). The leg FK parameters come from
-// alpha2_description/web/fk-params.js (URDF + calibrated q_init offsets).
-// The laugh / kick paths and the four single-keyframe poses use the values
-// solved by that player; signed actions use its mirror rule.
+// 移植自 alpha2_description/web/ubx-player.html（已對照 URDF 與真實機器人
+// 測試過的滑桿）。腿部 FK 參數來自
+// alpha2_description/web/fk-params.js（URDF＋校準後的 q_init 偏移）。
+// 大笑／踢腿路徑與四個單關鍵幀姿勢使用該播放器
+// 求得的值；有正負號的動作使用其鏡像規則。
 //
-// The controls are mutually exclusive and all start from the boot stand-up
-// pose (0 = robotStandup, 100 = the tested IK pose). The front-back split and
-// the new kick / Sirius / Hulu / Hamlet sliders run -100…+100:
-// negative = left-forward / mirrored / left kick, positive = right-forward /
-// original pose / right kick, 0 = boot pose. Dragging sets the target; the
-// robot moves 10% every 120 ms at constant speed (0→100 in 1200 ms), previews
-// the 20 servo values in the grid, and sends /api/servo/all at each step.
-// Releasing does not jump — the same constant-speed ramp continues until the
-// target is reached.
+// 各控制項彼此互斥，且全都從開機站立
+// 姿勢出發（0 = robotStandup，100 = 已測試的 IK 姿勢）。前後劈腿與
+// 新的 踢腿／天狼星／葫蘆／哈姆雷特 滑桿範圍為 -100…+100：
+// 負值 = 左腳在前／鏡像／左踢，正值 = 右腳在前／
+// 原姿勢／右踢，0 = 開機姿勢。拖曳會設定目標；
+// 機器人以等速每 120 ms 移動 10%（1200 ms 內由 0 到 100），在格線中預覽
+// 20 個舵機的值，並在每一步送出 /api/servo/all。
+// 放開時不會跳動——同樣的等速斜坡會繼續，直到
+// 到達目標。
 //
-// Switching actions has a "direct transition" toggle (remembered in
-// localStorage). Off: return to the boot pose first, then move to the new
-// action. On: blend the 20 servo angles straight from the current A pose to
-// the B pose, at the same 10%-per-120ms rate (no boot pose in between).
+// 切換動作有一個「直接轉換」開關（記在
+// localStorage）。關閉時：先回到開機姿勢，再移到新
+// 動作。開啟時：將 20 個舵機角度直接由目前的 A 姿勢混合到
+// B 姿勢，速率相同，為每 120ms 10%（中間不經過開機姿勢）。
 //
-// Only the servos an action actually drives are touched:
-//   squat                    : legs 7-16 (10 servos)
-//   squat 2 / left-right     : legs 7-16 + shoulder roll 2/5
-//                              (targets 180/60 and 140/100)
-//   left-forward / right-fwd : legs 7-16 + shoulder pitch 1/4
-//                              (left 90/70, right 170/150)
-//   laugh / kick             : arms and legs 1-16 (hands/head untouched)
-//   Sirius/Hulu/Hamlet : all 20 axes (official single-keyframe poses)
-// Head 19/20, hands 17/18 and elbows 3/6 keep their current/manual values for
-// the whole IK move except the four single-keyframe poses.
+// 只會動到動作實際驅動的舵機：
+//   深蹲                      ：腿 7-16（10 個舵機）
+//   深蹲 2／左右劈腿          ：腿 7-16＋肩橫滾 2/5
+//                              （目標 180/60 與 140/100）
+//   左腳在前／右腳在前        ：腿 7-16＋肩俯仰 1/4
+//                              （左 90/70，右 170/150）
+//   大笑／踢腿                ：手臂與腿 1-16（手／頭不動）
+//   天狼星／葫蘆／哈姆雷特    ：全部 20 軸（官方單關鍵幀姿勢）
+// 頭 19/20、手 17/18 與手肘 3/6 在整個 IK 移動期間維持其目前／手動值，
+// 四個單關鍵幀姿勢除外。
 //
-// A manual change to a driven servo keeps the IK percentage and freezes the
-// action; the next IK move blends from the actual pose at 120 ms/step. A
-// manual change to a non-driven servo only updates its held value and the IK
-// action keeps running.
+// 對被驅動舵機的手動變更會保持 IK 百分比並凍結
+// 動作；下一次 IK 移動會從實際姿勢以每步 120 ms 混合。對
+// 未被驅動舵機的手動變更只更新其保持值，而 IK
+// 動作繼續運行。
 //
-// Switching actions never touches servos the new action does not drive:
-// e.g. squat 2 / left-right -> squat keeps shoulder roll 2/5 at its current
-// value, and left-forward / right-forward -> squat keeps shoulder pitch 1/4
-// at its current value (including during the off-mode return-to-boot phase),
-// so the arms do not drop back to the boot pose.
+// 切換動作絕不會動到新動作不驅動的舵機：
+// 例如 深蹲 2／左右劈腿 -> 深蹲 會讓肩橫滾 2/5 保持目前
+// 的值，而 左腳在前／右腳在前 -> 深蹲 會讓肩俯仰 1/4
+// 保持目前的值（包括關閉模式下回到開機姿勢的階段），
+// 所以手臂不會掉回開機姿勢。
 
 var IK_LEG_CHAINS = {
   r: [
@@ -66,7 +66,7 @@ var IK_SOLE = {
   l: { parent: "l_ankle_roll_link", off: [0.000213, 0.016948, -0.027969] }
 };
 
-// Effective joint offsets (degrees) used by the ankle-level compensation.
+// 用於踝部調平補償的有效關節偏移（度）。
 var IK_OFF = { 8: -100, 9: -190, 10: -120, 13: -140, 14: -50, 15: -120 };
 
 var IK_D2R = Math.PI / 180;
@@ -83,8 +83,8 @@ var IK_SPLIT_ARM_R = 140;
 var IK_SPLIT_ARM_L = 100;
 var IK_YSQUAT_ARM_R = 180;
 var IK_YSQUAT_ARM_L = 60;
-// 每個 IK 動作實際會控制嘅軸（1-based）。唔喺名單嘅軸完全唔郁，
-// 保留舵機格目前嘅值（包括手動改過嘅頭／手／肩）。
+// 每個 IK 動作實際會控制的軸（1-based）。不在名單的軸完全不動，
+// 保留舵機格目前的值（包括手動改過的頭／手／肩）。
 //   蹲下：腳 7-16（10 顆）
 //   蹲式／左右一字馬：腳 7-16 + 肩 roll 2/5（12 顆）
 //   前後一字馬（二合一）：腳 7-16 + 肩 pitch 1/4（12 顆）
@@ -117,7 +117,7 @@ var IK_FSPLIT_ARM = [90, 70];    // 左前：servo 1 / servo 4
 var IK_FSPLIT2_ARM = [170, 150]; // 右前：servo 1 / servo 4
 var IK_SQUAT_SEED = { r: [26, 40], l: [214, 200] };
 
-// 舊 API／已存手柄映射嘅 fb 當左前，避免升級後舊 mapping 失效。
+// 舊 API／已存手柄映射的 fb 當左前，避免升級後舊 mapping 失效。
 function ikNormalizeKind(kind) {
   return kind === "fb" ? "fsplit" : kind;
 }
@@ -153,8 +153,8 @@ function ikKickPrep(frames) {
   for (var j = 0; j < c.length; j++) c[j] = total ? c[j] / total : 0;
   return { frames: frames, cum: c };
 }
-// Official "蹲下" final 20-axis pose (tested). IK 只會用入面 7-16 號腳嘅值；
-// 3/6 號肘部值唔屬於蹲下動作，會保持目前值。
+// Official "蹲下" final 20-axis pose (tested). IK 只會用裡面 7-16 號腳的值；
+// 3/6 號肘部值不屬於蹲下動作，會保持目前值。
 var IK_SQUAT_POSE = [
   120, 205, 150, 120, 35, 90, 120, 26, 40, 205,
   120, 120, 214, 200, 35, 120, 120, 120, 120, 120
@@ -162,23 +162,23 @@ var IK_SQUAT_POSE = [
 
 // 官方「蹲式」（action 1509004868066 最深格）20 軸 pose：
 // 深蹲、雙臂左右張開、腳掌貼地。
-// 肩 roll 2/5 目標係 180/60（同左右一字馬 140/100 唔同）。
-// IK 只會用 2/5（肩 roll）同 7-16（腳）嘅值，其他軸保持目前值。
+// 肩 roll 2/5 目標是 180/60（與左右一字馬 140/100 不同）。
+// IK 只會用 2/5（肩 roll）與 7-16（腳）的值，其他軸保持目前值。
 var IK_YSQUAT_POSE = [
   120, IK_YSQUAT_ARM_R, 120, 120, IK_YSQUAT_ARM_L, 120, 145, 29, 55, 187,
   145, 88, 216, 182, 55, 89, 120, 120, 120, 120
 ];
 
-// 開機 robotStandup 20 軸企姿（同 ActionDirect.OFFICIAL_BOOT_STANDUP_POSE 一致）。
-// #19 官方原文 250 已改為 120（app 安全範圍）；4 條 IK slider 嘅 0% 都用呢個做 base。
+// 開機 robotStandup 20 軸站姿（與 ActionDirect.OFFICIAL_BOOT_STANDUP_POSE 一致）。
+// #19 官方原文 250 已改為 120（app 安全範圍）；4 條 IK slider 的 0% 都用這個做 base。
 var IK_BOOT_POSE = [
   120, 205, 120, 120, 35, 120, 120, 63, 145, 135,
   120, 120, 177, 95, 105, 120, 120, 120, 120, 120
 ];
 
 // 官方「大笑」（1487230160190）路徑取樣表：16 軸 × 25 點（每段 8 點）。
-// 由 ubx-player.html 嘅 4 個關鍵姿勢做手／腳末端 IK 解出嚟；app 直接內嵌
-// 結果，避免將全身 FK／IK 搬過嚟。中間點線性內插，行為同原 player 一致。
+// 由 ubx-player.html 的 4 個關鍵姿勢做手／腳末端 IK 解出來；app 直接內嵌
+// 結果，避免將全身 FK／IK 搬過來。中間點線性內插，行為與原 player 一致。
 var IK_LAUGH_TABLE = [
   [114, 205, 119, 116, 38, 114, 120, 65, 145, 135, 120, 120, 175, 95, 105, 120],
   [109, 204, 123, 123, 39, 113, 120, 68, 142, 139, 120, 120, 172, 99, 100, 120],
@@ -208,7 +208,7 @@ var IK_LAUGH_TABLE = [
 ];
 
 // 官方「左踢式」（1511247506520）／「右踢式」（1511247440171）頭 4 格。
-// slider -100＝左踢、+100＝右踢、0＝企姿；路徑按 16 軸角度變化量參數化。
+// slider -100＝左踢、+100＝右踢、0＝站姿；路徑按 16 軸角度變化量參數化。
 var IK_KICK_L_POSE = [
   [120, 205, 120, 120, 35, 115, 120, 65, 145, 135, 120, 120, 175, 95, 105, 120],
   [121, 179, 120, 119, 72, 115, 129, 54, 131, 137, 143, 127, 173, 80, 117, 133],
@@ -222,7 +222,7 @@ var IK_KICK_R_POSE = [
   [120, 120, 120, 120, 120, 120, 113, 62, 156, 125, 100, 77, 193, 111, 99, 116]
 ];
 
-// 官方單關鍵幀姿勢（同 ubx-player.html「姿勢」slider 工廠一致）：
+// 官方單關鍵幀姿勢（與 ubx-player.html「姿勢」slider 工廠一致）：
 // 正數＝原姿勢、負數＝左右反轉（手腳左右對調再 240-x；手指值不變；
 // 頭 #19 240-x、#20 不變）。
 var IK_SIRIUS_POSE = [
@@ -238,17 +238,17 @@ var IK_HAMLET_POSE = [
   141, 134, 176, 101, 101, 127, 120, 120, 84, 120
 ];
 var IK_MIRROR_PAIR = [0, 4, 5, 6, 1, 2, 3, 12, 13, 14, 15, 16, 7, 8, 9, 10, 11, 18, 17, 19, 20];
-// 側弓步／屈臂前伸：正負方向對調（+100＝原本嘅鏡像姿勢、-100＝原本嘅原姿勢）。
-// 必須放喺 IK_MIRROR_PAIR 之後；其他動作（踢腿／半蹲）方向不變。
+// 側弓步／屈臂前伸：正負方向對調（+100＝原本的鏡像姿勢、-100＝原本的原姿勢）。
+// 必須放在 IK_MIRROR_PAIR 之後；其他動作（踢腿／半蹲）方向不變。
 IK_SIRIUS_POSE = ikMirrorPose(IK_SIRIUS_POSE);
 IK_HAMLET_POSE = ikMirrorPose(IK_HAMLET_POSE);
 var IK_KICK_L = ikKickPrep(IK_KICK_L_POSE);
 var IK_KICK_R = ikKickPrep(IK_KICK_R_POSE);
 
-// 左前／右前一字馬嘅 100% 仍然由 IK solver 以 IK_BOOT_POSE 做 base 計出，
-// 同 ubx-player.html 測試過嘅算法一致；唔 hardcode 目標，避免改常數時漏改。
+// 左前／右前一字馬的 100% 仍然由 IK solver 以 IK_BOOT_POSE 做 base 計出，
+// 與 ubx-player.html 測試過的算法一致；不 hardcode 目標，避免改常數時漏改。
 
-// ---- small 3D math (leg chains only) ----
+// ---- 小型 3D 數學（僅腿部鏈）----
 function ikI3() { return [[1, 0, 0], [0, 1, 0], [0, 0, 1]]; }
 function ikRotAxis(ax, q) {
   var n = Math.sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
@@ -305,7 +305,7 @@ function ikSole(pose, side) {
   return ikVAdd(f.p, ikMDot(f.R, s.off));
 }
 
-// ---- leg pitch / ankle compensation (same formulas as the reference) ----
+// ---- 腿部俯仰／踝部補償（與參考實作相同的公式）----
 function ikLegPitch(a, side) {
   if (side === "r") {
     return a[7] + IK_OFF[8] - a[8] - IK_OFF[9] - a[9] - IK_OFF[10];
@@ -323,7 +323,7 @@ function ikRangeOf(id) {
   return cal ? [cal.min, cal.max] : [0, 255];
 }
 
-// ---- damped least-squares IK (same as alpha2_description) ----
+// ---- 阻尼最小平方 IK（與 alpha2_description 相同）----
 function ikSolveCore(a0, target, side, servos, lim, iters, prep) {
   var n = servos.length;
   var a = a0.slice();
@@ -431,10 +431,10 @@ function ikSquatSolve(a, side, base, target, seed) {
   return a2;
 }
 
-// Solve a front/back split end pose from the fixed boot base. fsplit = left
-// leg forward, fsplit2 = right leg forward. Same calculation as
-// ikFSplitCapture()/ikFSplit2Capture() in ubx-player.html; at 100% the result
-// is the tested pose. The two orientations need different IK seeds.
+// 由固定的開機基座求解前後劈腿的末端姿勢。fsplit = 左腿在前，fsplit2 =
+// 右腿在前。計算方式與 ubx-player.html 中的 ikFSplitCapture()／
+// ikFSplit2Capture() 相同；100% 時結果即為已測試的姿勢。兩種朝向需要不同
+// 的 IK 初始種子。
 function ikFSplitEnd(base, kind) {
   kind = ikNormalizeKind(kind);
   var rightFwd = kind === "fsplit2";
@@ -477,8 +477,8 @@ function ikClampPose(pose, base) {
     if (!isFinite(v)) v = SERVO_CALIBRATION[i].home;
     var lo = SERVO_CALIBRATION[i].min;
     var hi = SERVO_CALIBRATION[i].max;
-    // base 可能有超出 app 手動安全範圍嘅值（例如將來改 boot pose）。
-    // 只放寬到 base 本身，唔會再擴大。
+    // base 可能有超出 app 手動安全範圍的值（例如將來改 boot pose）。
+    // 只放寬到 base 本身，不會再擴大。
     if (base) {
       if (base[i - 1] < lo) lo = base[i - 1];
       if (base[i - 1] > hi) hi = base[i - 1];
@@ -489,7 +489,7 @@ function ikClampPose(pose, base) {
 }
 
 function ikPoseSquat(base, pct) {
-  // 蹲下只控制腳 7-16；官方 pose 入面 3/6 嘅肘部值唔關事，唔好郁。
+  // 蹲下只控制腳 7-16；官方 pose 裡面 3/6 的肘部值不關事，不要動。
   var p = pct / 100, out = base.slice();
   for (var i = 6; i < 16; i++) out[i] = base[i] + (IK_SQUAT_POSE[i] - base[i]) * p;
   return ikClampPose(ikRoundPose(out), base);
@@ -507,34 +507,34 @@ function ikPoseYSquat(base, pct) {
 function ikPoseLr(base, pct) {
   var p = pct / 100, out = base.slice();
   var d = ikSplitMaxD(base) * p;
-  out[6]  = base[6] + d;                 // #7  right hip roll
-  out[10] = base[10] + d;                // #11 right ankle roll
-  out[11] = base[11] - d;                // #12 left hip roll
-  out[15] = base[15] - d;                // #16 left ankle roll
-  out[1]  = base[1] + (IK_SPLIT_ARM_R - base[1]) * p; // #2 right shoulder roll
-  out[4]  = base[4] + (IK_SPLIT_ARM_L - base[4]) * p; // #5 left shoulder roll
+  out[6]  = base[6] + d;                 // #7  右髖橫滾
+  out[10] = base[10] + d;                // #11 右踝橫滾
+  out[11] = base[11] - d;                // #12 左髖橫滾
+  out[15] = base[15] - d;                // #16 左踝橫滾
+  out[1]  = base[1] + (IK_SPLIT_ARM_R - base[1]) * p; // #2 右肩橫滾
+  out[4]  = base[4] + (IK_SPLIT_ARM_L - base[4]) * p; // #5 左肩橫滾
   return ikClampPose(ikRoundPose(out), base);
 }
 function ikPoseFb(base, pct, end, kind) {
   kind = ikNormalizeKind(kind);
   var p = pct / 100, out = base.slice();
   var arms = kind === "fsplit2" ? IK_FSPLIT2_ARM : IK_FSPLIT_ARM;
-  out[0]  = Math.round(base[0] + (arms[0] - base[0]) * p);  // #1 right shoulder pitch
-  out[3]  = Math.round(base[3] + (arms[1] - base[3]) * p);  // #4 left shoulder pitch
-  out[7]  = Math.round(base[7] + (end.s8 - base[7]) * p);   // #8  right hip pitch
-  out[8]  = Math.round(base[8] + (end.s9 - base[8]) * p);   // #9  right knee
-  out[12] = Math.round(base[12] + (end.s13 - base[12]) * p); // #13 left hip pitch
-  out[13] = Math.round(base[13] + (end.s14 - base[13]) * p); // #14 left knee
+  out[0]  = Math.round(base[0] + (arms[0] - base[0]) * p);  // #1 右肩俯仰
+  out[3]  = Math.round(base[3] + (arms[1] - base[3]) * p);  // #4 左肩俯仰
+  out[7]  = Math.round(base[7] + (end.s8 - base[7]) * p);   // #8  右髖俯仰
+  out[8]  = Math.round(base[8] + (end.s9 - base[8]) * p);   // #9  右膝
+  out[12] = Math.round(base[12] + (end.s13 - base[12]) * p); // #13 左髖俯仰
+  out[13] = Math.round(base[13] + (end.s14 - base[13]) * p); // #14 左膝
   var r10 = ikSquatAnkle(out, "r", end.pitchR);
   var l15 = ikSquatAnkle(out, "l", end.pitchL);
   var rg10 = ikRangeOf(10), rg15 = ikRangeOf(15);
-  out[9]  = Math.round(Math.max(rg10[0], Math.min(rg10[1], r10))); // #10 right ankle pitch
-  out[14] = Math.round(Math.max(rg15[0], Math.min(rg15[1], l15))); // #15 left ankle pitch
+  out[9]  = Math.round(Math.max(rg10[0], Math.min(rg10[1], r10))); // #10 右踝俯仰
+  out[14] = Math.round(Math.max(rg15[0], Math.min(rg15[1], l15))); // #15 左踝俯仰
   return ikClampPose(out, base);
 }
 
 // 大笑：25 點路徑表線性內插；頭 8% 由 base 過渡去路徑起點，
-// 同 ubx-player.html setIkLaugh 一致。只郁 1-16 號。
+// 與 ubx-player.html setIkLaugh 一致。只動 1-16 號。
 function ikLaughTarget(pct) {
   var p = Math.max(0, Math.min(100, pct));
   var n = IK_LAUGH_TABLE.length - 1;
@@ -569,7 +569,7 @@ function ikPoseKick(base, pct) {
   for (var i = 0; i < 16; i++) out[i] = base[i] + (t[i] - base[i]) * w;
   return ikClampPose(ikRoundPose(out), base);
 }
-// 單關鍵幀姿勢：正＝原姿勢、負＝左右反轉；由 base 線性過渡，郁晒 20 軸。
+// 單關鍵幀姿勢：正＝原姿勢、負＝左右反轉；由 base 線性過渡，全部動 20 軸。
 function ikPoseFixed(base, pct, pose) {
   var target = pct < 0 ? ikMirrorPose(pose) : pose;
   var w = Math.abs(pct) / 100, out = base.slice();
@@ -577,10 +577,10 @@ function ikPoseFixed(base, pct, pose) {
   return ikClampPose(ikRoundPose(out), base);
 }
 
-// ---- UI state ----
-var ikBase = IK_BOOT_POSE.slice(); // 固定 0% base：官方開機企姿（唔再從舵機格擷取）
+// ---- UI 狀態 ----
+var ikBase = IK_BOOT_POSE.slice(); // 固定 0% base：官方開機站姿（不再從舵機格擷取）
 var ikActive = null;     // 其中一個 IK_KINDS（含帶符號動作）
-var ikFSplitEndCache = null; // kind -> cached IK end pose for the fixed boot base
+var ikFSplitEndCache = null; // kind -> 固定開機基座的快取 IK 末端姿勢
 var ikPendingPose = null;
 var ikPendingKind = null;
 var ikPendingPct = 0;
@@ -589,20 +589,20 @@ var ikQueued = null;
 var ikSendSeq = 0;
 var ikPumpTimer = null;
 var ikAnimTimer = null;  // 120ms 均速動畫 timer
-var ikAnimStartAt = 0;   // 呢次動畫嘅起始時間（用絕對時間排 tick，避免累積誤差）
+var ikAnimStartAt = 0;   // 這次動畫的起始時間（用絕對時間排 tick，避免累積誤差）
 var ikAnimStepIndex = 0; // 第幾個 120ms tick
 var ikTargetPct = 0;     // slider 目前目標（手指位置）
-var ikCurrentPct = 0;    // 已經命令去嘅百分比（機器人跟住呢個行）
-var ikLastSentPct = 0;   // 上一個真正開始送出嘅百分比（用嚟計 time）
-var ikSwitchTo = null;   // 閂直接轉移時：{kind, pct}，等舊動作均速回 0% 再做
+var ikCurrentPct = 0;    // 已經命令去的百分比（機器人跟住這個行）
+var ikLastSentPct = 0;   // 上一個真正開始送出的百分比（用來計 time）
+var ikSwitchTo = null;   // 關直接轉移時：{kind, pct}，等舊動作均速回 0% 再做
 var ikTrans = null;      // 開直接轉移時：{fromPose,toPose,...}，A pose 直接均速去 B pose
 var ikDirectMode = false; // 直接轉移 toggle（記 localStorage）
 var ikLastStatus = null;
-var ikManualPose = null; // 手動改舵機格後嘅實際 20 軸 pose（下次 IK 由此均速過渡）
-var ikManualHold = null; // 手動值；IK 動作本身唔會動嘅軸保持呢個值
-var ikKindMovedCache = {}; // kind -> bool[20]：該動作 100% 會唔會改呢個軸
-var ikKeepPose = null;   // 切換動作期間要凍結嘅實際 20 軸 pose
-var ikKeepMask = null;   // true = 新動作會控制（唔凍結）；false = 保持 ikKeepPose
+var ikManualPose = null; // 手動改舵機格後的實際 20 軸 pose（下次 IK 由此均速過渡）
+var ikManualHold = null; // 手動值；IK 動作本身不會動的軸保持這個值
+var ikKindMovedCache = {}; // kind -> bool[20]：該動作 100% 會不會改這個軸
+var ikKeepPose = null;   // 切換動作期間要凍結的實際 20 軸 pose
+var ikKeepMask = null;   // true = 新動作會控制（不凍結）；false = 保持 ikKeepPose
 var ikSliderEngaged = { squat: false, ysquat: false, lr: false, fsplit: false, fsplit2: false };
 
 function ikSliderId(kind) {
@@ -626,14 +626,14 @@ function ikValId(kind) {
   return "ikSplitFBVal";
 }
 
-// 二合一 slider（-100…+100，同 ubx-player.html）：負＝neg 動作、正＝pos 動作、0＝企姿。
+// 二合一 slider（-100…+100，與 ubx-player.html）：負＝neg 動作、正＝pos 動作、0＝站姿。
 //   蹲仰：-100＝大笑、+100＝蹲下；蹲劈：-100＝蹲式、+100＝左右一字馬；前後：-100＝左前、+100＝右前。
 var IK_COMBOS = {
   ikLaughSquat: { neg: "laugh",  pos: "squat" },
   ikYSplit:     { neg: "ysquat", pos: "lr" },
   ikSplitFB:    { neg: "fsplit", pos: "fsplit2" }
 };
-// kind 屬於邊條二合一 slider（回傳 slider id），唔屬於就 null。
+// kind 屬於哪條二合一 slider（回傳 slider id），不屬於就 null。
 function ikComboIdOf(kind) {
   kind = ikNormalizeKind(kind);
   for (var id in IK_COMBOS) {
@@ -641,7 +641,7 @@ function ikComboIdOf(kind) {
   }
   return null;
 }
-// 回傳呢個動作 pct 對應嘅 slider 帶符號值；null＝slider 而家顯示緊另一邊嘅值，唔可以覆蓋。
+// 回傳這個動作 pct 對應的 slider 帶符號值；null＝slider 現在正在顯示另一邊的值，不可以覆蓋。
 function ikComboSigned(kind, pct) {
   kind = ikNormalizeKind(kind);
   var id = ikComboIdOf(kind);
@@ -651,7 +651,7 @@ function ikComboSigned(kind, pct) {
   var raw = sl ? (parseInt(sl.value, 10) || 0) : 0;
   return (raw !== 0 && (raw > 0) !== (sg > 0)) ? null : 0;
 }
-// 帶符號值 → 要驅動嘅動作：<0 neg、>0 pos；0 就跟返而家行緊／等緊切換嘅同組動作。
+// 帶符號值 → 要驅動的動作：<0 neg、>0 pos；0 就跟回現在正在行／正在等切換的與組動作。
 function ikComboKindFor(id, v) {
   var c = IK_COMBOS[id];
   if (v < 0) return c.neg;
@@ -743,8 +743,8 @@ function ikPoseBase(kind, pct) {
   return base.slice();
 }
 
-// 該 IK 動作實際會控制邊幾個軸？唔控制嘅軸可以保留手動值，
-// 例如蹲下唔會郁頭（19/20），手動改咗頭就唔應該被下一格 IK 拉返 boot。
+// 該 IK 動作實際會控制邊幾個軸？不控制的軸可以保留手動值，
+// 例如蹲下不會動頭（19/20），手動改了頭就不應該被下一格 IK 拉回 boot。
 function ikKindMovedAxes(kind) {
   kind = ikNormalizeKind(kind);
   var cached = ikKindMovedCache[kind];
@@ -768,8 +768,8 @@ function ikUnionMovedAxes(kinds) {
   return out;
 }
 
-// IK 動作唔控制嘅軸：保留手動 hold；如果未 hold，就用開機企姿做安全底。
-// 咁樣做緊 IK 時，頭／手／肩等完全唔會因為 IK 而跳去開機企姿。
+// IK 動作不控制的軸：保留手動 hold；如果未 hold，就用開機站姿做安全底。
+// 這樣正在做 IK 時，頭／手／肩等完全不會因為 IK 而跳去開機站姿。
 function ikHoldPose() {
   if (!ikManualHold) ikManualHold = (ikBase || IK_BOOT_POSE).slice();
   return ikManualHold;
@@ -785,8 +785,8 @@ function ikApplyManualHold(kind, pose) {
   return ikClampPose(out, ikBase);
 }
 
-// 目前實際（或即將送出）嘅 20 軸 pose。切換動作時用嚟記住
-// 「新動作唔控制」嘅軸，確保佢哋由頭到尾都唔會被拉去開機企姿。
+// 目前實際（或即將送出）的 20 軸 pose。切換動作時用來記住
+// 「新動作不控制」的軸，確保它們由頭到尾都不會被拉去開機站姿。
 function ikActualPose() {
   if (ikTrans) return ikClampPose(ikTransPose(ikTrans), ikBase);
   if (ikActive) return ikComputePose(ikActive, ikCurrentPct);
@@ -794,8 +794,8 @@ function ikActualPose() {
   return ikHoldPose().slice();
 }
 
-// 將 pose 入面「新動作唔控制」嘅軸寫入 hold：之後任何 ikComputePose
-// 都會保持呢啲實際值，唔會用舊 hold／開機企姿。
+// 將 pose 裡面「新動作不控制」的軸寫入 hold：之後任何 ikComputePose
+// 都會保持這些實際值，不會用舊 hold／開機站姿。
 function ikSyncHoldForKind(kind, pose) {
   var moved = ikKindMovedAxes(kind);
   var hold = ikHoldPose();
@@ -804,11 +804,11 @@ function ikSyncHoldForKind(kind, pose) {
   }
 }
 
-// off mode 切換：舊動作要均速回 0%，但新動作唔控制嘅軸（例如
-// 蹲式／左右一字馬 → 蹲下時嘅 2/5 肩 roll，或者左前／右前一字馬
-// → 蹲下時嘅 1/4 肩 pitch）要凍結喺目前實際值，
-// 唔可以跟住舊動作回企姿。切換途中再改目標時，
-// 之前凍結咗嘅軸繼續凍結，避免佢哋突然跳去舊動作嘅插值 pose。
+// off mode 切換：舊動作要均速回 0%，但新動作不控制的軸（例如
+// 蹲式／左右一字馬 → 蹲下時的 2/5 肩 roll，或者左前／右前一字馬
+// → 蹲下時的 1/4 肩 pitch）要凍結在目前實際值，
+// 不可以跟住舊動作回站姿。切換途中再改目標時，
+// 之前凍結了的軸繼續凍結，避免它們突然跳去舊動作的插值 pose。
 function ikFreezeForSwitch(kind, pose) {
   var actual = pose ? ikClampPose(pose.slice(), ikBase) : ikActualPose();
   var moved = ikKindMovedAxes(kind);
@@ -835,7 +835,7 @@ function ikClearSwitchKeep() {
 
 function ikComputePose(kind, pct) {
   var pose = ikApplyManualHold(kind, ikPoseBase(kind, pct));
-  // 切換動作途中：新動作唔控制嘅軸凍結喺切換一刻嘅實際值。
+  // 切換動作途中：新動作不控制的軸凍結在切換一刻的實際值。
   if (ikKeepPose) {
     for (var i = 0; i < 20; i++) {
       if (!ikKeepMask[i]) pose[i] = ikKeepPose[i];
@@ -845,7 +845,7 @@ function ikComputePose(kind, pct) {
 }
 
 // ---- direct A→B transition ----
-// 線性插值 20 個舵機角度：t=0 係 A pose，t=1 係 B pose，唔會經開機企姿。
+// 線性插值 20 個舵機角度：t=0 是 A pose，t=1 是 B pose，不會經開機站姿。
 function ikLerpPose(a, b, t) {
   var out = new Array(20);
   for (var i = 0; i < 20; i++) {
@@ -859,8 +859,8 @@ function ikTransPose(tr) {
   return ikLerpPose(tr.fromPose, tr.toPose, t);
 }
 
-// 直接過渡用「較大嘅一邊」決定步數：100% = 10 步（1200ms），
-// 50% = 5 步（600ms），每步 120ms，維持同 slider 一樣嘅均速。
+// 直接過渡用「較大的一邊」決定步數：100% = 10 步（1200ms），
+// 50% = 5 步（600ms），每步 120ms，維持與 slider 一樣的均速。
 function ikTransSteps(fromPct, toPct) {
   var span = Math.max(Math.abs(fromPct || 0), Math.abs(toPct || 0),
                      Math.abs((toPct || 0) - (fromPct || 0)));
@@ -877,9 +877,9 @@ function ikMaxPoseDelta(a, b, moved) {
   return max;
 }
 
-// 該動作每 10% 大約最大會行幾多度；用嚟決定手動 pose → 目標 pose
-// 要分幾多格，確保唔會有一格突然大幅跳動。只計該動作真正控制嘅軸，
-// 唔好俾 IK 唔郁嘅軸（例如蹲下嘅肘）影響步數。
+// 該動作每 10% 大約最大會行多少度；用來決定手動 pose → 目標 pose
+// 要分多少格，確保不會有一格突然大幅跳動。只計該動作真正控制的軸，
+// 不要給 IK 不動的軸（例如蹲下的肘）影響步數。
 function ikSignedStepDeg(kind, sign, mag) {
   var p = Math.max(0, Math.min(100, mag));
   var lo = Math.min(90, Math.floor(p / 10) * 10);
@@ -911,8 +911,8 @@ function ikManualSteps(fromPose, toPose, kind, pct) {
   return Math.max(1, Math.min(30, Math.ceil(maxDelta / ref)));
 }
 
-// 由舊動作 0% 開始新動作之前，如果新動作會控制嘅軸已經被手動改到
-// 唔等於 base，就唔可以照正常 0% 動畫（第一格會跳）。改用實際 pose
+// 由舊動作 0% 開始新動作之前，如果新動作會控制的軸已經被手動改到
+// 不等於 base，就不可以照正常 0% 動畫（第一格會跳）。改用實際 pose
 // 做起點均速過渡。
 function ikNeedsManualStart(kind, fromPose) {
   var moved = ikKindMovedAxes(kind);
@@ -931,8 +931,8 @@ function ikFinishTrans(tr) {
   ikCurrentPct = tr.toPct;
   ikTargetPct = tr.toPct;
   ikLastSentPct = tr.toPct;
-  // 用過渡自己嘅終點 pose：佢已經保留咗「新動作唔控制」嘅軸，
-  // 唔好再經 ikComputePose() 用 hold/base 重算，否則最後一格會跳。
+  // 用過渡自己的終點 pose：它已經保留了「新動作不控制」的軸，
+  // 不要再經 ikComputePose() 用 hold/base 重算，否則最後一格會跳。
   var pose = ikClampPose(tr.toPose, ikBase);
   ikPreviewPose(pose);
   ikPendingPose = pose;
@@ -981,7 +981,7 @@ function ikTransTick() {
     ikSetStatus(tr.manual ? "ik_status_manual_move" : "ik_status_direct",
       { name: ikName(tr.toKind), pct: tr.toPct });
   }
-  // trans=true：ikStartSend() 唔好再用 slider pct 重算時間；
+  // trans=true：ikStartSend() 不要再用 slider pct 重算時間；
   // 直接過渡每格固定 120ms，保持均速。
   ikSendPose(pose, IK_LIVE_INTERVAL_MS, tr.toKind, tr.toPct, true, true);
 
@@ -997,12 +997,12 @@ function ikStartDirectTrans(toKind, toPct) {
   var fromPct = fromKind ? ikCurrentPct : 0;
   var fromPose = fromKind ? ikComputePose(fromKind, fromPct) : (ikBase || IK_BOOT_POSE).slice();
   var toPose = ikComputePose(toKind, toPct);
-  // 新動作唔控制嘅軸保持 A 目前值，唔好喺 A→B 過渡中途拉去 base。
+  // 新動作不控制的軸保持 A 目前值，不要在 A→B 過渡中途拉去 base。
   var toMoved = ikKindMovedAxes(toKind);
   for (var i = 0; i < 20; i++) {
     if (!toMoved[i]) toPose[i] = fromPose[i];
   }
-  // 之後 B 再郁任何百分比都要保持呢啲軸；清走切換期間嘅凍結 mask。
+  // 之後 B 再動任何百分比都要保持這些軸；清走切換期間的凍結 mask。
   ikClearSwitchKeep();
   ikSyncHoldForKind(toKind, fromPose);
 
@@ -1026,10 +1026,10 @@ function ikRetargetDirectTrans(toKind, toPct) {
   var tr = ikTrans;
   if (!tr) return;
   if (tr.toKind === toKind && tr.toPct === toPct) return;
-  // off mode 手動切換途中，同一目標嘅 input/change 重複 call 唔好取消 thenKind。
+  // off mode 手動切換途中，同一目標的 input/change 重複 call 不要取消 thenKind。
   if (tr.thenKind === toKind && tr.thenPct === toPct) return;
 
-  // 由「目前已經行到嘅插值 pose」重新出發，避免目標一改就跳。
+  // 由「目前已經行到的插值 pose」重新出發，避免目標一改就跳。
   var fromPose = ikClampPose(ikTransPose(tr), ikBase);
   var toPose = ikComputePose(toKind, toPct);
   var toMoved = ikKindMovedAxes(toKind);
@@ -1054,15 +1054,15 @@ function ikRetargetDirectTrans(toKind, toPct) {
 }
 
 // off mode：手動改過舵機格之後轉動作，先由實際 pose 均速回 0%
-// （企姿 + 手動 hold），再等 120ms 才開始新動作。
+// （站姿 + 手動 hold），再等 120ms 才開始新動作。
 function ikStartManualSwitch(kind, pct) {
   var fromPose = ikClampPose(ikManualPose || IK_BOOT_POSE.slice(), ikBase);
   var oldKind = ikActive;
   var fromPct = ikCurrentPct;
 
   ikStopAnim(true);
-  // 新動作唔控制嘅軸（例如蹲式→蹲下嘅 2/5）凍結喺手動實際值，
-  // 舊動作回 0% 時唔可以拉佢哋去企姿。
+  // 新動作不控制的軸（例如蹲式→蹲下的 2/5）凍結在手動實際值，
+  // 舊動作回 0% 時不可以拉它們去站姿。
   ikFreezeForSwitch(kind, fromPose);
   var toPose = ikComputePose(oldKind, 0);
   var maxDelta = ikMaxPoseDelta(fromPose, toPose);
@@ -1100,18 +1100,18 @@ function ikStartManualSwitch(kind, pct) {
 }
 
 // 手動改過舵機格之後，由實際現時 pose 均速過渡去下一個 IK 目標。
-// 用角度差決定格數（唔係單靠 slider 百分比），所以就算手動改咗某個
-// servo 好多，都唔會第一格 120ms 內突然跳到目標。
+// 用角度差決定格數（不是單靠 slider 百分比），所以就算手動改了某個
+// servo 很多，都不會第一格 120ms 內突然跳到目標。
 function ikStartManualTrans(kind, pct) {
   var fromPose = ikClampPose(ikManualPose || IK_BOOT_POSE.slice(), ikBase);
   var fromKind = ikActive;
   var fromPct = ikCurrentPct;
 
   ikStopAnim(true);
-  // 新動作唔控制嘅軸保持實際值；之後郁呢個動作都唔會拉返 base。
+  // 新動作不控制的軸保持實際值；之後動這個動作都不會拉回 base。
   ikSyncHoldForKind(kind, fromPose);
   var toPose = ikComputePose(kind, pct);
-  // 目標動作唔控制嘅軸由實際 pose 保留，唔好被 hold/base 拉走。
+  // 目標動作不控制的軸由實際 pose 保留，不要被 hold/base 拉走。
   var toMoved = ikKindMovedAxes(kind);
   for (var i = 0; i < 20; i++) {
     if (!toMoved[i]) toPose[i] = fromPose[i];
@@ -1168,14 +1168,14 @@ function ikSetDirectMode(on) {
   var cb = document.getElementById("ikDirectToggle");
   if (cb) cb.checked = ikDirectMode;
 
-  // 如果 off mode 正喺回 boot 途中，開 direct 就即刻改成由目前 pose
-  // 直接過渡去 pending 嘅新動作，唔使再行返 0%。
+  // 如果 off mode 正在回 boot 途中，開 direct 就立即改成由目前 pose
+  // 直接過渡去 pending 的新動作，不必再行回 0%。
   if (ikDirectMode && ikSwitchTo && !ikTrans) {
     var sw = ikSwitchTo;
     ikSwitchTo = null;
     ikStartDirectTrans(sw.kind, sw.pct);
   }
-  // 手動切換回企姿途中開 direct：即刻由現時 pose 直接去新動作。
+  // 手動切換回站姿途中開 direct：立即由現時 pose 直接去新動作。
   if (ikDirectMode && ikTrans && ikTrans.thenKind) {
     var tk = ikTrans.thenKind;
     var tp = ikTrans.thenPct;
@@ -1204,13 +1204,13 @@ function ikStopAnim(clearQueue) {
   }
 }
 
-// 由 fromPct 行到 toPct 要幾多 ms：100% = 1200ms，保持均速。
+// 由 fromPct 行到 toPct 要多少 ms：100% = 1200ms，保持均速。
 function ikMoveTime(fromPct, toPct) {
   var d = Math.abs(toPct - fromPct);
   return Math.max(IK_LIVE_INTERVAL_MS, Math.round(IK_FULL_TIME_MS * d / 100));
 }
 
-// 每 120ms 行 10%（或行到目標為止），所以 0→100 啱啱 1200ms。
+// 每 120ms 行 10%（或行到目標為止），所以 0→100 對對 1200ms。
 function ikAnimTick() {
   ikAnimTimer = null;
   if (ikTrans) {
@@ -1225,18 +1225,18 @@ function ikAnimTick() {
     ikAnimStartAt = 0;
     ikAnimStepIndex = 0;
 
-    // 切換動作：舊動作已經均速回到 0%（開機企姿），而家先開始新動作。
+    // 切換動作：舊動作已經均速回到 0%（開機站姿），現在先開始新動作。
     if (ikSwitchTo && current === 0) {
       var sw = ikSwitchTo;
       ikSwitchTo = null;
       var oldKind = ikActive;
       var fromPose = ikComputePose(oldKind, 0);
-      // fromPose 已經包含切換期間凍結嘅軸；之後新動作要用自己嘅目標，
-      // 所以先清 keep 再計 toPose，否則新動作控制嘅軸會被凍結。
+      // fromPose 已經包含切換期間凍結的軸；之後新動作要用自己的目標，
+      // 所以先清 keep 再計 toPose，否則新動作控制的軸會被凍結。
       ikClearSwitchKeep();
       var toPose = ikComputePose(sw.kind, sw.pct);
-      // 新動作唔控制嘅軸保持舊動作 0% 嘅值，唔好喺新動作開頭被
-      // hold/base 拉走。只有新動作真正控制嘅軸才由 fromPose 去 toPose。
+      // 新動作不控制的軸保持舊動作 0% 的值，不要在新動作開頭被
+      // hold/base 拉走。只有新動作真正控制的軸才由 fromPose 去 toPose。
       var toMoved = ikKindMovedAxes(sw.kind);
       for (var mi = 0; mi < 20; mi++) {
         if (!toMoved[mi]) toPose[mi] = fromPose[mi];
@@ -1255,8 +1255,8 @@ function ikAnimTick() {
         toKind: sw.kind,
         toPct: sw.pct,
         step: 0,
-        // 正常由 0% 開始：每 120ms 一格，等同 slider 每 10%；
-        // 新動作控制嘅軸有手動值時，按角度差決定格數，避免第一格跳。
+        // 正常由 0% 開始：每 120ms 一格，等與 slider 每 10%；
+        // 新動作控制的軸有手動值時，按角度差決定格數，避免第一格跳。
         steps: needsManual
           ? ikManualSteps(fromPose, toPose, sw.kind, sw.pct)
           : ikTransSteps(0, sw.pct),
@@ -1311,8 +1311,8 @@ function ikAnimTick() {
 }
 
 function ikStartAnim() {
-  // 第一格即刻送（10%），之後每 120ms 一格；最後一格 100% 喺 1080ms 送，
-  // 用 120ms 行完，啱啱 0→100 = 1200ms。
+  // 第一格立即送（10%），之後每 120ms 一格；最後一格 100% 在 1080ms 送，
+  // 用 120ms 行完，對對 0→100 = 1200ms。
   if (!ikAnimTimer) {
     ikAnimStartAt = Date.now();
     ikAnimStepIndex = 0;
@@ -1333,10 +1333,10 @@ function ikApplySliderTarget(kind, value) {
     }
   }
 
-  // 直接過渡進行中：無論 toggle 而家係開定閂，都先處理呢個 transition，
-  // 咁 toggle 喺過渡途中被切換都唔會產生兩個 state 打架。
+  // 直接過渡進行中：無論 toggle 現在是開定關，都先處理這個 transition，
+  // 這樣 toggle 在過渡途中被切換都不會產生兩個 state 打架。
   if (ikTrans) {
-    // 唔係目標動作嘅 slider 拉返 0：通常係誤觸，唔好取消過渡。
+    // 不是目標動作的 slider 拉回 0：通常是誤觸，不要取消過渡。
     if (pct === 0 && kind !== ikTrans.toKind) return;
     if (kind !== ikTrans.toKind) {
       ikSetSliderValue(ikTrans.toKind, 0);
@@ -1346,7 +1346,7 @@ function ikApplySliderTarget(kind, value) {
   }
 
   // 舵機格手動改過：下一個 IK 目標由實際現時 pose 均速過渡，
-  // 唔好假設機械人仍然喺 slider 嘅 0%／舊百分比。
+  // 不要假設機械人仍然在 slider 的 0%／舊百分比。
   if (ikManualPose) {
     if (pct === 0 && ikActive && ikActive !== kind) return;
     if (ikActive === kind && pct === ikCurrentPct && !ikSwitchTo) {
@@ -1363,7 +1363,7 @@ function ikApplySliderTarget(kind, value) {
 
   if (ikDirectMode) {
     if (ikActive && ikActive !== kind) {
-      // 由 A 直接過渡去 B；拉去 0 唔算切換。
+      // 由 A 直接過渡去 B；拉去 0 不算切換。
       if (pct === 0) return;
       ikSetSliderValue(ikActive, 0);
       ikStartDirectTrans(kind, pct);
@@ -1384,14 +1384,14 @@ function ikApplySliderTarget(kind, value) {
   }
 
   // ---- direct mode off：原有「先均速回 boot pose，再去新動作」----
-  // 唔係 active 嗰條 slider 拉返 0（又冇 pending switch）：唔好影響緊嘅 pose。
+  // 不是 active 那條 slider 拉回 0（又沒有 pending switch）：不要影正在響的 pose。
   if (pct === 0 && ikActive && ikActive !== kind && !ikSwitchTo) return;
 
   if (ikActive && ikActive !== kind) {
-    // 轉動作唔好即刻跳去新 pose：先將舊動作用同一速度行返 0%
-    // （開機企姿），到 0 之後 ikAnimTick() 才開始新動作。
-    // 新動作唔控制嘅軸（例如蹲式→蹲下嘅 2/5）凍結喺目前值，
-    // 唔可以跟住舊動作回企姿。
+    // 轉動作不要立即跳去新 pose：先將舊動作用同一速度行回 0%
+    // （開機站姿），到 0 之後 ikAnimTick() 才開始新動作。
+    // 新動作不控制的軸（例如蹲式→蹲下的 2/5）凍結在目前值，
+    // 不可以跟住舊動作回站姿。
     ikFreezeForSwitch(kind);
     if (ikSwitchTo && ikSwitchTo.kind !== kind) {
       ikSetSliderValue(ikSwitchTo.kind, 0);
@@ -1406,20 +1406,20 @@ function ikApplySliderTarget(kind, value) {
     return;
   }
 
-  // 同一個動作：如果佢係 pending 緊嘅新動作，更新 pending 目標。
+  // 同一個動作：如果它是 pending 中的新動作，更新 pending 目標。
   if (ikSwitchTo && ikSwitchTo.kind === kind) {
     ikSwitchTo.pct = pct;
     ikStartAnim();
     return;
   }
 
-  // 用戶拉返而家做緊嘅動作：取消 pending switch，pending slider 歸零。
+  // 用戶拉回現在正在做的動作：取消 pending switch，pending slider 歸零。
   if (ikSwitchTo) {
     var canceled = ikSwitchTo;
     ikSwitchTo = null;
     ikSetSliderValue(canceled.kind, 0);
-    // 取消切換：由目前實際 pose 均速去返舊動作嘅新目標，避免
-    // 切換期間凍結咗嘅軸一取消就跳去舊動作嘅插值 pose。
+    // 取消切換：由目前實際 pose 均速去回舊動作的新目標，避免
+    // 切換期間凍結了的軸一取消就跳去舊動作的插值 pose。
     ikManualPose = ikActualPose();
     ikStartManualTrans(kind, pct);
     return;
@@ -1432,20 +1432,20 @@ function ikApplySliderTarget(kind, value) {
 }
 
 function onIkSlider(kind, value, ev) {
-  // reload 還原 slider 值時，部分瀏覽器會發 input/change；未有用家
-  // 互動（pointer／touch／key）之前唔好當成指令，否則開機就會自動
-  // 做返上一次 IK 動作。程式直接呼叫（測試）唔受影響。
+  // reload 還原 slider 值時，部分瀏覽器會發 input/change；未有使用者
+  // 互動（pointer／touch／key）之前不要當成指令，否則開機就會自動
+  // 做回上一次 IK 動作。程式直接呼叫（測試）不受影響。
   if (ev && ev.isTrusted && !ikSliderEngaged[kind]) return;
   ikApplySliderTarget(kind, value);
 }
 
 function onIkSliderCommit(kind, value, ev) {
-  // 放手只更新目標；動畫會用同一速度行完，唔會跳去目標。
+  // 放手只更新目標；動畫會用同一速度行完，不會跳去目標。
   if (ev && ev.isTrusted && !ikSliderEngaged[kind]) return;
   ikApplySliderTarget(kind, value);
 }
 
-// 二合一 slider（-100…+100）：負數行 neg 動作、正數行 pos 動作，0 行返企姿。
+// 二合一 slider（-100…+100）：負數行 neg 動作、正數行 pos 動作，0 行回站姿。
 function onIkComboSlider(id, value, ev) {
   var v = Math.max(-100, Math.min(100, parseInt(value, 10) || 0));
   onIkSlider(ikComboKindFor(id, v), Math.abs(v), ev);
@@ -1473,7 +1473,7 @@ function ikSendPose(pose, timeMs, kind, pct, live, trans) {
 
 function ikEnqueueSend(job) {
   if (ikSendBusy) {
-    // 非 live（reset）job 一定贏；排緊 final 時，動畫 live job 唔好蓋過佢。
+    // 非 live（reset）job 一定贏；正在排 final 時，動畫 live job 不要蓋過它。
     if (job.live && ikQueued && !ikQueued.live) return;
     if (!job.live && ikPumpTimer) {
       clearTimeout(ikPumpTimer);
@@ -1483,7 +1483,7 @@ function ikEnqueueSend(job) {
     ikSchedulePump();
     return;
   }
-  if (job.live && ikQueued && !ikQueued.live) return; // final 已經排緊，live 唔好再插隊
+  if (job.live && ikQueued && !ikQueued.live) return; // final 已經正在排，live 不要再插隊
   ikStartSend(job);
 }
 
@@ -1502,8 +1502,8 @@ function ikPumpSend() {
   ikStartSend(job);
 }
 
-// servo/all 加逾時：機械人死機／reboot 時 fetch 可能一直唔返，動畫會
-// 繼續排隊，重連後就將舊動作最後一格送去新開機嘅機身。超時即當失敗，
+// servo/all 加逾時：機械人死機／reboot 時 fetch 可能一直不回，動畫會
+// 繼續排隊，重連後就將舊動作最後一格送去新開機的機身。超時即當失敗，
 // 停動畫兼清 queue。
 function ikSendWithTimeout(p) {
   return new Promise(function (resolve, reject) {
@@ -1528,7 +1528,7 @@ function ikSendWithTimeout(p) {
 }
 
 function ikStartSend(job) {
-  // 開始一個較新嘅 job 時，掉走排在後面但更舊嘅 job（通常係拖動中嘅 live）。
+  // 開始一個較新的 job 時，掉走排在後面但更舊的 job（通常是拖動中的 live）。
   if (ikQueued && ikQueued.seq < job.seq) {
     ikQueued = null;
     if (ikPumpTimer) {
@@ -1536,9 +1536,9 @@ function ikStartSend(job) {
       ikPumpTimer = null;
     }
   }
-  // 普通 live job 嘅 time 用「上一個真正開始送出嘅 pct」計，就算中間有 job
-  // 被合併，實際速度仍然係 100% = 1200ms。直接過渡 job 每格固定 120ms，
-  // 唔可以用最終 slider pct 重算（否則去 0% 會變 600ms 一格）。
+  // 普通 live job 的 time 用「上一個真正開始送出的 pct」計，就算中間有 job
+  // 被合併，實際速度仍然是 100% = 1200ms。直接過渡 job 每格固定 120ms，
+  // 不可以用最終 slider pct 重算（否則去 0% 會變 600ms 一格）。
   if (job.live && !job.trans) job.time = ikMoveTime(ikLastSentPct, job.pct);
   ikSendBusy = true;
   if (!job.trans) ikLastSentPct = job.pct;
@@ -1555,7 +1555,7 @@ function ikStartSend(job) {
       }
     } else {
       var err = (res && (res.error || res.message)) || "?";
-      ikStopAnim(true); // 失敗／開機 guard：唔好再連發
+      ikStopAnim(true); // 失敗／開機 guard：不要再連發
       ikSetStatus("ik_status_fail", { err: err });
       try { showError("IK", err); } catch (e) {}
       return;
@@ -1590,9 +1590,9 @@ function ikResetAll() {
   ikPendingPose = null;
 }
 
-// 舵機格「全部回到原位」：IK slider 歸零，並記住 reset 後嘅 home pose，
-// 下次 IK 由 home pose 均速過渡（唔會當咗機械人仍然喺 boot pose）。
-// 0% base 仍然固定係開機企姿。
+// 舵機格「全部回到原位」：IK slider 歸零，並記住 reset 後的 home pose，
+// 下次 IK 由 home pose 均速過渡（不會當了機械人仍然在 boot pose）。
+// 0% base 仍然固定是開機站姿。
 function ikResetSlidersOnly(fromPose) {
   ikStopAnim(true);
   ikTargetPct = 0;
@@ -1620,13 +1620,13 @@ function ikOnGridChange(ev) {
   var el = ev && ev.target;
   if (!el || !el.id || el.id.indexOf("servoSlider_") !== 0) return;
   var id = parseInt(el.id.substring("servoSlider_".length), 10);
-  // IK pose 只送 1-20；改 21/22 唔應該影響 IK 狀態。
+  // IK pose 只送 1-20；改 21/22 不應該影響 IK 狀態。
   if (!(id >= 1 && id <= 20)) return;
   var idx = id - 1;
   var pose = ikReadGridPose();
 
-  // 由 hold（或開機企姿）砌一個安全嘅實際 pose：只 copy 相關 IK 軸
-  // 同今次改嘅軸，其他軸保持 hold，唔會被舵機格嘅舊值拉走。
+  // 由 hold（或開機站姿）砌一個安全的實際 pose：只 copy 相關 IK 軸
+  // 與今次改的軸，其他軸保持 hold，不會被舵機格的舊值拉走。
   function safePose(moved) {
     var out = ikHoldPose().slice();
     for (var i = 0; i < 20; i++) {
@@ -1650,10 +1650,10 @@ function ikOnGridChange(ev) {
   if (ikActive) {
     var moved = ikKindMovedAxes(ikActive);
     if (moved[idx]) {
-      // 改咗 active IK 動作會控制嘅軸：保留 IK 百分比，停止動畫。
-      // 下次拉 IK slider 由實際 pose 均速過渡，唔會第一格跳位。
-      // hold 只記呢一粒手動值；其他 controlled 軸下次仍然跟 IK 目標，
-      // 唔會將成個舊 pose 帶去下一個動作。
+      // 改了 active IK 動作會控制的軸：保留 IK 百分比，停止動畫。
+      // 下次拉 IK slider 由實際 pose 均速過渡，不會第一格跳位。
+      // hold 只記這一個手動值；其他 controlled 軸下次仍然跟 IK 目標，
+      // 不會將整個舊 pose 帶去下一個動作。
       ikManualPose = safePose(moved);
       ikHoldPose()[idx] = pose[idx];
       ikStopAnim(true);
@@ -1663,11 +1663,11 @@ function ikOnGridChange(ev) {
       ikSetStatus("ik_status_manual");
       return;
     }
-    // 改咗 IK 動作唔控制嘅軸（頭／手／肩 pitch／肘）：只更新 hold，
-    // 唔停 IK 動畫、唔改 IK 百分比。動畫照跑，下一格會帶住新值。
+    // 改了 IK 動作不控制的軸（頭／手／肩 pitch／肘）：只更新 hold，
+    // 不停 IK 動畫、不改 IK 百分比。動畫照跑，下一格會帶住新值。
     ikHoldPose()[idx] = pose[idx];
-    // 如果之前有手動 controlled 改動留低咗 manualPose，順手更新呢粒，
-    // 下次「由實際 pose 過渡」先唔會將佢拉返舊值。
+    // 如果之前有手動 controlled 改動留下了 manualPose，順手更新這個，
+    // 下次「由實際 pose 過渡」才不會將它拉回舊值。
     if (ikManualPose) ikManualPose[idx] = pose[idx];
     if (!ikAnimTimer && ikCurrentPct === ikTargetPct) {
       ikSetStatus("ik_status_manual");
@@ -1675,8 +1675,8 @@ function ikOnGridChange(ev) {
     return;
   }
 
-  // 未有 active 動作：如果改嘅軸日後會被 IK 控制，記住實際 pose，
-  // 下次開始 IK 時由呢個 pose 均速過渡；否則只需保留目前值。
+  // 未有 active 動作：如果改的軸日後會被 IK 控制，記住實際 pose，
+  // 下次開始 IK 時由這個 pose 均速過渡；否則只需保留目前值。
   var anyIkAxis = false;
   for (var k = 0; k < IK_KINDS.length && !anyIkAxis; k++) {
     if (ikKindMovedAxes(IK_KINDS[k])[idx]) anyIkAxis = true;
@@ -1692,8 +1692,8 @@ function ikOnGridChange(ev) {
   ikSetStatus("ik_status_manual");
 }
 
-// WebSocket 斷線（機械人死機／reboot）：即刻停 IK 動畫同清 queue，
-// 避免重連後將舊動作最後一格送去新開機嘅機身。
+// WebSocket 斷線（機械人死機／reboot）：立即停 IK 動畫與清 queue，
+// 避免重連後將舊動作最後一格送去新開機的機身。
 function ikOnLinkDown() {
   var busy = !!(ikAnimTimer || ikSendBusy || ikQueued || ikTrans || ikSwitchTo);
   ikStopAnim(true);
@@ -1717,8 +1717,8 @@ function initIkCard() {
   ikFSplitEndCache = null;
   for (var i = 0; i < IK_KINDS.length; i++) ikSetSliderValue(IK_KINDS[i], 0);
   ikSetStatus("ik_status_ready");
-  // 只有真正用家互動（拖／touch／鍵盤）之後，slider 事件才算數；
-  // reload 還原表單值嘅事件唔會令機械人自動做返上次動作。
+  // 只有真正使用者互動（拖／touch／鍵盤）之後，slider 事件才算數；
+  // reload 還原表單值的事件不會令機械人自動做回上次動作。
   IK_KINDS.forEach(function (kind) {
     var el = document.getElementById(ikSliderId(kind));
     if (!el) return;
@@ -1728,9 +1728,9 @@ function initIkCard() {
     el.addEventListener("mousedown", mark);
     el.addEventListener("keydown", mark);
   });
-  // 瀏覽器 reload 有機會喺 DOMContentLoaded 之後才還原表單 slider 值，
-  // 令 IK slider 顯示舊百分比（實際 ikCurrentPct 已係 0）。喺 load／pageshow
-  // 再清一次；如果用戶已經開始拖（target/active 非 0）就唔好搶。
+  // 瀏覽器 reload 有機會在 DOMContentLoaded 之後才還原表單 slider 值，
+  // 令 IK slider 顯示舊百分比（實際 ikCurrentPct 已是 0）。在 load／pageshow
+  // 再清一次；如果用戶已經開始拖（target/active 非 0）就不要搶。
   function ikClearRestoredSliders() {
     if (ikTargetPct !== 0 || ikCurrentPct !== 0 || ikActive) return;
     IK_KINDS.forEach(function (kind) {
@@ -1738,8 +1738,8 @@ function initIkCard() {
     });
   }
   function ikOnPageShow(ev) {
-    // bfcache 還原：頁面凍結期間 WS 可能已經斷咗但 onclose 未跑，
-    // 還原即刻停 IK，避免帶住舊動畫再送出。
+    // bfcache 還原：頁面凍結期間 WS 可能已經斷了但 onclose 未跑，
+    // 還原立即停 IK，避免帶住舊動畫再送出。
     if (ev && ev.persisted) ikOnLinkDown();
     ikClearRestoredSliders();
   }
@@ -1749,7 +1749,7 @@ function initIkCard() {
   }
   var tab = document.getElementById("tab-servo");
   if (tab) {
-    // 一掂舵機格 slider 就停 IK 卡嘅 live queue（input 已經會送，唔等放手）。
+    // 一碰舵機格 slider 就停 IK 卡的 live queue（input 已經會送，不等放手）。
     tab.addEventListener("input", ikOnGridChange);
     tab.addEventListener("change", ikOnGridChange);
   }

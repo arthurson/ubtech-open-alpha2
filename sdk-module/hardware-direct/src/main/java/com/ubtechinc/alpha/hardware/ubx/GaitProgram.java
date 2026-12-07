@@ -5,11 +5,11 @@ package com.ubtechinc.alpha.hardware.ubx;
  *
  * <p>由 {@code scripts/ubx_to_gait.py} 從 .ubx 抽出（見 assets/gait/walk_fwd.json）：
  * <ul>
- *   <li>{@code leadIn}：起步段（由企定姿勢沉入起步姿勢），按下後行一次；</li>
+ *   <li>{@code leadIn}：起步段（由站定姿勢沉入起步姿勢），按下後行一次；</li>
  *   <li>{@code cycle}：步態循環，按住期間首尾無縫重覆；</li>
- *   <li>{@code home}：企定姿勢，放手後由當前姿勢收返呢度。</li>
+ *   <li>{@code home}：站定姿勢，放手後由當前姿勢收回這裡。</li>
  * </ul>
- * 每格時長（ms）為 1.0x 時嘅值；{@link GaitWalker} 按速度倍率縮放。</p>
+ * 每格時長（ms）為 1.0x 時的值；{@link GaitWalker} 按速度倍率縮放。</p>
  */
 public final class GaitProgram {
     public static final int AXES = 20;
@@ -21,15 +21,15 @@ public final class GaitProgram {
     public final int[][] cycle;
     public final int[] cycleMs;
     public final int[] home;
-    /** 收步：按偏差大細 × msPerUnit，夾入 [minMs, maxMs]。 */
+    /** 收步：按偏差大小 × msPerUnit，夾入 [minMs, maxMs]。 */
     public final int blendMsPerUnit;
     public final int blendMinMs;
     public final int blendMaxMs;
-    /** 起步第一格由實際姿勢過去嘅最慢限速（ms／單位），防急扯。 */
+    /** 起步第一格由實際姿勢過去的最慢限速（ms／單位），防急扯。 */
     public final int entryMsPerUnit;
-    /** 步態每格最快限速（ms／單位），防高倍速令舵機追唔上。 */
+    /** 步態每格最快限速（ms／單位），防高倍速令舵機追不上。 */
     public final int minMsPerUnit;
-    // 放手語義：放手即由當前姿勢收步（blend 返 home），唔會等企定格——{@link GaitWalker} 就係咁做。
+    // 放手語義：放手即由當前姿勢收步（blend 回 home），不會等站定格——{@link GaitWalker} 就是這樣做。
 
     public GaitProgram(int[][] leadIn, int[] leadInMs, int[][] cycle, int[] cycleMs,
             int[] home, int blendMsPerUnit, int blendMinMs, int blendMaxMs,

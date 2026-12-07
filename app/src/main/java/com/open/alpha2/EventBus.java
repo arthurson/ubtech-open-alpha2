@@ -7,16 +7,16 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 
 /**
- * Minimal in-process pub/sub. Every robot event (head key, speech callback, action
- * lifecycle, wakeup, gesture, ...) is published here as a single JSON-ish line; the
- * WebSocketServer subscribes and fans it out to every connected browser tab.
+ * 極簡的程序內發布／訂閱。每個機器人事件（頭部按鍵、語音回呼、動作生命週
+ * 期、喚醒、手勢……）都在此以單行類 JSON 的形式發布；WebSocketServer 訂閱
+ * 後，將其扇出給每個已連線的瀏覽器分頁。
  *
- * No third-party dependency - just java.util.concurrent, matching the SDK's own
- * "Android framework + JDK only" rule.
+ * 沒有第三方相依——只用 java.util.concurrent，符合 SDK 自己「僅限 Android
+ * 框架＋JDK」的規則。
  */
 public final class EventBus {
 
-    /** Implemented by anything that wants a live feed of events (e.g. each WebSocket connection). */
+    /** 由任何想要即時接收事件串流的對象實作（例如每個 WebSocket 連線）。 */
     public interface Listener {
         void onEvent(String line);
     }
@@ -53,20 +53,18 @@ public final class EventBus {
             new java.util.concurrent.atomic.AtomicLong(0);
 
     /**
-     * Publishes {"type":"<type>","time":"<HH:mm:ss.SSS>","data":<dataJson>} to every
-     * subscriber. dataJson must already be valid JSON (an object, string, or literal).
+     * 將 {"type":"<type>","time":"<HH:mm:ss.SSS>","data":<dataJson>} 發布給
+     * 每位訂閱者。dataJson 必須已是有效的 JSON（物件、字串或字面值）。
      */
     public void publish(String type, String dataJson) {
         String time;
         synchronized (TIME_FMT) {
             time = TIME_FMT.format(new Date());
         }
-        // Rate-limited (every ~2s): publish() firing with zero listeners is silent and
-        // looks identical to success from the caller's side (no exception, no log) -
-        // this is the single most useful line for telling apart "sensor/source isn't
-        // firing" from "nothing is subscribed to hear it" (e.g. no WebSocket connection
-        // ever actually completed its handshake, even though HTTP API calls on other
-        // connections succeeded).
+        // 限制頻率（約每 2 秒一次）：在沒有任何監聽者時 publish() 觸發是無聲的，
+        // 從呼叫端看來與成功完全一樣（沒有例外、沒有日誌）——這是分辨「感測器／來
+        // 源沒有觸發」與「沒有人訂閱收聽」（例如沒有任何 WebSocket 連線真正完成
+        // 握手，即使其他連線上的 HTTP API 呼叫都成功）最有用的一行。
         long now = System.currentTimeMillis();
         // 原子 take，避免重複 log。
         long last = lastListenerCountLogMs.get();
@@ -80,7 +78,7 @@ public final class EventBus {
             try {
                 l.onEvent(line);
             } catch (Throwable t) {
-                // A single bad subscriber must not break the others (Error 都接，
+                // 單一個有問題的訂閱者不得破壞其他訂閱者（Error 都接，
                 // 不是一個壞 listener 掟 Error 會斷後面成串）。
                 android.util.Log.d("EventBus", "bad listener", t);
             }

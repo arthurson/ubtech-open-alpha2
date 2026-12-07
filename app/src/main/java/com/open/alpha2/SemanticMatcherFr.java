@@ -6,14 +6,14 @@ import android.content.Context;
  * 法文語意配對引擎 - 和 SemanticMatcherZh (中文版)／SemanticMatcherEn
  * (英文版)／SemanticMatcherEs (西班牙文版) 同一套語意配對機制, 專門處理法文。
  *
- * 資料來源: assets/semantic/semantic_fr.json (v2 grouped 格式, 同其他語言同一個
- * schema - 見 SemanticMatcherBase.load())。86 ACTION (同西版同 op/actionId,
+ * 資料來源: assets/semantic/semantic_fr.json (v2 grouped 格式, 與其他語言同一個
+ * schema - 見 SemanticMatcherBase.load())。86 ACTION (與西版與 op/actionId,
  * 補到每組 5 問法＋5 通用法文答案) ＋ 200 CHAT 日常組 (fr.daily.001-200,
- * 每組地道法文 5 問法＋5 個答案：001-040 問候天氣、041-080 飲食、
+ * 每組地道法文 5 問法＋5 個答案：001-040 問候天氣、041-080 飲吃、
  * 081-120 家庭家居寵物、121-160 工作學習健康、161-200 休閒旅行日常；
- * 問法 tu 式日常口語寫成，唔係翻譯；fr800 (電影／歌詞／名言／潮語各 200)
- * 啱意境的已按意配入答案，剩句全入下面 fallback；200 日常組動作全 __RANDOM__
- * (fallback 60 池，播嗰刻先 resolve，同 fallback 做法一致)。
+ * 問法 tu 式日常口語寫成，不是翻譯；fr800 (電影／歌詞／名言／潮語各 200)
+ * 合意境的已按意配入答案，剩句全入下面 fallback；200 日常組動作全 __RANDOM__
+ * (fallback 60 池，播那刻先 resolve，與 fallback 做法一致)。
  *
  * 這個 class 只負責「文字 -> 配對結果」, 不負責執行 TTS/動作 - 跟著這個 project
  * 一貫的分層方式，執行那一步留給呼叫方 (SemanticCenter 的 handleSemanticMatch)
@@ -32,11 +32,11 @@ public class SemanticMatcherFr extends SemanticMatcherBase {
     private static final String TAG = "SemanticMatcherFr";
     private static final String ASSET_PATH = "semantic/semantic_fr.json";
 
-    /** fallback 答句池 - fr800.txt 用剩的未配對句全數搬過嚟 (generated, 唔好手改；
+    /** fallback 答句池 - fr800.txt 用剩的未配對句全數搬過來 (generated, 不要手改；
      *  要加減句請改 french_raw_lines.json + semantic_fr.json 配對結果再 rerun；
-     *  粗口/性/自殺及死亡陰暗句已剔除，唔入池)。
-     *  聽唔明就隨機噏一句，動作全部 __RANDOM__ (SemanticCenter 見到會即場由隨機
-     *  filler 池 60 個裡面選一個)，次次唔同 - 同中日西版的 fallback 做法一致。 */
+     *  粗口/性/自殺及死亡陰暗句已剔除，不入池)。
+     *  聽不明就隨機說一句，動作全部 __RANDOM__ (SemanticCenter 見到會即場由隨機
+     *  filler 池 60 個裡面選一個)，次次不同 - 與中日西版的 fallback 做法一致。 */
     private static final String[] FALLBACK_QUESTIONS = {
             "Sans toi, les émotions d'aujourd'hui ne seraient que la peau morte des émotions d'autrefois.",
             "Vous ne serez jamais un légume, même les légumes ont du cœur.",
@@ -607,8 +607,8 @@ public class SemanticMatcherFr extends SemanticMatcherBase {
         super(context, TAG, ASSET_PATH, FALLBACK_QUESTIONS, randomActions());
     }
 
-    /** fallback 動作全部 __RANDOM__：幾多答句就幾多個位，SemanticCenter
-     *  見到呢個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
+    /** fallback 動作全部 __RANDOM__：多少答句就多少個位，SemanticCenter
+     *  見到這個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
     private static String[] randomActions() {
         String[] a = new String[FALLBACK_QUESTIONS.length];
         for (int i = 0; i < a.length; i++) {

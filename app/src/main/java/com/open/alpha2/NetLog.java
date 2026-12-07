@@ -1,8 +1,8 @@
 package com.open.alpha2;
 
 /**
- * 對外連接留痕：app 每次主動連出面網站（收音機搜尋／串流、小智雲 WS／vision／OTA、
- * 前端見 app-radio.js 同形）都經 EventBus publish 一行 {@code net_connect}
+ * 對外連接留痕：app 每次主動連外面網站（收音機搜尋／串流、小智雲 WS／vision／OTA、
+ * 前端見 app-radio.js 與形）都經 EventBus publish 一行 {@code net_connect}
  *（{purpose, url}），等面板個 WebSocket event log 看到部機連了什麼站；同時照印
  * logcat。記的是「連了哪裡」——token 全部行 header 不入 URL，URL 原樣保留
  *（搜尋 query 看到先有用）；過長截 512 字。

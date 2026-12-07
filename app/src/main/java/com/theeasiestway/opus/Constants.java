@@ -59,7 +59,7 @@ public final class Constants {
         public static final Companion Companion = new Companion();
     }
 
-    // ================= Channels =================
+    // ================= 聲道 =================
 
     public static final class Channels {
         public final int v;
@@ -76,14 +76,14 @@ public final class Constants {
         public static final Companion Companion = new Companion();
     }
 
-    // ================= Application =================
+    // ================= 應用程式 =================
 
     public static final class Application {
         public final int v;
         private Application(int v) { this.v = v; }
 
-        /** OPUS_APPLICATION_VOIP - 語音優化, 呢個 project (小智語音助理)
-         *  用緊呢個。 */
+        /** OPUS_APPLICATION_VOIP - 語音優化, 這個 project (小智語音助理)
+         *  正在用這個。 */
         public static Application voip() { return new Application(2048); }
         /** OPUS_APPLICATION_AUDIO - 音樂/一般音訊優化。 */
         public static Application audio() { return new Application(2049); }
@@ -101,7 +101,7 @@ public final class Constants {
 
     // ================= FrameSize =================
     // 值是 samples per frame (單聲道每 channel 的 sample 數), 不是 ms。
-    // 這些是 60ms 分別在不同 sample rate 下的換算, 也包括常見的 2.5/5/10/
+    // 這些是 60ms 分別在不與 sample rate 下的換算, 也包括常見的 2.5/5/10/
     // 20/40ms 檔位 (opus.h 定義的合法 frame duration)。這個 project 只
     // 用 _960() (16kHz * 60ms), 其餘為了保持 API 形狀完整而補上。
 

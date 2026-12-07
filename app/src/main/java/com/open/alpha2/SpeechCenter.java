@@ -5,8 +5,8 @@ import java.util.Map;
 /**
  * TTS orchestration 包：speech/tts＋speech/stop＋0x5e 總停鍵共用的 stopAllSpeech。
  *
- * mic 路設計（掂 mic 所以要講清楚）：
- * - MicCenter 同 XiaozhiBridge 兩條 mic-hold enforcer 繼續經
+ * mic 路設計（碰 mic 所以要講清楚）：
+ * - MicCenter 與 XiaozhiBridge 兩條 mic-hold enforcer 繼續經
  *   XiaozhiBridge.HostState.isRobotTtsSpeaking() 讀旗——不改它們 ctor
  *   （兩條 enforcer 已 E2E 驗過後開者得，不動接線）。
  * - MainActivity 繼續做 HostState 提供者，TTS 兩法
@@ -28,21 +28,21 @@ import java.util.Map;
  */
 public final class SpeechCenter implements ApiDispatcher.Host, GestureCenter.Host {
 
-    // speech/stop -> speech/tts race guard.
+    // speech/stop -> speech/tts 競態防護。
     //
-    // speech_StopTTS() (AIDL onStopPlay) is fire-and-forget: the call returns as
-    // soon as the binder transaction is queued, but the robot side's audio
-    // teardown (tearing down the current Nuance/iFlytek playback session) happens
-    // asynchronously after that. If speech/tts starts a new TTS session while that
-    // teardown is still in flight, Nuance's SpeakerPlayerSink can throw an
-    // IllegalStateException that kills the TTS session until the robot reboots.
+    // speech_StopTTS()（AIDL onStopPlay）是發出即不管：呼叫在
+    // binder 交易排入佇列後便立即返回，但機器人端的音訊
+    // 拆除（拆掉目前的 Nuance/iFlytek 播放工作階段）是在
+    // 那之後非同步進行的。若 speech/tts 在該
+    // 拆除仍在進行時啟動新的 TTS 工作階段，Nuance 的 SpeakerPlayerSink 可能拋出
+    // IllegalStateException，使 TTS 工作階段一直失效，直到機器人重新開機。
     //
-    // Fix: record the wall-clock time of the last speech/stop, and have speech/tts
-    // block (on the HTTP worker thread only - safe because HttpServer uses
-    // newCachedThreadPool, so this never stalls other requests) until at least
-    // STOP_TO_TTS_MIN_GAP_MS has elapsed since that stop. 400ms was enough headroom
-    // in testing for the teardown to finish without being long enough to feel like
-    // a UI stall for a normal stop-then-speak flow.
+    // 修法：記錄最近一次 speech/stop 的時間，並讓 speech/tts
+    // 阻塞（僅在 HTTP 工作執行緒上——安全，因為 HttpServer 使用
+    // newCachedThreadPool，因此絕不會卡住其他請求），直到至少
+    // 距該次 stop 經過 STOP_TO_TTS_MIN_GAP_MS。測試中 400ms 的餘裕足以
+    // 讓拆除完成，又不致長到讓一般
+    // 「先停止再說話」的流程感覺像 UI 卡住。
     static final long STOP_TO_TTS_MIN_GAP_MS = 400;
     private volatile long lastSpeechStopAtMs = 0L;
     // 追蹤機身 robot-side TTS (nuance/iflytek, 經 robot.speech_startTTS() 走)

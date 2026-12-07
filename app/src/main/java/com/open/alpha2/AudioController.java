@@ -17,20 +17,20 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Streams the robot's microphone audio to any number of subscribed HTTP clients, using
- * the same open-once-and-fan-out pattern as CameraController (rather than a
- * capture/release cycle per listener).
+ * 將機器人的麥克風音訊串流給任意數量已訂閱的 HTTP 用戶端，採用與
+ * CameraController 相同的「只開啟一次再扇出」模式（而不是每位聽者各做一
+ * 次擷取／釋放週期）。
  *
- * AudioRecord is opened ONCE and left recording; every ~CHUNK_MS of PCM is wrapped in
- * its own self-contained WAV header and handed to every subscriber. A self-contained
- * header per chunk (rather than one header for the whole stream) costs 44 bytes of
- * overhead per chunk, but means each chunk is independently decodable - the browser
- * side just calls AudioContext.decodeAudioData() per chunk with no need to track a
- * running stream position or handle a header that arrived in a previous fetch.
+ * AudioRecord 只開啟「一次」並持續錄音；每約 CHUNK_MS 的 PCM 會被包上各
+ * 自獨立的 WAV 標頭，並交給每位訂閱者。每個區塊各帶一個獨立標頭（而不是
+ * 整個串流共用一個標頭），每個區塊會多花 44 位元組的開銷，但表示每個區塊
+ * 都能獨立解碼——瀏覽器端只需對每個區塊呼叫
+ * AudioContext.decodeAudioData()，不必追蹤持續中的串流位置，也不必處理在
+ * 先前 fetch 中到達的標頭。
  *
- * All AudioRecord calls happen on a dedicated background thread with its own Looper,
- * matching CameraController's rationale: callbacks/blocking reads should not run on
- * whatever caller thread happens to invoke start()/stop().
+ * 所有 AudioRecord 呼叫都在擁有自己 Looper 的專屬背景執行緒上進行，理由
+ * 與 CameraController 相同：回呼／阻塞式讀取不應在碰巧呼叫
+ * start()/stop() 的任何呼叫端執行緒上執行。
  */
 public class AudioController {
     private static final String TAG = "AudioController";
@@ -40,26 +40,21 @@ public class AudioController {
     private static final int SAMPLE_RATE_HZ = 16000;
     private static final int CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO;
     private static final int AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT;
-    private static final int CHUNK_MS = 500; // latency/overhead tradeoff: smaller chunks
-                                               // sound more "live" but pay decodeAudioData's
-                                               // per-call overhead more often on the browser
-                                               // side - at 100ms (10 decodes/sec) that
-                                               // overhead alone was enough to fall behind
-                                               // arrival rate on this hardware, causing
-                                               // creeping playback lag and audible stutter
-    // Removed by request: this used to hard-cap any single mic session at 5 minutes
-    // regardless of whether a client was still listening, as a second safety net on
-    // top of stopIfIdle()'s client-disconnect detection (see readLoop()'s old check).
-    // stopIfIdle() - triggered when handleMicStream()'s out.write() hits a broken pipe
-    // after the HTTP client disconnects - remains the primary mechanism that releases
-    // the mic back to alpha2services' wake-word engine, and is unaffected by this
-    // removal. The tradeoff: if a client connection were to vanish in a way that never
-    // produces a write failure (no further chunks ever attempted, socket never
-    // explicitly closed), the mic could now stay held indefinitely instead of being
-    // force-released after 5 minutes. No such case has been observed in logcat so far.
+    private static final int CHUNK_MS = 500; // 延遲與開銷的取捨：區塊越小，
+                                               // 聽起來越「即時」，但在瀏覽器端要更頻繁地付出 decodeAudioData 的每次呼
+                                               // 叫開銷——在 100ms（每秒 10 次解碼）下，光是該開銷就足以跟不上到達速率，
+                                               // 造成播放延遲逐漸累積與可聞的卡頓
+                                               // 應要求移除：此處原本會把任一麥克風工作階段強制限制在 5 分鐘，不論是否
+                                               // 仍有用戶端在收聽，作為 stopIfIdle() 偵測用戶端斷線之外的第二道安全網
+                                               // （見 readLoop() 舊的檢查）。stopIfIdle()——在 HTTP 用戶端斷線後
+                                               // handleMicStream() 的 out.write() 觸發 broken pipe 時啟動——仍是將麥克風
+                                               // 釋放回 alpha2services 喚醒詞引擎的主要機制，不受此次移除影響。代價是：
+                                               // 若某個用戶端連線以從不產生寫入失敗的方式消失（之後不再嘗試任何區塊、
+                                               // socket 也從未明確關閉），麥克風現在可能無限期維持佔用，而不是在 5 分鐘
+                                               // 後被強制釋放。目前 logcat 中尚未觀察到這類情況。
 
-    /** One WAV-wrapped PCM chunk plus a monotonically increasing sequence number,
-     *  mirroring CameraController.Frame. */
+    /** 一個以 WAV 包裝的 PCM 區塊，加上單調遞增的序號，對應
+     * CameraController.Frame。 */
     public static final class Chunk {
         public final byte[] wav;
         public final long seq;
@@ -70,8 +65,8 @@ public class AudioController {
         }
     }
 
-    /** Subscribes to receive every audio chunk as it's produced (called on the audio
-     *  thread - must not block, and must not call back into AudioController). */
+    /** 訂閱以接收產生的每個音訊區塊（在音訊執行緒上呼叫——不得阻塞，也不得回呼
+     * AudioController）。 */
     public interface ChunkListener {
         void onChunk(Chunk chunk);
     }
@@ -83,7 +78,7 @@ public class AudioController {
     private volatile long chunkSeq = 0;
     private final Set<ChunkListener> listeners = new CopyOnWriteArraySet<>();
 
-    /** Result of opening the mic: null means success. */
+    /** 開啟麥克風的結果：null 表示成功。 */
     public static final class StartResult {
         public final String error;
         private StartResult(String error) { this.error = error; }
@@ -100,15 +95,14 @@ public class AudioController {
     }
 
     /**
-     * Opens the mic (if not already open) and starts continuous recording. Safe to call
-     * repeatedly - a no-op if already recording. Blocks the calling thread (must NOT be
-     * the main thread) until recording has either started or failed.
+     * 開啟麥克風（若尚未開啟）並開始持續錄音。可安全重複呼叫——若已在錄音則為
+     * 空操作。會阻塞呼叫執行緒（不得為主執行緒），直到錄音已開始或失敗。
      */
     public StartResult start(long timeoutMs) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         // recording 已經 false、但 audioRecord 還未 null 的窗口（release 要等
         // readLoop() blocking read 完成）：若只見 audioRecord != null 就當成功，
-        // 但實際上沒有開新一輪 readLoop()；舊 readLoop() 好快發現 recording==false 自行結束、
+        // 但實際上沒有開新一輪 readLoop()；舊 readLoop() 很快發現 recording==false 自行結束、
         // release 掉 audioRecord。結果新的 HTTP client 雖然 subscribe() 了
         // listener, 但永遠沒有 onChunk() 被 call, handleMicStream() 那個
         // queue.take() 就會永久阻塞 - 前端表現為按了聽但完全靜音、都不會有任何
@@ -154,8 +148,8 @@ public class AudioController {
                     latch.countDown();
                     return;
                 }
-                // A few times the minimum so the recording thread has headroom before
-                // the driver's own ring buffer would start overwriting unread audio.
+                // 最小值的數倍，讓錄音執行緒有餘裕，避免驅動程式自身的環形緩衝區開始覆寫
+                // 尚未讀取的音訊。
                 int bufBytes = minBufBytes * 4;
                 try {
                     AudioRecord rec = new AudioRecord(MediaRecorder.AudioSource.MIC,
@@ -202,10 +196,10 @@ public class AudioController {
         return StartResult.ok();
     }
 
-    /** Runs on the audio thread: reads PCM continuously and hands off WAV-wrapped
-     *  chunks to every subscriber until recording is stopped. */
+    /** 在音訊執行緒上執行：持續讀取 PCM，並將 WAV 包裝的區塊交給每位訂閱者，
+     * 直到停止錄音。 */
     private void readLoop() {
-        int bytesPerChunk = (SAMPLE_RATE_HZ * CHUNK_MS / 1000) * 2; // 16-bit = 2 bytes/sample
+        int bytesPerChunk = (SAMPLE_RATE_HZ * CHUNK_MS / 1000) * 2; // 16 位元 = 每個取樣 2 位元組
         byte[] pcmBuf = new byte[bytesPerChunk];
 
         while (recording && audioRecord != null) {
@@ -229,8 +223,8 @@ public class AudioController {
             }
         }
 
-        // Loop exited (recording set false, idle timeout, or a read error) - release
-        // here rather than requiring every caller path to remember to.
+        // 迴圈已結束（錄音設為 false、閒置逾時或讀取錯誤）——在此釋放，而不必要求
+        // 每個呼叫路徑都記得去做。
         AudioRecord rec = audioRecord;
         audioRecord = null;
         if (rec != null) {
@@ -245,23 +239,23 @@ public class AudioController {
         }
     }
 
-    /** Wraps raw PCM in a standard 44-byte WAV header so each chunk is independently
-     *  decodable by a browser's AudioContext.decodeAudioData(). */
+    /** 以標準 44 位元組的 WAV 標頭包裝原始 PCM，使每個區塊都能由瀏覽器的
+     * AudioContext.decodeAudioData() 獨立解碼。 */
     private static byte[] wrapPcmAsWav(byte[] pcm, int pcmLength) {
-        int byteRate = SAMPLE_RATE_HZ * 2; // mono, 16-bit
+        int byteRate = SAMPLE_RATE_HZ * 2; // 單聲道，16 位元
         ByteArrayOutputStream out = new ByteArrayOutputStream(44 + pcmLength);
         ByteBuffer header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
         header.put(new byte[]{'R', 'I', 'F', 'F'});
         header.putInt(36 + pcmLength);
         header.put(new byte[]{'W', 'A', 'V', 'E'});
         header.put(new byte[]{'f', 'm', 't', ' '});
-        header.putInt(16); // fmt chunk size
+        header.putInt(16); // fmt 區塊大小
         header.putShort((short) 1); // PCM
-        header.putShort((short) 1); // mono
+        header.putShort((short) 1); // 單聲道
         header.putInt(SAMPLE_RATE_HZ);
         header.putInt(byteRate);
-        header.putShort((short) 2); // block align (channels * bytes/sample)
-        header.putShort((short) 16); // bits per sample
+        header.putShort((short) 2); // 區塊對齊（聲道數 × 每取樣位元組數）
+        header.putShort((short) 16); // 每取樣位元數
         header.put(new byte[]{'d', 'a', 't', 'a'});
         header.putInt(pcmLength);
         out.write(header.array(), 0, 44);
@@ -278,9 +272,9 @@ public class AudioController {
     }
 
     /**
-     * Stops recording and releases the mic. Only releases when there are no remaining
-     * stream subscribers - call this from a client-disconnect path, not on a fixed
-     * schedule, so one browser tab closing doesn't cut the stream out from under
+     * 停止錄音並釋放麥克風。只有在沒有剩餘的
+     * 串流訂閱者時才釋放——請從用戶端斷線路徑呼叫，而非依固定
+     * 排程，這樣關閉一個瀏覽器分頁時不會把串流從其他分頁底下截斷
      * another that's still listening.
      *
      *  stopIfIdle() 不等 readLoop() 真正 release 會重蹈 shutdown() 舊 bug：
@@ -302,15 +296,15 @@ public class AudioController {
         if (!listeners.isEmpty()) {
             return;
         }
-        recording = false; // readLoop() notices and releases on its own thread
+        recording = false; // readLoop() 會自行察覺並在其執行緒上釋放
         if (audioHandler == null) {
             return;
         }
         HandlerDrain.awaitQueueDrain(audioHandler, HandlerDrain.DEFAULT_TIMEOUT_MS);
     }
 
-    /** True if no stream client is currently subscribed - i.e. stopIfIdle() will
-     *  actually release the mic rather than leave it running for another listener. */
+    /** 若目前沒有串流用戶端訂閱則為 true——也就是 stopIfIdle() 確實會釋放麥克
+     * 風，而不是讓它繼續為另一位聽者運作。 */
     public boolean hasNoListeners() {
         return listeners.isEmpty();
     }

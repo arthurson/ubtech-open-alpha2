@@ -3,8 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools"
     package="com.open.alpha2">
 
-    <!-- 2026-09: vosk-android 要求 minSdk 21，但呢個 APK 要裝到 API 19。
-         override 之後，API 19 機 runtime 絕對唔可以掂 org.vosk.*（見
+    <!-- 2026-09: vosk-android 要求 minSdk 21，但這個 APK 要裝到 API 19。
+         override 之後，API 19 機 runtime 絕對不可以碰 org.vosk.*（見
          MainActivity SDK_INT 熔斷），否則 native/JNA 即炒。 -->
     <uses-sdk tools:overrideLibrary="org.vosk" />
 
@@ -26,13 +26,13 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- AlarmManager.setExact() itself needs no extra permission below API 31 - this
-         app targets API 22 / compiles against API 25, well under that threshold, so
-         SCHEDULE_EXACT_ALARM is deliberately NOT declared here. -->
+    <!-- 在 API 31 以下，AlarmManager.setExact() 本身不需要額外權限；本應用程式
+         以 API 22 為目標、以 API 25 編譯，遠低於該門檻，因此刻意不在此宣告
+         SCHEDULE_EXACT_ALARM。 -->
 
     <!-- allowBackup=false：實測 install -r 會將 SharedPreferences 還原去舊
          snapshot（開關／映射詐屍，見 gamepad input 雙 false 事件），本機
-         面板設定靠文件本身持久化就夠，唔要雲還原。 -->
+         面板設定靠文件本身持久化就夠，不要雲還原。 -->
     <application
         android:allowBackup="false"
         android:label="Open Alpha2"
@@ -51,31 +51,28 @@
         </activity>
 
         <!--
-          Legacy UBTECH app id meta-data. Alpha2OpenSdk removes the store-authorization
-          check entirely, so this value is never validated against any server - but the
-          SDK still reads a non-empty string here structurally.
+          傳統 UBTECH 應用程式 id 中繼資料。Alpha2OpenSdk 完全移除了商店授權檢查，
+          因此此值從不會對任何伺服器驗證——但 SDK 在結構上仍會讀取此處的非空字串。
         -->
         <meta-data
             android:name="alpha2_appid"
             android:value="222B998EDFA5FAD7FCE78678FB9F2521" />
 
         <!--
-          RobotEventReceiver is registered dynamically in MainActivity.onCreate() instead
-          of here. It used to ALSO be declared here as a static <receiver>, which meant
-          every broadcast triggered BOTH the static and the dynamic instance - each one
-          independently calling EventBus.publish() - so every event showed up twice in
-          the Event Log / WebSocket feed. This app is a foreground tool with a running
-          Activity the whole time it's useful (it needs its own HttpServer alive to serve
-          the control panel at all), so there's no scenario where a static "wake the app
-          from a broadcast while not running" receiver is needed - the dynamic
-          registration alone is correct here.
+          RobotEventReceiver 改為在 MainActivity.onCreate() 中動態註冊，而不在此
+          處。它過去「同時」也以靜態 <receiver> 宣告在這裡，導致每個廣播都同時觸
+          發靜態與動態兩個實例——各自獨立呼叫 EventBus.publish()——使每個事件在事
+          件日誌／WebSocket 串流中都出現兩次。本應用程式是前景工具，在它有用的整
+          段期間都有執行中的 Activity（它需要自己的 HttpServer 保持運作才能提供
+          控制面板），因此不存在需要靜態的「在未執行時由廣播喚醒應用程式」接收器
+          的情境——此處只用動態註冊才是正確的。
         -->
 
         <!--
-          BootReceiver, unlike RobotEventReceiver above, genuinely needs a static manifest
-          registration: there is no running process to hold a dynamic receiver until the
-          app itself has been launched at least once by this very broadcast. Android only
-          delivers BOOT_COMPLETED to receivers declared here.
+          BootReceiver 不同於上方的 RobotEventReceiver，確實需要靜態的 manifest
+          註冊：在應用程式本身至少被這個廣播啟動一次之前，沒有任何執行中的程序可
+          以持有動態接收器。Android 只會把 BOOT_COMPLETED 傳遞給在此處宣告的接收
+          器。
         -->
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

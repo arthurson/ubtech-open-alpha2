@@ -5,7 +5,7 @@ Web 側 spec copy 一致性檢查 (openapi/ 是單一真相源)。
 背景：瀏覽器經同一部機取 spec——`/openapi.yml` (docs UI + apis.yml +
 llms.txt)、`/.well-known/openapi.json` (docs 頁連結，AI 發現用)、
 `/asyncapi.yml` (apis.yml + llms.txt)。`app/src/main/assets/web/` 下面
-那幾份是 `openapi/` 的 copy (另加 `well-known/` 無點版，留下以防出面有用)，
+那幾份是 `openapi/` 的 copy (另加 `well-known/` 無點版，留下以防外面有用)，
 之前全靠人手 sync——試過 asyncapi copy 留下已死的 binder 事件
 (asr_result/speech_ready) 而源頭已清，無人發現。
 
@@ -14,7 +14,7 @@ llms.txt)、`/.well-known/openapi.json` (docs 頁連結，AI 發現用)、
 - json copy 必須同源頭 parse 之後 semantic equal (格式轉換，逐 byte 比不到)。
 
 用法:
-  python scripts/check-spec-copies.py         # 检查，drift 即 exit 1 (啱 CI 用)
+  python scripts/check-spec-copies.py         # 檢查，drift 即 exit 1 (適合 CI 用)
   python scripts/check-spec-copies.py --fix   # 把源頭 byte-copy 蓋落 drift 了的
                                               # yml copy (json 不懂得原 producer
                                               # 格式設定，不碰，只報告)

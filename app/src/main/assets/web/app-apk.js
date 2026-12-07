@@ -1,8 +1,8 @@
 // Open Alpha2 — client logic (app-apk.js)
-// 實驗 tab 資源下載卡入面嘅 Google TTS 區：固定 APK，後端直落去 sdcard 即完。
-// 安裝唔經面板（每部機人手 adb install 一次）。
+// 實驗 tab 資源下載卡裡面的 Google TTS 區：固定 APK，後端直落去 sdcard 即完。
+// 安裝不經面板（每部機人手 adb install 一次）。
 // 後端見 ApkDownloadController＋apk/download|status|cancel；
-// 同 Vosk／動作包共用單一下載通道（見 DownloadGate），每次只准一邊下載緊。
+// 與 Vosk／動作包共用單一下載通道（見 DownloadGate），每次只准一邊正在下載。
 // 全部檔案共用 window/global scope（沒有用 ES module），載入順序由 index.html 的
 // <script src="..."> 順序決定。
 
@@ -11,7 +11,7 @@ var apkDlTimer = null;
 // 最近一次 status（語言切換當時重畫狀態行用，不用再問後端）。
 var apkLastStatus = null;
 
-// APK 下載緊：Vosk／動作包嗰邊撳鍵要一齊鎖（後端閘先係真擋）。
+// APK 正在下載：Vosk／動作包那邊按鍵要一起鎖（後端閘才是真擋）。
 function apkActive() {
   const st = apkLastStatus && apkLastStatus.state;
   return st === "downloading";
@@ -26,7 +26,7 @@ function apkRefreshStatus() {
   return Alpha2Api.apkStatus().then(function (res) {
     if (!res || !res.ok) return res;
     apkRenderStatus(res);
-    // 轉頁 reload 當時下載緊：悄悄跟進。
+    // 轉頁 reload 當時正在下載：悄悄跟進。
     if (res.state === "downloading") {
       apkPollDownload();
     }
@@ -95,7 +95,7 @@ function apkRenderStatus(res) {
   }
   const cancelBtn = document.getElementById("apkCancelBtn");
   if (cancelBtn) cancelBtn.style.display = active ? "" : "none";
-  // 跨鎖 Vosk／動作包撳鍵（單通道，見 syncResourceDownloadButtons＋DownloadGate）。
+  // 跨鎖 Vosk／動作包按鍵（單通道，見 syncResourceDownloadButtons＋DownloadGate）。
   try {
     if (typeof syncResourceDownloadButtons === "function") syncResourceDownloadButtons();
   } catch (e) {}

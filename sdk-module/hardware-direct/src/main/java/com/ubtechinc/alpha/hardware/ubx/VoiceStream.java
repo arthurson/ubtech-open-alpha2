@@ -25,14 +25,14 @@ import java.nio.ByteBuffer;
  * <p>流式環形輸入（只留約 1.5s 解碼幀），不整曲進記憶體；輸出按小塊寫入，
  * stop 延遲不超過一塊（約 50ms）。所用 MediaCodec API（getInputBuffers 等）
  * 均為 API 16+，在 minSdk 19 上安全。若 caller 的 bound 接近整首歌長
- * （≥90%），改用 decoder EOS 收尾而唔按 deadline 腰斬，尾緩衝亦會 drain。</p>
+ * （≥90%），改用 decoder EOS 收尾而不按 deadline 腰斬，尾緩衝亦會 drain。</p>
  */
 final class VoiceStream {
     private static final String TAG = "VoiceStream";
-    /** 環夠大（約 1.5 秒），慢速時 decoder 唔會因為環滿而丟 PCM。 */
+    /** 環夠大（約 1.5 秒），慢速時 decoder 不會因為環滿而丟 PCM。 */
     private static final int RING_FRAMES = 65536;
     private static final int OUT_CHUNK_FRAMES = 2048;
-    /** 歌長同 caller bound 相差少於 10% 當作「唱完成首」，尾位唔腰斬。 */
+    /** 歌長與 caller bound 相差少於 10% 當作「唱完成首」，尾位不腰斬。 */
     private static final double FULL_SONG_MIN_RATIO = 0.9;
 
     /** 另一線程可見的停止請求（UbxPlayer.stop/stopVoice 置位）。 */
@@ -46,7 +46,7 @@ final class VoiceStream {
         AudioTrack t = liveTrack;
         if (t != null) {
             try { t.stop(); } catch (Exception ignore) {
-                // ignore
+                // 忽略
             }
         }
     }
@@ -87,7 +87,7 @@ final class VoiceStream {
                     if (us > 0) fullDurationMs = us / 1000L;
                 }
             } catch (Exception ignore) {
-                // duration 只作完整播放判斷，冇都照播
+                // duration 只作完整播放判斷，沒有都照播
             }
             if (fullDurationMs <= 0) {
                 MediaMetadataRetriever mmr = null;
@@ -97,11 +97,11 @@ final class VoiceStream {
                     String d = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
                     if (d != null) fullDurationMs = Long.parseLong(d);
                 } catch (Exception ignore) {
-                    // 舊機型個別 mp3 取唔到 duration：維持 caller bound 行為
+                    // 舊機型個別 mp3 取不到 duration：維持 caller bound 行為
                 } finally {
                     if (mmr != null) {
                         try { mmr.release(); } catch (Exception ignore) {
-                            // ignore
+                            // 忽略
                         }
                     }
                 }
@@ -117,7 +117,7 @@ final class VoiceStream {
                     ? srcFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2;
             if (channels < 1) channels = 1;
             if (channels > 2) channels = 2;
-            // 畸形 mp3（sampleRate 0/離譜值）唔好落到 new AudioTrack 先炸，早拒。
+            // 畸形 mp3（sampleRate 0/離譜值）不要落到 new AudioTrack 先炸，早拒。
             if (sampleRate < 8000 || sampleRate > 48000) {
                 Log.w(TAG, "bad sample rate " + sampleRate + ": " + file.getName());
                 return;
@@ -134,7 +134,7 @@ final class VoiceStream {
             }
             track.play();
             // deadline 原本由 caller 用 voiceLoop 起點計；decode/AudioTrack 起機要時間，
-            // 唔補返呢段，慢速/快速都會提早 cut 咗歌尾。
+            // 不補回這段，慢速/快速都會提早 cut 了歌尾。
             final long audioStart = nowMs();
             long effectiveDeadline = deadlineMonoMs;
             if (effectiveDeadline != Long.MAX_VALUE) {
@@ -145,7 +145,7 @@ final class VoiceStream {
                 long requestedContentMs = (long) Math.max(0,
                         (effectiveDeadline - audioStart) * (double) speed);
                 if (requestedContentMs >= (long) (fullDurationMs * FULL_SONG_MIN_RATIO)) {
-                    // 當作要唱完成首：唔再用時間 deadline 腰斬，交由 decoder EOS 自然收尾。
+                    // 當作要唱完成首：不再用時間 deadline 腰斬，交由 decoder EOS 自然收尾。
                     effectiveDeadline = Long.MAX_VALUE;
                     Log.i(TAG, "full-song mode " + fullDurationMs + "ms @ " + speed + "x");
                 }
@@ -160,26 +160,26 @@ final class VoiceStream {
         } finally {
             liveTrack = null;
             if (track != null) {
-                // 正常播完/自停：等 AudioTrack 緩衝區真正播完先 stop，否則尾音會被丟。
+                // 正常播完/自停：等 AudioTrack 緩衝區真正播完才 stop，否則尾音會被丟。
                 if (!abort && stop != null && !stop.isStopped()) drainTail(track);
                 try { track.stop(); } catch (Exception ignore) {
-                    // ignore
+                    // 忽略
                 }
                 try { track.release(); } catch (Exception ignore) {
-                    // ignore
+                    // 忽略
                 }
             }
             if (codec != null) {
                 try { codec.stop(); } catch (Exception ignore) {
-                    // ignore
+                    // 忽略
                 }
                 try { codec.release(); } catch (Exception ignore) {
-                    // ignore
+                    // 忽略
                 }
             }
             if (ex != null) {
                 try { ex.release(); } catch (Exception ignore) {
-                    // ignore
+                    // 忽略
                 }
             }
         }
@@ -214,7 +214,7 @@ final class VoiceStream {
         }
     }
 
-    /** decoder 單個 output buffer 最多幾多幀；環要預留咁多空間先唔會丟 PCM。 */
+    /** decoder 單個 output buffer 最多多少幀；環要預留這麼多空間才不會丟 PCM。 */
     private static int maxOutputFrames(ByteBuffer[] outBufs, int channels) {
         int maxBytes = 0;
         if (outBufs != null) {
@@ -240,13 +240,13 @@ final class VoiceStream {
         boolean outEosSeen = false;
         double pos = 0; // 當前輸出幀對應的輸入幀位置（分數）
         short[] out = new short[OUT_CHUNK_FRAMES * channels];
-        int stallRounds = 0; // 連續無進展計數：壞歌唔好空轉到 bound（可以幾分鐘）
+        int stallRounds = 0; // 連續無進展計數：壞歌不要空轉到 bound（可以幾分鐘）
 
         while (true) {
             if (abort || stop.isStopped()) return "stopped";
             if (System.nanoTime() / 1000000L >= deadlineMonoMs) return "bound"; // b*timeBase 自停
             // 喂輸入（環將滿時停喂，免慢速下溢出丟尾；空位只看 ringAvail，
-            // ringStart 係絕對已消費數，唔可以計入下標）
+            // ringStart 是絕對已消費數，不可以計入下標）
             if (!inputEos && (RING_FRAMES - ringAvail) > Math.max(4096, maxOutFrames)) {
                 int ii = codec.dequeueInputBuffer(10000);
                 if (ii >= 0) {
@@ -261,7 +261,7 @@ final class VoiceStream {
                     }
                 }
             }
-            // 收輸出 → 環（環唔夠位就唔 dequeue，等下輪消費完先收，唔丟尾）
+            // 收輸出 → 環（環不夠位就不 dequeue，等下輪消費完才收，不丟尾）
             boolean progressed = false;
             for (int k = 0; k < 4; k++) {
                 if (RING_FRAMES - ringAvail < maxOutFrames) break;
@@ -290,7 +290,7 @@ final class VoiceStream {
                     outBufs = codec.getOutputBuffers();
                     maxOutFrames = maxOutputFrames(outBufs, channels);
                 } else {
-                    break; // TRY_AGAIN_LATER 或 FORMAT_CHANGED（mp3 全程同參，沿用初值）
+                    break; // TRY_AGAIN_LATER 或 FORMAT_CHANGED（mp3 全程與參，沿用初值）
                 }
             }
             // 消費：線性插值產生一塊輸出
@@ -330,7 +330,7 @@ final class VoiceStream {
                 }
             }
             if (produced > 0) {
-                stallRounds = 0; // 有出聲即係有進展，清計數
+                stallRounds = 0; // 有出聲即是有進展，清計數
                 byte[] bytes = new byte[produced * channels * 2];
                 for (int i = 0; i < produced * channels; i++) {
                     bytes[i * 2] = (byte) (out[i] & 0xFF);
@@ -350,7 +350,7 @@ final class VoiceStream {
             } else if (outEosSeen && pos >= ringStart + ringAvail) {
                 return "eos"; // 自然播完
             } else if (!progressed) {
-                // 輸入未 EOS 但幾百輪都冇進展（decoder 卡死/壞檔）：早退，唔空轉。
+                // 輸入未 EOS 但幾百輪都沒有進展（decoder 卡死/壞檔）：早退，不空轉。
                 // 正常播實有進展（每輪最多等 4×10ms dequeue + 5ms sleep），
                 // 400 輪 ≈ 20s，遠超正常抖動。
                 if (++stallRounds > 400) return "stalled";

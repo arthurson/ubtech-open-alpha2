@@ -9,27 +9,27 @@ import java.util.List;
 /**
  * HeadKeyPoller 單元測試 (零依賴，不用 JUnit)。
  *
- * 點解唔用 JUnit：同 app/src/test 的 ApiValidatorTest／SerialFrameCodecTest
- * 一樣——本專案離線編譯，gradle cache 入面冇 junit，加 testImplementation 會
- * 整斷每個人嘅 offline build。呢個 file 係純 Java + main() runner，經
+ * 為何不用 JUnit：與 app/src/test 的 ApiValidatorTest／SerialFrameCodecTest
+ * 一樣——本專案離線編譯，gradle cache 裡面沒有 junit，加 testImplementation 會
+ * 整斷每個人的 offline build。這個 file 是純 Java + main() runner，經
  * scripts/test-headkeypoller.py 執行——script 會臨時生成
- * android.util.Log / android.os.SystemClock 兩粒 no-op stub 再 javac/java
- * 直接跑（HeadKeyPoller/HeadKeyMgr 掂到呢兩個 class；SDK 嘅 android.jar
- * runtime 一 call 就拋 Stub!，唔用得）。SystemClock stub 提供可寫嘅
- * SystemClock.now，等呢度控制 0x5e/66 嘅 1 秒去重窗。
+ * android.util.Log / android.os.SystemClock 兩個 no-op stub 再 javac/java
+ * 直接跑（HeadKeyPoller/HeadKeyMgr 碰到這兩個 class；SDK 的 android.jar
+ * runtime 一 call 就拋 Stub!，不用得）。SystemClock stub 提供可寫的
+ * SystemClock.now，等這裡控制 0x5e/66 的 1 秒去重窗。
  *
- * 測咩：
+ * 測什麼：
  *   1. Lynx 制 0x5a..0x5f 收斂狀態機回歸（press/release/both 全鏈）。
  *   2. 舊制 60/61 click 合成（即行 press、release 由 Timer 隔 150ms 放）；
- *      64/65 唔映射。
- *   3. 舊制 66（interrupt）＝總停，同 0x5e01 共用 1 秒去重窗。
- *   4. 舊制 66 假旗俾後續 Lynx press 正常清理（唔會吃單）。
+ *      64/65 不映射。
+ *   3. 舊制 66（interrupt）＝總停，與 0x5e01 共用 1 秒去重窗。
+ *   4. 舊制 66 假旗給後續 Lynx press 正常清理（不會吃單）。
  *   5. 低 byte 0 照收（driver 兩款編碼）；unknown code 全吞。
- *   6. 真 Timer 煙霧測試（唔覆寫 scheduleClickRelease，等 150ms 收 release）。
+ *   6. 真 Timer 煙霧測試（不覆寫 scheduleClickRelease，等 150ms 收 release）。
  *
  * 碼值／語意來源：3.0.0.2 官方 HeadKeyMgr 常數 MIC5_KEY_*（兩代並存）、
  * 1.1.7.3 AlphaMainSeviceImpl.handleHeadKeyEvent 轉換表（60→5、61→4、
- * 66→6、64→7）、同 HeadKeyPoller.onNativeKey 現行註釋。
+ * 66→6、64→7）、與 HeadKeyPoller.onNativeKey 現行註釋。
  *
  * 執行：python scripts/test-headkeypoller.py
  */
@@ -42,7 +42,7 @@ public final class HeadKeyPollerTest {
 
     private HeadKeyPollerTest() {}
 
-    /** 捕捉舊制 click 排程，唔等真 Timer（見 test doc #6 另有真 Timer 測試）。 */
+    /** 捕捉舊制 click 排程，不等真 Timer（見 test doc #6 另有真 Timer 測試）。 */
     private static final class TestPoller extends HeadKeyPoller {
         final List<Integer> pendingReleases = new ArrayList<Integer>();
 
@@ -86,13 +86,13 @@ public final class HeadKeyPollerTest {
         feed(poller, 0x5F01);
         eq(g(0x5f), gestures, "Lynx 5F01 -> [5f]");
 
-        // 清完旗再行一次單鍵（回歸：唔好被上一輪 both 殘留吃掉）。
+        // 清完旗再行一次單鍵（回歸：不要被上一輪 both 殘留吃掉）。
         feed(poller, 0x5A01);
         eq(g(0x5a), gestures, "Lynx second 5A01 -> [5a]");
         feed(poller, 0x5B01);
         eq(g(0x5b), gestures, "Lynx second 5B01 -> [5b]");
 
-        // 低 byte 0 版本照收（官方 newConvert 唔理低 byte）。
+        // 低 byte 0 版本照收（官方 newConvert 不理低 byte）。
         feed(poller, 0x5A00);
         eq(g(0x5a), gestures, "Lynx 5A00 (low byte 0) -> [5a]");
         feed(poller, 0x5B00);
@@ -110,7 +110,7 @@ public final class HeadKeyPollerTest {
         eq(g(0x5d), poller.pendingReleases, "old 61 schedules release [5d]");
         poller.pendingReleases.clear();
 
-        // 64/65（長按）官方語意唔啱本 app（QR 模式 toggle／未處理）→ 唔映射。
+        // 64/65（長按）官方語意不對本 app（QR 模式 toggle／未處理）→ 不映射。
         feed(poller, 0x4001);
         eq(g(), gestures, "old 64 unmapped -> nothing");
         eq(g(), natives, "old 64 not published");
@@ -133,7 +133,7 @@ public final class HeadKeyPollerTest {
         feed(poller, 0x4201);
         eq(g(0x5e), gestures, "old 66 after 4s -> fires again");
 
-        // ---- 4) 66 之後舊 click 唔吞、Lynx press 清假旗 ----
+        // ---- 4) 66 之後舊 click 不吞、Lynx press 清假旗 ----
         feed(poller, 0x3C01);
         eq(g(0x5a), gestures, "old click after 66 -> not swallowed (press)");
         eq(g(0x5b), poller.pendingReleases, "old click after 66 -> schedules release [5b]");
@@ -144,7 +144,7 @@ public final class HeadKeyPollerTest {
         feed(poller, 0x5B01);
         eq(g(0x5b), gestures, "Lynx release -> [5b]");
 
-        // ---- 5) 低 byte 0 嘅 66 照收；unknown code 全吞 ----
+        // ---- 5) 低 byte 0 的 66 照收；unknown code 全吞 ----
         SystemClock.now = 20000;
         feed(poller, 0x4200);
         eq(g(0x5e), gestures, "old 66 low byte 0 -> [5e]");

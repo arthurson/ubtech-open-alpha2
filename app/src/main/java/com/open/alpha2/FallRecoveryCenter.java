@@ -17,24 +17,24 @@ import java.util.Map;
 /**
  * 跌倒自己起身看門狗（fall/*）。
  *
- * <p>app 層、獨立於 policy 會話嘅看門狗。開啟後會自己開加速度計、喺背景每 100ms 睇一次機身
- * 傾角；確認穩定躺喺 back／front 之後，直接播放機身內建動作 {@code BackStand}（仰躺）／
- * {@code FrontStand}（趴住）。所以就算只係播緊內建動作、行緊路、或者根本冇 policy session，
- * 都可以自動起身，**唔需要 ONNX policy**。</p>
+ * <p>app 層、獨立於 policy 會話的看門狗。開啟後會自己開加速度計、在背景每 100ms 看一次機身
+ * 傾角；確認穩定躺在 back／front 之後，直接播放機身內建動作 {@code BackStand}（仰躺）／
+ * {@code FrontStand}（趴住）。所以就算只是正在播內建動作、正在行路、或者根本沒有 policy session，
+ * 都可以自動起身，**不需要 ONNX policy**。</p>
  *
  * <p>安全設計：</p>
  * <ul>
- *   <li>預設關閉，開啟狀態記喺 SharedPreferences（重開 app 會繼續生效）。</li>
- *   <li>一定要先見到企直 2 秒先武裝；開啟功能／開機嗰刻如果已經躺低，唔會即刻郁。</li>
- *   <li>躺穩 {@code dwell_ms}（預設 1500ms）先開始，側躺或者未穩定就唔郁。</li>
- *   <li>每次跌倒最多 {@code max_attempts}（預設 2）次；動作播唔到即刻停，唔會無限重試。</li>
- *   <li>有 policy 正在運行就保持 DISARMED／放棄今次起身，避免同 {@code PolicyRunner} 自己嘅
+ *   <li>預設關閉，開啟狀態記在 SharedPreferences（重開 app 會繼續生效）。</li>
+ *   <li>一定要先見到站直 2 秒先武裝；開啟功能／開機那刻如果已經躺下，不會立即動。</li>
+ *   <li>躺穩 {@code dwell_ms}（預設 1500ms）先開始，側躺或者未穩定就不動。</li>
+ *   <li>每次跌倒最多 {@code max_attempts}（預設 2）次；動作播不到立即停，不會無限重試。</li>
+ *   <li>有 policy 正在運行就保持 DISARMED／放棄今次起身，避免與 {@code PolicyRunner} 自己的
  *       auto-recover 搶控制。</li>
  * </ul>
  *
- * <p>行路跟（顏色／人臉追蹤）經 {@link FallMonitor} 接入：開咗行路跟就 {@link #acquire()} 臨時確保
- * 呢個看門狗開住（唔寫 SharedPreferences，全部 {@link #release()} 後還原），並讀 {@link #fallLevel()}
- * 知道機身有冇跌低；起身動作仍然由呢度播，行路跟只負責停晒指令同起身後自動繼續。</p>
+ * <p>行路跟（顏色／人臉追蹤）經 {@link FallMonitor} 接入：開了行路跟就 {@link #acquire()} 臨時確保
+ * 這個看門狗開住（不寫 SharedPreferences，全部 {@link #release()} 後還原），並讀 {@link #fallLevel()}
+ * 知道機身有沒有跌低；起身動作仍然由這裡播，行路跟只負責全部停指令與起身後自動繼續。</p>
  *
  * <p>加速度計軸映射已按實機修正（預設 {@code -y+x+z}：sensor y 為前後方向，+y 趴住，-y 仰躺）；BackStand／FrontStand 動作尚未在硬件上確認；
  * 軸映射錯誤會令機身站立時也被判定為跌倒，因此預設關閉。實機測試前請吊住或扶住機身，並先檢查
@@ -50,8 +50,8 @@ public final class FallRecoveryCenter implements FallMonitor {
 
     /**
      * 動作本身就會令機身傾角 ≥55° 超過 300ms（按 203 個官方動作逐格 FK 估算，只有「前伸展式」
-     * 1509004889922：跪姿、身體前傾、雙手落地，持續 ≥55° 約 16 秒）：播緊呢啲動作時，看門狗當
-     * busy（保持 DISARMED，唔放鬆、唔起身）；動作完咗要企直 armMs 先重新武裝。
+     * 1509004889922：跪姿、身體前傾、雙手落地，持續 ≥55° 約 16 秒）：正在播這些動作時，看門狗當
+     * busy（保持 DISARMED，不放鬆、不起身）；動作完了要站直 armMs 先重新武裝。
      */
     private static final String[] TILT_EXEMPT_ACTIONS = { "1509004889922.ubx" };
 
@@ -63,48 +63,48 @@ public final class FallRecoveryCenter implements FallMonitor {
                 if (e.equals(n)) return true;
             }
         } catch (Throwable ignore) {
-            // 查唔到就當冇豁免：寧願照常偵測。
+            // 查不到就當沒有豁免：寧願照常偵測。
         }
         return false;
     }
 
-    /** 輪詢間隔：早期放鬆要快（detector 用 nowMs 計時，同輪詢頻率無關）。 */
+    /** 輪詢間隔：早期放鬆要快（detector 用 nowMs 計時，與輪詢頻率無關）。 */
     private static final long POLL_MS = 25;
     /**
-     * 早期放鬆：用快速 EMA 嘅傾角 ≥ EARLY_RELAX_TILT_DEG 並撐住 EARLY_RELAX_CONFIRM_MS，
-     * 就喺 detector 確認 FALLEN（55°＋300ms，再加慢 EMA 延遲）之前先卸力。只喺 ARMED 先會觸發
-     * （起身／policy／豁免動作播緊時 detector 唔係 ARMED）。調細會更快保護，但蹲、鞠躬等大幅度
-     * 動作會有誤觸（誤觸＝機身即刻軟腳）；實機測試時按 fall/status 嘅 tiltDeg 調整。
+     * 早期放鬆：用快速 EMA 的傾角 ≥ EARLY_RELAX_TILT_DEG 並撐住 EARLY_RELAX_CONFIRM_MS，
+     * 就在 detector 確認 FALLEN（55°＋300ms，再加慢 EMA 延遲）之前先卸力。只在 ARMED 才會觸發
+     * （起身／policy／豁免動作正在播時 detector 不是 ARMED）。調細會更快保護，但蹲、鞠躬等大幅度
+     * 動作會有誤觸（誤觸＝機身立即軟腳）；實機測試時按 fall/status 的 tiltDeg 調整。
      */
     private static final double EARLY_RELAX_TILT_DEG = 60.0;
     private static final long EARLY_RELAX_CONFIRM_MS = 80;
     /**
      * 失重觸發：快速加速度大小 &lt; EARLY_FREEFALL_MS2 撐住 EARLY_FREEFALL_CONFIRM_MS（跌落途中
-     * 機身近乎自由落體，gravityBase 會因為大小唔喺 5–15 而回 null，角度觸發就盲咗）。
+     * 機身近乎自由落體，gravityBase 會因為大小不在 5–15 而回 null，角度觸發就盲了）。
      */
     private static final double EARLY_FREEFALL_MS2 = 6.0;
     private static final long EARLY_FREEFALL_CONFIRM_MS = 50;
-    /** 第二／第三輪補放鬆嘅間隔同次數。 */
+    /** 第二／第三輪補放鬆的間隔與次數。 */
     private static final long RERELAX_INTERVAL_MS = 150;
     private static final int RERELAX_ROUNDS = 2;
-    /** 放鬆幀間隔（ms）；22 顆 × 3ms ≈ 66ms。實機有舵機冇鬆就加大。 */
+    /** 放鬆幀間隔（ms）；22 顆 × 3ms ≈ 66ms。實機有舵機沒有鬆就加大。 */
     private static final long RELAX_FRAME_GAP_MS = 3;
-    /** 第一輪放鬆之後補發第二輪嘅延遲（防胸板 MCU 丟幀／stop 前最後一格位置指令重新上力）。 */
+    /** 第一輪放鬆之後補發第二輪的延遲（防胸板 MCU 丟幀／stop 前最後一格位置指令重新上力）。 */
     private static final long RERELAX_DELAY_MS = 120;
-    /** 早期放鬆後，如果機身冇跌到 FALLEN（誤觸），最少保持 relaxed 旗標幾耐先清。 */
+    /** 早期放鬆後，如果機身沒有跌到 FALLEN（誤觸），最少保持 relaxed 旗標幾耐先清。 */
     private static final long EARLY_RELAX_HOLD_MS = 2500;
     /**
-     * 救援：放鬆後（同一次跌倒）機身傾角 ≥ STUCK_TILT_DEG 持續 RESCUE_AFTER_MS，而 detector 又冇
-     * 自己起身（FAILED／側躺未穩／起身後仍然倒／傾角冇夠 FALLEN 門檻），就用傾角方向強行播
+     * 救援：放鬆後（同一次跌倒）機身傾角 ≥ STUCK_TILT_DEG 持續 RESCUE_AFTER_MS，而 detector 又沒有
+     * 自己起身（FAILED／側躺未穩／起身後仍然倒／傾角沒有夠 FALLEN 門檻），就用傾角方向強行播
      * BackStand／FrontStand，最多 RESCUE_MAX 次。
      */
     private static final double STUCK_TILT_DEG = 50.0;
     private static final long RESCUE_AFTER_MS = 4000;
     private static final int RESCUE_MAX = 3;
-    /** 誤觸放鬆（冇跌到 FALLEN）後重新上力嘅移動時間。 */
+    /** 誤觸放鬆（沒有跌到 FALLEN）後重新上力的移動時間。 */
     private static final int REENGAGE_MOVE_MS = 400;
     private static final long ACCEL_MAX_AGE_MS = 500;
-    /** 起身動作剛開始時 UbxPlayer 可能未咁快 mark playing；呢段時間當佢運行緊，避免誤重試。 */
+    /** 起身動作剛開始時 UbxPlayer 可能未這麼快 mark playing；這段時間當它正在運行，避免誤重試。 */
     private static final long RECOVERY_START_GRACE_MS = 1500;
 
     private final Context appContext;
@@ -117,12 +117,12 @@ public final class FallRecoveryCenter implements FallMonitor {
     private final FallRecoveryDetector detector;
 
     private volatile boolean enabled;
-    /** 今次跌倒已經放鬆過頭同雙手舵機（id 1–6、17–20；雙腳唔放鬆）（回到 ARMED／DISARMED 或重新開啟後清除；同一次跌倒只放鬆一次）。 */
+    /** 今次跌倒已經放鬆過頭與雙手舵機（id 1–6、17–20；雙腳不放鬆）（回到 ARMED／DISARMED 或重新開啟後清除；同一次跌倒只放鬆一次）。 */
     private volatile boolean relaxed;
     private volatile long relaxedAtMs = -1;
     private volatile long rerelaxAtMs = -1;
     private volatile boolean earlyRelaxed;
-    /** 一次跌倒（由放鬆開始，到企返直武裝／誤觸復位為止）。 */
+    /** 一次跌倒（由放鬆開始，到站回直武裝／誤觸復位為止）。 */
     private volatile boolean fallEpisode;
     private volatile boolean episodeFell;
     private int rescueTries;
@@ -141,7 +141,7 @@ public final class FallRecoveryCenter implements FallMonitor {
     private volatile String lastEvent = "idle";
     private volatile int generation;
     private volatile Thread worker;
-    /** 行路跟臨時要求開住嘅計數（acquire／release）；sessionEnabled＝呢個開關係因為行路跟先開。 */
+    /** 行路跟臨時要求開住的計數（acquire／release）；sessionEnabled＝這個開關係因為行路跟先開。 */
     private int sessionHolds;
     private boolean sessionEnabled;
 
@@ -209,7 +209,7 @@ public final class FallRecoveryCenter implements FallMonitor {
         if (t != null) t.interrupt();
     }
 
-    /** onDestroy 用：停止背景 thread，但保留 SharedPreferences 嘅開啟狀態（下次啟動自動恢復）。 */
+    /** onDestroy 用：停止背景 thread，但保留 SharedPreferences 的開啟狀態（下次啟動自動恢復）。 */
     public synchronized void shutdown() {
         enabled = false;
         stopWorker();
@@ -217,7 +217,7 @@ public final class FallRecoveryCenter implements FallMonitor {
 
     private synchronized String setEnabledInternal(boolean on) {
         if (on == enabled) {
-            // 用戶明確要求開（可能只係行路跟臨時開住）：記落偏好，行路跟 release 後唔好關。
+            // 用戶明確要求開（可能只是行路跟臨時開住）：記落偏好，行路跟 release 後不要關。
             if (on) prefs.edit().putBoolean(KEY_ON, true).apply();
             return null;
         }
@@ -257,9 +257,9 @@ public final class FallRecoveryCenter implements FallMonitor {
     // -- FallMonitor（行路跟用）---------------------------------------------
 
     /**
-     * FALL_OK＝看門狗開住、已武裝（見過企直）、加速度計有數據；FALL_DOWN＝跌低／起身中／起身失敗
-     *（FALLEN／RECOVERING／FAILED）；其餘（未開、未武裝、睇唔到加速度計）＝FALL_NOT_READY：
-     * 唔識偵測跌倒，行路跟唔會行。
+     * FALL_OK＝看門狗開住、已武裝（見過站直）、加速度計有數據；FALL_DOWN＝跌低／起身中／起身失敗
+     *（FALLEN／RECOVERING／FAILED）；其餘（未開、未武裝、看不到加速度計）＝FALL_NOT_READY：
+     * 不懂偵測跌倒，行路跟不會行。
      */
     @Override
     public int fallLevel() {
@@ -287,7 +287,7 @@ public final class FallRecoveryCenter implements FallMonitor {
         return st.name().toLowerCase(Locale.US);
     }
 
-    /** 行路跟期間確保看門狗開住（可重入計數，唔寫 SharedPreferences）。 */
+    /** 行路跟期間確保看門狗開住（可重入計數，不寫 SharedPreferences）。 */
     @Override
     public synchronized String acquire() {
         if (!enabled && !deviceStatus.hasAccelerometer()) {
@@ -309,7 +309,7 @@ public final class FallRecoveryCenter implements FallMonitor {
         return null;
     }
 
-    /** 最後一個 release：如果看門狗只係因為行路跟先開（偏好冇開），就關返。 */
+    /** 最後一個 release：如果看門狗只是因為行路跟先開（偏好沒有開），就關回。 */
     @Override
     public synchronized void release() {
         if (sessionHolds > 0) sessionHolds--;
@@ -403,7 +403,7 @@ public final class FallRecoveryCenter implements FallMonitor {
     }
 
     /**
-     * fall/recover：手動即刻起身。{@code side=back|front} 可選（唔傳就用偵測到嘅最後一面）。
+     * fall/recover：手動立即起身。{@code side=back|front} 可選（不傳就用偵測到的最後一面）。
      * 就算看門狗關閉都用得，方便扶正／測試 BackStand／FrontStand 動作。
      */
     public HttpServer.ApiResponse recoverResponse(Map<String, String> query) {
@@ -416,7 +416,7 @@ public final class FallRecoveryCenter implements FallMonitor {
         return statusResponse();
     }
 
-    /** fall/reset：清除 FAILED／錯誤，重新由 DISARMED 開始（要再見到企直先會武裝）。 */
+    /** fall/reset：清除 FAILED／錯誤，重新由 DISARMED 開始（要再見到站直才會武裝）。 */
     public synchronized HttpServer.ApiResponse resetResponse() {
         detector.reset();
         lastError = "";
@@ -465,14 +465,14 @@ public final class FallRecoveryCenter implements FallMonitor {
     }
 
     /**
-     * 跌倒即刻放鬆（保護舵機）：先停晒動作／步態（否則播放緊嘅下一格位置指令會即刻重新上力），
+     * 跌倒立即放鬆（保護舵機）：先全部停動作／步態（否則正在播放的下一格位置指令會立即重新上力），
      * 再對全部舵機卸力。之後 detector 照常等躺穩 dwellMs，由 startGetUpNow() 播 BackStand／
-     * FrontStand 重新上力起身——放鬆同起身係同一次跌倒嘅兩個階段。
+     * FrontStand 重新上力起身——放鬆與起身是同一次跌倒的兩個階段。
      */
     /**
-     * UbxPlayer.stop() 會 join 播放線程（最多 2 秒×2），唔可以擋住卸力：先喺背景線程 stop
-     * （佢一開始就 interrupt 播放線程），主線程即刻發放鬆幀；之後再補發幾輪，蓋住 stop 完成前
-     * 播放線程可能多發嘅最後一格位置指令。
+     * UbxPlayer.stop() 會 join 播放線程（最多 2 秒×2），不可以擋住卸力：先在背景線程 stop
+     * （它一開始就 interrupt 播放線程），主線程立即發放鬆幀；之後再補發幾輪，蓋住 stop 完成前
+     * 播放線程可能多發的最後一格位置指令。
      */
     private void stopPlayerAsync() {
         Thread t = new Thread(new Runnable() {
@@ -511,7 +511,7 @@ public final class FallRecoveryCenter implements FallMonitor {
         publish();
     }
 
-    /** 補放鬆：只喺仍然 relaxed 而且冇開始起身嗰陣先補，共 RERELAX_ROUNDS 輪。 */
+    /** 補放鬆：只在仍然 relaxed 而且沒有開始起身的時候先補，共 RERELAX_ROUNDS 輪。 */
     private void rerelaxIfDue(long now) {
         if (rerelaxAtMs < 0 || now < rerelaxAtMs) return;
         FallRecoveryDetector.State ds = detector.state();
@@ -527,7 +527,7 @@ public final class FallRecoveryCenter implements FallMonitor {
         Log.i(TAG, "re-relax done failed=[" + failed + "]");
     }
 
-    /** RECOVERING 期間：起身動作係咪仲運行緊（開頭俾少少 grace 等 UbxPlayer mark playing）。 */
+    /** RECOVERING 期間：起身動作是否還正在運行（開頭給一點點 grace 等 UbxPlayer mark playing）。 */
     private boolean recoveryActionActive(long nowMs) {
         if (actionDirect.isPlaying()) return true;
         return recoveryStartedAtMs > 0 && nowMs - recoveryStartedAtMs < RECOVERY_START_GRACE_MS;
@@ -552,7 +552,7 @@ public final class FallRecoveryCenter implements FallMonitor {
                             qYaw = q[18];
                             qPitch = q[19];
                         } catch (RuntimeException ignore) {
-                            // 位姿唔完整：當頭部 0/0，寧願照用重力方向都唔好完全停偵測。
+                            // 位姿不完整：當頭部 0/0，寧願照用重力方向都不要完全停偵測。
                         }
                     }
                     try {
@@ -564,7 +564,7 @@ public final class FallRecoveryCenter implements FallMonitor {
                     }
                 }
 
-                // 快速傾角（只用嚟早期放鬆觸發；睇唔到就當冇）。
+                // 快速傾角（只用來早期放鬆觸發；看不到就當沒有）。
                 double fastTilt = Double.NaN;
                 double fastMag = Double.NaN;
                 double[] af = deviceStatus.accelFast(ACCEL_MAX_AGE_MS);
@@ -582,16 +582,16 @@ public final class FallRecoveryCenter implements FallMonitor {
                                 Alpha2PolicyIo.parseAxes(effectiveAxes()), fy, fp);
                         if (gf != null) fastTilt = Math.toDegrees(Alpha2PolicyIo.tiltRad(gf));
                     } catch (RuntimeException ignore) {
-                        // 讀唔到就唔觸發早期放鬆，照用 detector 慢路徑。
+                        // 讀不到就不觸發早期放鬆，照用 detector 慢路徑。
                     }
                 }
                 boolean policyRunning = policyCenter.policyRunning();
-                // 起身途中如果有 policy 開始控制：放棄今次起身（PolicyCenter 會停咗我哋個動作），
-                // 等 policy 完結、機身企返直先重新武裝。
+                // 起身途中如果有 policy 開始控制：放棄今次起身（PolicyCenter 會停了我們個動作），
+                // 等 policy 完結、機身站回直先重新武裝。
                 if (policyRunning && detector.state() == FallRecoveryDetector.State.RECOVERING) {
                     detector.fail("policy started; watchdog gave way");
                 }
-                // 手動 fall/recover 嘅動作播完（或超過 grace）就清旗；避免之後嘅普通動作
+                // 手動 fall/recover 的動作播完（或超過 grace）就清旗；避免之後的普通動作
                 // （例如跳舞）令 detector 長期 DISARMED。
                 if (manualRecovery && !actionDirect.isPlaying()
                         && now - recoveryStartedAtMs >= RECOVERY_START_GRACE_MS) {
@@ -600,7 +600,7 @@ public final class FallRecoveryCenter implements FallMonitor {
                 boolean actionActive = manualRecovery
                         || (detector.state() == FallRecoveryDetector.State.RECOVERING
                             && recoveryActionActive(now));
-                // 起身動作播緊（自動或手動）／有 policy 控制：非 RECOVERING 時 detector 保持
+                // 起身動作正在播（自動或手動）／有 policy 控制：非 RECOVERING 時 detector 保持
                 // DISARMED，避免搶控制或者手動 fall/recover 之後再自動重複播。
                 boolean busy = actionActive
                         || tiltExemptActionPlaying()
@@ -614,9 +614,9 @@ public final class FallRecoveryCenter implements FallMonitor {
                         || ds == FallRecoveryDetector.State.FAILED)) {
                     episodeFell = true;
                 }
-                // 結束一次跌倒：企返直武裝（ARMED）；或者 DISARMED 但已經企直（例如 policy／豁免動作令
-                // detector busy）。早期放鬆後如果 EARLY_RELAX_HOLD_MS 都冇跌到 FALLEN（誤觸），手／頭仲
-                // 軟住，要重新上力，否則會「放鬆咗但唔識起身」。
+                // 結束一次跌倒：站回直武裝（ARMED）；或者 DISARMED 但已經站直（例如 policy／豁免動作令
+                // detector busy）。早期放鬆後如果 EARLY_RELAX_HOLD_MS 都沒有跌到 FALLEN（誤觸），手／頭還
+                // 軟住，要重新上力，否則會「放鬆了但不懂起身」。
                 if (fallEpisode) {
                     boolean ended = false;
                     boolean reengage = false;
@@ -627,7 +627,7 @@ public final class FallRecoveryCenter implements FallMonitor {
                                 ended = true;            // 已經起身（getup 動作已重新上力）
                             } else if (upright) {
                                 ended = true;
-                                reengage = true;         // 誤觸：冇跌過，只係手／頭軟
+                                reengage = true;         // 誤觸：沒有跌過，只是手／頭軟
                             }
                         }
                     } else if (ds == FallRecoveryDetector.State.DISARMED && !manualRecovery
@@ -652,7 +652,7 @@ public final class FallRecoveryCenter implements FallMonitor {
                         }
                     }
                 }
-                // 救援：放鬆後 detector 冇（或者起身失敗後冇再）自己起身，機身一直倒住。
+                // 救援：放鬆後 detector 沒有（或者起身失敗後沒有再）自己起身，機身一直倒住。
                 if (fallEpisode && ds != FallRecoveryDetector.State.RECOVERING
                         && ds != FallRecoveryDetector.State.FALLEN
                         && !manualRecovery && !policyRunning && !actionDirect.isPlaying()
@@ -664,7 +664,7 @@ public final class FallRecoveryCenter implements FallMonitor {
                         String rs = detector.side();
                         if (rs == null || rs.isEmpty()) rs = Alpha2PolicyIo.lyingKind(gravity);
                         if (rs == null || rs.isEmpty()) {
-                            // 側躺／未穩：用較闊鬆嘅 |g_x|≥0.5 揀方向。
+                            // 側躺／未穩：用較闊鬆的 |g_x|≥0.5 選方向。
                             if (gravity[0] <= -0.5) rs = Alpha2PolicyIo.LYING_BACK;
                             else if (gravity[0] >= 0.5) rs = Alpha2PolicyIo.LYING_FRONT;
                             else rs = "";
@@ -681,7 +681,7 @@ public final class FallRecoveryCenter implements FallMonitor {
                 } else {
                     stuckSinceMs = -1;
                 }
-                // 早期放鬆：detector 仲 ARMED（企直武裝過、冇起身／policy／豁免動作）先會試。
+                // 早期放鬆：detector 還 ARMED（站直武裝過、沒有起身／policy／豁免動作）才會試。
                 // 兩個條件任何一個撐夠時間就卸力：絕對傾角、失重。
                 if (ds == FallRecoveryDetector.State.ARMED && !relaxed) {
                     boolean byTilt = !Double.isNaN(fastTilt) && fastTilt >= EARLY_RELAX_TILT_DEG;
@@ -705,7 +705,7 @@ public final class FallRecoveryCenter implements FallMonitor {
                     earlyFreefallSinceMs = -1;
                 }
                 if (!relaxed && ds == FallRecoveryDetector.State.FALLEN) {
-                    // 慢路徑保底：確認跌倒仲未放鬆過就即刻放鬆；起身動作由下面照舊播。
+                    // 慢路徑保底：確認跌倒還未放鬆過就立即放鬆；起身動作由下面照舊播。
                     relaxAfterFall(false);
                 } else if (relaxed && ds == FallRecoveryDetector.State.FALLEN && earlyRelaxed) {
                     earlyRelaxed = false;  // 已經確認跌倒，之後照正常 FALLEN 流程

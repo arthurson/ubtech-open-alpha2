@@ -1,14 +1,14 @@
-// Build 前置步驟：清走 assets/web 入面 JS/HTML/CSS 嘅 comment，
-// 淨係喺 CI build output 度生效，唔會改到 repo 入面嘅原始碼。
-// 用 terser 處理 .js (compress/mangle 全關，淨係去 comment) ，
-// HTML/CSS 用簡單 regex 去 <!-- --> 同 /* */。
-// 刻意跳過 .json (JSON 冇 comment 語法，唔可以亂咁刪 // 或 /* */，
-// 唔小心會累到合法字串內容)，同埋第三方壓縮庫 (blockly_compressed.js
-// 等 *_compressed.js / blockly.css) 因為已經冇乜 comment 可去，跳過慳返
+// Build 前置步驟：清走 assets/web 裡面 JS/HTML/CSS 的 comment，
+// 只是在 CI build output 度生效，不會改到 repo 裡面的原始碼。
+// 用 terser 處理 .js (compress/mangle 全關，只是去 comment) ，
+// HTML/CSS 用簡單 regex 去 <!-- --> 與 /* */。
+// 刻意跳過 .json (JSON 沒有 comment 語法，不可以亂這樣刪 // 或 /* */，
+// 不小心會累到合法字串內容)，以及第三方壓縮庫 (blockly_compressed.js
+// 等 *_compressed.js / blockly.css) 因為已經沒有什麼 comment 可去，跳過省回
 // build time。
 //
-// 2026-09-09 防呆：呢個 script 係就地改 source（唔係寫去 build output）。
-// 無 --ci 就直接 no-op，免得本地誤跑一次污染成個 working tree。
+// 2026-09-09 防呆：這個 script 是就地改 source（不是寫去 build output）。
+// 無 --ci 就直接 no-op，免得本地誤跑一次污染整個 working tree。
 // CI 調用：node scripts/strip-web-comments.js --ci
 "use strict";
 

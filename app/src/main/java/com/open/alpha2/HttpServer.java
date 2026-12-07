@@ -17,57 +17,59 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * A minimal, dependency-free HTTP/1.1 server built directly on java.net.ServerSocket -
- * deliberately no NanoHTTPD or other library, to match the SDK's own "Android framework +
- * JDK only" dependency policy.
+ * 直接建立在 java.net.ServerSocket 之上的極簡、無相依的 HTTP/1.1 伺服器
+ * ——刻意不使用 NanoHTTPD 或其他函式庫，以符合 SDK 自己「僅限 Android 框
+ * 架＋JDK」的相依政策。
  *
- * Responsibilities:
- *  - Serves static files (the HTML/JS/CSS control panel) out of assets/web/.
- *  - Dispatches "/api/*" requests to a pluggable {@link ApiHandler} (implemented by
- *    MainActivity, which owns the Alpha2RobotApi instance).
- *  - Detects a WebSocket upgrade request on "/ws" and hands the raw socket off to
- *    {@link WebSocketServer} for the RFC 6455 handshake and framing.
- *  - Dispatches "/stream/*" requests to a pluggable {@link StreamHandler} that owns the
- *    raw socket for the connection's whole lifetime (used by the MJPEG camera feed,
- *    which is a single long-lived response, not a request/response pair).
+ * 職責：
  *
- * One thread-per-connection via a cached thread pool; traffic on this panel is
- * low-volume/interactive so this is simpler and more robust than NIO here. A streaming
- * connection just holds one pool thread for as long as the client stays connected -
- * fine at this panel's expected scale of a handful of browser tabs, not fine at
- * internet scale, which is out of scope for a LAN test tool.
+ * - 從 assets/web/ 提供靜態檔案（HTML/JS/CSS 控制面板）。
+ *
+ * - 將「/api/*」請求分派給可插拔的 {@link ApiHandler}（由擁有
+ *    Alpha2RobotApi 實例的 MainActivity 實作）。
+ *
+ * - 偵測「/ws」上的 WebSocket 升級請求，並將原始 socket 交給 {@link
+ *    WebSocketServer} 處理 RFC 6455 握手與幀。
+ *
+ * - 將「/stream/*」請求分派給可插拔的 {@link StreamHandler}，由它在連線
+ *    的整個生命週期內擁有原始 socket（用於 MJPEG 相機畫面，那是單一長壽
+ *    命的回應，而非請求／回應配對）。
+ *
+ * 透過快取執行緒池，每個連線一個執行緒；此面板的流量低、屬互動式，因此在
+ * 這裡這比 NIO 更簡單也更穩健。串流連線只會在用戶端保持連線期間佔用一個
+ * 池中執行緒——對此面板預期少數幾個瀏覽器分頁的規模而言沒問題，但在網際網
+ * 路規模就不行，而那超出了區域網路測試工具的範圍。
  */
 public class HttpServer implements Runnable {
     private static final String TAG = "HttpServer";
     public static final int PORT = 8888;
-    /** 客戶端讀取逾時：閒置 keep-alive／卡住嘅連線唔再無限佔住 pool thread（WebSocket 升級後由 WebSocketServer 自己覆寫）。 */
+    /** 客戶端讀取逾時：閒置 keep-alive／卡住的連線不再無限佔住 pool thread（WebSocket 升級後由 WebSocketServer 自己覆寫）。 */
     private static final int CLIENT_READ_TIMEOUT_MS = 60_000;
 
     /**
-     * For endpoints that need the raw POST body bytes rather than a UTF-8-decoded
-     * String - currently just the walkie-talkie audio upload, where the body is
-     * arbitrary binary PCM and UTF-8 decoding (as ApiHandler.handle()'s body param
-     * does) would corrupt byte sequences that aren't valid UTF-8. Returns the
-     * ApiResponse to send back, same as ApiHandler.
+     * 用於需要原始 POST 本體位元組、而非 UTF-8 解碼後字串的端點——目前只有對
+     * 講機音訊上傳，其本體是任意二進位 PCM，而 UTF-8 解碼（如
+     * ApiHandler.handle() 的 body 參數所做的）會破壞不是有效 UTF-8 的位元組
+     * 序列。回傳要送回的 ApiResponse，與 ApiHandler 相同。
      */
     public interface RawUploadHandler {
         ApiResponse handle(String path, Map<String, String> query, byte[] body,
                 Map<String, String> headers);
     }
 
-    /** Implemented by MainActivity to answer "/api/..." calls with a JSON (or plain) body. */
+    /** 由 MainActivity 實作，以 JSON（或純文字）本文回應「/api/...」呼叫。 */
     public interface ApiHandler {
-        /** Returns the raw response body; contentType should usually be "application/json". */
+        /** 回傳原始回應本文；contentType 通常應為「application/json」。 */
         ApiResponse handle(String path, Map<String, String> query, String method, String body,
                 Map<String, String> headers);
     }
 
     /**
-     * Implemented by MainActivity to serve "/stream/..." requests that don't fit the
-     * single-response ApiHandler model - the handler receives the still-open socket and
-     * owns writing to it (headers included) until the client disconnects or the stream
-     * ends on its own. Mirrors how WebSocketServer.handleUpgrade() owns the socket for
-     * "/ws", just without the WebSocket framing/handshake.
+     * 由 MainActivity 實作，用來處理不適合單一回應 ApiHandler 模型的
+     * 「/stream/...」請求——處理器會收到仍開啟的 socket，並擁有對它的寫入（含
+     * 標頭），直到用戶端斷線或串流自行結束。對應
+     * WebSocketServer.handleUpgrade() 對「/ws」擁有 socket 的方式，只是沒有
+     * WebSocket 的幀／握手。
      */
     public interface StreamHandler {
         void handle(String path, Map<String, String> query, java.net.Socket socket,
@@ -75,12 +77,11 @@ public class HttpServer implements Runnable {
     }
 
     /**
-     * Gate for the "/ws" upgrade (HttpServer itself has no Context so it cannot
-     * consult PanelAuth directly — MainActivity provides the check, same
-     * requireAuth logic as /api/*; returns null to allow, 401 ApiResponse to
-     * reject with a plain-HTTP error before the 101 handshake).
-     * Browser WebSocket cannot set custom headers, so the check accepts the
-     * query {@code panel_token} fallback (see PanelAuth).
+     * 「/ws」升級的閘門（HttpServer 本身沒有 Context，因此無法直接查詢
+     * PanelAuth——由 MainActivity 提供檢查，與 /api/* 相同的 requireAuth 邏輯；
+     * 回傳 null 表示允許，回傳 401 ApiResponse 則在 101 握手之前以純 HTTP 錯
+     * 誤拒絕）。瀏覽器的 WebSocket 無法設定自訂標頭，因此此檢查接受查詢參數
+     * {@code panel_token} 作為退路（見 PanelAuth）。
      */
     public interface WsAuthGate {
         ApiResponse check(String path, Map<String, String> query, Map<String, String> headers);
@@ -90,7 +91,7 @@ public class HttpServer implements Runnable {
         public final int status;
         public final String contentType;
         public final String body;
-        /** Extra response headers (e.g. WWW-Authenticate on 401); null = none. */
+        /** 額外的回應標頭（例如 401 時的 WWW-Authenticate）；null = 無。 */
         public final Map<String, String> headers;
 
         public ApiResponse(int status, String contentType, String body) {
@@ -134,7 +135,7 @@ public class HttpServer implements Runnable {
 
         /** 面板 token 閘口用（見 PanelAuth）：未帶／帶錯 token 即 401，不是 400/500。
          *  附 WWW-Authenticate: Bearer realm="panel"（標準 401 語義，curl／Swagger
-         *  先至知要帶 Authorization: Bearer）。 */
+         *  才知要帶 Authorization: Bearer）。 */
         /** 認證錯誤太多被節流（見 AuthThrottle）：429＋Retry-After（秒，向上取整）。 */
         public static ApiResponse tooManyRequests(long retryAfterMs) {
             long secs = Math.max(1, (retryAfterMs + 999) / 1000);
@@ -156,13 +157,13 @@ public class HttpServer implements Runnable {
     private final ApiHandler apiHandler;
     private final StreamHandler streamHandler;
     private final RawUploadHandler rawUploadHandler;
-    // 有界 pool：最多 MAX_CONCURRENT_CLIENTS 條連線 thread ＋ 1 條 accept loop。SynchronousQueue＝唔排隊，
-    // 滿咗即 RejectedExecutionException（run() 會關連線）；空閒 thread 60 秒後回收，行為同舊 cached pool 一致。
+    // 有界 pool：最多 MAX_CONCURRENT_CLIENTS 條連線 thread ＋ 1 條 accept loop。SynchronousQueue＝不排隊，
+    // 滿了即 RejectedExecutionException（run() 會關連線）；空閒 thread 60 秒後回收，行為與舊 cached pool 一致。
     private final ExecutorService pool = new java.util.concurrent.ThreadPoolExecutor(
             0, MAX_CONCURRENT_CLIENTS + 1, 60L, TimeUnit.SECONDS,
             new java.util.concurrent.SynchronousQueue<Runnable>());
     /**
-     * 同時處理中嘅連線上限（cached pool 每連線一條 thread，冇上限會被連線洪水拖死整個 app）。
+     * 同時處理中的連線上限（cached pool 每連線一條 thread，沒有上限會被連線洪水拖死整個 app）。
      * WebSocket／串流等長連線都計入；128 遠高於正常面板（幾個瀏覽器 × 每個最多 6 條）用量。
      * 超出就直接關閉新連線。
      */
@@ -171,15 +172,15 @@ public class HttpServer implements Runnable {
     /** 全域「處理中 request body」位元組預算：讀 body 前先預留，request 處理完（或失敗）釋放；超出回 503。 */
     static final long MAX_INFLIGHT_BODY_BYTES = 64L * 1024 * 1024;
     private final java.util.concurrent.atomic.AtomicLong bodyInFlight = new java.util.concurrent.atomic.AtomicLong();
-    /** 本 thread 當前 request 預留咗幾多（handleClient 每個 request 完結後釋放）。 */
+    /** 本 thread 當前 request 預留了多少（handleClient 每個 request 完結後釋放）。 */
     private final ThreadLocal<Long> bodyReserved = new ThreadLocal<Long>();
 
     /**
-     * 按 endpoint 嘅 body 上限（Content-Length 超過即 413）。數字來自各 handler 實際需要：
-     * /api/* 全部 POST 都冇 request body（參數行 query／少量 JSON）→ 256KB；
-     * chest 固件 ≤112KB app 鏡像（保留 1MB，等誤傳全鏡像都攞到明確 400）；servo 固件固定 7168B；
-     * audio 係 walkie-talkie PCM chunk（幾十 KB）；policy zip 內 onnx ≤4MB＋3 個 ≤2MB 小檔 → 12MB；
-     * music 係整首歌（舊上限 32MB，唯一真正大嘅上載）。
+     * 按 endpoint 的 body 上限（Content-Length 超過即 413）。數字來自各 handler 實際需要：
+     * /api/* 全部 POST 都沒有 request body（參數行 query／少量 JSON）→ 256KB；
+     * chest 固件 ≤112KB app 鏡像（保留 1MB，等誤傳全鏡像都取到明確 400）；servo 固件固定 7168B；
+     * audio 是 walkie-talkie PCM chunk（幾十 KB）；policy zip 內 onnx ≤4MB＋3 個 ≤2MB 小檔 → 12MB；
+     * music 是整首歌（舊上限 32MB，唯一真正大的上載）。
      */
     static int maxBodyFor(String path) {
         if (path.startsWith("/upload/music")) return 32 * 1024 * 1024;
@@ -187,8 +188,8 @@ public class HttpServer implements Runnable {
         if (path.startsWith("/upload/chest")) return 1024 * 1024;
         if (path.startsWith("/upload/audio")) return 256 * 1024;
         if (path.startsWith("/upload/servo-fw")) return 64 * 1024;
-        if (path.startsWith("/upload/")) return 64 * 1024;   // 未知 upload 路徑：handler 會回錯，唔使收大 body
-        return 256 * 1024;                                    // /api/* 同其他
+        if (path.startsWith("/upload/")) return 64 * 1024;   // 未知 upload 路徑：handler 會回錯，不必收大 body
+        return 256 * 1024;                                    // /api/* 與其他
     }
 
     private void releaseBodyBudget() {
@@ -199,14 +200,14 @@ public class HttpServer implements Runnable {
         }
     }
 
-    /** 伺服器注入嘅內部 header（小寫 key）：連線嘅真實來源 IP。客戶端送嘅同名 header 會被覆蓋。 */
+    /** 伺服器注入的內部 header（小寫 key）：連線的真實來源 IP。客戶端送的同名 header 會被覆蓋。 */
     public static final String HDR_REMOTE_ADDR = "x-remote-addr";
 
     private static String remoteIp(Socket socket) {
         java.net.InetAddress a = socket.getInetAddress();
         if (a == null) return "";
         String h = a.getHostAddress();
-        int z = h.indexOf('%'); // IPv6 zone id
+        int z = h.indexOf('%'); // IPv6 區域 id
         return z >= 0 ? h.substring(0, z) : h;
     }
     private final java.util.concurrent.atomic.AtomicInteger activeClients =
@@ -218,14 +219,14 @@ public class HttpServer implements Runnable {
     /** /ws 升級前閘口（MainActivity 注入 PanelAuth 檢查；null＝不閘，向後兼容）。 */
     private volatile WsAuthGate wsAuthGate;
 
-    /** 由 MainActivity 在 start() 前注入（見 PanelAuth.requireAuth，同 /api/* 同一邏輯）。 */
+    /** 由 MainActivity 在 start() 前注入（見 PanelAuth.requireAuth，與 /api/* 同一邏輯）。 */
     public void setWsAuthGate(WsAuthGate gate) {
         this.wsAuthGate = gate;
     }
 
     /**
      * TLS 已移除，只剩 plain HTTP。之前瀏覽器對自簽 cert 反覆拒絕，且 walkie-talkie
-     * mic 在 UI 已永久關閉，TLS 不再需要。This is now the only constructor - plain HTTP only.
+     * mic 在 UI 已永久關閉，TLS 不再需要。這現在是唯一的建構子——僅支援純 HTTP。
      */
     public HttpServer(AssetManager assets, ApiHandler apiHandler, StreamHandler streamHandler,
             RawUploadHandler rawUploadHandler) {
@@ -236,12 +237,11 @@ public class HttpServer implements Runnable {
     }
 
     /**
-     * Blocks until the listening socket is actually bound (or failed to bind) before
-     * returning, instead of just submitting the accept-loop to the thread pool and
-     * returning immediately. MainActivity's on-device WebView calls loadUrl() on
-     * 127.0.0.1 right after this returns - without this wait, that first page load can
-     * race the ServerSocket constructor running on the pool thread and fail with
-     * connection-refused, especially on a slower first boot.
+     * 阻塞直到監聽 socket 確實已綁定（或綁定失敗）才返回，而不是只把 accept
+     * 迴圈提交給執行緒池就立即返回。MainActivity 的裝置端 WebView 在此返回後
+     * 會立刻對 127.0.0.1 呼叫 loadUrl()——沒有這段等待，該次首次頁面載入可能
+     * 與在池中執行緒上執行的 ServerSocket 建構子競爭，而以連線被拒失敗，在較
+     * 慢的首次開機尤其如此。
      */
     public void start() {
         running = true;
@@ -297,7 +297,7 @@ public class HttpServer implements Runnable {
                         }
                     });
                 } catch (java.util.concurrent.RejectedExecutionException rejected) {
-                    // 計數同 pool 之間嘅短暫競態（舊 thread 仲未回池）：當連線過多處理。
+                    // 計數與 pool 之間的短暫競態（舊 thread 還未回池）：當連線過多處理。
                     activeClients.decrementAndGet();
                     Log.w(TAG, "worker pool saturated, rejecting " + remoteAddr);
                     try { client.close(); } catch (IOException ignored) { }
@@ -308,16 +308,16 @@ public class HttpServer implements Runnable {
                 Log.e(TAG, "Server socket error", e);
             }
             bindError = e;
-            bindLatch.countDown(); // unblock start() even on failure - don't hang the caller
+            bindLatch.countDown(); // 即使失敗也要解除 start() 的阻塞——不要讓呼叫端卡住
         }
     }
     private void handleClient(Socket socket, String remoteAddr) {
         try {
             socket.setTcpNoDelay(true);
             socket.setSoTimeout(CLIENT_READ_TIMEOUT_MS);
-            // Keep-alive loop: serve as many requests as the client sends on this same
-            // TCP connection instead of closing after one. Loop ends when the client sends "Connection:
-            // close", disconnects, or a request can't be parsed.
+            // Keep-alive 迴圈：在同一條 TCP 連線上盡可能服務用戶端送來的所有請求，而
+            // 不是處理一個後就關閉。當用戶端送出「Connection: close」、斷線，或請求
+            // 無法解析時，迴圈結束。
             boolean keepAlive = true;
             while (keepAlive) {
                 try {
@@ -327,14 +327,13 @@ public class HttpServer implements Runnable {
                 }
             }
         } catch (java.net.SocketTimeoutException e) {
-            // 閒置 keep-alive 逾時屬正常關閉，唔使 log error stack。
+            // 閒置 keep-alive 逾時屬正常關閉，不必 log error stack。
         } catch (RequestLineTooLongException e) {
             Log.w(TAG, "request line > " + MAX_REQUEST_LINE_CHARS + " chars, closing (remote=" + remoteAddr + ")");
         } catch (Exception e) {
-            // The exception is fully caught here and
-            // the socket is always closed in the finally block below regardless, so
-            // this does not leak threads or sockets. remoteAddr is captured by the caller immediately after accept()
-            // (see run()).
+            // 例外在此被完整捕捉，且下方的 finally 區塊無論如何都會關閉 socket，因此
+            // 不會洩漏執行緒或 socket。remoteAddr 由呼叫端在 accept() 之後立即擷取
+            // （見 run()）。
             Log.e(TAG, "handleClient error (remote=" + remoteAddr + ")", e);
         } finally {
             try {
@@ -344,25 +343,23 @@ public class HttpServer implements Runnable {
         }
     }
 
-    /** Serves exactly one HTTP request off an already-open
-     *  socket. Returns true if the connection should stay open for another
-     *  request (keep-alive), false if it should be closed - either because the client
-     *  asked for that (Connection: close, or an HTTP/1.0 request with no keep-alive
-     *  header), a WebSocket upgrade/stream/upload response already owns or closed the
-     *  socket itself, or the client disconnected (readHttpLine returned null: no bytes
-     *  at all for a fresh request line, i.e. a clean EOF between requests). */
+    /** 在一個已開啟的 socket 上恰好服務一個 HTTP 請求。若連線應保持開啟以供下
+     * 一個請求使用（keep-alive）則回傳 true，若應關閉則回傳 false——原因可能
+     * 是用戶端要求如此（Connection: close，或沒有 keep-alive 標頭的 HTTP/1.0
+     * 請求）、WebSocket 升級／串流／上傳的回應已自行接管或關閉 socket，或用
+     * 戶端已斷線（readHttpLine 回傳 null：全新請求行完全沒有任何位元組，即請
+     * 求之間的乾淨 EOF）。 */
     private boolean handleOneRequest(Socket socket) throws IOException {
-        // Deliberately NOT wrapped in a BufferedReader: BufferedReader.readLine() fills
-        // its own internal buffer eagerly and can silently consume bytes past the header
-        // block (e.g. the client's first WebSocket frame, sent right after the upgrade
-        // handshake). Since WebSocketServer needs the *exact* stream position where the
-        // headers end, headers are read one byte at a time directly off the raw socket
-        // stream instead.
+        // 刻意「不」包在 BufferedReader 中：BufferedReader.readLine() 會積極填充
+        // 自己的內部緩衝區，可能悄悄吞掉標頭區塊之後的位元組（例如用戶端在升級握
+        // 手之後立刻送出的第一個 WebSocket 幀）。由於 WebSocketServer 需要標頭結
+        // 束處「確切」的串流位置，因此改為直接從原始 socket 串流一次讀一個位元組
+        // 來讀取標頭。
         InputStream rawIn = socket.getInputStream();
 
         String requestLine = readHttpLine(rawIn);
         if (requestLine == null || requestLine.isEmpty()) {
-            return false; // clean EOF between requests, or an empty line - close.
+            return false; // 請求之間的乾淨 EOF，或空行——關閉。
         }
         String[] parts = requestLine.split(" ");
         if (parts.length < 2) {
@@ -384,11 +381,11 @@ public class HttpServer implements Runnable {
             }
         }
 
-        // 認證節流（AuthThrottle）用：來源 IP 一律以 socket 為準，覆寫客戶端自己帶嚟嘅同名 header（防偽造）。
+        // 認證節流（AuthThrottle）用：來源 IP 一律以 socket 為準，覆寫客戶端自己帶來的同名 header（防偽造）。
         headers.put(HDR_REMOTE_ADDR, remoteIp(socket));
 
-        // The client can explicitly ask this particular connection to close after this
-        // response (still fully valid HTTP/1.1); honour that instead of always looping.
+        // 用戶端可以明確要求在這次回應後關閉這條連線（仍是完全有效的 HTTP/1.1）；
+        // 遵從該要求，而不是一律繼續迴圈。
         String connectionHeader = headers.get("connection");
         boolean clientWantsClose = connectionHeader != null && connectionHeader.equalsIgnoreCase("close");
 
@@ -401,9 +398,8 @@ public class HttpServer implements Runnable {
         }
         Map<String, String> query = parseQuery(queryString);
 
-        // WebSocket upgrade goes to a completely separate framed protocol. rawIn is
-        // guaranteed to be positioned exactly at the first byte after the blank line
-        // terminating the headers, since nothing above touched a BufferedReader.
+        // WebSocket 升級會轉入完全獨立的幀式協定。rawIn 保證恰好位於終止標頭的空
+        // 行之後的第一個位元組，因為上方沒有任何地方動用過 BufferedReader。
         String upgrade = headers.get("upgrade");
         if (upgrade != null && upgrade.equalsIgnoreCase("websocket")) {
             if (wsAuthGate != null) {
@@ -422,29 +418,26 @@ public class HttpServer implements Runnable {
                 }
             }
             WebSocketServer.handleUpgrade(socket, rawIn, headers);
-            return false; // WebSocketServer owns the socket lifecycle from here on.
+            return false; // 從此處起，socket 生命週期由 WebSocketServer 接管。
         }
 
-        // Streaming responses (MJPEG camera feed) own the socket from here on, same
-        // as the WebSocket upgrade above - no Content-Length response is possible
-        // for a feed of unknown/infinite length, so this can't go through the normal
-        // ApiResponse/writeResponse path at all.
+        // 串流回應（MJPEG 相機畫面）從此處起接管 socket，與上方的 WebSocket 升級
+        // 相同——對於長度未知／無限的畫面，不可能有 Content-Length 回應，因此它完
+        // 全無法走一般的 ApiResponse／writeResponse 路徑。
         if (path.startsWith("/stream/") && streamHandler != null) {
             Log.i(TAG, "Stream request: " + method + " " + path);
             try {
                 streamHandler.handle(path.substring(8), query, socket, headers);
             } catch (IOException e) {
-                // Expected, routine noise, not a bug: fires every time a browser tab
-                // navigates away, refreshes, or is closed while an MJPEG/mic stream is
-                // still writing to it (typically surfaces as "Broken pipe"/EPIPE) -
-                // confirmed from logcat_2026-07-27 that the stream handler's own
-                // finally block (see handleCameraStream()/handleMicStream()) already
-                // unsubscribes and releases the camera/mic correctly whenever this
-                // fires, so there is nothing left to clean up here. Logged at debug
-                // rather than info so it doesn't read like a warning worth chasing.
+                // 預期中的例行雜訊，並非缺陷：每當瀏覽器分頁在 MJPEG／麥克風串流仍在寫入
+                // 時跳走、重新整理或被關閉，就會觸發（通常表現為「Broken pipe」／EPIPE）
+                // ——已由 logcat_2026-07-27 確認，串流處理器自己的 finally 區塊（見
+                // handleCameraStream()／handleMicStream()）在這種情況觸發時，已會正確取
+                // 消訂閱並釋放相機／麥克風，因此這裡沒有任何需要清理的東西。以 debug 而
+                // 非 info 等級記錄，以免讀起來像值得追查的警告。
                 Log.d(TAG, "Stream connection closed: " + e.getMessage());
             }
-            return false; // streamHandler owns the socket lifecycle from here on.
+            return false; // 從此處起，socket 生命週期由 streamHandler 接管。
         }
 
         byte[] rawBody = readBody(socket, rawIn, headers, path);
@@ -453,8 +446,8 @@ public class HttpServer implements Runnable {
         OutputStream out = socket.getOutputStream();
 
         // CORS preflight：Bearer header 令跨域 /api 變 non-simple request，瀏覽器會先送
-        // OPTIONS 探路——之前無 header 所以唔使理，而家要回 200＋Allow-Headers，
-        // 否則第三方跨域 panel 加咗 Authorization 即全炒（同機面板係同域，無影響）。
+        // OPTIONS 探路——之前無 header 所以不必理，現在要回 200＋Allow-Headers，
+        // 否則第三方跨域 panel 加了 Authorization 即全炒（與機面板是與域，無影響）。
         if ("OPTIONS".equalsIgnoreCase(method)) {
             Map<String, String> h = new HashMap<String, String>();
             h.put("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -465,9 +458,9 @@ public class HttpServer implements Runnable {
             return !clientWantsClose;
         }
 
-        // /api、/upload 只收 GET／POST（OPTIONS 上面已處理）：PUT／DELETE／PATCH／HEAD 等唔係呢套 API 嘅語義，
-        // 之前會被當 GET 照行。注意：API 設計本身係 GET 帶 query 做動作（spec 216 GET／22 POST），
-        // 所以呢度唔做「mutation 必須 POST」，淨係收窄到實際用到嘅兩個 method。
+        // /api、/upload 只收 GET／POST（OPTIONS 上面已處理）：PUT／DELETE／PATCH／HEAD 等不是這套 API 的語義，
+        // 之前會被當 GET 照行。注意：API 設計本身是 GET 帶 query 做動作（spec 216 GET／22 POST），
+        // 所以這裡不做「mutation 必須 POST」，只是收窄到實際用到的兩個 method。
         if ((path.startsWith("/api/") || path.startsWith("/upload/"))
                 && !"GET".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {
             Map<String, String> h = new HashMap<String, String>();
@@ -526,7 +519,7 @@ public class HttpServer implements Runnable {
             writeResponse(out, 404, "text/plain; charset=utf-8", msg, keepAlive, true);
             return;
         }
-        // 1+2: handle directory index for /docs and /.well-known alias (dotfiles are stripped by aapt, so fallback to well-known without dot)
+        // 1+2：處理 /docs 與 /.well-known 別名的目錄索引（aapt 會移除以點開頭的檔案，因此退而使用不含點的 well-known）
         if (path.equals("/docs") || path.equals("/docs/")) {
             path = "/docs/index.html";
         }
@@ -546,18 +539,15 @@ public class HttpServer implements Runnable {
         try {
             byte[] body = readAsset(assetPath);
             if (body == null) throw new IOException("not found: " + assetPath);
-            // No Cache-Control header used to be sent at all, which left every browser/
-            // WebView free to apply its own heuristic caching to these .js/.css/.html
-            // files - user-confirmed symptom: after updating this web UI (new APK
-            // install), the browser kept serving an old cached copy of app-log.js, so
-            // WebSocket events the new backend genuinely sent (visible in the raw event
-            // log, which is itself driven by JS that happened to be unchanged) never
-            // reached the *new* per-servo readout handler because that handler's code
-            // wasn't in the stale cached file yet.
-            // This control panel is always served fresh off the device's own assets/
-            // (never a CDN, never meant to be offline-cached), so there is no upside to
-            // caching it and real downside (silently stale UI logic after every
-            // update) - explicitly forbid caching for every static response.
+            // 過去完全不送 Cache-Control 標頭，使每個瀏覽器／WebView 都可自行對這些
+            // .js/.css/.html 檔案套用啟發式快取——使用者確認的症狀：更新這個網頁 UI
+            // 後（安裝新 APK），瀏覽器仍繼續提供 app-log.js 的舊快取副本，因此新後端
+            // 確實送出的 WebSocket 事件（可見於原始事件日誌，該日誌本身由恰好沒變的
+            // JS 驅動）從未抵達「新的」逐舵機讀數處理器，因為該處理器的程式碼還不在
+            // 過期的快取檔案中。
+            // 這個控制面板一律由裝置自己的 assets/ 即時提供（從不經 CDN，也從不打算
+            // 離線快取），因此快取它沒有任何好處，卻有實際的壞處（每次更新後悄悄出現
+            // 過期的 UI 邏輯）——明確禁止對每個靜態回應進行快取。
             writeResponse(out, 200, mimeType(path), body, keepAlive, true);
         } catch (IOException notFound) {
             byte[] msg = ("Not found: " + path).getBytes(StandardCharsets.UTF_8);
@@ -589,13 +579,12 @@ public class HttpServer implements Runnable {
         try {
             len = Integer.parseInt(lenStr.trim());
         } catch (NumberFormatException e) {
-            // Malformed Content-Length header - can't trust anything about the
-            // body that follows (or even how much of it there is), so close the
-            // connection instead of trying to guess/recover.
+            // Content-Length 標頭格式錯誤——後面的本文無一可信（甚至連它有多少都不可
+            // 信），因此直接關閉連線，而不是嘗試猜測／復原。
             return null;
         }
         // body 上限：len 來自客戶端 Content-Length，按 endpoint 收細（見 maxBodyFor）；
-        // 超限回 413、預算滿回 503，然後關連線（body 未讀，唔可以 keep-alive）。
+        // 超限回 413、預算滿回 503，然後關連線（body 未讀，不可以 keep-alive）。
         final int maxBody = maxBodyFor(path);
         if (len < 0 || len > maxBody) {
             Log.w(TAG, "Rejecting request with Content-Length=" + len + " (limit " + maxBody + " for " + path + ")");
@@ -698,8 +687,8 @@ public class HttpServer implements Runnable {
         header.append("Content-Length: ").append(body.length).append("\r\n");
         header.append("Access-Control-Allow-Origin: *\r\n");
         if (noCache) {
-            // See serveStatic()'s javadoc comment above for why - covers index.html and
-            // every app-*.js/style.css it references, plus the 404 body for completeness.
+            // 原因見上方 serveStatic() 的 javadoc 註解——涵蓋 index.html 及其引用的每
+            // 個 app-*.js／style.css，另外也包括 404 本文，以求完整。
             header.append("Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\n");
             header.append("Pragma: no-cache\r\n");
         }
@@ -711,11 +700,10 @@ public class HttpServer implements Runnable {
     }
 
     /**
-     * Reads one CRLF- or LF-terminated line directly off the raw socket stream, one byte
-     *  at a time, without any internal read-ahead buffering. Slower than BufferedReader but
-     *  leaves the stream positioned exactly where the line ended - required so a following
-     *  WebSocket upgrade sees the correct first frame byte. Returns null on EOF with no data
-     *  read yet.
+     * 直接從原始 socket 串流一次讀一個位元組，讀取以 CRLF 或 LF 結尾的一行，
+     * 不做任何內部預讀緩衝。比 BufferedReader 慢，但會讓串流恰好停在該行結束
+     * 之處——這是必要的，使隨後的 WebSocket 升級能看到正確的第一個幀位元組。
+     * 若在尚未讀到任何資料時遇到 EOF 則回傳 null。
      */
     private static String readHttpLine(InputStream in) throws IOException {
         return readHttpLine(in, MAX_REQUEST_LINE_CHARS, true);
@@ -725,10 +713,10 @@ public class HttpServer implements Runnable {
         return readHttpLine(in, maxChars, false);
     }
 
-    /** request line 上限（同 header 行一致 8 KiB）；超出就當異常斷線，避免無限長一行食記憶體。 */
+    /** request line 上限（與 header 行一致 8 KiB）；超出就當異常斷線，避免無限長一行吃記憶體。 */
     private static final int MAX_REQUEST_LINE_CHARS = 8192;
 
-    /** request line 超長：屬客戶端異常（掃描／惡意），只記一行 warn，唔使 error stack。 */
+    /** request line 超長：屬客戶端異常（掃描／惡意），只記一行 warn，不必 error stack。 */
     private static final class RequestLineTooLongException extends IOException {
         RequestLineTooLongException() {
             super("http request line too long");

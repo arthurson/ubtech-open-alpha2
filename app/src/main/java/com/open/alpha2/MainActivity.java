@@ -41,16 +41,16 @@ import java.util.Map;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Single-activity host for the Open Alpha2 robot panel.
+ * Open Alpha2 機器人面板的單一 Activity 宿主。
  *
- * Owns the one {@link RobotStub} instance for the process (同
+ * 擁有整個程序唯一的 {@link RobotStub} 實例（與
  * Alpha2OpenSdk 脫鉤：機身無 alpha2services，所有舊 binder 調用誠實失敗；
  * 真正行硬件經 HardwareDirectManager／DirectLedController／Android 原生 API),
- * initialises every sub-system and answers every "/api/..." HTTP call from
- * {@link HttpServer}. All asynchronous hardware callbacks are pushed to
- * {@link EventBus} so the browser panel's WebSocket log updates live.
+ * 初始化每個子系統，並回應來自 {@link HttpServer} 的每一個「/api/...」HTTP 呼叫。
+ * 所有非同步硬體回呼都推送到 {@link EventBus}，使瀏覽器面板的 WebSocket 日誌即時更新。
+ * 
  *
- * The activity itself is a small native status page (panel URL + panel token plus
+ * Activity 本身是一個小型原生狀態頁（面板網址、面板權杖，加上初始化提示），因為位於 http://<robot-ip>:8888/ 的 HTML 控制面板才是
  * init hints) because the HTML control panel at http://<robot-ip>:8888/ is the
  * actual UI.
  */
@@ -59,8 +59,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
 
     static final String PREFS_NAME = "robotpanel";
 
-    // 機身狀態頁配色：同 web panel 嘅 style.css 一致（--bg/--card-bg/--border/--text/
-    // --muted/--accent/--err），令機身畫面同瀏覽器面板睇落係同一個產品。
+    // 機身狀態頁配色：與 web panel 的 style.css 一致（--bg/--card-bg/--border/--text/
+    // --muted/--accent/--err），令機身畫面與瀏覽器面板看落是同一個產品。
     private static final int UI_BG = 0xFFF5F7FA;
     private static final int UI_CARD = 0xFFFFFFFF;
     private static final int UI_BORDER = 0xFFE2E6EC;
@@ -77,7 +77,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
 
     private RobotStub robot;
     private LocalAlpha2Services localServices;
-    // 動作配樂由 UbxPlayer 內 voice 線負責（a/j/a/o 官方語義：同 clock 並行、
+    // 動作配樂由 UbxPlayer 內 voice 線負責（a/j/a/o 官方語義：與 clock 並行、
     // 槽位起播、b*timeBase 自停、切幀打斷），獨立於 currentMusicPlayer/currentRadioPlayer，
     // 不經 filler 循環/頻譜。
     private final UbxPlayer ubxPlayer = new UbxPlayer();
@@ -94,7 +94,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     private TextView panelLinkView;
     /** 機身畫面顯示面板 token（大字）／停用警告（見 updatePanelAuthDisplay）。 */
     private TextView panelAuthView;
-    /** token 下面嗰行提示（撳一下複製／停用警告）。 */
+    /** token 下面那行提示（按一下複製／停用警告）。 */
     private TextView panelAuthHintView;
     private String currentPanelUrl;
     private final CameraController cameraController = new CameraController();
@@ -134,7 +134,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     private SemanticMatcherEs semanticMatcherEs;
 
     /** 法文語意配對引擎實例, 和其他語言版同一套機制、獨立資料
-     *  (semantic_fr.json, 見 SemanticMatcherFr, 第一版係空庫骨架)。
+     *  (semantic_fr.json, 見 SemanticMatcherFr, 第一版是空庫骨架)。
      *  哪句用哪個 matcher 由 SemanticCenter 根據對話語言／輸入文字決定
      *  (見 handleSemanticMatch), 靠內容判斷更可靠。 */
     private SemanticMatcherFr semanticMatcherFr;
@@ -147,7 +147,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
 
     /** 德文／意大利文／葡萄牙文／韓文／俄文語意配對引擎實例, 和其他語言版
      *  同一套機制、獨立資料 (semantic_de/it/pt/ko/ru.json, 見對應 Matcher:
-     *  目前係空庫骨架，內容後加)。接線同其他五語一樣，免內容到咗再改接線。 */
+     *  目前是空庫骨架，內容後加)。接線與其他五語一樣，免內容到了再改接線。 */
     private SemanticMatcherDe semanticMatcherDe;
     private SemanticMatcherIt semanticMatcherIt;
     private SemanticMatcherPt semanticMatcherPt;
@@ -167,7 +167,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     /** PIR 事件 static 縫 (RobotEventReceiver／onDirectChestFrame 入口，簽名不變)：
      *  轉交 SonarCenter；sInstance／sonarCenter 任一
      *  null 即 no-op——onCreate 同一 thread 先後建構（sonarCenter 遲過
-     *  registerDynamicReceiver），起動那幾 ms 內的 PIR edge 會遺失，行為同其他
+     *  registerDynamicReceiver），起動那幾 ms 內的 PIR edge 會遺失，行為與其他
      *  center 的 null-guard 一致。非阻塞約束見 SonarCenter.onPirStateReceived。 */
     static void onPirStateReceived(final boolean triggered) {
         final MainActivity m = sInstance;
@@ -222,12 +222,12 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     private static volatile MainActivity sInstance;
 
     /**
-     * 開機企姿／START 握手完成之前，唔接受外部 servo 指令。
+     * 開機站姿／START 握手完成之前，不接受外部 servo 指令。
      *
-     * <p>機械人死機／reboot 後，舊瀏覽器 tab 可能仍有 IK 動畫喺度排隊；
-     * 如果新 process 一開 HTTP server 就照收，會將上一次 IK 嘅 pose 當成
-     * 新指令，機械人就會「自己硬做返之前既動作」。boot 期間擋住 servo/all
-     * 同 servo/one，等企姿穩定先放行。</p>
+     * <p>機械人死機／reboot 後，舊瀏覽器 tab 可能仍有 IK 動畫在這裡排隊；
+     * 如果新 process 一開 HTTP server 就照收，會將上一次 IK 的 pose 當成
+     * 新指令，機械人就會「自己硬做回之前既動作」。boot 期間擋住 servo/all
+     * 與 servo/one，等站姿穩定先放行。</p>
      */
     private static volatile boolean bootServoReady = false;
 
@@ -255,13 +255,13 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // 機身狀態頁用自訂卡片標題；唔要系統 ActionBar 再顯示一次 "Open Alpha2"
-        //（同下面個標題重複，亦同 web panel 嘅卡片式排版唔一致）。
+        // 機身狀態頁用自訂卡片標題；不要系統 ActionBar 再顯示一次 "Open Alpha2"
+        //（與下面個標題重複，亦與 web panel 的卡片式排版不一致）。
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         sInstance = this;
-        // 開機企姿／START 握手完成之前，先擋住外部 servo 指令。
-        // 必須喺 initRobot() 起 HTTP server 之前設 false（Activity 重建時
-        // static 可能仍然係上一次嘅 true）。
+        // 開機站姿／START 握手完成之前，先擋住外部 servo 指令。
+        // 必須在 initRobot() 起 HTTP server 之前設 false（Activity 重建時
+        // static 可能仍然是上一次的 true）。
         bootServoReady = false;
         installCrashRestartHandler();
         Log.i(TAG, "MIC fw: " + SysProps.hardwareVersion() + " (ro.hardware.version)");
@@ -270,7 +270,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                 : "alpha2_10005 (5-mic)"));
 
         // LedCenter/RingtoneCenter 在這裡建立（不等 initRobot），因為下面
-        // registerWifiLedReceiver() 即刻就要用。兩個都只需要 Context/
+        // registerWifiLedReceiver() 立即就要用。兩個都只需要 Context/
         // mainHandler，無其他依賴，提早建構行為不變。
         ringtoneCenter = new RingtoneCenter(this);
         ledCenter = new LedCenter(this, mainHandler, ringtoneCenter);
@@ -287,14 +287,14 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                     boolean direct = localServices.start();
                     Log.i(TAG, "LocalAlpha2Services direct=" + direct + " (pure-direct, no alpha2services fallback)");
                     // 官方開機流程（參考 Alpha2Services v1.1.7.3）：
-                    //   官方 MainService initThread 一綁好串口就 robotStandup() 發固定企姿
-                    //   （零檔案依賴），~5s 後先由 ChestStartThread 發 cmd 0x01 START、
+                    //   官方 MainService initThread 一綁好串口就 robotStandup() 發固定站姿
+                    //   （零檔案依賴），~5s 後才由 ChestStartThread 發 cmd 0x01 START、
                     //   queryChargePlay 發 cmd 0x35[2]（見 ActionDirect.officialBootStandup）。
-                    // 呢度照跟，但加防護：
+                    // 這裡照跟，但加防護：
                     //   1. 等胸板串口 ready：開機初期 /dev/ttyS1 可能未 ready，每 1s 重試
-                    //      tryEnableDirect()（官方 ChestStartThread 都係輪詢等串口），最多 30s；
-                    //   2. 唔再播「蹲下站起」ubx 伸展——嗰個係檔案依賴多幀動畫，靜默失敗
-                    //      會卡住企唔起身；官方做法係一發固定企姿，可靠得多。
+                    //      tryEnableDirect()（官方 ChestStartThread 都是輪詢等串口），最多 30s；
+                    //   2. 不再播「蹲下站起」ubx 伸展——那個是檔案依賴多幀動畫，靜默失敗
+                    //      會卡住站不起身；官方做法是一發固定站姿，可靠得多。
                     HardwareDirectManager dm = HardwareDirectManager.get(MainActivity.this);
                     long deadline = System.currentTimeMillis() + 30000;
                     while (!dm.chest().isAvailable() && System.currentTimeMillis() < deadline) {
@@ -312,12 +312,12 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                     }
                     boolean stood = actionDirect.officialBootStandup();
                     Log.i(TAG, "official boot standup sent=" + stood);
-                    // 企姿同 START 握手完成（或失敗）先放行外部 servo 指令；
-                    // 下面電池 warm-up 純讀，唔使再擋。
+                    // 站姿與 START 握手完成（或失敗）先放行外部 servo 指令；
+                    // 下面電池 warm-up 純讀，不必再擋。
                     bootServoReady = true;
-                    // 電池固件 warm-up：智能電池 UART 閒置會瞓（深睡實測要 poke
-                    // ~10 下先醒）。開機熱身：第一輪 10s，唔得隔 2s 再一輪 4s，
-                    // 之後面板／API 一問即回。純讀，失敗唔影響開機。
+                    // 電池固件 warm-up：智能電池 UART 閒置會睡（深睡實測要 poke
+                    // ~10 下先醒）。開機熱身：第一輪 10s，不得隔 2s 再一輪 4s，
+                    // 之後面板／API 一問即回。純讀，失敗不影響開機。
                     try {
                         String batteryFwWarm = chestQuery.queryBatteryVersion(10000);
                         if (batteryFwWarm == null) {
@@ -331,7 +331,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                         Log.w(TAG, "battery fw warm-up failed", t);
                     }
                 } finally {
-                    // 企姿／握手完成（或失敗）先放行外部 servo 指令。
+                    // 站姿／握手完成（或失敗）先放行外部 servo 指令。
                     bootServoReady = true;
                 }
             }
@@ -379,15 +379,15 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         // ＋cameraController（預覽幀），放 cameraApi 之後、dispatcher 之前。
         faceTrackCenter = new FaceTrackCenter(cameraController, ubxApi);
         cameraApi.setFaceTrackCenter(faceTrackCenter);
-        // 純 Java 顏色追蹤（HSV＋最大 blob，零依賴；同人臉追蹤互斥，見 CameraApi）。
+        // 純 Java 顏色追蹤（HSV＋最大 blob，零依賴；與人臉追蹤互斥，見 CameraApi）。
         colorTrackCenter = new ColorTrackCenter(cameraController, ubxApi);
         cameraApi.setColorTrackCenter(colorTrackCenter);
-        // 純 Java 物件追蹤（框選目標＋模板匹配，零依賴；同人臉／顏色追蹤互斥，見 CameraApi）。
+        // 純 Java 物件追蹤（框選目標＋模板匹配，零依賴；與人臉／顏色追蹤互斥，見 CameraApi）。
         objectTrackCenter = new ObjectTrackCenter(cameraController, ubxApi);
         cameraApi.setObjectTrackCenter(objectTrackCenter);
-        // 顏色行路跟要 ActionDirect：initRobot()（line 224）起得早過呢度，
-        // 嗰陣 Center 仲係 null 注入唔到，呢度兩邊齊先後補（之前擺 initRobot
-        // 入面永遠跳過——行路跟唔郁得頭郁就係咁嚟）。
+        // 顏色行路跟要 ActionDirect：initRobot()（line 224）起得早過這裡，
+        // 的時候 Center 還是 null 注入不到，這裡兩邊齊先後補（之前擺 initRobot
+        // 裡面永遠跳過——行路跟不動得頭動就是這樣來的）。
         if (actionDirect != null) {
             try { colorTrackCenter.setActionDirect(actionDirect); } catch (Throwable ignored) {}
             try { objectTrackCenter.setActionDirect(actionDirect); } catch (Throwable ignored) {}
@@ -399,27 +399,27 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         // 小智包 (HTTP API/mic/activation/vision/MCP/mute 鍵開關)：collaborator 齊在這裡起。
         // xiaozhiClient/xiaozhiAudioController/xiaozhiConfig 由它擁有。
         // 起在 voskApi 之前——voskStart() 後開搶 mic 要經它。
-        // (sonarCenter 放最尾傳入；這裡建好先可用。)
+        // (sonarCenter 放最尾傳入；這裡建好才可用。)
         xiaozhiBridge = new XiaozhiBridge(this, mainHandler, actionDirect, audioCenter,
                 robot, ttsCenter, vosk, cameraController, ledCenter, this, sonarCenter);
         // PIR 推送 uplink 後補 (同一個 onCreate thread，httpServer 起之前一定到；
         // 未補前的 PIR edge 照存 state、push 跳過)。
         sonarCenter.setUplink(xiaozhiBridge);
         micCenter = new MicCenter(robot, ledCenter, audioController, audioPlaybackController, this);
-        // (apiDispatcher 那次一齊傳入；這裡建好先可用。)
+        // (apiDispatcher 那次一起傳入；這裡建好才可用。)
         // 手勢包 (head pad + 音量連發 + 雙鍵總停)：actionDirect/audioCenter 齊在這裡起 (initRobot 之後)。
         gestureCenter = new GestureCenter(this, mainHandler, ledCenter, ringtoneCenter,
                 actionDirect, audioCenter, this);
         gestureCenter.start();
         grammarCenter = new GrammarCenter(this, robot, xiaozhiBridge);
-        // sticky broadcast，註冊即刻有現狀 (起好先叫得)。
+        // sticky broadcast，註冊立即有現狀 (起好先叫得)。
         grammarCenter.registerConnectivityReceiver();
         voskApi = new VoskApi(vosk, xiaozhiBridge, semanticCenter);
         // TTS orchestration 包 (speech/tts＋stop＋總停)：要 xiaozhiBridge
         // (經 stopSpeechPlayback 停小智管道)，放 voskApi 之後、dispatcher 之前。
         speechCenter = new SpeechCenter(ttsCenter, vosk, xiaozhiBridge);
         // FUNCTION 真執行後補（避開建構順序 cycle：semanticCenter 早過
-        // deviceStatus/cameraApi/speechCenter 起，呢度先齊人）。
+        // deviceStatus/cameraApi/speechCenter 起，這裡先齊人）。
         semanticCenter.setAudioCenter(audioCenter);
         semanticCenter.setDeviceStatus(deviceStatus);
         semanticCenter.setCameraApi(cameraApi);
@@ -431,7 +431,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         gamepadCenter = new GamepadCenter(this, actionDirect, ubxApi, ubxPlayer, deviceStatus,
                 audioCenter, ringtoneCenter, ledCenter, speechCenter, cameraApi, sonarCenter,
                 xiaozhiBridge, voskApi);
-        // 按住向前行／向後行（步態 assets/gait/walk_fwd.json＋walk_back.json，源自 .ubx）；手柄 walk:* 映射同 HTTP walk/* 共用。
+        // 按住向前行／向後行（步態 assets/gait/walk_fwd.json＋walk_back.json，源自 .ubx）；手柄 walk:* 映射與 HTTP walk/* 共用。
         walkCenter = new WalkCenter(this, ubxPlayer);
         gamepadCenter.attachWalkCenter(walkCenter);
         // 物件追蹤行路跟：前進／後退用 WalkCenter 連續步態（hold／release），要等 walkCenter 起好先掛入。
@@ -440,18 +440,18 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         }
         // ONNX policy（policies/<name>/policy.onnx＋manifest.json；預設 dry-run 排練）。
         policyCenter = new PolicyCenter(this, ubxPlayer, deviceStatus);
-        // 跌倒自己起身看門狗（app 層，獨立於 policy 會話；開關記喺 SharedPreferences，
-        // 預設關）。用內建 BackStand／FrontStand 動作，唔使 policy；policyCenter 只用嚟讓路。
+        // 跌倒自己起身看門狗（app 層，獨立於 policy 會話；開關記在 SharedPreferences，
+        // 預設關）。用內建 BackStand／FrontStand 動作，不必 policy；policyCenter 只用來讓路。
         fallRecoveryCenter = new FallRecoveryCenter(this, deviceStatus, ubxPlayer, actionDirect, policyCenter, ubxApi);
-        // 物件追蹤行路跟：跌低要停晒指令、等看門狗起身，起身後自動繼續（要等 fallRecoveryCenter 起好先掛入）。
+        // 物件追蹤行路跟：跌低要全部停指令、等看門狗起身，起身後自動繼續（要等 fallRecoveryCenter 起好先掛入）。
         if (objectTrackCenter != null) {
             try { objectTrackCenter.setFallMonitor(fallRecoveryCenter); } catch (Throwable ignored) {}
         }
-        // 低電量兩級鎖嘅「停晒」動作（DeviceStatus 偵測電量，呢度負責停各個 Center）。
-        // 全部 null-guard＋各自 try/catch；喺 DeviceStatus 嘅 worker 線程跑，唔係 main thread。
+        // 低電量兩級鎖的「全部停」動作（DeviceStatus 偵測電量，這裡負責停各個 Center）。
+        // 全部 null-guard＋各自 try/catch；在 DeviceStatus 的 worker 線程跑，不是 main thread。
         deviceStatus.setLowBatteryHooks(new DeviceStatus.LowBatteryHooks() {
             @Override public void onMotionLock() {
-                // ≤10%：停追蹤／行路 follower／行路／policy（舵機層已被 MotionLock 擋住，呢度停埋上層迴圈）。
+                // ≤10%：停追蹤／行路 follower／行路／policy（舵機層已被 MotionLock 擋住，這裡停埋上層迴圈）。
                 if (faceTrackCenter != null) { try { faceTrackCenter.stop(); } catch (Throwable ignored) {} }
                 if (colorTrackCenter != null) { try { colorTrackCenter.stop(); } catch (Throwable ignored) {} }
                 if (objectTrackCenter != null) { try { objectTrackCenter.stop(); } catch (Throwable ignored) {} }
@@ -460,7 +460,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
             }
 
             @Override public void onFullLockLedOff() {
-                // <5%：熄晒 LED（頭／眼／嘴＋胸口 mute 燈 cmd 68）；之後 LED 閘會擋住所有新 LED 指令。
+                // <5%：全部關 LED（頭／眼／嘴＋胸口 mute 燈 cmd 68）；之後 LED 閘會擋住所有新 LED 指令。
                 try { com.ubtechinc.alpha.hardware.DirectLedController.setOff(); } catch (Throwable ignored) {}
                 try {
                     byte[] frame = {(byte) 0xF8, (byte) 0x8F, 0x08, 0x00, 0x00, (byte) 68, 0, (byte) ((8 + 68) & 0xFF), (byte) 0xED};
@@ -499,16 +499,16 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                 ubxPlayer, musicController, localServices, sonarCenter, actionsPackController,
                 apkDownloadController, gamepadCenter, walkCenter, policyCenter, fallRecoveryCenter);
 
-        // 播歌指示燈（disco 開住播歌）同「小智已連線」燈共用胸口同一盞 mute 燈，
-        // 由 XiaozhiBridge 做 OR。起喺 xiaozhiBridge 之後。
+        // 播歌指示燈（disco 開住播歌）與「小智已連線」燈共用胸口同一盞 mute 燈，
+        // 由 XiaozhiBridge 做 OR。起在 xiaozhiBridge 之後。
         ledCenter.setMuteLedSink(new LedCenter.MuteLedSink() {
             @Override
             public void applyMuteLed(boolean litByMusic) {
                 xiaozhiBridge.applyMuteLedByMusic(litByMusic);
             }
         });
-        // LED tab 靜音掣 mirror：跟胸口 mute 燈有效態（小智 OR 播歌），播歌開 disco
-        // 嗰陣掣即轉紅，唔使靠用家手撳先轉色。
+        // LED tab 靜音按鈕 mirror：跟胸口 mute 燈有效態（小智 OR 播歌），播歌開 disco
+        // 的時候按鈕即轉紅，不必靠使用者手按先轉色。
         ledCenter.setMuteStateQuery(new LedCenter.MuteStateQuery() {
             @Override
             public boolean isMuteLit() {
@@ -520,18 +520,15 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
             }
         });
 
-        // Plain HTTP only. TLS/HTTPS was tried (self-signed cert) to make getUserMedia()
-        // available for the walkie-talkie mic feature, but browsers on this device
-        // repeatedly rejected new TLS connections after the very first page load with
-        // "SSLHandshakeException: Handshake failed / certificate unknown" (see logcat
-        // from 2017-01-01 session) - each new WebSocket/keep-alive connection re-runs
-        // the TLS handshake and the self-signed cert's trust exception did not reliably
-        // carry over, so the WebSocket feed (accel, uuid, wakeup, etc.) dropped
-        // intermittently even though the HTTP API calls themselves succeeded. Rather
-        // than fight browser cert-trust behavior, TLS support was removed outright
-        // - walkie-talkie (which needs a secure context)
-        // stays permanently disabled in the UI (see app-mic.js) and everything else works
-        // reliably over plain HTTP/WS.
+        // 僅支援純 HTTP。曾嘗試 TLS／HTTPS（自簽憑證），讓 getUserMedia() 可用於
+        // 對講機麥克風功能，但此裝置上的瀏覽器在第一次載入頁面之後，反覆拒絕新的
+        // TLS 連線，並出現「SSLHandshakeException: Handshake failed /
+        // certificate unknown」（見 2017-01-01 工作階段的 logcat）——每個新的
+        // WebSocket／keep-alive 連線都會重新執行 TLS 握手，而自簽憑證的信任例外
+        // 並未可靠地延續，因此即使 HTTP API 呼叫本身成功，WebSocket 串流（accel、
+        // uuid、wakeup 等）仍會間歇性中斷。與其對抗瀏覽器的憑證信任行為，不如直
+        // 接移除 TLS 支援——對講機（需要安全情境）在 UI 中永久維持停用（見
+        // app-mic.js），其餘一切在純 HTTP／WS 下都能穩定運作。
         String ip = deviceStatus.getWifiIp();
 
         httpServer = new HttpServer(getAssets(), new HttpServer.ApiHandler() {
@@ -546,9 +543,9 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                     HttpServer.ApiResponse gate = PanelAuth.requireAuth(MainActivity.this, query, headers);
                     if (gate != null) return gate;
                 }
-                // "/api/alpha2/..." goes to the original Alpha2RobotApi dispatch
-                // (handleApi, unchanged below). "/api/system/..." is a small namespace
-                // for things not tied to the robot SDK itself.
+                // 「/api/alpha2/...」交給原始的 Alpha2RobotApi 分派（handleApi，下方未變
+                // 動）。「/api/system/...」是一個小型命名空間，用於與機器人 SDK 本身無關
+                // 的事項。
                 if (path.startsWith("direct/")) {
                     return apiDispatcher.handleDirectApi(path.substring(7), query, method, body);
                 }
@@ -587,18 +584,16 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                 return PanelAuth.requireAuth(MainActivity.this, query, headers);
             }
         });
-        // 預設啟用面板 token（首次自動產生，機身畫面顯示）；必須喺 server 開始收請求之前。
+        // 預設啟用面板 token（首次自動產生，機身畫面顯示）；必須在 server 開始收請求之前。
         PanelAuth.ensureInitialized(this);
         httpServer.start();
         String scheme = "http";
 
-        // The on-device screen does NOT mirror the HTML control panel via WebView -
-        // that path had unreliable CSS/JS rendering on this device's WebView build (blank/
-        // broken layout, buttons stuck disabled). The HTML panel at http://<robot-ip>:8888/
-        // is the actual UI; this screen is a native status readout telling the user where
-        // to point a browser and which panel password to type. It deliberately reuses the
-        // web panel's light card palette and typography (see style.css) so the two do not
-        // look like different products.
+        // 裝置上的螢幕「不會」以 WebView 鏡像 HTML 控制面板——該做法在此裝置的
+        // WebView 版本上，CSS／JS 渲染不可靠（版面空白／破碎、按鈕一直停用）。位
+        // 於 http://<robot-ip>:8888/ 的 HTML 面板才是真正的 UI；此畫面是原生的狀
+        // 態顯示，告訴使用者要將瀏覽器指向哪裡，以及要輸入哪個面板密碼。它刻意沿
+        // 用網頁面板的淺色卡片配色與字型排印（見 style.css），使兩者不致
         // panelUrl/linkView 為成員變量並隨網絡變化自動更新
         currentPanelUrl = scheme + "://" + ip + ":" + HttpServer.PORT + "/";
 
@@ -669,7 +664,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         urlCard.addView(linkRow);
         root.addView(urlCard);
 
-        // ---- 面板密碼 card：token 係整頁焦點，用大字等寬字體 ----
+        // ---- 面板密碼 card：token 是整頁焦點，用大字等寬字體 ----
         LinearLayout authCard = makeCard();
         authCard.addView(makeCardLabel("面板密碼 · PANEL PASSWORD"));
 
@@ -698,7 +693,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         scrollView.addView(root);
         setContentView(scrollView);
         // Theme.Material.Light 預設有 ActionBar；requestWindowFeature(FEATURE_NO_TITLE)
-        // 只保證冇標題，唔一定拆走 ActionBar，所以再明確 hide 一次。
+        // 只保證沒有標題，不一定拆走 ActionBar，所以再明確 hide 一次。
         if (getActionBar() != null) getActionBar().hide();
 
         Log.i(TAG, "Open Alpha2 - reachable at " + scheme + "://" + ip
@@ -759,19 +754,17 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     }
 
     /**
-     * Installs a default uncaught-exception handler so any crash anywhere in this
-     * process schedules a restart instead of leaving the robot's control panel dead
-     * until someone physically walks over and re-launches the app.
+     * 安裝預設的未捕捉例外處理器，使程序中任何地方發生的崩潰都會排程重新啟動，
+     * 而不是讓機器人的控制面板一直死著，直到有人親自走過去重新啟動應用程式。
      *
-     * Approach: on an uncaught exception, use AlarmManager.setExact() (not just posting
-     * a delayed Handler task - a crashing/dying process won't reliably run that) to fire
-     * a fresh MainActivity launch ~1.5s from now, chain to whatever the previous default
-     * handler was (so ADB/Play-style crash logging still sees the exception), then kill
-     * this process outright. Restarting a *process* that's already in a broken state via
-     * in-place recovery is unreliable; a full relaunch is the robust option here.
+     * 做法：發生未捕捉例外時，使用 AlarmManager.setExact()（而不是只排入延遲
+     * 的 Handler 工作——正在崩潰／死亡的程序不一定可靠地執行它）在約 1.5 秒後
+     * 觸發全新的 MainActivity 啟動，串接到先前的預設處理器（使 ADB／Play 風
+     * 格的崩潰日誌仍能看到該例外），然後直接殺掉本程序。透過就地復原來重啟一
+     * 個「已經處於損壞狀態」的程序並不可靠；完整重新啟動才是這裡穩健的選擇。
      *
-     * (No SCHEDULE_EXACT_ALARM permission is needed for setExact() here: that's only
-     * required starting targetSdkVersion 31, and this app targets 22.)
+     * （此處的 setExact() 不需要 SCHEDULE_EXACT_ALARM 權限：那只在
+     * targetSdkVersion 31 起才需要，而本應用程式的目標是 22。）
      */
     private void installCrashRestartHandler() {
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
@@ -877,7 +870,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         for (int i = 0; i + 5 < n; i++) {
             if ((frame[i] & 0xFF) == 0xF8 && (frame[i + 1] & 0xFF) == 0x8F) {
                 int lenByte = frame[i + 2] & 0xFF;
-                // 长式：[i+3] 为 05（官方）或 00（事件），[i+4] 为 00，cmd 在 i+5
+                // 長式：[i+3] 為 05（官方）或 00（事件），[i+4] 為 00，cmd 在 i+5
                 if (frame[i + 4] == 0 && (frame[i + 3] == 0x05 || frame[i + 3] == 0)) {
                     int pl = lenByte - 7;
                     if (pl < 0) pl = 0;
@@ -911,11 +904,11 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         byte[] payload = stripSerialFrame(frame);
         if (payload == null) payload = frame;
         int plen = payload.length;
-        // CHEST_SEND_POWER (cmd 0x80) = 胸板每 ~6.2s 主動上報嘅真電量：
+        // CHEST_SEND_POWER (cmd 0x80) = 胸板每 ~6.2s 主動上報的真電量：
         //   F8 8F 0A 00 00 80 | 01 <percent> <charging> | SUM ED
         // stripSerialFrame() 之後 payload = [0x80, param0, param1, param2]；
-        // param1 = 電量 0-100，param2 = 充電 flag。Android BatteryManager 喺
-        // Alpha2 係 present=false placeholder，見 DeviceStatus.onChestPower()。
+        // param1 = 電量 0-100，param2 = 充電 flag。Android BatteryManager 在
+        // Alpha2 是 present=false placeholder，見 DeviceStatus.onChestPower()。
         if (plen >= 4 && payload[0] == (byte) 0x80 && deviceStatus != null) {
             try {
                 deviceStatus.onChestPower(payload[2] & 0xFF, payload[3] != 0);
@@ -925,7 +918,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         }
         // CHES_SEND_TEMPBEYOND (cmd 0x8D) = 胸板 ~5s 一幀過熱警示：
         //   F8 8F 08 00 00 8D | <level> | SUM ED（實測 level=2）
-        // 只喺熱嗰陣出；DeviceStatus 收到後 30 秒無新 frame 會自動回落正常。
+        // 只在熱的時候出；DeviceStatus 收到後 30 秒無新 frame 會自動回落正常。
         if (plen >= 2 && payload[0] == (byte) 0x8D && deviceStatus != null) {
             try {
                 deviceStatus.onChestTempBeyond(payload[1] & 0xFF);
@@ -934,7 +927,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
             }
         }
         // 全部 chest_rcv 照 publish；前端 Event Log 有「胸板原始回報」toggle：
-        // 開 = 連 0x80/0x8B/0x8D 都顯示，關 = 全部 chest_rcv 唔顯示（其他 event 照舊）。
+        // 開 = 連 0x80/0x8B/0x8D 都顯示，關 = 全部 chest_rcv 不顯示（其他 event 照舊）。
         // logcat 的 DirectSerialPort RX hex 照樣保留（0x8B/0x8D 有 counter 靜音）。
         EventBus.get().publish("chest_rcv", "{\"hex\":\"" + toHex(frame, frame.length) + "\"}");
         handleChestObstacleFrame(payload, plen);
@@ -952,8 +945,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                 try { onPirStateReceived(pirTriggered); } catch (Throwable t) { Log.w(TAG, "onPirStateReceived failed", t); }
             }
         }
-        // 优先处理升级 ACK (48/49/50)，交給 ChestUpgrade 認領
-        // （傳埋原始幀取回聲 index；呢行以外解析區一字不動）。
+        // 優先處理升級 ACK (48/49/50)，交給 ChestUpgrade 認領
+        // （傳埋原始幀取回聲 index；這行以外解析區一字不動）。
         if (chestUpgrade.onAckFrame(frame, payload, plen)) return;
         // 舵機升級 16/17 ACK＋134 結果交給 ServoUpgrade 認領（ChestQuery 版本 fallback 之前）。
         if (servoUpgrade != null && servoUpgrade.onFrame(frame, payload, plen)) return;
@@ -1008,11 +1001,11 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     // -- A 端：機器人直連 BT／USB 手柄／鍵盤 ----------------------------------
     // HID 經這三個回調進（見 GamepadCenter 兩端分別註解）。
     // - 分邊執行：鍵盤類來源（KEYBOARD 有、GAMEPAD／JOYSTICK 無）行 kb 映射，
-    //   其餘行 pad 映射；認得的鍵即攔即執行（撳鍵就郁，兩邊預設開）。
-    // - 該邊開關（HTML「直連手柄／直連鍵盤」，gamepad/input/*）熄咗就只記唔做。
-    // - 認唔到的鍵：記 unmapped（帶 code）再放行／吞（鍵盤吞、滑鼠吞、手柄放行）。
-    // - 滑鼠類（MOUSE 來源，一體觸控板）：一律吞，唔入系統。
-    // 重複 down（長按 repeat，getRepeatCount>0）一律靜默吞，唔記唔播。
+    //   其餘行 pad 映射；認得的鍵即攔即執行（按鍵就動，兩邊預設開）。
+    // - 該邊開關（HTML「直連手柄／直連鍵盤」，gamepad/input/*）關了就只記不做。
+    // - 認不到的鍵：記 unmapped（帶 code）再放行／吞（鍵盤吞、滑鼠吞、手柄放行）。
+    // - 滑鼠類（MOUSE 來源，一體觸控板）：一律吞，不入系統。
+    // 重複 down（長按 repeat，getRepeatCount>0）一律靜默吞，不記不播。
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
         try {
@@ -1036,7 +1029,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                 // 鍵盤類（無手柄位）行 kb 邊，其餘一律 pad 邊（含 DPAD-only 帽）。
                 String side = (isKb && !isGame) ? GamepadCenter.SIDE_KB : GamepadCenter.SIDE_PAD;
                 boolean enabled = gamepadCenter.isInputEnabled(side);
-                // 滑鼠類：成個功能閂咗——靜默吞，唔記事件唔入系統。
+                // 滑鼠類：成個功能關了——靜默吞，不記事件不入系統。
                 if (isMouse) {
                     return true;
                 }
@@ -1050,7 +1043,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                     }
                     return true;
                 }
-                // 未映射：外接鍵盤吞（唔入系統）、手柄放行；一律先記。
+                // 未映射：外接鍵盤吞（不入系統）、手柄放行；一律先記。
                 if (isKb && !isGame) {
                     if (event.getRepeatCount() == 0) gamepadCenter.handleRobotUnknown(kc, pressed, src);
                     return true;
@@ -1065,15 +1058,15 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         return super.dispatchKeyEvent(event);
     }
 
-    // 外接輸入黑洞（滑鼠／觸控板成個功能閂咗）：
-    // - TOOL_TYPE_MOUSE：一律吞（左中右掣＋位移）。
+    // 外接輸入黑洞（滑鼠／觸控板整個功能關了）：
+    // - TOOL_TYPE_MOUSE：一律吞（左中右按鈕＋位移）。
     // - 觸控屏類觸摸：只吞外接設備（isExternal；部份藍牙觸控板行絕對模式，
-    //   扮觸控屏，唔喺度攔會撳到機身 view）。機身自帶觸控屏（如果有）放行——
+    //   扮觸控屏，不在這裡攔會按到機身 view）。機身自帶觸控屏（如果有）放行——
     //   本機經 dumpsys input 核實過無觸控屏硬件，所以現階段外來即吞得。
-    // 手指／觸控筆經機身屏照行，機身掣照撳得。
+    // 手指／觸控筆經機身屏照行，機身按鈕照按得。
     /**
      * 外接設備判別（isExternal 要 API 26，本 project compileSdk 25 無此符號，
-     * 故 reflection＋名字後備；行唔到即當機身設備＝放行，唔會誤吞）。
+     * 故 reflection＋名字後備；行不到即當機身設備＝放行，不會誤吞）。
      */
     private static boolean isExternalInputDevice(int deviceId) {
         android.view.InputDevice dev = null;
@@ -1100,8 +1093,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     }
 
     /**
-     * 觸控板判別（名含 touchpad／trackpad 即係；ThinkPad 之類唔含完整字串，
-     * 誤中唔到；null／未知名一律當真滑鼠＝吞）。
+     * 觸控板判別（名含 touchpad／trackpad 即是；ThinkPad 之類不含完整字串，
+     * 誤中不到；null／未知名一律當真滑鼠＝吞）。
      */
     private static boolean isTouchpadDevice(int deviceId) {
         try {
@@ -1115,12 +1108,12 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     }
 
     /**
-     * 觸控板／滑鼠分流（touch＋motion 共用；回 true＝食咗）。
+     * 觸控板／滑鼠分流（touch＋motion 共用；回 true＝吞了）。
      * - 觸控板（名判）：kb 邊開即經 handleRobotTouchpad 節流轉頭 19/20；
-     *   熄咗靜默吞。相對＋絕對模式都行（delta 累積）。
-     * - 真滑鼠：一律吞（掣／位移／觸控，連 Event Log 都唔出）。
-     * - 外接觸控屏（唔係觸控板名）：保守吞；機身屏放行。
-     * - 手柄／搖桿／其他：一律 false，交返正常鏈。
+     *   關了靜默吞。相對＋絕對模式都行（delta 累積）。
+     * - 真滑鼠：一律吞（按鈕／位移／觸控，連 Event Log 都不出）。
+     * - 外接觸控屏（不是觸控板名）：保守吞；機身屏放行。
+     * - 手柄／搖桿／其他：一律 false，交回正常鏈。
      */
     private boolean routeTouchpadMotion(android.view.MotionEvent event) {
         if (gamepadCenter == null || event == null) return false;
@@ -1192,7 +1185,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         return mouseBit;
     }
 
-    // 觸控板轉頭＋滑鼠掐死點：dispatchTouchEvent（最前，view 食之前）。
+    // 觸控板轉頭＋滑鼠掐死點：dispatchTouchEvent（最前，view 吃之前）。
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent event) {
         try {
@@ -1203,15 +1196,15 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         return super.dispatchTouchEvent(event);
     }
 
-    // 滑鼠類位移掐死點：dispatchGenericMotionEvent（最前，view 食之前）。
-    // 背景：onGenericMotionEvent 太遲——hover／滾輪／觸控板點擊會先畀 view 食咗
-    // （如機身 Copy 掣畀滑鼠撳到），activity override 攔唔到。觸控屏
-    // （TOUCHSCREEN，0x1002，同 MOUSE 0x2002 位唔重疊）唔受影響，機身 Copy 掣
-    // 手指照撳得。手柄搖桿（JOYSTICK／GAMEPAD 位）放行，交下面處理。
+    // 滑鼠類位移掐死點：dispatchGenericMotionEvent（最前，view 吃之前）。
+    // 背景：onGenericMotionEvent 太遲——hover／滾輪／觸控板點擊會先給 view 吞了
+    // （如機身 Copy 按鈕給滑鼠按到），activity override 攔不到。觸控屏
+    // （TOUCHSCREEN，0x1002，與 MOUSE 0x2002 位不重疊）不受影響，機身 Copy 按鈕
+    // 手指照按得。手柄搖桿（JOYSTICK／GAMEPAD 位）放行，交下面處理。
     @Override
     public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
         try {
-            // 觸控板轉頭／滑鼠吞（見上；手柄搖桿源唔經呢度，落下面）。
+            // 觸控板轉頭／滑鼠吞（見上；手柄搖桿源不經這裡，落下面）。
             if (routeTouchpadMotion(event)) return true;
         } catch (Throwable t) {
             android.util.Log.w(TAG, "gamepad dispatchGenericMotionEvent failed", t);
@@ -1220,7 +1213,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     }
 
     @Override
-    // 滑鼠已喺上面 dispatchGenericMotionEvent 掐死，呢度只剩手柄搖桿。
+    // 滑鼠已在上面 dispatchGenericMotionEvent 掐死，這裡只剩手柄搖桿。
     public boolean onGenericMotionEvent(android.view.MotionEvent event) {
         try {
             if (gamepadCenter != null && event != null
@@ -1239,11 +1232,11 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                     ry = event.getAxisValue(android.view.MotionEvent.AXIS_RZ);
                 } catch (Throwable ignored) {
                 }
-                // 零位事件一定要照推：搖桿彈返中去到 0 係「放手」訊號；舊 code
-                // 喺 lx/ly/rx/ry 全 0 時直接跳過，handleStickDir 永遠見唔到回中，
+                // 零位事件一定要照推：搖桿彈回中去到 0 是「放手」訊號；舊 code
+                // 在 lx/ly/rx/ry 全 0 時直接跳過，handleStickDir 永遠見不到回中，
                 // 方向 hold 留住，再推反方向就會前後抵消／行幾步就停。
-                // applyAxis 自己每 150ms 節流發佈，唔會洗版。
-                // pad 邊熄咗：靜默吞（唔記）。
+                // applyAxis 自己每 150ms 節流發佈，不會洗版。
+                // pad 邊關了：靜默吞（不記）。
                 if (gamepadCenter.isInputEnabled(GamepadCenter.SIDE_PAD)) {
                     gamepadCenter.handleRobotAxis(lx, ly, rx, ry, "robot");
                 }
@@ -1331,7 +1324,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         if (audioPlaybackController != null) audioPlaybackController.shutdown();
         if (ledCenter != null) ledCenter.shutdown();
         if (ringtoneCenter != null) ringtoneCenter.stopRingtonePlayback();
-        musicController.shutdown(); // 音樂 tab 嘅 MediaPlayer：之前冇人 release，Activity 銷毀即洩漏
+        musicController.shutdown(); // 音樂 tab 的 MediaPlayer：之前沒有人 release，Activity 銷毀即洩漏
         // 之前這裡沒有呼叫 stopLocalMusicPlayback()/stopRadioPlayback() -
         // onDestroy() 就算執行了也不會釋放正在播放的 currentMusicPlayer/currentRadioPlayer,
         // 一直以來都是個 leak (MediaPlayer native resource 沒有 release())。沿用
@@ -1346,11 +1339,11 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     @Override
     protected void onResume() {
         super.onResume();
-        // token 可能喺面板「實驗」分頁被改／清除，返嚟機身畫面時刷新。
+        // token 可能在面板「實驗」分頁被改／清除，回來機身畫面時刷新。
         updatePanelAuthDisplay();
     }
 
-    /** 機身畫面顯示面板 token（大字，輕觸複製）；停用時顯示紅色 OFF 警告。必須喺 UI thread 呼叫。 */
+    /** 機身畫面顯示面板 token（大字，輕觸複製）；停用時顯示紅色 OFF 警告。必須在 UI thread 呼叫。 */
     private void updatePanelAuthDisplay() {
         if (panelAuthView == null) return;
         final String token = PanelAuth.currentTokenOrEmpty(this);
@@ -1388,7 +1381,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         }
     }
 
-    // -- 機身狀態頁 UI helper（同 web panel 卡片式配色一致） ----------------------
+    // -- 機身狀態頁 UI helper（與 web panel 卡片式配色一致） ----------------------
 
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
@@ -1439,8 +1432,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         b.setMinimumHeight(0);
         b.setPadding(dp(14), dp(8), dp(14), dp(8));
         if (Build.VERSION.SDK_INT >= 21) {
-            // 用自訂 flat background，唔要 framework Button 嘅 tint／升降陰影，
-            // 否則同旁邊嘅卡片唔一致。
+            // 用自訂 flat background，不要 framework Button 的 tint／升降陰影，
+            // 否則與旁邊的卡片不一致。
             b.setBackgroundTintList(null);
             b.setStateListAnimator(null);
             b.setElevation(0f);
@@ -1493,19 +1486,19 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         registerReceiver(panelUrlReceiver, filter);
     }
 
-    // -- API dispatch ----------------------------------------------------------------
+    // -- API 分派 ----------------------------------------------------------------
 
     // ---------------- 小智 (XiaoZhi) AI 對話 ----------------
     //
-    // "/api/xiaozhi/..." namespace - AI對話 doesn't belong to the robot's own AIDL
-    // surface. See XiaozhiClient's class javadoc for the overall protocol/phase-1-scope
+    // 「/api/xiaozhi/...」命名空間——AI對話不屬於機器人自己的 AIDL
+    // 介面。整體協定／第一階段範圍見 XiaozhiClient 的類別 javadoc
     // explanation.
 
     /** Radio Browser (radio-browser.info) 的其中一個 API 主機 - 官方文件建議客戶端
      *  對 "all.api.radio-browser.info" 做 DNS 解析再從多個鏡像之間挑選, 但這台機器沒有
      *  DNS SRV/多鏡像 failover 的需求 (一台家用機器人, 不是高流量服務), 直接用
      *  官方文件範例裡出現的 de1 這個固定主機就已經足夠, 保持程式碼簡單。 */
-    /** Reads an InputStream fully into a UTF-8 string (共用實現見 {@link IOUtil})。 */
+    /** 將 InputStream 完整讀入 UTF-8 字串（共用實現見 {@link IOUtil}）。 */
     static String readFully(java.io.InputStream in) throws java.io.IOException {
         return IOUtil.readFully(in);
     }
@@ -1516,13 +1509,12 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     // -- GestureCenter.Host (0x5e 總停鍵)：轉交 SpeechCenter (TTS orchestration)。 --
     @Override public void stopAllSpeech() { if (speechCenter != null) speechCenter.stopAllSpeech(); }
 
-    /** Handles POST /upload/audio: raw PCM bytes (16kHz mono 16-bit, matching
-     *  AudioPlaybackController's format - see AudioPlaybackController.SAMPLE_RATE_HZ
-     *  and app-mic.js's TALK_TARGET_SAMPLE_RATE) from the
-     *  browser's mic, queued for playback.
-     *  Playback must already be running (audio/play/start) - this does not implicitly
-     *  start it, so a stray upload after the user has stopped talking doesn't
-     *  re-open the speaker session on its own. */
+    /** 處理 POST /upload/audio：來自瀏覽器麥克風的原始 PCM 位元組（16kHz 單聲
+     * 道 16 位元，與 AudioPlaybackController 的格式一致——見
+     * AudioPlaybackController.SAMPLE_RATE_HZ 與 app-mic.js 的
+     * TALK_TARGET_SAMPLE_RATE），排入佇列以供播放。播放必須已在運行
+     * （audio/play/start）——這裡不會隱含地啟動它，因此使用者停止說話後若又有
+     * 零星的上傳，也不會自行重新開啟喇叭工作階段。 */
     private HttpServer.ApiResponse handleUpload(String path, Map<String, String> query, byte[] body,
             Map<String, String> headers) {
         // 整個面板上鎖：啟用中全部上載（chest／music／audio）都要 token
@@ -1553,7 +1545,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
 
     private void handleStream(String path, Map<String, String> query, java.net.Socket socket,
             Map<String, String> headers) throws java.io.IOException {
-        // 鎖機時串流都要驗（之前全開會漏相機／咪；<img>／fetch 帶 query fallback，見 PanelAuth）。
+        // 鎖機時串流都要驗（之前全開會漏相機／麥克風；<img>／fetch 帶 query fallback，見 PanelAuth）。
         HttpServer.ApiResponse gate = PanelAuth.requireAuth(this, query, headers);
         if (gate != null) {
             HttpServer.writeResponse(socket.getOutputStream(), gate, false);
@@ -1566,7 +1558,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         } else {
             byte[] msg = ("Not found: /stream/" + path).getBytes(StandardCharsets.UTF_8);
             java.io.OutputStream out = socket.getOutputStream();
-            // 補 Content-Type＋CORS，同其他回應看齊。
+            // 補 Content-Type＋CORS，與其他回應看齊。
             out.write(("HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + msg.length
                     + "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
             out.write(msg);
@@ -1581,12 +1573,12 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
 
     // action/list 一律行 ActionDirect.actionListDirect() (讀 actionInfo.txt + UbxPlayer)。
     // 以下僅剩 ubx/servo 共用實現。
-    // -- Ubx 直播共用实现（/api/direct/ubx/* 与 /api/alpha2/ubx/* 同调；
-    // 抢占式：播新动作自动停旧动作，与原厂 playActionName 打断语义一致）--
-    // 动作配乐已并入 UbxPlayer 内 voice 线（a/j/a/o 官方语义），此处不再另起 MediaPlayer。
-    // 配乐寻址规则见 UbxPlayer.resolveVoiceFile：ubx去扩展名/music名，缺省退回目录首首 mp3。
+    // -- Ubx 直播共用實現（/api/direct/ubx/* 與 /api/alpha2/ubx/* 與調；
+    // 搶佔式：播新動作自動停舊動作，與原廠 playActionName 打斷語義一致）--
+    // 動作配樂已并入 UbxPlayer 內 voice 線（a/j/a/o 官方語義），此處不再另起 MediaPlayer。
+    // 配樂寻址规則见 UbxPlayer.resolveVoiceFile：ubx去擴展名/music名，缺省退回目錄首首 mp3。
     // (Map.getOrDefault 在 API 22 會 NoSuchMethodError, 一律經 ApiValidator.optional()
-    // 取代; 空字串同缺席一樣回 default, 非法值拋 IllegalArgumentException → 400)。
+    // 取代; 空字串與缺席一樣回 default, 非法值拋 IllegalArgumentException → 400)。
     static boolean isOk(UbxErrorCode.API_ERROR_CODE code) {
         return code == UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED;
     }
@@ -1596,11 +1588,11 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     }
 
     /**
-     * Same as codeResponse but also reports whether the underlying chest/header
-     * direct serial port was actually open (caller 經自己內聯的
+     * 與 codeResponse 相同，但同時回報底層胸板／頭部直連串口在呼叫當下是否真的已開啟
+     * （caller 經自己內聯的
      * directChestReady()/directHeaderReady() 傳入 ready，見各 center)
-     * at the time of the call. pure-direct: no AIDL bind exists any more;
-     * API_ERROR_SUCCEED means the frame was written to /dev/ttyS1/S3.
+     * ）。pure-direct：已不再有 AIDL 綁定；
+     * API_ERROR_SUCCEED 表示該幀已寫入 /dev/ttyS1/S3。
      */
     static HttpServer.ApiResponse codeResponseReady(UbxErrorCode.API_ERROR_CODE code, boolean ready) {
         return HttpServer.ApiResponse.ok("{\"ok\":" + isOk(code) + ",\"code\":\"" + code
@@ -1614,7 +1606,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     }
 
     // 轉義單一實現見 JsonUtil。保留這個 shim：~60 個 call site 經 MainActivity. 直用，
-    // 兼顧 XiaozhiOtaClient activationMessage 帶 literal "\n" 必須 escape 先可以
+    // 兼顧 XiaozhiOtaClient activationMessage 帶 literal "\n" 必須 escape 才可以
     // JSON.parse() 的實機背景（詳見 git history）。
     static String jsonSafe(String s) {
         return JsonUtil.esc(s);
@@ -1632,9 +1624,9 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     // 胸板 queryChestFirmwareVersion() 保留。
 
     // -- 胸口升級實作 (48/49/50，鏡像 alpha2services h.a.a$b) ---------------------------
-    /** Formats raw serial bytes as space-separated uppercase hex, matching the format
-     *  used by the upstream SDK's HelloAlpha example for the same callbacks.
-     *  手寫 hex 表（chest 幀路徑高頻，慳 GC）。 */
+    /** 將原始串口位元組格式化為以空格分隔的大寫十六進位，與上游 SDK 的
+     * HelloAlpha 範例對相同回呼所用的格式一致。
+     *  手寫 hex 表（chest 幀路徑高頻，省 GC）。 */
     private static final char[] HEX_UPPER = "0123456789ABCDEF".toCharArray();
     static String toHex(byte[] bytes, int len) {
         if (bytes == null || len <= 0) {

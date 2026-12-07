@@ -36,7 +36,7 @@ public class SerialPortFile implements java.io.Closeable {
         }
     }
 
-    /** .so 是否已載入；調用方開串口前可預檢（同 LedControl/HeadKeyMgr 睇齊）。 */
+    /** .so 是否已載入；調用方開串口前可預檢（與 LedControl/HeadKeyMgr 看齊）。 */
     public static boolean isLibLoaded() {
         return sLibLoaded;
     }
@@ -72,8 +72,8 @@ public class SerialPortFile implements java.io.Closeable {
 
     /**
      * 關閉 native fd（同時滿足 {@link java.io.Closeable}——throws 窄過 interface 得）。
-     * 注意唔係冪等：同一個 fd 閂兩次有誤關復用號風險；擁有權歸 DirectSerialPort
-     *（JNI 路徑只行呢度一次，見 DirectSerialPort.closeQuietly），唔好喺外面亂調。
+     * 注意不是冪等：同一個 fd 關兩次有誤關復用號風險；擁有權歸 DirectSerialPort
+     *（JNI 路徑只行這裡一次，見 DirectSerialPort.closeQuietly），不要在外面亂調。
      */
     public native void close();
 }

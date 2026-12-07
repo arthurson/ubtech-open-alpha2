@@ -34,7 +34,7 @@ public final class HardwareDirectManager {
         return sInstance;
     }
 
-    /** 畀唔持有 Context 嘅硬件層（DirectLedController）攞現有 instance；未建立回 null。 */
+    /** 給不持有 Context 的硬件層（DirectLedController）取現有 instance；未建立回 null。 */
     static HardwareDirectManager peek() {
         return sInstance;
     }
@@ -50,8 +50,8 @@ public final class HardwareDirectManager {
             chest.close();
             head.close();
         } else if (h && HardwareVersion.is2Mic() && !head2MicInited) {
-            // 官方 2-mic 開機流程：頭板串口通之後先送 cmd5 + cmd20[1]。
-            // 5-mic 唔行呢段；失敗下輪 tryEnableDirect 再試。
+            // 官方 2-mic 開機流程：頭板串口通之後才送 cmd5 + cmd20[1]。
+            // 5-mic 不行這段；失敗下輪 tryEnableDirect 再試。
             head2MicInited = head.init2Mic();
         }
         return directReady;

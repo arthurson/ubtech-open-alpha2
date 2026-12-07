@@ -28,9 +28,9 @@ import java.util.concurrent.ThreadFactory;
 import javax.net.ssl.HttpsURLConnection;
 
 /**
- * 本機 audio proxy：YouTube 的 googlevideo 直連係 HTTPS，但這部舊 Android 的
+ * 本機 audio proxy：YouTube 的 googlevideo 直連是 HTTPS，但這部舊 Android 的
  * {@link android.media.MediaPlayer} 用系統 TLS stack，遇到新 CA／TLS 1.2 會直接
- * prepare 失敗（AudioCenter 的 radio 路徑就係因為咁只揀 http 電台）。
+ * prepare 失敗（AudioCenter 的 radio 路徑就是因為這樣只選 http 電台）。
  *
  * <p>解法：由 app 自己用 {@link BundledCaSsl} + {@link Tls12SocketFactory} 連
  * googlevideo，再在 127.0.0.1 開一個只綁 loopback 的 HTTP server，MediaPlayer
@@ -47,17 +47,17 @@ final class YouTubeAudioProxy {
     private static final int CONNECT_TIMEOUT_MS = 10_000;
     private static final int READ_TIMEOUT_MS = 20_000;
     private static final int MAX_HEADER_LINE = 8192;
-    /** read-ahead：預載最多領先「最近一次 client 讀取位置」幾多 byte（長片唔好成條下載）。 */
+    /** read-ahead：預載最多領先「最近一次 client 讀取位置」多少 byte（長片不要整條下載）。 */
     static final long PREFETCH_AHEAD = 8L * 1024 * 1024;
-    /** 同時最多幾條 upstream 預載連線（開頭 pump＋檔尾 probe＋用家 seek）。 */
+    /** 同時最多幾條 upstream 預載連線（開頭 pump＋檔尾 probe＋使用者 seek）。 */
     static final int MAX_PUMPS = 4;
-    /** 已有 pump 喺目標位置前面呢個距離內，就當佢會追到，唔另開新連線。 */
+    /** 已有 pump 在目標位置前面這個距離內，就當它會追到，不另開新連線。 */
     static final long NEAR_BYTES = 1L << 20;
-    /** client 等 cache 追上嘅無進展上限。 */
+    /** client 等 cache 追上的無進展上限。 */
     static final long CACHE_WAIT_MS = 25_000L;
     private static final int PUMP_BUF = 32 * 1024;
 
-    /** 上游 URL 過期（401／403／410）時，由 controller 重新 resolve 一條新嘅。 */
+    /** 上游 URL 過期（401／403／410）時，由 controller 重新 resolve 一條新的。 */
     interface Refresher {
         Upstream refresh(String videoId) throws IOException;
     }
@@ -110,7 +110,7 @@ final class YouTubeAudioProxy {
         }
     }
 
-    /** 一條 upstream 預載連線嘅狀態（pos＝已經寫入 cache 嘅下一個 byte）。 */
+    /** 一條 upstream 預載連線的狀態（pos＝已經寫入 cache 的下一個 byte）。 */
     private static final class Pump {
         volatile long pos;
         final int gen;
@@ -123,13 +123,13 @@ final class YouTubeAudioProxy {
     }
 
     /**
-     * 一首歌嘅 read-ahead cache（暫存檔＋已下載區間）。
+     * 一首歌的 read-ahead cache（暫存檔＋已下載區間）。
      *
-     * <p>點解要有：呢部機嘅 MediaPlayer 係 RockFFPlayer（FFmpeg），播 YouTube 嘅 DASH
-     * fragmented m4a（冇 sidx）時開檔要逐個 fragment 行（約每 160KB 一次），每跳都用
-     * {@code Range: bytes=N-} 開新連線再斷線。以前每次斷線都連 upstream 一齊 disconnect，下一跳要重新
-     * TCP＋TLS handshake（舊機＋弱 WiFi 動輒 0.5–5 秒），7–8 跳就係 6–12 秒。
-     * 而家 upstream 用一條連線全速讀落 cache，client 嘅重開／seek／檔尾 probe 全部本機即時答。</p>
+     * <p>為何要有：這部機的 MediaPlayer 是 RockFFPlayer（FFmpeg），播 YouTube 的 DASH
+     * fragmented m4a（沒有 sidx）時開檔要逐個 fragment 行（約每 160KB 一次），每跳都用
+     * {@code Range: bytes=N-} 開新連線再斷線。以前每次斷線都連 upstream 一起 disconnect，下一跳要重新
+     * TCP＋TLS handshake（舊機＋弱 WiFi 動輒 0.5–5 秒），7–8 跳就是 6–12 秒。
+     * 現在 upstream 用一條連線全速讀落 cache，client 的重開／seek／檔尾 probe 全部本機即時答。</p>
      */
     private static final class RangeCache {
         final File file;
@@ -210,7 +210,7 @@ final class YouTubeAudioProxy {
             have.add(at, new long[] {ns, ne});
         }
 
-        /** pos 已經下載→回傳所屬區間嘅終點（exclusive），否則 -1。 */
+        /** pos 已經下載→回傳所屬區間的終點（exclusive），否則 -1。 */
         synchronized long haveEnd(long pos) {
             for (int i = 0; i < have.size(); i++) {
                 long[] iv = have.get(i);
@@ -219,7 +219,7 @@ final class YouTubeAudioProxy {
             return -1;
         }
 
-        /** 由 from 起第一個未下載嘅 byte；成條檔都有（或超出總長）→ -1。 */
+        /** 由 from 起第一個未下載的 byte；成條檔都有（或超出總長）→ -1。 */
         synchronized long nextGap(long from) {
             long p = from;
             while (true) {
@@ -230,7 +230,7 @@ final class YouTubeAudioProxy {
             }
         }
 
-        /** 等 pos 嗰個 byte 出現。cache 壞咗／關咗／超時→false。 */
+        /** 等 pos 那個 byte 出現。cache 壞了／關了／超時→false。 */
         synchronized boolean waitFor(long pos, long timeoutMs) {
             long deadline = System.currentTimeMillis() + timeoutMs;
             while (haveEnd(pos) < 0) {
@@ -273,7 +273,7 @@ final class YouTubeAudioProxy {
             notifyAll();
         }
 
-        /** 預載領先 client 太遠就停低等（唔拆連線，靠 TCP backpressure）。 */
+        /** 預載領先 client 太遠就停下等（不拆連線，靠 TCP backpressure）。 */
         void throttle(long off, Pump p) {
             synchronized (this) {
                 while (pumpAlive(p) && off > frontier + PREFETCH_AHEAD) {
@@ -307,7 +307,7 @@ final class YouTubeAudioProxy {
         }
     }
 
-    /** 解析 {@code Content-Range: bytes a-b/total}。回傳 {a, b, total}；total 未知＝-1；解析唔到＝null。 */
+    /** 解析 {@code Content-Range: bytes a-b/total}。回傳 {a, b, total}；total 未知＝-1；解析不到＝null。 */
     static long[] parseContentRange(String header) {
         if (header == null) return null;
         String s = header.trim();
@@ -329,7 +329,7 @@ final class YouTubeAudioProxy {
 
     /** 兩次 refresh 最少相隔幾耐：避免上游持續 403 時每個 Range request 都重新 resolve。 */
     static final long MIN_REFRESH_INTERVAL_MS = 5_000L;
-    /** 本機 client 讀 request header 嘅 timeout：避免連住唔講嘢嘅 client 永久佔住 worker thread。 */
+    /** 本機 client 讀 request header 的 timeout：避免連住不說話的 client 永久佔住 worker thread。 */
     static final int CLIENT_HEADER_TIMEOUT_MS = 30_000;
 
     private final Object lock = new Object();
@@ -358,7 +358,7 @@ final class YouTubeAudioProxy {
     }
 
     /**
-     * @param videoId   配合 refresher：上游 URL 過期時用嚟重新 resolve（可為 null＝唔重試）
+     * @param videoId   配合 refresher：上游 URL 過期時用來重新 resolve（可為 null＝不重試）
      * @param refresher 見 {@link Refresher}
      */
     String register(String upstreamUrl, String userAgent, String extension, String videoId,
@@ -369,7 +369,7 @@ final class YouTubeAudioProxy {
         ensureStarted();
         String token = newToken();
         synchronized (lock) {
-            // 換新歌：舊歌嘅背景預載即停（慳頻寬同 CPU）；舊 token 若仲有 request 會按需再起。
+            // 換新歌：舊歌的背景預載即停（省頻寬與 CPU）；舊 token 若還有 request 會按需再起。
             for (ProxyEntry other : entries.values()) other.stopPumps();
             entries.put(token, new ProxyEntry(upstreamUrl, userAgent == null ? "" : userAgent,
                     extension == null ? "" : extension, videoId, refresher));
@@ -402,7 +402,7 @@ final class YouTubeAudioProxy {
         Log.i(TAG, "audio proxy listening on 127.0.0.1:" + port);
     }
 
-    /** 上次 process 死咗遺落嘅暫存 cache。 */
+    /** 上次 process 死了遺落的暫存 cache。 */
     private static void cleanStaleCacheFiles() {
         try {
             File dir = new File(System.getProperty("java.io.tmpdir", "/tmp"));
@@ -523,14 +523,14 @@ final class YouTubeAudioProxy {
         return conn;
     }
 
-    /** googlevideo URL 約 6 小時過期；過期嘅 Range request 會 401／403／410。 */
+    /** googlevideo URL 約 6 小時過期；過期的 Range request 會 401／403／410。 */
     static boolean isExpiredStatus(int status) {
         return status == 401 || status == 403 || status == 410;
     }
 
     /**
-     * 重新 resolve 一條上游 URL 寫入 entry。true＝entry 已經有新 URL（自己或者並發嘅另一個
-     * request 刷新咗）可以重試；false＝唔可以（冇 refresher／太密／resolve 失敗）。
+     * 重新 resolve 一條上游 URL 寫入 entry。true＝entry 已經有新 URL（自己或者並發的另一個
+     * request 刷新了）可以重試；false＝不可以（沒有 refresher／太密／resolve 失敗）。
      */
     private boolean refreshEntry(ProxyEntry entry, String staleUrl) {
         if (entry.refresher == null || entry.videoId == null) return false;
@@ -555,7 +555,7 @@ final class YouTubeAudioProxy {
 
     /**
      * 入口：cache 已經有（upstream 支援 Range 且總長度已知）就由 cache 答；否則照舊直通 upstream
-     * （同時第一條 206 response 會 tee 入 cache，並喺 client 斷線後繼續預載）。
+     * （同時第一條 206 response 會 tee 入 cache，並在 client 斷線後繼續預載）。
      */
     private void serve(ProxyEntry entry, String method, String range, OutputStream out) throws IOException {
         RangeCache c = entry.cache;
@@ -566,7 +566,7 @@ final class YouTubeAudioProxy {
         proxy(entry, method, range, out);
     }
 
-    /** 由 cache 答一個 Range request；未下載嘅位置按需開 pump 補。 */
+    /** 由 cache 答一個 Range request；未下載的位置按需開 pump 補。 */
     private void serveCached(ProxyEntry entry, RangeCache c, String range, OutputStream out) throws IOException {
         long total = c.total();
         long s = 0;
@@ -576,7 +576,7 @@ final class YouTubeAudioProxy {
             String spec = range.substring(6).trim();
             int dash = spec.indexOf('-');
             try {
-                if (dash == 0) { // suffix：bytes=-N
+                if (dash == 0) { // 後綴：bytes=-N
                     long n = Long.parseLong(spec.substring(1).trim());
                     s = Math.max(0, total - n);
                     partial = true;
@@ -638,7 +638,7 @@ final class YouTubeAudioProxy {
         }
     }
 
-    /** 確保有一條 upstream 預載會追到 pos；有就唔另開，冇就開一條。 */
+    /** 確保有一條 upstream 預載會追到 pos；有就不另開，沒有就開一條。 */
     private void ensurePump(final ProxyEntry entry, final RangeCache c, final long pos) {
         final Pump p;
         synchronized (c) {
@@ -673,7 +673,7 @@ final class YouTubeAudioProxy {
         }
     }
 
-    /** 背景預載：由 startPos 起逐個未下載區間用 Range 讀落 cache，直到成條檔有齊／被停／失敗。 */
+    /** 背景預載：由 startPos 起逐個未下載區間用 Range 讀落 cache，直到整條檔有齊／被停／失敗。 */
     private void pumpLoop(ProxyEntry entry, RangeCache c, Pump pump, long startPos) {
         int fails = 0;
         try {
@@ -711,7 +711,7 @@ final class YouTubeAudioProxy {
         }
     }
 
-    /** 由 pos 起開一條 Range 連線，寫入 cache 直到 EOF／撞到已下載區／被停。回傳到達嘅位置。 */
+    /** 由 pos 起開一條 Range 連線，寫入 cache 直到 EOF／撞到已下載區／被停。回傳到達的位置。 */
     private long fetchRange(ProxyEntry entry, RangeCache c, Pump pump, long pos) throws IOException {
         HttpURLConnection conn = null;
         InputStream in = null;
@@ -743,7 +743,7 @@ final class YouTubeAudioProxy {
                 off += n;
                 pump.pos = off;
                 if (!c.pumpAlive(pump)) break;
-                if (c.haveEnd(off) >= 0) break; // 前面已有另一條連線落咗
+                if (c.haveEnd(off) >= 0) break; // 前面已有另一條連線落了
                 long th = System.currentTimeMillis();
                 c.throttle(off, pump);
                 throttledMs += System.currentTimeMillis() - th;
@@ -762,11 +762,11 @@ final class YouTubeAudioProxy {
 
     private void proxy(ProxyEntry entry, String method, String range, OutputStream out) throws IOException {
         HttpURLConnection conn = null;
-        boolean complete = false; // 成條 response 讀完＝連線可以還畀 pool 重用，唔好 disconnect
+        boolean complete = false; // 整條 response 讀完＝連線可以還給 pool 重用，不要 disconnect
         RangeCache cache = null;
         Pump tap = null;
         try {
-            // 不經 NetLog：Range request 可能好多，而且 URL 帶 signed token；
+            // 不經 NetLog：Range request 可能很多，而且 URL 帶 signed token；
             // panel event log 已經有 youtube-search／youtube-player-* 可追。
             Log.d(TAG, "upstream " + method + (range != null ? " range=" + range : ""));
             String usedUrl = entry.upstreamUrl;
@@ -778,7 +778,7 @@ final class YouTubeAudioProxy {
                 conn = openUpstream(entry, method, range); // 只重試一次
                 status = conn.getResponseCode();
             }
-            // 計時 log：連線＋TLS＋首個 response header 用咗幾耐（定位「播放要等好耐」）。
+            // 計時 log：連線＋TLS＋首個 response header 用了幾耐（定位「播放要等很久」）。
             Log.i(TAG, "upstream " + method + (range != null ? " range=" + range : "")
                     + " -> HTTP " + status + " in " + (System.currentTimeMillis() - t0) + "ms");
             if (status < 200 || status >= 400) {
@@ -795,8 +795,8 @@ final class YouTubeAudioProxy {
             String contentRange = conn.getHeaderField("Content-Range");
             boolean partial = status == 206;
 
-            // upstream 支援 Range 且總長度已知：開 read-ahead cache，將今次讀到嘅內容 tee 入去，
-            // client 斷線後繼續預載（唔 disconnect），之後嘅 Range request 就由 cache 即時答。
+            // upstream 支援 Range 且總長度已知：開 read-ahead cache，將今次讀到的內容 tee 入去，
+            // client 斷線後繼續預載（不 disconnect），之後的 Range request 就由 cache 即時答。
             long teeOff = -1;
             if (!"HEAD".equals(method) && partial && !entry.cacheDisabled) {
                 long[] cr = parseContentRange(contentRange);
@@ -843,12 +843,12 @@ final class YouTubeAudioProxy {
                         if (clientOk) {
                             try {
                                 out.write(buffer, 0, n);
-                                // 逐 chunk flush：MediaPlayer prepare 只需要開頭一小段，唔好等
+                                // 逐 chunk flush：MediaPlayer prepare 只需要開頭一小段，不要等
                                 // BufferedOutputStream 儲夠 64KB 先出（慢網絡時會白等）。
                                 out.flush();
                                 if (cache != null) cache.frontier = teeOff;
                             } catch (IOException ce) {
-                                // 冇 cache＝純轉發，client 走咗就收工；有 cache＝繼續讀落 cache（預載）。
+                                // 沒有 cache＝純轉發，client 走了就收工；有 cache＝繼續讀落 cache（預載）。
                                 if (cache == null) throw ce;
                                 clientOk = false;
                             }

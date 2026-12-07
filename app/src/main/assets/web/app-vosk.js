@@ -1,6 +1,6 @@
 // Open Alpha2 — client logic (app-vosk.js)
 // Vosk 離線 ASR (語音 tab)。
-// Model 放 sdcard (VoskController.scanModels 自動偵測)，一次一粒；成句結果沿用
+// Model 放 sdcard (VoskController.scanModels 自動偵測)，一次一個；成句結果沿用
 // asr_result event（見 app-log.js —— user 氣泡＋語意配對＋TTS 全自動），這裡僅
 // 處理 model 按鍵 (一按即載入＋自動開聽)＋開始停止 + partial 即時顯示。
 // 全部檔案共用 window/global scope (沒有用 ES module)，載入順序由 index.html 的
@@ -41,7 +41,7 @@ function voskRefreshModels() {
     if (st && st.ok && st.apiLevel && st.apiLevel < 21) {
       const card = document.getElementById("voskCard");
       if (card) card.style.display = "none";
-      // 無 Vosk 就無跟隨對象，TTS 卡個跟隨行一齊收起。
+      // 無 Vosk 就無跟隨對象，TTS 卡個跟隨行一起收起。
       try {
         if (typeof ttsFollowVoskSyncVisibility === "function") ttsFollowVoskSyncVisibility();
       } catch (e) {}
@@ -63,7 +63,7 @@ function voskRefreshModels() {
   });
 }
 
-// 有什麼 model 出什麼鍵：名跟面板語言（中文／English），一次僅一粒有效——
+// 有什麼 model 出什麼鍵：名跟面板語言（中文／English），一次僅一個有效——
 // 有效那顆藍色 (active)，其餘灰色；切正在換那顆閃爍＋成排鎖住防連按。
 // 按即 voskUseModel：一按即載入＋ready 即自動開聽。
 function voskRenderModelBtns(models, activeId) {
@@ -90,11 +90,11 @@ function voskRenderModelBtns(models, activeId) {
   voskSyncModelBtns();
 }
 
-// 成排模型鍵 enable／active／switching 一次過同步：切正在換先鎖完
-//（inline onclick 不擋，disabled 先真正按不到）。正在下載不鎖——下載行背景
+// 成排模型鍵 enable／active／switching 一次性同步：切正在換先鎖完
+//（inline onclick 不擋，disabled 才真正按不到）。正在下載不鎖——下載行背景
 // thread、寫不同目錄，按鍵載入／開聽照行（後端完成自動 load 撞正正在聽會讓路）。
 // active（藍）僅正在聽那顆——
-// 同狀態燈（voskStateDot）一致：stop 之後就緒都是灰，不是藍。
+// 與狀態燈（voskStateDot）一致：stop 之後就緒都是灰，不是藍。
 function voskSyncModelBtns() {
   const box = document.getElementById("voskModelBtns");
   if (!box || !voskCachedModels.length) return;
@@ -111,8 +111,8 @@ function voskSyncModelBtns() {
   }
 }
 
-// 實驗 tab 資源下載卡開關（同 panelAuthCardToggle 一致寫法）：預設收起，不記狀態。
-// 開嗰陣三邊一齊 refresh（Vosk catalog＋動作包 status＋APK status；轉頁撞正郁緊會跟進度）。
+// 實驗 tab 資源下載卡開關（與 panelAuthCardToggle 一致寫法）：預設收起，不記狀態。
+// 開的時候三哪一起 refresh（Vosk catalog＋動作包 status＋APK status；轉頁撞正正在動會跟進度）。
 function resDlCardToggle() {
   const enabled = document.getElementById("resDlCardEnabled");
   const body = document.getElementById("resDlCardBody");
@@ -127,7 +127,7 @@ function resDlCardToggle() {
   }
 }
 
-// 無對話（只聽寫）區摺疊鍵：撳先展開，預設收起。
+// 無對話（只聽寫）區摺疊鍵：按先展開，預設收起。
 function voskUnsupportedToggle() {
   const wrap = document.getElementById("voskUnsupportedWrap");
   if (!wrap) return;
@@ -139,18 +139,18 @@ function voskSyncUnsupportedBtn() {
   const btn = document.getElementById("voskUnsupportedToggleBtn");
   const wrap = document.getElementById("voskUnsupportedWrap");
   if (!btn) return;
-  // wrap 初值 style="display:none"：block 先算展開。
+  // wrap 初值 style="display:none"：block 才算展開。
   const isOpen = !!(wrap && wrap.style.display === "block");
   btn.textContent = t(isOpen ? "res_dl_hide_unsupported" : "res_dl_show_unsupported");
 }
 
-// 資源下載通道忙碌中（Vosk 落緊／解緊）：動作包嗰邊撳鍵要一齊鎖（後端閘先係真擋）。
+// 資源下載通道忙碌中（Vosk 正在落／正在解）：動作包那邊按鍵要一起鎖（後端閘才是真擋）。
 function voskDownloadActive() {
   const st = voskLastDownload && voskLastDownload.state;
   return st === "downloading" || st === "unzipping";
 }
 
-// 兩邊下載按鈕跨鎖：邊一邊郁緊，另一邊撳鍵都鎖埋（各 cancel 鍵照各自 render 話事）。
+// 兩邊下載按鈕跨鎖：哪一邊正在動，另一邊按鍵都鎖埋（各 cancel 鍵照各自 render 話事）。
 function syncResourceDownloadButtons() {
   let busy = false;
   try {
@@ -174,7 +174,7 @@ function syncResourceDownloadButtons() {
   if (apkBtn) apkBtn.disabled = busy;
 }
 
-// 實驗 tab 下載卡：列出全部可下載（已下載不顯示），一粒一粒按即下載。
+// 實驗 tab 下載卡：列出全部可下載（已下載不顯示），一個一個按即下載。
 function voskRefreshCatalog() {
   const list = document.getElementById("voskCatalogList");
   if (!list) return Promise.resolve();
@@ -315,7 +315,7 @@ function voskPollDownloadOnce() {
       if (voskDlTimer) { clearInterval(voskDlTimer); voskDlTimer = null; }
       const out = document.getElementById("voskCatStatusOut");
       if (out) out.textContent = t("vosk_download_done");
-      // 後端已自動 load：下載卡剔除已落好那顆，語音頁即多一粒鍵＋highlight。
+      // 後端已自動 load：下載卡剔除已落好那顆，語音頁即多一個鍵＋highlight。
       return voskRefreshCatalog().then(function () {
         return voskRefreshModels().then(function () { return voskStatus(); });
       });
@@ -346,9 +346,9 @@ function voskRenderDownload(res) {
   } else if (out && res.state === "cancelled") {
     out.textContent = t("vosk_download_cancelled");
   }
-  // 正在下載僅鎖兩區下載按鈕（後端一次僅落一粒）；語音頁模型鍵照用——
+  // 正在下載僅鎖兩區下載按鈕（後端一次僅落一個）；語音頁模型鍵照用——
   // 下載不碰聽東西，解完 refresh 會加回新鍵。
-  // 跨鎖動作包撳鍵（單通道，見 syncResourceDownloadButtons＋DownloadGate）。
+  // 跨鎖動作包按鍵（單通道，見 syncResourceDownloadButtons＋DownloadGate）。
   ["voskCatalogList", "voskCatalogSupported"].forEach(function (boxId) {
     const list = document.getElementById(boxId);
     if (!list) return;
@@ -372,19 +372,19 @@ function voskUseModel(id) {
   if (sameModel && active) return voskStop(); // 藍色那顆再按＝停，變回灰
   if (sameModel && st.state === "ready") return voskStart(); // 就緒，直接開聽不重載
   if (sameModel && st.state === "loading") {
-    // 後端正在載入這粒（例如轉頁 reload 撞正）：跟進，ready 即開聽。
+    // 後端正在載入這個（例如轉頁 reload 撞正）：跟進，ready 即開聽。
     voskPendingModel = id;
     voskSyncModelBtns();
     return voskWaitReady(id, 0);
   }
   voskPendingModel = id;
-  voskSyncModelBtns(); // 即刻灰完＋切正在換那顆閃，不用用戶估
+  voskSyncModelBtns(); // 立即灰完＋切正在換那顆閃，不用用戶估
   const out = document.getElementById("voskStatusOut");
   const switching = !!(voskLastStatus && voskLastStatus.model && voskLastStatus.model !== id
       && (voskLastStatus.state === "listening" || voskLastStatus.state === "ready"
         || !!voskLastStatus.listening));
   if (out) out.textContent = t(switching ? "vosk_switching_hint" : "vosk_loading_hint");
-  // 先停舊（閒置當時 stop 是無害 no-op），停完先 load，保證同一時間僅一粒有效。
+  // 先停舊（閒置當時 stop 是無害 no-op），停完才 load，保證同一時間僅一個有效。
   return Alpha2Api.voskStop().then(function () {
     if (voskPendingModel !== id) return null; // 停當時用戶按了停止按鈕，收手
     const partial = document.getElementById("voskPartialOut");
@@ -493,7 +493,7 @@ function voskRenderStatus(res) {
   }
   // 模型鍵高亮經 voskSyncModelBtns 統一：僅正在聽那顆藍（再按即停），其餘灰。
   voskSyncModelBtns();
-  // TTS 跟隨 Vosk 開嗰陣，模型轉咗要 refresh 跟隨顯示（未開就淨係記低唔問後端）。
+  // TTS 跟隨 Vosk 開的時候，模型轉了要 refresh 跟隨顯示（未開就只是記下不問後端）。
   try {
     if (typeof ttsFollowVoskOnModelChange === "function") ttsFollowVoskOnModelChange(res.model || null);
   } catch (e) {}

@@ -3,27 +3,26 @@
 // 全部檔案共用 window/global scope (沒有用 ES module), 載入順序由 index.html 的
 // <script src="..."> 順序決定 - 詳見 index.html 頭那段 comment。
 
-// ---------------- Accelerometer: toggle + live X/Y/Z chart ----------------
+// ---------------- 加速度計：開關＋即時 X/Y/Z 圖表 ----------------
 //
-// Readings arrive as "accel" WebSocket events (published from MainActivity's
-// onSensorChanged - see appendLog()'s companion handling below), not as a response to
-// any API call here - accelerometer/set only turns the feed on/off server-side.
-// ACCEL_HISTORY_LEN samples are kept client-side and redrawn on a plain 2D canvas
-// (no charting library) each time a new sample arrives.
+// 讀數以「accel」WebSocket 事件到達（由 MainActivity 的
+// onSensorChanged 發布——見下方 appendLog() 的配套處理），而不是
+// 這裡任何 API 呼叫的回應——accelerometer/set 只在伺服器端開／關該資料饋送。
+// 用戶端保留 ACCEL_HISTORY_LEN 個取樣，並在
+// 每次有新取樣到達時，於普通 2D canvas 上重繪（不使用圖表函式庫）。
 
 const ACCEL_HISTORY_LEN = 150;
-const ACCEL_RANGE = 12; // ±12 m/s^2 covers gravity (±9.8) plus headroom for motion
+const ACCEL_RANGE = 12; // ±12 m/s^2 涵蓋重力（±9.8）加上運動的餘裕
 let accelHistory = []; // [{x,y,z}, ...], oldest first
 
-// Sonar obstacle history, driven by the "sonar_obstacle" WebSocket event (fired by
-// MainActivity#handleChestObstacleFrame whenever a CHES_SEND_OBSTACLE frame arrives).
-// Plotted as a step chart: 1 = triggered, 0 = clear, alongside the current threshold
-// as a reference line so you can visually confirm the reading matches what the slider
-// requested.
+// 測距儀障礙物歷史，由「sonar_obstacle」WebSocket 事件驅動（每當
+// CHES_SEND_OBSTACLE 幀到達時，由 MainActivity#handleChestObstacleFrame
+// 觸發）。畫成階梯圖：1 = 觸發，0 = 解除，並將目前的門檻畫成參考線，讓你
+// 能目視確認讀數與滑桿所要求的相符。
 const SONAR_HISTORY_LEN = 150;
 let sonarHistory = []; // [{triggered: bool}, ...], oldest first
-let sonarThresholdCm = 30; // mirrors the slider; kept as its own var since configureSonar()
-                            // updates it eagerly on release, ahead of any server round-trip
+let sonarThresholdCm = 30; // 與滑桿同步；另存為獨立變數，因為 configureSonar()
+                            // 會在放開時立即更新它，早於任何伺服器往返
 
 // Alpha2 PIR 感應器指示燈, 由 "alpha2_pir_state" WebSocket event 驅動 (見
 // RobotEventReceiver.java 的 CHEST_ACTION case)。僅反映最新一個 broadcast 的
@@ -42,15 +41,15 @@ function toggleAccelerometer() {
   const on = document.getElementById("accelToggle").checked;
   const hint = document.getElementById("accelHint");
   hint.textContent = on ? t("accel_turning_on_hint") : "";
-  // Plain Android SensorManager, not implemented by the AIDL backend itself - same
-  // single physical IMU regardless of robot SDK version.
+  // 普通的 Android SensorManager，不由 AIDL 後端自己實作——不論機器人 SDK
+  // 版本為何，都是同一個實體 IMU。
   return Alpha2Api.accelerometerSet( { on: String(on) }).then(function (json) {
     if (!json.ok) {
       document.getElementById("accelToggle").checked = false;
       hint.textContent = json.error || t("accel_turn_on_failed_hint");
       return json;
     }
-    // 成功即跟後端 echo 對一次（同 mapping toggle／別頁改過都唔會唔啱）。
+    // 成功即跟後端 echo 對一次（與 mapping toggle／別頁改過都不會不對）。
     try {
       const el = document.getElementById("accelToggle");
       if (el && el.checked !== !!json.enabled) el.checked = !!json.enabled;
@@ -69,7 +68,7 @@ function toggleAccelerometer() {
   });
 }
 
-// 入頁同步：讀返加速度計實際開關（mapping toggle 改過都會對返）。
+// 入頁同步：讀回加速度計實際開關（mapping toggle 改過都會對回）。
 function syncAccelToggle() {
   return Alpha2Api.accelerometerGet().then(function (json) {
     if (!json || !json.ok) return json;
@@ -79,11 +78,11 @@ function syncAccelToggle() {
   }).catch(function () { return null; });
 }
 
-// Called from appendLog() whenever an "accel" WebSocket event arrives. Kept to plain
-// readout + chart duties only - anything that *reacts* to accelerometer data (LED
-// colours, triggering actions, etc) is left to Blockly programs / index.html samples
-// built on top of this data rather than hardcoded here. See blockly-toolbox.js's
-// "傾側控制頭/眼LED" example and index.html's fall-detection sample script.
+// 每當「accel」WebSocket 事件到達時，由 appendLog() 呼叫。只負責顯示讀數
+// ＋圖表——任何「對」加速度計資料作出反應的事（LED 顏色、觸發動作等）都留
+// 給建立在此資料之上的 Blockly 程式／index.html 範例，而不是寫死在這裡。
+// 見 blockly-toolbox.js 的「傾側控制頭/眼LED」範例，以及 index.html 的跌
+// 倒偵測範例腳本。
 function onAccelSample(data) {
   document.getElementById("accelXVal").textContent = data.x.toFixed(2);
   document.getElementById("accelYVal").textContent = data.y.toFixed(2);
@@ -110,10 +109,10 @@ function drawSonarChart() {
   const w = cssWidth, h = cssHeight;
   ctx.clearRect(0, 0, w, h);
 
-  // Step chart: y=0 (bottom) = clear, y=1 (top) = triggered.
+  // 階梯圖：y=0（底部）= 解除，y=1（頂部）= 觸發。
   const topY = h * 0.15, bottomY = h * 0.85;
 
-  // Gridlines at clear/triggered levels for reference.
+  // 在解除／觸發水位畫格線作為參考。
   ctx.strokeStyle = "#e2e6ec";
   ctx.lineWidth = 1;
   [topY, bottomY].forEach(function (py) {
@@ -123,9 +122,8 @@ function drawSonarChart() {
     ctx.stroke();
   });
 
-  // Threshold reference line (dashed), labelled with the current cm setting - purely
-  // informational since the actual trigger/clear line comes back from the sensor
-  // itself, not computed client-side.
+  // 門檻參考線（虛線），標示目前的公分設定——純屬資訊用途，因為實際的觸發／
+  // 解除線是由感測器本身回傳，而非在用戶端計算。
   ctx.save();
   ctx.strokeStyle = "#a855f7";
   ctx.setLineDash([4, 4]);
@@ -151,8 +149,8 @@ function drawSonarChart() {
     if (i === 0) {
       ctx.moveTo(px, py);
     } else {
-      // Step (not diagonal) transitions: draw the horizontal segment at the previous
-      // level up to this sample's x, then jump vertically if the state changed.
+      // 階梯式（非斜線）轉換：先在前一水位畫水平線段到此取樣的 x，若狀態改變再
+      // 垂直跳變。
       const prevPy = sonarHistory[i - 1].triggered ? topY : bottomY;
       ctx.lineTo(px, prevPy);
       ctx.lineTo(px, py);
@@ -164,10 +162,9 @@ function drawSonarChart() {
 function drawAccelChart() {
   const canvas = document.getElementById("accelChart");
   if (!canvas) return;
-  // Match the canvas's drawing-buffer size to its actual on-screen CSS size (which
-  // varies with the responsive layout - see style.css's @media rule), otherwise the
-  // chart is blurry/mis-scaled on narrow screens where CSS shrinks a fixed-attribute
-  // canvas down.
+  // 使 canvas 的繪圖緩衝區大小與其在螢幕上的實際 CSS 尺寸一致（它會隨響應
+  // 式版面而變——見 style.css 的 @media 規則），否則在 CSS 將固定屬性大小的
+  // canvas 縮小的窄螢幕上，圖表會模糊／比例錯誤。
   const cssWidth = canvas.clientWidth || 900;
   const cssHeight = canvas.clientHeight || 180;
   const dpr = window.devicePixelRatio || 1;
@@ -180,7 +177,7 @@ function drawAccelChart() {
   const w = cssWidth, h = cssHeight;
   ctx.clearRect(0, 0, w, h);
 
-  // Zero-line + a couple of gridlines for scale reference.
+  // 零線＋幾條格線作為刻度參考。
   ctx.strokeStyle = "#e2e6ec";
   ctx.lineWidth = 1;
   [-ACCEL_RANGE / 2, 0, ACCEL_RANGE / 2].forEach(function (gy) {
@@ -210,12 +207,12 @@ function drawAccelChart() {
   plot("z", "#3b7dff");
 }
 
-// ---------------- Head / misc ----------------
+// ---------------- 頭部／其他 ----------------
 
 function requestUuid() {
   document.getElementById("uuidOut").innerHTML = t("uuid_querying_hint");
   // 後端 misc/request_uuid 經 chest cmd55 直讀, HTTP response
-  // 會順手附帶 {"ok":true,"uuid":"..."} (見 MainActivity)。這裡兩個都接: HTTP 有 uuid 就即刻顯示 (不用等 WS);
+  // 會順手附帶 {"ok":true,"uuid":"..."} (見 MainActivity)。這裡兩個都接: HTTP 有 uuid 就立即顯示 (不用等 WS);
   // WS event 照舊經 appendLog() -> uuidUpdateCard() 更新一次 (同一個值, 冪等)。
   // HTTP ok:false 就顯示錯誤, 不再永久停在「查詢中」。
   return Alpha2Api.miscRequestUuid().then(function (res) {
@@ -252,11 +249,11 @@ function uuidCardToggle() {
 
 // ---------------- UUID card -----------------------
 // 顯示 UUID + QR code (離線生成, app-qr.js) + 更改 ID (cmd54 寫入 chest EEPROM,
-// server 端 misc/set_uuid)。QR 內容就是 robotSeq=<ID>, 同官方 app 個 bind QR
+// server 端 misc/set_uuid)。QR 內容就是 robotSeq=<ID>, 與官方 app 個 bind QR
 // 一致。
 //
 // 輸入框常駐, 打字時 (oninput) 即時在同一個 uuidQrCanvas 換上
-// 新 QR 做預覽 (未寫入 EEPROM); 按「寫入 EEPROM」先真正發送cmd54。輸入框留空
+// 新 QR 做預覽 (未寫入 EEPROM); 按「寫入 EEPROM」才真正發送cmd54。輸入框留空
 // 時, canvas 顯示現有已知的 UUID (uuidCardLast)。
 
 let uuidCardLast = null;
@@ -275,7 +272,7 @@ function uuidUpdateCard(uuid) {
   }
 }
 
-// 純畫 QR, 不改 uuidCardLast/status — 給 uuidUpdateCard() 同
+// 純畫 QR, 不改 uuidCardLast/status — 給 uuidUpdateCard() 與
 // uuidOnInputChange() 共用。
 function uuidDrawQr(uuid) {
   const canvas = document.getElementById("uuidQrCanvas");
@@ -290,7 +287,7 @@ function uuidDrawQr(uuid) {
 }
 
 // 打新 ID 時即時在同一個 uuidQrCanvas 預覽新 QR。純前端運算, 未寫入 EEPROM — 落 EEPROM 要另外按
-// 「寫入 EEPROM」(uuidWriteNew())。輸入清空返顯示現有 UUID。
+// 「寫入 EEPROM」(uuidWriteNew())。輸入清空回顯示現有 UUID。
 function uuidOnInputChange() {
   const input = document.getElementById("uuidNewInput");
   const hint = document.getElementById("uuidQrHint");
@@ -341,7 +338,7 @@ function uuidWriteNew() {
     }
     if (status) status.textContent = t("uuid_write_wrote") + v +
         " — " + t("uuid_write_restart_hint");
-    // 寫入成功即刻將輸入框清空, 主顯示/QR 轉回做「已寫入的新值」— 等用戶看到
+    // 寫入成功立即將輸入框清空, 主顯示/QR 轉回做「已寫入的新值」— 等用戶看到
     // 個 flow 已經去到下一步 (reboot), 而不是還停在「正在預覽」的狀態。
     if (input) input.value = "";
     const hint = document.getElementById("uuidQrHint");
@@ -350,7 +347,7 @@ function uuidWriteNew() {
     const val = document.getElementById("uuidCardValue");
     if (val) val.textContent = v;
     uuidDrawQr(v);
-    // 注意: alpha2services 會 cache 開機時讀到的 SN, 即刻 request_uuid 可能還
+    // 注意: alpha2services 會 cache 開機時讀到的 SN, 立即 request_uuid 可能還
     // 顯示舊值 — 要重啟 alpha2services (或者重開機) 才會由 EEPROM 重新讀。
   });
 }

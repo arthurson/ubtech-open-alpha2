@@ -45,9 +45,9 @@ public final class IOUtil {
 
     /** 讀足 len bytes（短了就回實際讀到的，不拋）。 */
     public static byte[] readExactly(InputStream in, int len) throws IOException {
-        // 唔預先 new byte[len]：HttpServer 傳入嘅 len 來自客戶端 Content-Length，攻擊者淨係送
-        // header 就可以令我哋每條連線配置高達 32MB（幾條就 OOM，而 OutOfMemoryError 又唔係
-        // Exception，handleClient 接唔到）。由細 buffer 開始，隨資料實際到達先倍增（上限 len）。
+        // 不預先 new byte[len]：HttpServer 傳入的 len 來自客戶端 Content-Length，攻擊者只是送
+        // header 就可以令我們每條連線配置高達 32MB（幾條就 OOM，而 OutOfMemoryError 又不是
+        // Exception，handleClient 接不到）。由細 buffer 開始，隨資料實際到達先倍增（上限 len）。
         byte[] out = new byte[Math.min(len, 64 * 1024)];
         int readTotal = 0;
         while (readTotal < len) {

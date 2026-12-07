@@ -1,12 +1,12 @@
 // Open Alpha2 — Blockly 頁面初始化。
-// 提供同 index.html (app-core.js) 完全一致的 api()/連 WebSocket 邏輯 (獨立一份, 等這版
+// 提供與 index.html (app-core.js) 完全一致的 api()/連 WebSocket 邏輯 (獨立一份, 等這版
 // 頁面可以自己開一個分頁使用, 不一定要靠 index.html 那邊已經正在執行), 再初始化 Blockly
 // workspace、綁定工具列按鈕、接駁 blockly-run.js 的事件系統。
 
 const API = '/api/';
 
 function showError(context, err) {
-  // 面板鎖屏中（見下面 panelLockCheck）：未解鎖嘅 401 唔洗版，等用戶先解鎖。
+  // 面板鎖屏中（見下面 panelLockCheck）：未解鎖的 401 不洗版，等用戶先解鎖。
   if (window.__panelLocked) return;
   const banner = document.getElementById('errorBanner');
   let msg = (err && err.message) ? err.message : String(err);
@@ -23,7 +23,7 @@ window.addEventListener('error', function (e) { showError('JavaScript error', e.
 window.addEventListener('unhandledrejection', function (e) { showError('Unhandled promise rejection', e.reason); });
 
 // 面板 token（見 PanelAuth.java＋app-core.js）：啟用後整個面板上鎖（/api＋upload＋stream＋ws
-// 都要驗）。key 同 index.html 共用（localStorage "panel_token"，同一個 browser＋同一個
+// 都要驗）。key 與 index.html 共用（localStorage "panel_token"，同一個 browser＋同一個
 // 面板地址跨 tab 共用），在實驗 tab 解鎖一次，這頁即用到。
 // /api 行 Authorization: Bearer header（不入 URL）；<img>／WebSocket 先用 ?panel_token= fallback。
 function panelTokenGet() {
@@ -60,10 +60,10 @@ function withPanelToken(params) {
   return out;
 }
 
-// 統一的 api() helper — 同 app-core.js 個版本行為一致 (Bearer header＋query string, 回傳 parsed JSON)。
+// 統一的 api() helper — 與 app-core.js 個版本行為一致 (Bearer header＋query string, 回傳 parsed JSON)。
 window.api = function (path, params) {
   clearError();
-  // 鏡像模式（群控 tab 主頁定義，localStorage 同源共用，blockly.html 照跟；未開主頁都唔爆）。
+  // 鏡像模式（群控 tab 主頁定義，localStorage 同源共用，blockly.html 照跟；未開主頁都不爆）。
   try { if (typeof mirrorFanout === "function") mirrorFanout("alpha2", path, params); } catch (e) {}
   const qs = apiQuery(params);
   return fetch(API + 'alpha2/' + path + qs, { headers: panelAuthHeaders(params) }).then(function (res) {
@@ -81,15 +81,15 @@ window.api = function (path, params) {
   });
 };
 
-// 命名空間 helper — 對應 MainActivity 三個獨立路由, 同 app-core.js /
+// 命名空間 helper — 對應 MainActivity 三個獨立路由, 與 app-core.js /
 // app-xiaozhi.js 那套一樣形狀。api-client.js (Alpha2Api.*) 會自動選中的
 // 一個: sysApi() -> /api/system/*, directApi() -> /api/direct/*,
 // xiaozhiApi() -> /api/xiaozhi/*。hwApi 是 api() 的 alias (給 api-client.js
-// 的 legacy hw() 用, 同 index.html 一致)。
+// 的 legacy hw() 用, 與 index.html 一致)。
 function namespacedApi(prefix, label) {
   return function (path, params) {
     clearError();
-    // 鏡像模式（見上；prefix 係 "system/" 之類，掹走尾 slash 先傳）。
+    // 鏡像模式（見上；prefix 是 "system/" 之類，掹走尾 slash 先傳）。
     try { if (typeof mirrorFanout === "function") mirrorFanout(prefix.replace(/\/$/, ""), path, params); } catch (e) {}
     const qs = apiQuery(params);
     return fetch(API + prefix + path + qs, { headers: panelAuthHeaders(params) }).then(function (res) {
@@ -118,7 +118,7 @@ let wsReconnectTimer = null;
 let wsBootId = null; // server bootId（舊頁自動 reload 用，見 app-log.js）。
 let wsConnected = false;
 
-// 手機 header 闊度有限: 520px 以下只顯示「● 未連接/已連接」, 唔再頂住
+// 手機 header 闊度有限: 520px 以下只顯示「● 未連接/已連接」, 不再頂住
 // 個標題。state 記在 wsConnected, 切語言/轉螢幕方向都可以重算一次。
 function wsStatusCompact() {
   return !!(window.matchMedia && window.matchMedia('(max-width: 520px)').matches);
@@ -159,7 +159,7 @@ function connectWs() {
   ws.onopen = function () { setWsStatus(true); };
   ws.onclose = function () { setWsStatus(false); scheduleReconnect(); };
   // 2026-09-09：error 即 close，行統一 onclose→重連（之前僅 set 燈，
-  // error 後無 close 事件就永不重連；同 app-log.js 看齊）。
+  // error 後無 close 事件就永不重連；與 app-log.js 看齊）。
   ws.onerror = function () { setWsStatus(false); try { ws.close(); } catch (e) {} };
   ws.onmessage = function (evt) {
     let parsed;
@@ -168,7 +168,7 @@ function connectWs() {
     } catch (e) {
       return;
     }
-    // 同主面板一樣：app 重裝/重啟 bootId 轉咗，呢頁 JS 舊咗即 reload（見 app-log.js）。
+    // 與主面板一樣：app 重裝/重啟 bootId 轉了，這頁 JS 舊了即 reload（見 app-log.js）。
     if (parsed && parsed.type === "connected" && parsed.bootId) {
       if (wsBootId && wsBootId !== parsed.bootId) {
         location.reload();
@@ -193,7 +193,7 @@ let workspace = null;
 // 在頁面頂部 header 顯示實際正在載入的 Blockly 版本 —— 直接讀 Blockly.VERSION
 // (Blockly library 內建常數, 在 blockly_compressed.js 裡面已經寫死), 不是手動
 // 打一個數字落 HTML, 這樣升級/替換 blockly_compressed.js 之後個顯示會自動跟
-// 返實際檔案版本, 不會疏漏漏更新。
+// 回實際檔案版本, 不會疏漏漏更新。
 function showBlocklyVersionBadge() {
   const badge = document.getElementById('blocklyVersionBadge');
   if (!badge) return;
@@ -204,10 +204,10 @@ function showBlocklyVersionBadge() {
 function initWorkspace() {
   showBlocklyVersionBadge();
   // 手機畫布剩低闊度得 ~240px, 中文積木本身闊 (~300-400px, 見截圖
-  // 「播放本地音樂」被右緣切走), startScale 0.9 會一入嚟就出界要左右捽。
-  // 2026-10: 按螢幕闊度分級 —— 平板用 0.7 (比手機大粒、易睇易撳),
-  // 普通手機 0.58, 窄手機 (360/320) 再細少少, 主要係等 toolbox (112px)
-  // 加 flyout 打開時仍然留返少量畫布位可以放積木; desktop 維持 0.9。
+  // 「播放本地音樂」被右緣切走), startScale 0.9 會一入來就出界要左右丟。
+  // 2026-10: 按螢幕闊度分級 —— 平板用 0.7 (比手機大粒、易看易按),
+  // 普通手機 0.58, 窄手機 (360/320) 再細一點點, 主要是等 toolbox (112px)
+  // 加 flyout 打開時仍然留回少量畫布位可以放積木; desktop 維持 0.9。
   const startMq = (typeof window !== 'undefined' && window.matchMedia)
     ? window.matchMedia.bind(window)
     : null;
@@ -222,13 +222,13 @@ function initWorkspace() {
     // 這個 Blockly 版本的預設 pathToMedia 是 "https://static.blockly.com/media/"
     // (外部 CDN) —— 在這個 app 的 WebView 環境裡面拿不到。改用本機 media/
     // 資料夾 (已經 copy 了 Blockly 官方 npm package 的 media 檔案下來), 全部
-    // offline 可用。(2026-09: zoom sprite 按鈕同垃圾桶 sprite 已經唔用 ——
+    // offline 可用。(2026-09: zoom sprite 按鈕與垃圾桶 sprite 已經不用 ——
     // zoom 關了 controls 用自畫組, 垃圾桶換了 vector art, media/ 純粹留做後備。)
     media: 'media/',
     grid: { spacing: 24, length: 2, colour: '#c3cad6', snap: true },
-    // 2026-09: zoom.controls 關掉 —— 內建三粒 sprite 按鈕 (zoom-in/out/reset)
-    // 同 Code Lab 風格唔夾, 改用 blockly-run.js ZoomFabControls 自畫垂直組
-    // (歸中/放大/縮細, 同 edit 橫排同一個深色圓系列)。wheel 縮放保留。
+    // 2026-09: zoom.controls 關掉 —— 內建三個 sprite 按鈕 (zoom-in/out/reset)
+    // 與 Code Lab 風格不夾, 改用 blockly-run.js ZoomFabControls 自畫垂直組
+    // (歸中/放大/縮細, 與 edit 橫排同一個深色圓系列)。wheel 縮放保留。
     zoom: { controls: false, wheel: true, startScale: startScale, maxScale: 3, minScale: 0.3, scaleSpeed: 1.1 },
     trashcan: true,
     move: { scrollbars: true, drag: true, wheel: false },
@@ -236,39 +236,39 @@ function initWorkspace() {
     sounds: false,
   });
   window.__alphaBlocklyWorkspace = workspace; // 給 blockly-i18n.js 切語言當時取回來用
-  // AlphaBlockly.init() 裡面現在一併起返「復原/剪貼按鈕列」「縮放按鈕列」這兩組
+  // AlphaBlockly.init() 裡面現在一併起回「復原/剪貼按鈕列」「縮放按鈕列」這兩組
   // Blockly IPositionable component (詳見 blockly-run.js
   // 的 EditFabControls/ZoomFabControls 大段註解) ——
-  // 它們同垃圾桶用回完全同一套 Blockly 官方定位管線, 一定要在 workspace
-  // inject 了之後先可以起。(側欄收起掣是 HTML #bkSideTrigger, 唔經這裡。)
+  // 它們與垃圾桶用回完全同一套 Blockly 官方定位管線, 一定要在 workspace
+  // inject 了之後才可以起。(側欄收起按鈕是 HTML #bkSideTrigger, 不經這裡。)
   window.AlphaBlockly.init(workspace);
 
   // 視窗 resize 時重新計算 Blockly 畫布大小。
   window.addEventListener('resize', resizeBlockly);
   // iOS/Android 地址欄收合、螢幕小鍵盤彈出，有時只觸發 visualViewport
-  // resize 而唔觸發 window resize；補一條 listener 等畫布唔會用錯高度。
+  // resize 而不觸發 window resize；補一條 listener 等畫布不會用錯高度。
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', resizeBlockly);
   }
   resizeBlockly();
 
   // 抄自 Code Lab (見對話紀錄的截圖): 側欄 (執行紀錄面板) 收起/展開狀態,
-  // 記在 localStorage, 等用家下次重新開啟這個分頁都記得住上次選的收/開。用
+  // 記在 localStorage, 等使用者下次重新開啟這個分頁都記得住上次選的收/開。用
   // setSidePanelCollapsedInitial() 不是 toggleSidePanel(), 因為這個是
   // 「頁面剛剛 load 就要已經是這樣」, 不應該播 0.18s 的收起動畫。
   //
-  // 2026-09: desktop 同手機都係「第一次入預設收起側欄」—— 畫布用哂成個
-  // 螢幕闊度, 用家要 log 先撳返開 (狀態會記住)。
+  // 2026-09: desktop 與手機都是「第一次入預設收起側欄」—— 畫布全部用整個
+  // 螢幕闊度, 使用者要 log 先按回開 (狀態會記住)。
   try {
     const savedCollapsed = localStorage.getItem('blocklySideCollapsed');
     if (savedCollapsed === '1' || savedCollapsed == null) {
       window.AlphaBlockly.setSidePanelCollapsedInitial(true);
       resizeBlockly();
     }
-  } catch (e) { /* localStorage 在部分 WebView 環境可能不可用, 沒有記錄就預設展開, 不緊要 */ }
+  } catch (e) { /* localStorage 在部分 WebView 環境可能不可用, 沒有記錄就預設展開, 不重要 */ }
 
   // 手機旋轉/地址列收展會觸發 resize; 另外 layout 第一幀可能未 settle,
-  // 延遲多 call 一次 svgResize 保證 Blockly 攞到正確畫布尺寸。
+  // 延遲多 call 一次 svgResize 保證 Blockly 取到正確畫布尺寸。
   window.addEventListener('orientationchange', function () {
     setTimeout(resizeBlockly, 200);
     setTimeout(resizeBlockly, 500);
@@ -278,15 +278,15 @@ function initWorkspace() {
 
 // 視窗 resize / 側欄收/展開之後都要重新計算 Blockly 畫布大小 —— Blockly.svgResize()
 // 一 call, 內部會自動一併 ComponentManager 那批 POSITIONABLE component
-// (垃圾桶/我們自己的 EditFabControls/ZoomFabControls) 一齊重新
-// 定位, 不用各自另外再動它們。拆做獨立 function 等 window resize listener 同
+// (垃圾桶/我們自己的 EditFabControls/ZoomFabControls) 一起重新
+// 定位, 不用各自另外再動它們。拆做獨立 function 等 window resize listener 與
 // AlphaBlockly.toggleSidePanel() 可以共用。
 function resizeBlockly() {
   if (workspace) Blockly.svgResize(workspace);
 }
 // 語言切換可能令工具列由一行變兩/三行 (英文 label 較長), body flex 會
-// 重新分配高度, 但 Blockly 自己唔會知道, 所以要由 blockly-i18n.js call
-// 呢個 function 補一次 svgResize。
+// 重新分配高度, 但 Blockly 自己不會知道, 所以要由 blockly-i18n.js call
+// 這個 function 補一次 svgResize。
 window.resizeBlocklyWorkspace = resizeBlockly;
 
 function toggleSidePanel() {
@@ -357,9 +357,9 @@ function onClearWorkspace() {
 }
 
 // ---------------- 工具列橫捲提示 ----------------
-// 工具列在手機/窄平板是一行橫向捲動 (唔換行食高度)。手機瀏覽器多數唔顯示
-// scrollbar, 用家未必知道右邊仲有「載入/刪除/匯入/匯出/清空」。這裡按實際
-// scrollLeft 開關 .bk-toolbar-wrap 的左右漸變, 提示仲有內容可以捽。
+// 工具列在手機/窄平板是一行橫向捲動 (不換行佔用高度)。手機瀏覽器多數不顯示
+// scrollbar, 使用者未必知道右邊還有「載入/刪除/匯入/匯出/清空」。這裡按實際
+// scrollLeft 開關 .bk-toolbar-wrap 的左右漸變, 提示還有內容可以丟。
 let toolbarHintRaf = 0;
 function updateToolbarScrollHints() {
   const wrap = document.getElementById('bkToolbarWrap');
@@ -381,8 +381,8 @@ window.updateBlocklyToolbarHints = updateToolbarScrollHints;
 // ---------------- 啟動 ----------------
 document.addEventListener('DOMContentLoaded', function () {
   initWorkspace();
-  // 側欄收起掣是 <button>, 初始 aria-expanded 要跟實際 class 對齊
-  // (setSidePanelCollapsedInitial() 只改 class, 這裡補返 ARIA)。
+  // 側欄收起按鈕是 <button>, 初始 aria-expanded 要跟實際 class 對齊
+  // (setSidePanelCollapsedInitial() 只改 class, 這裡補回 ARIA)。
   const sideMain = document.querySelector('.bk-main');
   const sideTrigger = document.getElementById('bkSideTrigger');
   if (sideMain && sideTrigger) {
@@ -392,7 +392,7 @@ document.addEventListener('DOMContentLoaded', function () {
   connectWs();
 
   // 工具列漸變 + 語言切換/轉向後重新量度。ResizeObserver/MutationObserver
-  // 都有就一齊用 (舊 WebView 冇就靠 resize + setTimeout fallback)。
+  // 都有就一起用 (舊 WebView 沒有就靠 resize + setTimeout fallback)。
   const toolbarBar = document.getElementById('bkToolbar');
   if (toolbarBar) {
     toolbarBar.addEventListener('scroll', scheduleToolbarScrollHints, { passive: true });
@@ -421,23 +421,23 @@ document.addEventListener('DOMContentLoaded', function () {
     } catch (e) {}
   }
   // 2026-09: 開頁自動抓動作清單 (actioninfo.txt) + 本地音樂清單, fire-and-
-  // forget 唔阻 workspace; 失敗會有 error banner + dropdown fallback, 同之前
-  // 手撳掣一樣。頂欄嗰兩粒手動掣已移除 (見 blockly.html)。
+  // forget 不阻 workspace; 失敗會有 error banner + dropdown fallback, 與之前
+  // 手按下按鈕一樣。頂欄那兩個手動按鈕已移除 (見 blockly.html)。
   try {
     if (window.AlphaBlockly) {
       window.AlphaBlockly.refreshActionDropdown();
       window.AlphaBlockly.refreshMusicDropdown();
     }
-  } catch (e) { /* showError / fallback 會處理, 不緊要 */ }
+  } catch (e) { /* showError / fallback 會處理, 不重要 */ }
 });
 
 
 
-// ---------------- 面板鎖屏浮層（同 app-core.js panelLockCheck/panelLockUnlock 一致） ----------------
-// blockly.html 唔載 app-core.js，所以獨立一份。auth 啟用＋記住嘅 token 驗不過→開浮層
-// （#panelLockOverlay）蓋住整頁；解鎖即記住 token＋reload。HTML／JS 靜態檔本身擋唔住下載，
-// 真正敏感數據靠後端全面板閘口（未解鎖 API 一律 401），浮層只係唔 show 操作面。
-// 浮層字串雙語並列（唔經 blockly-i18n，免切語言時被覆寫）。
+// ---------------- 面板鎖屏浮層（與 app-core.js panelLockCheck/panelLockUnlock 一致） ----------------
+// blockly.html 不載 app-core.js，所以獨立一份。auth 啟用＋記住的 token 驗不過→開浮層
+// （#panelLockOverlay）蓋住整頁；解鎖即記住 token＋reload。HTML／JS 靜態檔本身擋不住下載，
+// 真正敏感數據靠後端全面板閘口（未解鎖 API 一律 401），浮層只是不 show 操作面。
+// 浮層字串雙語並列（不經 blockly-i18n，免切語言時被覆寫）。
 function panelLockSay(zh, en, extra) {
   const msg = document.getElementById('panelLockMsg');
   if (msg) msg.textContent = zh + ' / ' + en + (extra ? ' ' + extra : '');
@@ -448,21 +448,21 @@ function panelLockCheck() {
   Alpha2Api.systemAuthStatus({}).then(function (res) {
     if (!res || !res.ok || !res.enabled) return;  // 停用＝全開，什麼都不做
     const open = function () {
-      window.__panelLocked = true;  // 壓住 showError：後面 init 嘅 401 不洗版
+      window.__panelLocked = true;  // 壓住 showError：後面 init 的 401 不洗版
       const ov = document.getElementById('panelLockOverlay');
       if (ov && ov.classList) ov.classList.add('open');
       const banner = document.getElementById('errorBanner');
       if (banner) { banner.style.display = 'none'; banner.textContent = ''; }
     };
     if (!panelTokenGet()) { open(); return; }  // 記住都無，直接鎖
-    // 有記住都要 verify（可能喺另一 tab 清咗／改咗）。
+    // 有記住都要 verify（可能在另一 tab 清了／改了）。
     Alpha2Api.systemAuthVerify({}).then(function (v) {
       if (!(v && v.ok && v.valid)) open();
     });
   });
 }
 
-/** 浮層解鎖按鈕（＋Enter）：得即記住＋reload；唔得留喺鎖屏顯示錯。 */
+/** 浮層解鎖按鈕（＋Enter）：得即記住＋reload；不得留在鎖屏顯示錯。 */
 function panelLockUnlock() {
   const input = document.getElementById('panelLockInput');
   const token = input ? (input.value || '').trim() : '';
@@ -472,7 +472,7 @@ function panelLockUnlock() {
       panelTokenSet(token);
       location.reload();
     } else if (res && res.error && /too many/i.test(res.error)) {
-      // 被節流（HTTP 429）：照實顯示要等幾耐，唔好誤報「Token 不正確」。
+      // 被節流（HTTP 429）：照實顯示要等幾耐，不要誤報「Token 不正確」。
       panelLockSay('❌ 失敗：', '❌ Failed:', res.error);
     } else {
       panelLockSay('❌ Token 不正確，請再試', '❌ Wrong token, try again');
@@ -480,7 +480,7 @@ function panelLockUnlock() {
   });
 }
 
-/** 密碼框「眼仔」開關（同 app-core.js togglePwVisibility）。 */
+/** 密碼框「眼仔」開關（與 app-core.js togglePwVisibility）。 */
 function togglePwVisibility(inputId, btn) {
   const el = document.getElementById(inputId);
   if (!el) return;
@@ -492,5 +492,5 @@ function togglePwVisibility(inputId, btn) {
   }
 }
 
-// api-client.js 喺 blockly-page.js 之後載入，所以等 DOM 齊先 check。
+// api-client.js 在 blockly-page.js 之後載入，所以等 DOM 齊先 check。
 document.addEventListener('DOMContentLoaded', panelLockCheck);

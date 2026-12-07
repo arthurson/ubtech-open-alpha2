@@ -7,12 +7,12 @@ import android.content.Context;
  * (英文版)／SemanticMatcherEs (西班牙文版)／SemanticMatcherFr (法文版)
  * 同一套語意配對機制, 專門處理日文。
  *
- * 資料來源: assets/semantic/semantic_ja.json (v2 grouped 格式, 同其他語言同一個
- * schema - 見 SemanticMatcherBase.load())。86 ACTION (同西版同 op/actionId,
+ * 資料來源: assets/semantic/semantic_ja.json (v2 grouped 格式, 與其他語言同一個
+ * schema - 見 SemanticMatcherBase.load())。86 ACTION (與西版與 op/actionId,
  * 通用日文答案 5 句＋jp800.txt 精選對白／歌詞／俚語按意配對，英文・中文句已剔除)
  * ＋200 日常 CHAT (ja.daily.001-200，每組 5 問法＋口語答案 5 句起，生活話題，
  * 中文版覆蓋為參照)。聽不懂 fallback 用 jp800 未配對剩句全池 (664 句，去重保序)，
- * 動作全 __RANDOM__ - 同 SemanticMatcherZh 的 fallback 做法一致。
+ * 動作全 __RANDOM__ - 與 SemanticMatcherZh 的 fallback 做法一致。
  *
  * 這個 class 只負責「文字 -> 配對結果」, 不負責執行 TTS/動作 - 跟著這個 project
  * 一貫的分層方式，執行那一步留給呼叫方 (SemanticCenter 的 handleSemanticMatch)
@@ -31,10 +31,10 @@ public class SemanticMatcherJa extends SemanticMatcherBase {
     private static final String TAG = "SemanticMatcherJa";
     private static final String ASSET_PATH = "semantic/semantic_ja.json";
 
-    /** fallback 答句池 - jp800.txt 用剩的未配對句全數搬過嚟 (generated, 唔好手改；
+    /** fallback 答句池 - jp800.txt 用剩的未配對句全數搬過來 (generated, 不要手改；
      *  要加減句請改 jp_raw_lines.json + semantic_ja.json 配對結果再 rerun)。
-     *  聽唔明就隨機噏一句，動作全部 __RANDOM__ (SemanticCenter 見到會即場由隨機
-     *  filler 池 60 個裡面選一個)，次次唔同 - 同 SemanticMatcherZh 的 fallback 做法一致。 */
+     *  聽不明就隨機說一句，動作全部 __RANDOM__ (SemanticCenter 見到會即場由隨機
+     *  filler 池 60 個裡面選一個)，次次不同 - 與 SemanticMatcherZh 的 fallback 做法一致。 */
     private static final String[] FALLBACK_QUESTIONS = {
             "最後のキスは タバコのflavorがした 苦くて切ない香り",
             "縦の糸はあなた 横の糸は私 織りなす布は いつか誰かを 暖めうるかもしれない",
@@ -706,8 +706,8 @@ public class SemanticMatcherJa extends SemanticMatcherBase {
         super(context, TAG, ASSET_PATH, FALLBACK_QUESTIONS, randomActions());
     }
 
-    /** fallback 動作全部 __RANDOM__：幾多答句就幾多個位，SemanticCenter
-     *  見到呢個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
+    /** fallback 動作全部 __RANDOM__：多少答句就多少個位，SemanticCenter
+     *  見到這個標記會即場隨機選動作 (見 ActionDirect.resolveRandomActionId())。 */
     private static String[] randomActions() {
         String[] a = new String[FALLBACK_QUESTIONS.length];
         for (int i = 0; i < a.length; i++) {

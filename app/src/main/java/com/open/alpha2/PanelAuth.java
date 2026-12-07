@@ -15,7 +15,7 @@ import java.util.Map;
  * 範圍：整個面板上鎖，不再只閘實驗 tab 高危寫：
  * - 保護：全部 {@code /api/*}（alpha2／direct／system／xiaozhi——含讀操作、
  *   其他 tab、Blockly 用那些 endpoint）、全部 {@code /upload/*}（chest／music／
- *   audio 上載）、{@code /stream/*}（相機／咪串流）同 {@code /ws}（事件推送）。
+ *   audio 上載）、{@code /stream/*}（相機／麥克風串流）與 {@code /ws}（事件推送）。
  *   {@code /api/*}／{@code /upload/*} 經 {@link #isOpenApi}／handleUpload 由
  *   MainActivity 中央閘口統一檢查；{@code /stream/*} 經 handleStream 同一個
  *   requireAuth 檢查；{@code /ws} 升級前經 HttpServer WsAuthGate 同一個檢查。
@@ -23,23 +23,23 @@ import java.util.Map;
  *   無從解）、靜態頁（index.html／JS／CSS／spec——瀏覽器載入時帶不到 token，
  *   閘了連解鎖頁都開不到）。
  *
- * 儲存：同一個 {@code robotpanel} SharedPreferences（同 xiaozhi token override 同一做法），
+ * 儲存：同一個 {@code robotpanel} SharedPreferences（與 xiaozhi token override 同一做法），
  * key {@link #PREF_PANEL_TOKEN}，空字串＝未啟用。格式 {@code [A-Za-z0-9-_]{8,64}}（URL-safe，
  * 手打都得；前端「隨機」按鈕會產生 32 hex）。前端記在 localStorage（同一個 browser＋
  * 同一個面板地址跨 tab 共用，見 app-core.js panelTokenGet）。
  *
  * 傳遞（優先次序）：{@code Authorization: Bearer <token>}（主，/api／upload 經
  * fetch automatically 帶，不入 URL／logcat；見 app-core.js panelAuthHeaders）；
- * query {@code panel_token}（fallback——{@code <img src=/stream/camera>} 同
+ * query {@code panel_token}（fallback——{@code <img src=/stream/camera>} 與
  * {@code new WebSocket()} 設不到 header，只能夠帶 query，見 app-camera.js／
  * app-log.js）。{@code /api/*} 前端一律行 header，不再將 token 放 URL。
- * 舊 {@code ?token=} 別名已移除：同 xiaozhi {@code ota_config/set} 個業務
- * {@code token}（OTA token override）撞名，同一個 key 塞唔到兩粒值；
+ * 舊 {@code ?token=} 別名已移除：與 xiaozhi {@code ota_config/set} 個業務
+ * {@code token}（OTA token override）撞名，同一個 key 塞不到兩個值；
  * curl 請用 {@code ?panel_token=} 或 {@code -H "Authorization: Bearer ..."}。
  * 兩者都經 HttpServer 脫敏（query 見 redactQuery，header 永不落 log），不入 logcat。
  *
  * 改 token 防鎖死：啟用中再 set／clear 一律要舊值證明（query {@code current}
- * 或 Bearer header），不是同網段任何人都可以覆寫 token 踢走物主。
+ * 或 Bearer header），不是與網段任何人都可以覆寫 token 踢走物主。
  * verify/status 永遠開放（不是無 token 解不到鎖）。
  *
  * 零額外依賴（Android framework + JDK only）：比對用 MessageDigest.isEqual 常數時間，
@@ -48,17 +48,17 @@ import java.util.Map;
 public final class PanelAuth {
     private PanelAuth() {}
 
-    /** SharedPreferences key（同 MainActivity.PREFS_NAME 同一個檔案）。 */
+    /** SharedPreferences key（與 MainActivity.PREFS_NAME 同一個檔案）。 */
     public static final String PREF_PANEL_TOKEN = "panel_auth_token";
 
-    /** 已做過「預設啟用」初始化（之後用戶主動清除 token＝停用，唔會再自動啟用）。 */
+    /** 已做過「預設啟用」初始化（之後用戶主動清除 token＝停用，不會再自動啟用）。 */
     public static final String PREF_PANEL_AUTH_INIT = "panel_auth_initialized";
 
     /** 受保護 endpoint 認證 query key（只給設不到 header 的 img／WebSocket 用；/api 一律行 header）。 */
     public static final String QUERY_KEY = "panel_token";
     /**
      * 舊別名（已停用，留常數等舊註解／spec 對得上，不再驗收）。
-     * 之前受保護 endpoint 收 {@code ?token=} 方便 curl 手打，但同 xiaozhi
+     * 之前受保護 endpoint 收 {@code ?token=} 方便 curl 手打，但與 xiaozhi
      * ota_config/set 業務 {@code token} 撞名——現一律用 panel_token／Bearer。
      */
     public static final String QUERY_ALIAS = "token";
@@ -77,7 +77,7 @@ public final class PanelAuth {
         return v == null ? "" : v;
     }
 
-    /** 該來源被鎖就回 429（唔驗證 token），否則 null。 */
+    /** 該來源被鎖就回 429（不驗證 token），否則 null。 */
     private static HttpServer.ApiResponse lockedResponse(Map<String, String> headers) {
         long ms = throttle.lockedForMs(ipOf(headers));
         return ms > 0 ? HttpServer.ApiResponse.tooManyRequests(ms) : null;
@@ -89,11 +89,11 @@ public final class PanelAuth {
 
     /** 未啟用（未設 token）即全開，不閘。 */
     /**
-     * 預設啟用：必須喺 HttpServer.start() 之前呼叫。第一次（從未初始化過）而且冇 token 就自動產生
-     * 一個，由機身畫面顯示（見 MainActivity）；已有 token 保留；用戶之後主動清除＝停用，唔會被
-     * 重新啟用。token 同旗標用同一個 commit 寫入，唔會出現「旗標已寫但 token 未寫」。
+     * 預設啟用：必須在 HttpServer.start() 之前呼叫。第一次（從未初始化過）而且沒有 token 就自動產生
+     * 一個，由機身畫面顯示（見 MainActivity）；已有 token 保留；用戶之後主動清除＝停用，不會被
+     * 重新啟用。token 與旗標用同一個 commit 寫入，不會出現「旗標已寫但 token 未寫」。
      * 回傳 true＝認證狀態可靠（已初始化，或今次成功持久化）；false＝寫入／讀取失敗，token 未能保證落盤，
-     * 呼叫方<b>唔可以</b>開控制 server（否則空 token 會被 requireAuth 當成「未啟用」而全開）。
+     * 呼叫方<b>不可以</b>開控制 server（否則空 token 會被 requireAuth 當成「未啟用」而全開）。
      */
     public static synchronized boolean ensureInitialized(Context ctx) {
         try {
@@ -119,7 +119,7 @@ public final class PanelAuth {
         }
     }
 
-    /** 機身畫面顯示用：而家嘅 token，冇（停用）或讀唔到回空字串。唔好 log。 */
+    /** 機身畫面顯示用：現在的 token，沒有（停用）或讀不到回空字串。不要 log。 */
     public static String currentTokenOrEmpty(Context ctx) {
         try {
             String s = prefs(ctx).getString(PREF_PANEL_TOKEN, "");
@@ -196,8 +196,8 @@ public final class PanelAuth {
 
     /**
      * 受保護 endpoint 閘口：未啟用或對得上即回 null（放行），否則回 401 ApiResponse。
-     * 缺 token 同錯 token 分兩句，方便前端分「未解鎖」同「解錯」。
-     * Header 同 query 同時有但唔同值即 401（fail closed，防混淆）。
+     * 缺 token 與錯 token 分兩句，方便前端分「未解鎖」與「解錯」。
+     * Header 與 query 同時有但不同值即 401（fail closed，防混淆）。
      */
     public static HttpServer.ApiResponse requireAuth(Context ctx, Map<String, String> query,
             Map<String, String> headers) {
@@ -205,7 +205,7 @@ public final class PanelAuth {
         try {
             stored = prefs(ctx).getString(PREF_PANEL_TOKEN, "");
         } catch (Exception e) {
-            // 讀唔到 token 狀態：fail-closed。若當成「未啟用」會令已設 token 嘅面板喺 prefs 異常時失守。
+            // 讀不到 token 狀態：fail-closed。若當成「未啟用」會令已設 token 的面板在 prefs 異常時失守。
             return HttpServer.ApiResponse.unauthorized("panel auth state unavailable");
         }
         if (stored == null || stored.isEmpty()) return null;
@@ -213,10 +213,10 @@ public final class PanelAuth {
         String q = candidateFromQuery(query);
         String cand = bearer != null ? bearer : q;
         if (cand == null) {
-            // 冇帶 token 唔係猜測：唔罰、唔查鎖（正常用戶未輸入 token 前嘅請求會落呢度）。
+            // 沒有帶 token 不是猜測：不罰、不查鎖（正常用戶未輸入 token 前的請求會落這裡）。
             return HttpServer.ApiResponse.unauthorized("panel token required");
         }
-        // 被鎖嘅來源連正確 token 都唔驗證，否則攻擊者鎖住期間仍然可以繼續猜。
+        // 被鎖的來源連正確 token 都不驗證，否則攻擊者鎖住期間仍然可以繼續猜。
         HttpServer.ApiResponse locked = lockedResponse(headers);
         if (locked != null) return locked;
         String ip = ipOf(headers);
@@ -244,7 +244,7 @@ public final class PanelAuth {
         if (stored == null || stored.isEmpty()) return false;
         String cur = query != null ? trimOrNull(query.get(QUERY_CURRENT)) : null;
         String bearer = bearerFromHeaders(headers);
-        if (cur == null && bearer == null) return false; // 冇帶任何 token：唔係猜測，唔罰
+        if (cur == null && bearer == null) return false; // 沒有帶任何 token：不是猜測，不罰
         boolean ok = (cur != null && constantEquals(cur, stored))
                 || (bearer != null && constantEquals(bearer, stored));
         String ip = ipOf(headers);
@@ -265,8 +265,8 @@ public final class PanelAuth {
 
     /**
      * 設定／更改 token：新值經 query {@code token}（舊前端／spec 沿用）或
-     * {@code panel_token}（新，同閘口 key 一致）二選一，必填，格式見 checkFormat；
-     * 已啟用時另要舊值證明（query {@code current} 或 Bearer header，防同網段人
+     * {@code panel_token}（新，與閘口 key 一致）二選一，必填，格式見 checkFormat；
+     * 已啟用時另要舊值證明（query {@code current} 或 Bearer header，防與網段人
      * 亂覆寫踢走物主）。未啟用時直接設；成功即啟用。回 {"ok":true,"enabled":true}。
      * headers 傳 null 即只驗 query（舊調用位兼容）。
      */
@@ -342,7 +342,7 @@ public final class PanelAuth {
      * 校驗候選值（前端「解鎖」按鈕用）：永遠回 200，結果在 valid（不用 401，
      * 等前端不用靠 parse error 字串分 success/fail）。
      * 未啟用回 {"ok":true,"enabled":false,"valid":false}。
-     * 候選來源：Bearer header 或 query panel_token（同 requireAuth）。
+     * 候選來源：Bearer header 或 query panel_token（與 requireAuth）。
      */
     public static HttpServer.ApiResponse verify(Context ctx, Map<String, String> query,
             Map<String, String> headers) {

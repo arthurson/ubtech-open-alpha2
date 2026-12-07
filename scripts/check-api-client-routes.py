@@ -12,7 +12,7 @@ Caller 對後端路由 (見 MainActivity dispatch + app-core.js helper)：
 /api/alpha2/system/... → handleApi 404，而 drift check 看不到
 (它只對 code case ↔ spec)。這個 script 補回 client → server 這段。
 
-用法: python scripts/check-api-client-routes.py (啱 CI 用)
+用法: python scripts/check-api-client-routes.py (適合 CI 用)
 回傳 0=全對，1=有錯。
 """
 import pathlib

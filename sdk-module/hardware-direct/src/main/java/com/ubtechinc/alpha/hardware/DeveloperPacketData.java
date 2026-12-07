@@ -4,14 +4,14 @@ import java.io.ByteArrayOutputStream;
 
 /**
  * 2026-09: 由 sdk-module/ubtechalpha2robot 的 DeveloperPacketData 搬入（脫離
- * Alpha2OpenSdk 的一部分）。Small append-only buffer for building the payload
- * of a serial command frame.
+ * Alpha2OpenSdk 的一部分）。用於建構序列指令幀 payload 的小型
+ * 僅附加緩衝區。
  *
- * <p>Multi-byte values are written big-endian (high byte first), which is the byte order
- * the robot's chest / head microcontrollers expect. The initial-capacity argument is only
- * a hint; the buffer grows as needed.
+ * <p>多位元組值以大端序寫入（高位元組在前），這是
+ * 機器人胸板／頭部微控制器預期的位元組順序。初始容量參數只是
+ * 一個提示；緩衝區會視需要增長。
  *
- * <p>註：原版嘅 putBytes(byte[]) 從無 caller，已刪除。
+ * <p>註：原版的 putBytes(byte[]) 從無 caller，已刪除。
  */
 public class DeveloperPacketData {
    private final ByteArrayOutputStream buffer;
@@ -20,18 +20,18 @@ public class DeveloperPacketData {
       this.buffer = new ByteArrayOutputStream(Math.max(initialCapacity, 0));
    }
 
-   /** Append a single byte. */
+   /** 附加單一位元組。 */
    public void putByte(byte value) {
       this.buffer.write(value & 0xFF);
    }
 
-   /** Append a 16-bit value, high byte first (big-endian). */
+   /** 附加 16 位元值，高位元組在前（大端序）。 */
    public void putShort_(short value) {
       this.buffer.write((value >> 8) & 0xFF);
       this.buffer.write(value & 0xFF);
    }
 
-   /** The bytes written so far. */
+   /** 到目前為止寫入的位元組。 */
    public byte[] getBuffer() {
       return this.buffer.toByteArray();
    }

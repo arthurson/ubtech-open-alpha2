@@ -28,7 +28,7 @@ public final class DirectChestController {
         return (short) time;
     }
 
-    /** 0-255 靜默鉗位（聲納／群舵機用，唔 log）。 */
+    /** 0-255 靜默鉗位（聲納／群舵機用，不 log）。 */
     private static int clampByte(int v) {
         if (v < 0) return 0;
         if (v > 255) return 255;
@@ -46,9 +46,9 @@ public final class DirectChestController {
     public boolean setSingleServo(byte id, int angle, short time) {
         if (id < 1 || id > 22) return false;
         if (MotionLock.refusesTx()) return false; // 低電量運動鎖
-        // 舵機已關：唔發 TX（見 ServoEnableMask）。
+        // 舵機已關：不發 TX（見 ServoEnableMask）。
         if (!ServoEnableMask.isEnabled(id)) return false;
-        // 角度單位同 servo/one 一致（0-255；MCP schema 同 spec 上限）：唔鉗位直接
+        // 角度單位與 servo/one 一致（0-255；MCP schema 與 spec 上限）：不鉗位直接
         // 截 byte 會 wrap 猛扯。time 照舊下限 20，上限跟 spec 32767。
         angle = clampAngle(angle);
         time = clampTime(time);
@@ -62,25 +62,25 @@ public final class DirectChestController {
 
     /**
      * 動作播放幀（跳舞/.ubx）：固定 cmd 3，payload [20軸byte + short time]。
-     * 官方 1.1.7.3 {@code PlayMotorBlockData} 都係 cmd 3，兩代胸板一致；
-     * 5-mic 實機亦證實 cmd 3 會郁。
-     * 兼容 20 或 22 軸：22 時前 20 走 cmd3，21/22 各補一發 cmd05（同 time）。
+     * 官方 1.1.7.3 {@code PlayMotorBlockData} 都是 cmd 3，兩代胸板一致；
+     * 5-mic 實機亦證實 cmd 3 會動。
+     * 兼容 20 或 22 軸：22 時前 20 走 cmd3，21/22 各補一發 cmd05（與 time）。
      */
     public boolean playAllServos(int[] angles, short time) {
         return sendAllServos(angles, time, RobotWire.CHEST_CMD_SENDMOTOR);
     }
 
     /**
-     * 伺服頁「全組」/ 開機企姿：payload 同動作幀，但 command 按版本分：
-     * 5-mic 用 cmd 3（本 repo 5-mic 實測 cmd 52 有 ACK 唔郁）；
-     * 2-mic 用官方 0x34（cmd 52）——官方 Alpha2RobotApi.sendFreeAngle 同
-     * AlphaMainSeviceImpl.robotStandup 原文，舊胸板行呢個。
+     * 伺服頁「全組」/ 開機站姿：payload 與動作幀，但 command 按版本分：
+     * 5-mic 用 cmd 3（本 repo 5-mic 實測 cmd 52 有 ACK 不動）；
+     * 2-mic 用官方 0x34（cmd 52）——官方 Alpha2RobotApi.sendFreeAngle 與
+     * AlphaMainSeviceImpl.robotStandup 原文，舊胸板行這個。
      * 單舵機微調一律 cmd 5（setSingleServo）。
      */
     public boolean setAllServos(int[] angles, short time) {
         byte cmd = HardwareVersion.is2Mic()
                 ? RobotWire.CHEST_SET_ALL_ANGLE      // 2-mic 官方 0x34
-                : RobotWire.CHEST_CMD_SENDMOTOR;     // 5-mic 實測會郁嘅 cmd 3
+                : RobotWire.CHEST_CMD_SENDMOTOR;     // 5-mic 實測會動的 cmd 3
         return sendAllServos(angles, time, cmd);
     }
 
@@ -89,8 +89,8 @@ public final class DirectChestController {
         if (MotionLock.refusesTx()) return false; // 低電量運動鎖
         time = clampTime(time);
         if (!ServoEnableMask.allCoreEnabled()) {
-            // 1-20 有舵機關咗：cmd3/52 全幀會連關咗嗰粒一齊寫，所以改為逐粒 cmd05，
-            // 只發已啟用嘅軸（同 time；幀之間有串口序列，動作略有先後）。
+            // 1-20 有舵機關了：cmd3/52 全幀會連關了那個一起寫，所以改為逐粒 cmd05，
+            // 只發已啟用的軸（與 time；幀之間有串口序列，動作略有先後）。
             boolean any = false, ok = true;
             for (int i = 0; i < angles.length; i++) {
                 int id = i + 1;
@@ -108,7 +108,7 @@ public final class DirectChestController {
         p.putShort_(time);
         boolean ok = port.send(cmd, p.getBuffer());
         if (angles.length == 22) {
-            // 21/22 各自按啟用狀態發；關咗就跳過（唔當失敗）。
+            // 21/22 各自按啟用狀態發；關了就跳過（不當失敗）。
             boolean ok21 = !ServoEnableMask.isEnabled(21) || setSingleServo((byte) 21, angles[20], time);
             boolean ok22 = !ServoEnableMask.isEnabled(22) || setSingleServo((byte) 22, angles[21], time);
             return ok && ok21 && ok22;
@@ -117,8 +117,8 @@ public final class DirectChestController {
     }
 
     /** 官方開機 START（cmd 0x01，無 payload）：狀態查詢＋電源初始化。官方
-     *  ChestStartThread 喺胸板串口連上後第一條發佢（回覆 0x01 ACK 同 0x8A DC
-     *  狀態；0x8D 係獨立嘅週期過熱 telemetry，唔係 START 回覆）。 */
+     *  ChestStartThread 在胸板串口連上後第一條發它（回覆 0x01 ACK 與 0x8A DC
+     *  狀態；0x8D 是獨立的週期過熱 telemetry，不是 START 回覆）。 */
     public boolean sendStart() {
         return port.send(RobotWire.CHEST_CMD_START, null);
     }
@@ -139,6 +139,17 @@ public final class DirectChestController {
         return port.send((byte) 72, new byte[]{(byte) (enabled ? 1 : 0)});
     }
 
+    /** 省電模式：cmd 0x40（RobotWire.CHEST_POWER_SAVE）。⚠ payload 未經真機證實——
+     *  暫按 PIR(0x48)／mute LED(0x44) 同款單 byte 慣例：[1]＝進入、[0]＝離開。 */
+    public boolean sendPowerSave(boolean on) {
+        return port.send(RobotWire.CHEST_POWER_SAVE, new byte[]{(byte) (on ? 1 : 0)});
+    }
+
+    /** 直接送一條胸板命令（LAP 幀，SRC=05 DST=00；power_off 試驗用）。 */
+    public boolean send(byte cmd, byte[] param) {
+        return port.send(cmd, param);
+    }
+
     /** 讀舵機角度 (cmd 13) - 回幀走 OnFrameListener 解析 */
     public boolean readServo(byte servoId) {
         if (servoId < 1 || servoId > 22) return false;
@@ -150,7 +161,7 @@ public final class DirectChestController {
      * 寫舵機 trim/偏差 (cmd 12, param [id][BE16 signed])。2026-09-06 官方 PC
      * tuner 實測還原：editor 約每分鐘自動全組寫一次，值≈3×(命令角度−home)；
      * 回覆 {@code 09 05 00 0c 00 <id>} = OK，{@code 01 <id>} = 該軸無回授。
-     * 寫入掉電保持（官方寫入值橫跨多次重啟照讀返，見 2026-09-06 分析），即
+     * 寫入掉電保持（官方寫入值橫跨多次重啟照讀回，見 2026-09-06 分析），即
      * chest EEPROM——亂寫會改出廠校準，調用方須經用戶明確寫入動作先好 call。
      */
     public boolean writeServoTrim(byte servoId, int trim) {
@@ -165,7 +176,7 @@ public final class DirectChestController {
     /**
      * 修改舵機 ID (cmd 10, payload [舊id][新id]，胸板再經 servo 碼 205 轉發落 bus)。
      * 寫入舵機 EEPROM 掉電保持——調用方須經用戶明確寫入動作先好 call。
-     * 注意：同一 bus 上唔可以有兩粒同 ID，改之前確保目標新 ID 無被佔用。
+     * 注意：同一 bus 上不可以有兩個與 ID，改之前確保目標新 ID 無被佔用。
      */
     public boolean modifyServoId(byte oldId, byte newId) {
         if (oldId < 1 || oldId > 22) return false;
@@ -177,7 +188,7 @@ public final class DirectChestController {
     /**
      * 讀舵機韌體版本 (cmd 14, payload [id])。胸板經 FC CF 頭轉發 servo 碼 1 落 bus，
      * 回覆經 OnFrameListener 以 cmd=14 幀送回，由 ChestQuery 認領／解析。
-     * 純讀，唔寫任何 EEPROM。
+     * 純讀，不寫任何 EEPROM。
      */
     public boolean readMotorVersion(byte servoId) {
         if (servoId < 1 || servoId > 22) return false;
@@ -188,7 +199,7 @@ public final class DirectChestController {
     /**
      * 讀舵機硬件資訊 (cmd 33, payload [id]，servo 碼 18)。
      * 回覆經 OnFrameListener 以 cmd=33 幀送回，由 ChestQuery 認領／解析。
-     * 純讀，唔寫任何 EEPROM。
+     * 純讀，不寫任何 EEPROM。
      */
     public boolean readMotorHardware(byte servoId) {
         if (servoId < 1 || servoId > 22) return false;
@@ -197,10 +208,10 @@ public final class DirectChestController {
     }
 
     /**
-     * 開始舵機韌體升級 (cmd 16, payload [id][len BE32])。payload 格式係推斷
+     * 開始舵機韌體升級 (cmd 16, payload [id][len BE32])。payload 格式是推斷
      * （見 ServoUpgrade：胸板 cmd48 同款 [len BE32]＋全部舵機命令 id 行頭），
      * 官方 upgrade APK 無舵機升級實現，真機未驗證。
-     * 注意：START 之後 chest／servo 可能已入升級態，調用方須成個流程跟到底。
+     * 注意：START 之後 chest／servo 可能已入升級態，調用方須整個流程跟到底。
      */
     public boolean startMotorUpdate(byte servoId, int fileLen) {
         if (servoId < 1 || servoId > 22) return false;
@@ -217,7 +228,7 @@ public final class DirectChestController {
 
     /**
      * 舵機韌體升級資料頁 (cmd 17, payload [id][0x01][seqHi][seqLo][64B])。
-     * 64B 頁對應舵機 bootloader 嘅 64-byte flash 頁（112 頁＝7168B app 區，
+     * 64B 頁對應舵機 bootloader 的 64-byte flash 頁（112 頁＝7168B app 區，
      * 白牌 mega8 反彙編實證）；bank 1＝寫頁（2 保留，見 ServoUpgrade）。
      * data 不足 64B 時調用方先補零（doc 話補零至 68 byte）。
      */
@@ -254,11 +265,11 @@ public final class DirectChestController {
         return port.send(RobotWire.CHEST_READ_SID_EEPROM, null);
     }
 
-    /** 官方升級請求 ID（upgrade APK Alpha2SerialProtocol 请求一律 ID=1；
-     *  05 係 LAP 頭，升級誤用會令 MCU 回 NAK——之前假 success 即咁嚟）。 */
+    /** 官方升級請求 ID（upgrade APK Alpha2SerialProtocol 請求一律 ID=1；
+     *  05 是 LAP 頭，升級誤用會令 MCU 回 NAK——之前假 success 即這樣來）。 */
     public static final byte UPGRADE_ID = 1;
 
-    /** 開始升級 chest：cmd 48 + 4B fileLen 大端（fileLen 必須 >0，負數編出嚟
+    /** 開始升級 chest：cmd 48 + 4B fileLen 大端（fileLen 必須 >0，負數編出來
      *  MCU 會當巨文件，有變磚風險，直接拒）。index 須 1..127（官方 getUnusedIndex
      *  從不用 0，ChestUpgrade 滾動分配）。 */
     public boolean startUpdate(int fileLen, int index) {

@@ -76,9 +76,9 @@ public final class YouTubeMusicController {
     private static final String MUSIC_ORIGIN = "https://music.youtube.com";
     private static final String YOUTUBE_ORIGIN = "https://www.youtube.com";
 
-    // ---- InnerTube client profiles（YouTube 改版時只需要改呢一組；全部集中喺度）----
-    // WEB_REMIX 版本亦可以唔使重新 build，直接寫 SharedPreferences 覆寫（key＝PREF_WEB_REMIX_VERSION，
-    // 格式 1.YYYYMMDD.NN.NN）；其他 client 版本字串連同 UA 一齊喺下面。
+    // ---- InnerTube client profiles（YouTube 改版時只需要改這一組；全部集中在這裡）----
+    // WEB_REMIX 版本亦可以不必重新 build，直接寫 SharedPreferences 覆寫（key＝PREF_WEB_REMIX_VERSION，
+    // 格式 1.YYYYMMDD.NN.NN）；其他 client 版本字串連與 UA 一起在下面。
     private static final String WEB_REMIX_VERSION_DEFAULT = "1.20260707.12.00";
     private static final Pattern WEB_REMIX_VERSION_FORMAT =
             Pattern.compile("\\d{1,2}\\.\\d{8}\\.\\d{1,3}\\.\\d{1,3}");
@@ -95,7 +95,7 @@ public final class YouTubeMusicController {
     private static final String IOS_PRODUCER_UA =
             "com.google.ios.youtubeproducer/0.10 (iPhone16,2; U; CPU iOS 18_6_2 like Mac OS X;)";
 
-    /** visitorData 由 search response 拿；兩小時後當過期，播放前會重新攞一次。 */
+    /** visitorData 由 search response 拿；兩小時後當過期，播放前會重新取一次。 */
     private static final long VISITOR_DATA_TTL_MS = 2 * 60 * 60 * 1000L;
 
     private static final int CONNECT_TIMEOUT_MS = 8_000;
@@ -110,17 +110,17 @@ public final class YouTubeMusicController {
     private static final String PREF_HL = "youtube_music_hl";
     private static final String PREF_GL = "youtube_music_gl";
     private static final String PREF_QUALITY = "youtube_music_quality";
-    /** IP 偵測到嘅國家碼（同偵測時間）：重開機之後未連到網都仍然有上次嘅值。 */
+    /** IP 偵測到的國家碼（與偵測時間）：重開機之後未連到網都仍然有上次的值。 */
     private static final String PREF_GL_DETECTED = "youtube_music_gl_detected";
     private static final String PREF_GL_DETECTED_AT = "youtube_music_gl_detected_at";
     private static final long REGION_TTL_MS = 6L * 60 * 60 * 1000;
     private static final long REGION_RETRY_MS = 5L * 60 * 1000;
     private static final String PREF_FAVORITES = "youtube_music_favorites_json";
-    /** 最愛 JSON 解析失敗時，原文備份喺呢個 key（唔再直接刪走）。 */
+    /** 最愛 JSON 解析失敗時，原文備份在這個 key（不再直接刪走）。 */
     private static final String PREF_FAVORITES_BACKUP = "youtube_music_favorites_corrupt_backup";
     private static final String PREF_WEB_REMIX_VERSION = "youtube_music_web_remix_version";
     private static final int FAVORITES_MAX = 200;
-    // 寫入 SharedPreferences／轉發出去之前嘅長度上限（200 筆 × 無上限字串會令 prefs 脹到失控）
+    // 寫入 SharedPreferences／轉發出去之前的長度上限（200 筆 × 無上限字串會令 prefs 脹到失控）
     private static final int FAV_TITLE_MAX = 200;
     private static final int FAV_NAME_MAX = 120;
     private static final int FAV_SUBTITLE_MAX = 200;
@@ -128,7 +128,7 @@ public final class YouTubeMusicController {
     private static final int FAV_THUMBNAIL_MAX = 500;
     private static final int QUERY_MAX_CHARS = 200;
     private static final int SUGGEST_QUERY_MAX_CHARS = 100;
-    /** 一次 play request 由 resolve 到出聲嘅最長時間；三個 client 全部失敗最壞要等成分鐘，太長。 */
+    /** 一次 play request 由 resolve 到出聲的最長時間；三個 client 全部失敗最壞要等成分鐘，太長。 */
     private static final long RESOLVE_DEADLINE_MS = 25_000L;
     private static final int BROWSE_CONTINUATION_MAX_PAGES = 30;
     private static final long LYRICS_MISS_TTL_MS = 10 * 60 * 1000L;
@@ -145,7 +145,7 @@ public final class YouTubeMusicController {
     private static final String QUALITY_LOW = "low";
     private static final String QUALITY_BEST = "best";
 
-    /** 搜尋結果第二欄的類型標籤（不同 hl 會出不同語言）。只用來剝走標籤，
+    /** 搜尋結果第二欄的類型標籤（不與 hl 會出不同語言）。只用來剝走標籤，
      *  分類本身靠 browseId／videoId 結構，不靠文字。 */
     private static final Set<String> TYPE_LABELS = new HashSet<String>(Arrays.asList(
             "song", "songs", "video", "videos", "album", "albums", "single", "singles",
@@ -162,7 +162,7 @@ public final class YouTubeMusicController {
             "canzone", "música", "video", "playlist", "artista", "profilo",
             "песня", "альбом", "плейлист", "исполнитель", "профиль", "видео"));
 
-    /** Podcast 單集類型標籤；有 videoId 但唔想當歌放入歌曲清單。 */
+    /** Podcast 單集類型標籤；有 videoId 但不想當歌放入歌曲清單。 */
     private static final Set<String> EPISODE_LABELS = new HashSet<String>(Arrays.asList(
             "單集", "单集", "episode", "episodes", "エピソード", "에피소드",
             "episodio", "episodios", "épisode", "épisodes", "folge", "aflevering"));
@@ -179,11 +179,11 @@ public final class YouTubeMusicController {
     /** 我的最愛（SharedPreferences JSON array）；讀寫都要 synchronized。 */
     private final Object favoritesLock = new Object();
 
-    /** 最新 play request 嘅序號：resolve 期間有更新嘅 play／stop 就放棄舊嗰個（唔好覆蓋新歌）。 */
+    /** 最新 play request 的序號：resolve 期間有更新的 play／stop 就放棄舊那個（不要覆蓋新歌）。 */
     private final AtomicLong playSeq = new AtomicLong();
     private final Object playLock = new Object();
 
-    /** 搵唔到歌詞嘅短期 negative cache：videoId／title|artist -> 時間（避免每次都打兩個 lrclib request）。 */
+    /** 找不到歌詞的短期 negative cache：videoId／title|artist -> 時間（避免每次都打兩個 lrclib request）。 */
     private final Map<String, Long> lyricsMiss = new LinkedHashMap<String, Long>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
@@ -205,12 +205,12 @@ public final class YouTubeMusicController {
     };
 
     private volatile String visitorData;
-    /** 上次 resolve 成功嘅 client（0=VISIONOS／1=ANDROID／2=IOS_PRODUCER），下次先試佢。 */
+    /** 上次 resolve 成功的 client（0=VISIONOS／1=ANDROID／2=IOS_PRODUCER），下次先試它。 */
     private volatile int lastGoodClient = 0;
     private volatile long visitorDataAtMs;
     private volatile String hlSetting;
     private volatile String glSetting;
-    /** 由 IP 偵測到嘅國家碼（"" ＝未知；未知時唔送 gl，等 YouTube 自己按 IP 判斷）。 */
+    /** 由 IP 偵測到的國家碼（"" ＝未知；未知時不送 gl，等 YouTube 自己按 IP 判斷）。 */
     private volatile String detectedGl = "";
     private volatile long detectedGlAtMs;
     private volatile long regionAttemptMs;
@@ -219,12 +219,12 @@ public final class YouTubeMusicController {
     private volatile String qualitySetting;
     private volatile String webRemixVersion = WEB_REMIX_VERSION_DEFAULT;
 
-    /** resolve 期間用嚟查「呢個請求仲有冇人要」。 */
+    /** resolve 期間用來查「這個請求還有沒有人要」。 */
     interface Cancel {
         boolean cancelled();
     }
 
-    /** 測試 seam：取代真正嘅網絡 resolve（生產環境永遠係 null）。 */
+    /** 測試 seam：取代真正的網絡 resolve（生產環境永遠是 null）。 */
     interface StreamResolver {
         ResolvedStream resolve(String videoId, boolean preferAac, Cancel cancel)
                 throws IOException, JSONException;
@@ -286,7 +286,7 @@ public final class YouTubeMusicController {
         public final String title;
         public final String subtitle;
         public final String thumbnailUrl;
-        public final String kind; // album / playlist / artist
+        public final String kind; // 專輯／播放清單／藝人
 
         Collection(String browseId, String title, String subtitle, String thumbnailUrl, String kind) {
             this.browseId = browseId;
@@ -310,9 +310,9 @@ public final class YouTubeMusicController {
         String title;
         String subtitle;
         String thumbnailUrl;
-        /** 長播放清單分頁 token（下一批）；null＝冇更多。 */
+        /** 長播放清單分頁 token（下一批）；null＝沒有更多。 */
         String continuation;
-        /** 分頁上限到咗但仍然有更多。 */
+        /** 分頁上限到了但仍然有更多。 */
         boolean truncated;
         final Set<String> seenSongIds = new HashSet<String>();
         final List<Song> songs = new ArrayList<Song>();
@@ -366,7 +366,7 @@ public final class YouTubeMusicController {
         final String title;
         final String artist;
         final long createdAt;
-        volatile String state = "queued"; // queued / downloading / done / error
+        volatile String state = "queued"; // 已排隊／下載中／完成／錯誤
         volatile long bytes;
         volatile long totalBytes = -1;
         volatile String filename;
@@ -455,7 +455,7 @@ public final class YouTubeMusicController {
             out.put("hl", effectiveHl());
             out.put("gl", effectiveGl());
             out.put("quality", qualitySetting);
-            // 語言跟 Android 系統、地區跟 IP；只有手動設過先係 "manual"（舊版儲存嘅值）。
+            // 語言跟 Android 系統、地區跟 IP；只有手動設過才是 "manual"（舊版儲存的值）。
             out.put("hlSource", hlSetting.isEmpty() ? "android" : "manual");
             out.put("glSource", !glSetting.isEmpty() ? "manual" : (!detectedGl.isEmpty() ? "ip" : "ip-pending"));
             out.put("systemLocale", systemLocale().toLanguageTag());
@@ -510,7 +510,7 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // Favorites storage（同電台收藏一樣：機身 SharedPreferences，多瀏覽器共用）
+    // Favorites storage（與電台收藏一樣：機身 SharedPreferences，多瀏覽器共用）
     // ---------------------------------------------------------------------
 
     private static boolean isFavoriteType(String type) {
@@ -539,7 +539,7 @@ public final class YouTubeMusicController {
                 out.add(o);
             }
         } catch (Exception e) {
-            // 解析失敗唔再刪走：原文備份落另一個 key（下次成功 save 會覆蓋主 key，備份仍在可人手救返）。
+            // 解析失敗不再刪走：原文備份落另一個 key（下次成功 save 會覆蓋主 key，備份仍在可人手救回）。
             Log.w(TAG, "favorites parse failed, raw kept in backup key", e);
             try {
                 prefs.edit().putString(PREF_FAVORITES_BACKUP, raw).commit();
@@ -549,7 +549,7 @@ public final class YouTubeMusicController {
         return out;
     }
 
-    /** commit() 而唔係 apply()：寫入失敗要俾 caller 知，唔好回 ok:true 假裝成功。 */
+    /** commit() 而不是 apply()：寫入失敗要給 caller 知，不要回 ok:true 假裝成功。 */
     private boolean saveFavoritesLocked(List<JSONObject> list) {
         try {
             JSONArray arr = new JSONArray();
@@ -568,7 +568,7 @@ public final class YouTubeMusicController {
         return arr;
     }
 
-    /** 按 code point 截斷（唔會斬開 surrogate pair），null 當空字串。 */
+    /** 按 code point 截斷（不會斬開 surrogate pair），null 當空字串。 */
     static String clip(String value, int maxChars) {
         String v = value == null ? "" : value.trim();
         if (v.length() <= maxChars) return v;
@@ -577,7 +577,7 @@ public final class YouTubeMusicController {
         return v.substring(0, end).trim();
     }
 
-    /** 只接受 https 縮圖 URL（長度有限）；其他一律當冇，免得 prefs 存入任意字串。 */
+    /** 只接受 https 縮圖 URL（長度有限）；其他一律當沒有，免得 prefs 存入任意字串。 */
     static String sanitizeThumbnail(String value) {
         String v = value == null ? "" : value.trim();
         if (v.length() > FAV_THUMBNAIL_MAX) return "";
@@ -600,7 +600,7 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // Lyrics（lrclib.net：免登入、社群歌詞；先 /api/get，唔中再 /api/search）
+    // Lyrics（lrclib.net：免登入、社群歌詞；先 /api/get，不中再 /api/search）
     // ---------------------------------------------------------------------
 
     private static JSONObject fetchLyrics(String title, String artist, String album, int duration)
@@ -623,7 +623,7 @@ public final class YouTubeMusicController {
         }
 
         JSONObject found = searchLyrics(title, artist, album, duration);
-        // 歌手／專輯名可能係解析出嚟嘅雜訊（例如 featuring 字串）：帶住佢哋搵唔到就退回淨係用歌名搵。
+        // 歌手／專輯名可能是解析出來的雜訊（例如 featuring 字串）：帶住它們找不到就退回只是用歌名找。
         if (found == null && (!artist.isEmpty() || !album.isEmpty())) {
             found = searchLyrics(title, "", "", duration);
         }
@@ -705,12 +705,12 @@ public final class YouTubeMusicController {
         }
     }
 
-    /** 令仍喺 resolve 緊嘅 play request 作廢（停播／開其他來源前叫）。 */
+    /** 令仍在 resolve 中的 play request 作廢（停播／開其他來源前叫）。 */
     public void cancelPendingPlay() {
         playSeq.incrementAndGet();
     }
 
-    /** audio/youtube/stop、audio/local_music/stop：先作廢未完成嘅 play，再停。 */
+    /** audio/youtube/stop、audio/local_music/stop：先作廢未完成的 play，再停。 */
     public HttpServer.ApiResponse stopResponse() {
         cancelPendingPlay();
         return audioCenter.localMusicStop();
@@ -757,15 +757,15 @@ public final class YouTubeMusicController {
             }
         };
         try {
-            // 已經下載咗嘅歌：直接播本機檔案，唔使再 resolve／上網串流（開播即時，亦唔食流量）。
-            // source 仍然係 "youtube"，歌詞、上／下一首、高亮嘅邏輯全部照舊。
+            // 已經下載了的歌：直接播本機檔案，不必再 resolve／上網串流（開播即時，亦不吃流量）。
+            // source 仍然是 "youtube"，歌詞、上／下一首、高亮的邏輯全部照舊。
             File local = findDownloadedFile(videoId);
             if (local != null && local.length() > 0) {
                 int durationHint = 0;
                 try {
                     durationHint = ApiValidator.optionalIntRange(query, "durationSeconds", 0, 86_400, 0);
                 } catch (Exception ignored) {
-                    // 前端傳嚟嘅歌長只係校正用，格式錯就當冇。
+                    // 前端傳來的歌長只是校正用，格式錯就當沒有。
                 }
                 String localTitle = (titleHint != null && !titleHint.trim().isEmpty())
                         ? titleHint.trim() : videoId;
@@ -798,7 +798,7 @@ public final class YouTubeMusicController {
                     : (stream.title != null && !stream.title.isEmpty() ? stream.title : videoId);
             boolean started;
             synchronized (playLock) {
-                // check-and-play 要喺同一把鎖：否則兩個 request 都過咗檢查，後完成嗰個照樣蓋走新歌。
+                // check-and-play 要在同一把鎖：否則兩個 request 都過了檢查，後完成那個照樣蓋走新歌。
                 if (superseded.cancelled()) return supersededResponse();
                 String proxyUrl = proxy.register(stream.url, stream.userAgent, stream.extension,
                         videoId, proxyRefresher());
@@ -880,8 +880,8 @@ public final class YouTubeMusicController {
     }
 
     /**
-     * 取消排隊中／下載中嘅工作：jobId、videoId 或 all=true 揀其一。
-     * queued 即刻變 cancelled；downloading 喺下一個 buffer 邊界中止並刪走 .part。
+     * 取消排隊中／下載中的工作：jobId、videoId 或 all=true 選其一。
+     * queued 立即變 cancelled；downloading 在下一個 buffer 邊界中止並刪走 .part。
      */
     public HttpServer.ApiResponse downloadCancelResponse(Map<String, String> query) {
         String jobId = trimToEmpty(ApiValidator.optionalNullable(query, "jobId"));
@@ -916,13 +916,13 @@ public final class YouTubeMusicController {
         }
     }
 
-    /** 本機音樂資料夾入面已下載嘅 videoId（靠檔名嘅 [videoId] 標記；short cache）。 */
+    /** 本機音樂資料夾裡面已下載的 videoId（靠檔名的 [videoId] 標記；short cache）。 */
     private JSONArray downloadedLibraryIds() {
         scanLibrary();
         return libraryCached;
     }
 
-    /** 已下載清單（新→舊）：檔名 "Artist - Title [id].ext" 拆返歌手／歌名，畀「已下載」清單顯示。 */
+    /** 已下載清單（新→舊）：檔名 "Artist - Title [id].ext" 拆回歌手／歌名，給「已下載」清單顯示。 */
     private JSONArray downloadedLibraryItems() {
         scanLibrary();
         return libraryItemsCached;
@@ -1004,7 +1004,7 @@ public final class YouTubeMusicController {
             out.put("ok", true);
             out.put("jobs", jobs);
             out.put("library", downloadedLibraryIds());
-            // items=1：連歌名／歌手一齊回（「已下載」清單用；status 輪詢唔帶，慳流量）。
+            // items=1：連歌名／歌手一起回（「已下載」清單用；status 輪詢不帶，省流量）。
             if (query != null && "1".equals(query.get("items"))) {
                 out.put("libraryItems", downloadedLibraryItems());
             }
@@ -1015,7 +1015,7 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // Search suggestions / favorites / lyrics
+    // 搜尋建議／我的最愛／歌詞
     // ---------------------------------------------------------------------
 
     public HttpServer.ApiResponse suggestResponse(Map<String, String> query) {
@@ -1104,8 +1104,8 @@ public final class YouTubeMusicController {
             return HttpServer.ApiResponse.ok(JsonUtil.okFalse("invalid id"));
         }
 
-        // favorite=true|false：明確指定目標狀態（冪等，重試／雙擊／多部裝置同時撳都安全）；
-        // 冇傳就維持舊行為：有就刪、冇就加。
+        // favorite=true|false：明確指定目標狀態（冪等，重試／雙擊／多部裝置同時按都安全）；
+        // 沒有傳就維持舊行為：有就刪、沒有就加。
         String favoriteRaw = trimToEmpty(ApiValidator.optionalNullable(query, "favorite"));
         Boolean desired = null;
         if ("true".equalsIgnoreCase(favoriteRaw)) desired = Boolean.TRUE;
@@ -1147,11 +1147,11 @@ public final class YouTubeMusicController {
                         favorite = false;
                         changed = true;
                     } else {
-                        favorite = true; // 已經係最愛：冪等，唔改
+                        favorite = true; // 已經是最愛：冪等，不改
                         changed = false;
                     }
                 } else if (desired != null && !desired.booleanValue()) {
-                    favorite = false; // 本來就唔係最愛：冪等，唔改
+                    favorite = false; // 本來就不是最愛：冪等，不改
                     changed = false;
                 } else {
                     JSONObject o = new JSONObject();
@@ -1220,7 +1220,7 @@ public final class YouTubeMusicController {
         try {
             JSONObject result = fetchLyrics(title, artist, album, duration);
             if (result == null) {
-                // 只快取「確實搵唔到」；網絡錯誤（下面 catch）唔快取，下次仍可重試。
+                // 只快取「確實找不到」；網絡錯誤（下面 catch）不快取，下次仍可重試。
                 synchronized (lyricsCache) {
                     lyricsMiss.put(cacheKey, Long.valueOf(System.currentTimeMillis()));
                 }
@@ -1242,9 +1242,9 @@ public final class YouTubeMusicController {
     // ---------------------------------------------------------------------
     // MCP tools（XiaozhiBridge callTool switch 轉調）
     // ---------------------------------------------------------------------
-    // 邏輯全部走上面同一批 *Response()，唔另起實現：校驗、superseded、已下載優先
-    // 播本機檔等行為同面板 HTTP 一致。結果轉成 LLM 易讀嘅精簡 JSON（去掉 thumbnail
-    // 等長 URL，慳 token）。*Response 本身唔 throw，失敗回 ok:false＋error，
+    // 邏輯全部走上面同一批 *Response()，不另起實現：校驗、superseded、已下載優先
+    // 播本機檔等行為與面板 HTTP 一致。結果轉成 LLM 易讀的精簡 JSON（去掉 thumbnail
+    // 等長 URL，省 token）。*Response 本身不 throw，失敗回 ok:false＋error，
     // 這裡原樣轉成 isError。
 
     private static final int MCP_SEARCH_SONGS_MAX = 8;
@@ -1389,7 +1389,7 @@ public final class YouTubeMusicController {
             playQuery.put("videoId", videoId);
             if (!title.isEmpty()) playQuery.put("title", title);
             JSONObject res = new JSONObject(playResponse(playQuery).body);
-            // 被更新嘅 play／stop 取代：HTTP 側明言「唔係錯誤」，MCP 同樣唔報 isError。
+            // 被更新的 play／stop 取代：HTTP 側明言「不是錯誤」，MCP 同樣不報 isError。
             if (res.optBoolean("superseded", false)) {
                 return SonarCenter.McpResult.ok("superseded by a newer play/stop request");
             }
@@ -1406,7 +1406,7 @@ public final class YouTubeMusicController {
         }
     }
 
-    /** self.media.stop_youtube_music 本體（連仍喺 resolve 嘅 play 一齊作廢）。 */
+    /** self.media.stop_youtube_music 本體（連仍在 resolve 的 play 一起作廢）。 */
     public SonarCenter.McpResult mcpStop() {
         stopResponse();
         return SonarCenter.McpResult.ok("ok");
@@ -1518,7 +1518,7 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // Search / browse
+    // 搜尋／瀏覽
     // ---------------------------------------------------------------------
 
     public SearchResults search(String query) throws IOException, JSONException {
@@ -1529,7 +1529,7 @@ public final class YouTubeMusicController {
     public BrowseResult browse(String browseId) throws IOException, JSONException {
         String raw = browseRaw(browseId);
         BrowseResult result = parseBrowseResponse(raw, browseId);
-        // 長播放清單：首批只有約 100 首，要跟 continuation 攞齊（有頁數上限）。
+        // 長播放清單：首批只有約 100 首，要跟 continuation 取齊（有頁數上限）。
         String token = result.continuation;
         int pages = 0;
         while (token != null && !token.isEmpty() && pages < BROWSE_CONTINUATION_MAX_PAGES) {
@@ -1663,8 +1663,8 @@ public final class YouTubeMusicController {
         if (out.title == null || out.title.isEmpty()) out.title = browseId;
 
         if ("album".equals(out.kind)) {
-            // 專輯頁嘅歌多數冇獨立歌手欄：歌手要由頁面 header 取，唔可以用 microformat.description
-            // （佢係一段介紹文字，之前被當成每首歌嘅 artist，連累下載檔名、歌詞查詢同最愛）。
+            // 專輯頁的歌多數沒有獨立歌手欄：歌手要由頁面 header 取，不可以用 microformat.description
+            // （它是一段介紹文字，之前被當成每首歌的 artist，連累下載檔名、歌詞查詢與最愛）。
             String[] header = albumHeaderInfo(root);
             String albumArtist = header[0];
             if (!header[1].isEmpty()) out.subtitle = header[1];
@@ -1715,7 +1715,7 @@ public final class YouTubeMusicController {
      * 專輯頁 header → {歌手, 乾淨副標題（歌手 • 年份）, 標題}。兩種 header 都支援：
      * 新版 musicResponsiveHeaderRenderer（straplineTextOne ＝歌手），
      * 舊版 musicDetailHeaderRenderer（subtitle runs：類型 • 歌手 • 年份，歌手 run 帶 UC… browseId）。
-     * 搵唔到就回空字串（artist 空好過錯）。
+     * 找不到就回空字串（artist 空好過錯）。
      */
     static String[] albumHeaderInfo(JSONObject root) {
         String artist = "";
@@ -1755,7 +1755,7 @@ public final class YouTubeMusicController {
                 stripKnownTypeLabel(parts);
                 subtitle = join(parts, " • ");
                 if (artist.isEmpty()) {
-                    // 冇帶 browseId 嘅歌手 run：取第一個唔係年份／曲數嘅部份
+                    // 沒有帶 browseId 的歌手 run：取第一個不是年份／曲數的部份
                     for (String part : parts) {
                         if (!looksLikeCountOrYear(part) && !isTypeLabel(part)) {
                             artist = part;
@@ -1797,7 +1797,7 @@ public final class YouTubeMusicController {
     }
 
     /**
-     * 解析播放清單下一批，加入 out.songs；回傳再下一批嘅 token（冇＝空字串）。
+     * 解析播放清單下一批，加入 out.songs；回傳再下一批的 token（沒有＝空字串）。
      * 新版：onResponseReceivedActions[].appendContinuationItemsAction.continuationItems；
      * 舊版：continuationContents.musicPlaylistShelfContinuation.contents。
      */
@@ -2079,7 +2079,7 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // Search / browse JSON parsing helpers
+    // 搜尋／瀏覽的 JSON 解析輔助函式
     // ---------------------------------------------------------------------
 
     private static JSONObject findFirstObject(Object node, String key) {
@@ -2251,7 +2251,7 @@ public final class YouTubeMusicController {
         String id = browseIdFromNavigation(item.optJSONObject("navigationEndpoint"));
         if (!id.isEmpty()) return id;
         // musicTwoRowItemRenderer（搜尋 carousel／歌手頁專輯）通常將 browseId
-        // 掛在 title.runs[].navigationEndpoint，而唔係 renderer 本身。
+        // 掛在 title.runs[].navigationEndpoint，而不是 renderer 本身。
         JSONObject title = item.optJSONObject("title");
         JSONArray titleRuns = title != null ? title.optJSONArray("runs") : null;
         if (titleRuns != null) {
@@ -2336,7 +2336,7 @@ public final class YouTubeMusicController {
         return isVideoId(v) ? v : "";
     }
 
-    /** 單集 row 的第一段 metadata 就係「單集／Episode」等類型標籤。 */
+    /** 單集 row 的第一段 metadata 就是「單集／Episode」等類型標籤。 */
     private static boolean isEpisodeItem(JSONObject item) {
         List<String> meta = metaParts(item, 1, false);
         if (meta.isEmpty()) return false;
@@ -2353,8 +2353,8 @@ public final class YouTubeMusicController {
         return null;
     }
 
-    /** pageType 係唔受介面語言影響嘅類型來源。回傳 null＝冇 pageType（用
-     *  browseId prefix fallback）；空字串＝有 pageType 但唔係支援嘅音樂
+    /** pageType 是不受介面語言影響的類型來源。回傳 null＝沒有 pageType（用
+     *  browseId prefix fallback）；空字串＝有 pageType 但不是支援的音樂
      *  collection（個人頻道／Podcast 節目），應該跳過。 */
     private static String kindFromPageType(String pageType) {
         if (pageType == null || pageType.isEmpty()) return null;
@@ -2373,7 +2373,7 @@ public final class YouTubeMusicController {
     private static String pageTypeOf(JSONObject item) {
         String pageType = pageTypeFromNavigation(item.optJSONObject("navigationEndpoint"));
         if (!pageType.isEmpty()) return pageType;
-        // musicCardShelfRenderer 用 onTap 而唔係 navigationEndpoint。
+        // musicCardShelfRenderer 用 onTap 而不是 navigationEndpoint。
         pageType = pageTypeFromNavigation(item.optJSONObject("onTap"));
         if (!pageType.isEmpty()) return pageType;
 
@@ -2474,7 +2474,7 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // Player / stream resolution
+    // 播放器／串流解析
     // ---------------------------------------------------------------------
 
     private ResolvedStream resolve(String videoId) throws IOException, JSONException {
@@ -2485,7 +2485,7 @@ public final class YouTubeMusicController {
         return resolve(videoId, preferAac, null);
     }
 
-    /** 每試下一個 client 之前檢查「有冇被取代／超時」：三個 client 都失敗最壞要等成分鐘。 */
+    /** 每試下一個 client 之前檢查「有沒有被取代／超時」：三個 client 都失敗最壞要等成分鐘。 */
     static void checkResolveBudget(long deadlineMs, Cancel cancel, StringBuilder errors)
             throws IOException {
         if (cancel != null && cancel.cancelled()) throw new IOException("cancelled");
@@ -2502,8 +2502,8 @@ public final class YouTubeMusicController {
         long deadline = System.currentTimeMillis() + RESOLVE_DEADLINE_MS;
         checkResolveBudget(deadline, cancel, errors);
 
-        // 由「上次成功嘅 client」開始試：之前永遠先試 VISIONOS，佢若長期失敗，
-        // 每首歌都要白白多行一轉 TLS＋HTTP（舊機上動輒數秒）先輪到真正work嗰個。
+        // 由「上次成功的 client」開始試：之前永遠先試 VISIONOS，它若長期失敗，
+        // 每首歌都要白白多行一轉 TLS＋HTTP（舊機上動輒數秒）先輪到真正work那個。
         final String[] names = {"VISIONOS", "ANDROID", "IOS_PRODUCER"};
         int first = lastGoodClient;
         for (int k = 0; k < names.length; k++) {
@@ -2810,10 +2810,10 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // Settings
+    // 設定
     // ---------------------------------------------------------------------
 
-    /** Android 系統語言（唔係 app 自己嘅 Locale.getDefault()：用戶改系統語言即跟）。
+    /** Android 系統語言（不是 app 自己的 Locale.getDefault()：用戶改系統語言即跟）。
      *  JVM 單元測試用 android.jar stub 會擲 RuntimeException，退回 JVM 預設。 */
     static Locale systemLocale() {
         try {
@@ -2825,7 +2825,7 @@ public final class YouTubeMusicController {
         return Locale.getDefault();
     }
 
-    /** Locale → YouTube hl。舊 ISO 碼（iw／in／ji）轉返新碼；中文按地區／文字分 zh-TW／zh-HK／zh-CN。 */
+    /** Locale → YouTube hl。舊 ISO 碼（iw／in／ji）轉回新碼；中文按地區／文字分 zh-TW／zh-HK／zh-CN。 */
     static String hlFromLocale(Locale locale) {
         String lang = locale == null ? "" : locale.getLanguage();
         String country = locale == null ? "" : locale.getCountry();
@@ -2850,7 +2850,7 @@ public final class YouTubeMusicController {
         return hlFromLocale(systemLocale());
     }
 
-    /** gl：手動設定優先；否則用 IP 偵測到嘅國家。未知回 ""（呼叫方唔送 gl，YouTube 自己按 IP 判斷）。 */
+    /** gl：手動設定優先；否則用 IP 偵測到的國家。未知回 ""（呼叫方不送 gl，YouTube 自己按 IP 判斷）。 */
     private String effectiveGl() {
         String s = glSetting;
         if (s != null && !s.isEmpty()) return s;
@@ -2923,7 +2923,7 @@ public final class YouTubeMusicController {
         }
     }
 
-    /** 用 Cloudflare trace（loc=XX）同 country.is 由出口 IP 判斷國家；兩個都唔使 key。 */
+    /** 用 Cloudflare trace（loc=XX）與 country.is 由出口 IP 判斷國家；兩個都不必 key。 */
     static final class IpRegionDetector implements RegionDetector {
         private static final Pattern TRACE_LOC = Pattern.compile("(?m)^loc=([A-Za-z]{2})\\s*$");
         private static final Pattern JSON_COUNTRY = Pattern.compile("\"country\"\\s*:\\s*\"([A-Za-z]{2})\"");
@@ -2954,7 +2954,7 @@ public final class YouTubeMusicController {
             }
             if (cc == null) return null;
             cc = cc.toUpperCase(Locale.US);
-            // XX＝未知、T1＝Tor、ZZ＝保留：唔係真地區
+            // XX＝未知、T1＝Tor、ZZ＝保留：不是真地區
             return ("XX".equals(cc) || "T1".equals(cc) || "ZZ".equals(cc)) ? null : cc;
         }
     }
@@ -2995,7 +2995,7 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // Download
+    // 下載
     // ---------------------------------------------------------------------
 
     private final class DownloadTask implements Runnable {
@@ -3018,7 +3018,7 @@ public final class YouTubeMusicController {
             if (job.cancelRequested) { // 排隊時已被取消
                 job.state = "cancelled";
                 job.finishedAt = System.currentTimeMillis();
-                success = true; // 唔好落 finally 嘅 error 分支
+                success = true; // 不要落 finally 的 error 分支
                 return;
             }
             job.state = "downloading";
@@ -3126,7 +3126,7 @@ public final class YouTubeMusicController {
     private static HttpURLConnection openMediaConnection(String urlStr, String userAgent)
             throws IOException {
         URL url = new URL(urlStr);
-        NetLog.out("youtube-download", redactUrl(urlStr)); // signed URL 唔入 event log
+        NetLog.out("youtube-download", redactUrl(urlStr)); // signed URL 不入 event log
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setConnectTimeout(DOWNLOAD_CONNECT_TIMEOUT_MS);
         conn.setReadTimeout(DOWNLOAD_READ_TIMEOUT_MS);
@@ -3277,7 +3277,7 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // JSON responses
+    // JSON 回應
     // ---------------------------------------------------------------------
 
     private static JSONArray songsJson(List<Song> songs) throws JSONException {
@@ -3317,7 +3317,7 @@ public final class YouTubeMusicController {
     private static String getJson(String purpose, String urlStr, Map<String, String> headers)
             throws IOException {
         HttpURLConnection conn = null;
-        boolean clean = false; // 成功讀完＝連線還畀 pool（keep-alive），下個 request 慳返 TLS handshake
+        boolean clean = false; // 成功讀完＝連線還給 pool（keep-alive），下個 request 省回 TLS handshake
         try {
             URL url = new URL(urlStr);
             NetLog.out(purpose, urlStr);
