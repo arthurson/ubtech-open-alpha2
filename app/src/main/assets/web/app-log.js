@@ -122,7 +122,16 @@ const LOG_TYPE_CMD = {
   chest_upgrade_done: "0x30–0x32",
   servo_upgrade_progress: "0x10/0x11",
   servo_upgrade_done: "0x10/0x11/0x86",
-  servo_upgrade_result: "0x86"
+  servo_upgrade_result: "0x86",
+  chest_forbid_action: "0x8C",
+  chest_overheat_squat: "0x92",
+  chest_touch_board: "0x89"
+};
+
+// 來自頭板 cmd 嘅解釋型 event（顯示成「頭 0x81 …」／「Head 0x81 …」）。
+const LOG_TYPE_HEAD_CMD = {
+  head_fall_direction: "0x83",
+  head_sound_direction: "0x82"
 };
 
 // Event type 顯示名（跟 uiLang 切中／英）；未知 type 就 fallback 原字串。
@@ -139,10 +148,13 @@ const LOG_TYPE_LABELS = {
   battery_fw: { zh: "電池固件", en: "Battery firmware" },
   bt_connection: { zh: "藍牙連線", en: "Bluetooth connection" },
   chest_broadcast_debug: { zh: "胸板 broadcast 診斷", en: "Chest broadcast debug" },
+  chest_forbid_action: { zh: "胸板禁止動作", en: "Chest: action forbidden" },
   chest_fw: { zh: "胸板固件", en: "Chest firmware" },
   chest_mute_key: { zh: "胸板 mute 鍵", en: "Chest mute key" },
   chest_rcv: { zh: "胸板原始回報", en: "Chest raw frame" },
+  chest_overheat_squat: { zh: "過熱蹲下", en: "Overheat squat" },
   chest_shutdown: { zh: "胸板關機通知", en: "Chest shutdown notice" },
+  chest_touch_board: { zh: "胸板觸摸板", en: "Chest touch board" },
   chest_upgrade_done: { zh: "胸板升級完成", en: "Chest upgrade done" },
   chest_upgrade_progress: { zh: "胸板升級進度", en: "Chest upgrade progress" },
   connection: { zh: "WebSocket 連線", en: "WebSocket connection" },
@@ -156,9 +168,11 @@ const LOG_TYPE_LABELS = {
   grammar_error: { zh: "語法錯誤", en: "Grammar error" },
   grammar_init: { zh: "語法初始化", en: "Grammar init" },
   grammar_result: { zh: "語法結果", en: "Grammar result" },
+  head_fall_direction: { zh: "頭板跌倒方向", en: "Head fall direction" },
   head_key: { zh: "頭板按鍵", en: "Head key" },
   head_key_native: { zh: "頭板原生按鍵", en: "Head native key" },
   head_rcv: { zh: "頭板原始回報", en: "Head raw frame" },
+  head_sound_direction: { zh: "頭板聲源方向", en: "Head sound direction" },
   mic_broadcast_debug: { zh: "MIC broadcast 診斷", en: "MIC broadcast debug" },
   mic_state: { zh: "MIC 狀態", en: "MIC state" },
   net_connect: { zh: "網絡連線", en: "Network connect" },
@@ -247,12 +261,44 @@ const CHEST_CMD_NAMES = {
   0x89: { zh: "觸摸板", en: "Touch board" },
   0x8A: { zh: "DC 狀態", en: "DC state" },
   0x8B: { zh: "聲納距離", en: "Sonar distance" },
+  0x8C: { zh: "充電播放回應／禁止動作", en: "Charge-play reply / action forbidden" },
   0x8D: { zh: "過熱警示", en: "Overheat warning" },
   0x91: { zh: "mute 鍵", en: "Mute key" },
-  0x92: { zh: "過熱通知", en: "Overheat notice" },
+  0x92: { zh: "過熱通知（蹲下＋關馬達電）", en: "Overheat notice (squat + motor power off)" },
   0x93: { zh: "被動式紅外線感應", en: "PIR" },
-  0x96: { zh: "姿態轉換", en: "Pose transition" },
-  0x97: { zh: "跌倒", en: "Fall down" }
+  0x96: { zh: "姿態轉換（兩板互轉）", en: "Pose transition (relayed between boards)" },
+  0x97: { zh: "跌倒（原廠無處理）", en: "Fall down (unhandled in stock firmware app)" }
+};
+
+// 已知 head cmd 嘅人話解釋（頭板同胸板 cmd 空間獨立：頭 0x83＝跌倒方向，胸 0x83＝關機通知）。
+// 來源：docs/legacy-beta3/AIDL_REFERENCE_ALPHA2.md 頭部 MCU 表（原廠 1.1.7.3 StaticValue）。
+const HEAD_CMD_NAMES = {
+  0x01: { zh: "耳燈（傳統）", en: "Ear LED (legacy)" },
+  0x02: { zh: "眼燈（傳統）", en: "Eye LED (legacy)" },
+  0x03: { zh: "嘴燈", en: "Mouth LED" },
+  0x04: { zh: "紅外線設定", en: "Infrared setting" },
+  0x05: { zh: "開機指令", en: "Startup command" },
+  0x06: { zh: "暫停", en: "Pause" },
+  0x07: { zh: "繼續", en: "Continue" },
+  0x08: { zh: "停燈", en: "Stop LED" },
+  0x0A: { zh: "語音狀態耳燈（2-mic）", en: "Speech-state ear LED (2-mic)" },
+  0x0B: { zh: "語音狀態眼燈（2-mic）", en: "Speech-state eye LED (2-mic)" },
+  0x15: { zh: "頭部動作", en: "Head action" },
+  0x16: { zh: "頭部關機", en: "Head shutdown" },
+  0x19: { zh: "聲音控制／音量放大", en: "Sound control / amp" },
+  0x20: { zh: "開藍牙", en: "Bluetooth on" },
+  0x21: { zh: "頭部重開機", en: "Head reboot" },
+  0x27: { zh: "降噪開關", en: "Noise reduction switch" },
+  0x30: { zh: "頭板升級開始", en: "Head upgrade start" },
+  0x31: { zh: "頭板升級分頁", en: "Head upgrade page" },
+  0x32: { zh: "頭板升級完成", en: "Head upgrade end" },
+  0x33: { zh: "頭板版本", en: "Head version" },
+  0x80: { zh: "障礙物", en: "Obstacle" },
+  0x81: { zh: "頭部按鍵", en: "Head key" },
+  0x82: { zh: "聲源方向", en: "Sound direction" },
+  0x83: { zh: "跌倒方向", en: "Fall direction" },
+  0x84: { zh: "過熱（原廠無處理）", en: "Overheat (unhandled in stock firmware app)" },
+  0x96: { zh: "姿態轉換（兩板互轉）", en: "Pose transition (relayed between boards)" }
 };
 
 /** 取目前語言的 cmd 解釋；缺 en 就 fallback zh。 */
@@ -261,6 +307,18 @@ function chestCmdName(cmd) {
   if (!e) return null;
   const en = (typeof uiLang !== "undefined" && uiLang === "en");
   return en ? (e.en || e.zh) : (e.zh || e.en);
+}
+
+/** 取目前語言嘅頭板 cmd 解釋；缺 en 就 fallback zh。 */
+function headCmdName(cmd) {
+  const e = HEAD_CMD_NAMES[cmd];
+  if (!e) return null;
+  const en = (typeof uiLang !== "undefined" && uiLang === "en");
+  return en ? (e.en || e.zh) : (e.zh || e.en);
+}
+
+function isEnLang() {
+  return typeof uiLang !== "undefined" && uiLang === "en";
 }
 
 function formatCmd(cmd) {
@@ -297,7 +355,14 @@ function logLabel(msg) {
     }
     return t("log_unknown_frame");
   }
-  let cmd = LOG_TYPE_CMD[msg.type] || null;
+  if (msg.type === "head_rcv" && msg.data && msg.data.hex) {
+    const hc = chestCmdFromHex(msg.data.hex);
+    if (hc != null) {
+      return (isEnLang() ? "Head " : "頭 ") + formatCmd(hc) + " " + (headCmdName(hc) || t("log_unknown_cmd"));
+    }
+    return t("log_unknown_frame");
+  }
+  let cmd = LOG_TYPE_CMD[msg.type] || LOG_TYPE_HEAD_CMD[msg.type] && ((isEnLang() ? "Head " : "頭 ") + LOG_TYPE_HEAD_CMD[msg.type]) || null;
   // battery 有機會是 Android fallback，不要扮是 0x80。
   if (msg.type === "battery" && msg.data && msg.data.source === "android") cmd = null;
   return (cmd ? cmd + " " : "") + logTypeLabel(msg.type);
@@ -305,7 +370,7 @@ function logLabel(msg) {
 
 /** chest_rcv 直接顯示 raw hex（括號），其他 event 照舊 JSON。 */
 function logDataText(msg) {
-  if (msg.type === "chest_rcv" && msg.data && msg.data.hex) {
+  if ((msg.type === "chest_rcv" || msg.type === "head_rcv") && msg.data && msg.data.hex) {
     const hex = String(msg.data.hex);
     return hex.charAt(0) === "(" ? hex : "(" + hex + ")";
   }

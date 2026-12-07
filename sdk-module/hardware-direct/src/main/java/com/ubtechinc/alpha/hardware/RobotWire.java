@@ -67,6 +67,7 @@ public final class RobotWire {
     /** 舵機韌體升級結果上行碼 134 [status][id]（status 0 = 成功）。 */
     public static final int CHEST_EVENT_MOTOR_UPGRADE = 134;
     public static final byte CHEST_READ_SID_EEPROM = 55;
+    /** 省電模式 cmd 0x40：原廠 robotTakeARest() 發 2 byte，進入 [1,1]、離開 [0,0]。 */
     public static final byte CHEST_POWER_SAVE = 64;
     /** 胸板主動通知 Android「我要斷電」的上行 cmd 0x83（CHES_SEND_SHUTDWON）。
      *  原廠 processPowerOff(true)：停動作、播告別 TTS、延時送胸板 0x02＋頭板 0x16，
@@ -88,6 +89,10 @@ public final class RobotWire {
     public static final byte HEADER_READ_VERSION = 51;
     /** 頭部關機 cmd 0x16：官方 processPowerOff() 送完胸板 0x02 後即刻送它。 */
     public static final byte HEAD_SHUTDOWN = 22;
+    /** 語音狀態耳燈 cmd 0x0A（2-mic；原廠 Alpha2SpeechStateIndication.startEarLED）。 */
+    public static final byte HEAD_CMD_EAR_LED = 10;
+    /** 語音狀態眼燈 cmd 0x0B（2-mic）；原廠 stopEyeLED 發 [0,0]，進／離省電、關機前先行。 */
+    public static final byte HEAD_CMD_EYE_LED = 11;
     /** 頭部重開機 cmd 0x21（HEADER_SYSTEM_REBOOT，無 payload）。 */
     public static final byte HEADER_SYSTEM_REBOOT = 33;
 }

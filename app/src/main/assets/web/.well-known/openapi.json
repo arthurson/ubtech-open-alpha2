@@ -14657,8 +14657,8 @@
         "tags": [
           "core"
         ],
-        "summary": "省電模式 (胸板 cmd 0x40，⚠ 未經真機證實)",
-        "description": "經胸板串口發 cmd 0x40，payload 暫按單 byte 慣例 [1]=進入／[0]=離開（repo 只有 RobotWire.CHEST_POWER_SAVE 常數，冇 payload 記錄）。ok 只代表幀已寫入串口，唔保證機器真係進咗省電。",
+        "summary": "省電模式 (胸板 cmd 0x40 [on,on]，跟原廠 robotTakeARest)",
+        "description": "跟原廠 1.1.7.3 robotTakeARest()。進入：關頭燈（2-mic 頭板 0x0B [0,0]；5-mic 全燈關）→ 停動作／TTS／小智播放 → 胸板 cmd 0x40 [1,1]。離開：關頭燈 → 若胸板回報「充電時播放」已開就先送 0x35 [1] → 胸板 cmd 0x40 [0,0]。省電中按雙鍵總停（0x5e）會自動離開。ok 只代表幀已寫入串口，唔保證機器真係進咗省電。",
         "parameters": [
           {
             "name": "on",
@@ -14835,8 +14835,8 @@
         "tags": [
           "core"
         ],
-        "summary": "重開機 (⚠ 試驗性，命令未經真機證實)",
-        "description": "Android 層 reboot 冇 REBOOT 權限，唔可行；預設經頭板串口發 cmd 0x21 (HEADER_SYSTEM_REBOOT，無 payload)。target／cmd／param 可覆寫，方便真機試唔同組合。成功時面板同 API 會一齊斷線，等機器重開。ok 只代表幀已寫入串口。",
+        "summary": "重開機 (頭板 cmd 0x21，跟原廠 startRebootSystem)",
+        "description": "Android 層 reboot 冇 REBOOT 權限，唔可行；預設跟原廠 startRebootSystem()：只經頭板串口發 cmd 0x21 (HEADER_SYSTEM_REBOOT，無 payload)，冇先停動作、冇胸板命令。target／cmd／param 可覆寫，方便真機試唔同組合。成功時面板同 API 會一齊斷線，等機器重開。ok 只代表幀已寫入串口。",
         "parameters": [
           {
             "name": "target",

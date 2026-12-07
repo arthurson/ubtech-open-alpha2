@@ -139,10 +139,17 @@ public final class DirectChestController {
         return port.send((byte) 72, new byte[]{(byte) (enabled ? 1 : 0)});
     }
 
-    /** 省電模式：cmd 0x40（RobotWire.CHEST_POWER_SAVE）。⚠ payload 未經真機證實——
-     *  暫按 PIR(0x48)／mute LED(0x44) 同款單 byte 慣例：[1]＝進入、[0]＝離開。 */
+    /** 省電模式：cmd 0x40（RobotWire.CHEST_POWER_SAVE）。payload 跟原廠 1.1.7.3
+     *  robotTakeARest()：2 byte，進入 [1,1]、離開 [0,0]（原廠兩 byte 永遠同值）。 */
     public boolean sendPowerSave(boolean on) {
-        return port.send(RobotWire.CHEST_POWER_SAVE, new byte[]{(byte) (on ? 1 : 0)});
+        byte v = (byte) (on ? 1 : 0);
+        return port.send(RobotWire.CHEST_POWER_SAVE, new byte[]{v, v});
+    }
+
+    /** 設定「充電時播放」：cmd 0x35 [1]／[0]（原廠 ALPHA_SET_CHARGE_PLAY；離開省電時
+     *  若充電播放已開，原廠會先重發 [1] 再送 0x40 [0,0]）。 */
+    public boolean setChargePlay(boolean open) {
+        return port.send(RobotWire.CHEST_CMD_CHANGE_PLAY, new byte[]{(byte) (open ? 1 : 0)});
     }
 
     /** 直接送一條胸板命令（LAP 幀，SRC=05 DST=00；power_off 試驗用）。 */

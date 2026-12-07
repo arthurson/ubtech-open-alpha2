@@ -67,10 +67,13 @@ components:
               - battery_fw
               - bt_connection
               - chest_broadcast_debug
+              - chest_forbid_action
               - chest_fw
               - chest_mute_key
+              - chest_overheat_squat
               - chest_rcv
               - chest_shutdown
+              - chest_touch_board
               - chest_upgrade_done
               - chest_upgrade_progress
               - fall_recovery
@@ -83,9 +86,11 @@ components:
               - grammar_error
               - grammar_init
               - grammar_result
+              - head_fall_direction
               - head_key
               - head_key_native
               - head_rcv
+              - head_sound_direction
               - mic_broadcast_debug
               - mic_state
               - offline_mode
@@ -143,7 +148,7 @@ components:
             type: alpha2_pir_state
             data: { triggered: true, raw: -109 }
         - name: chest_rcv
-          summary: 胸板原始幀（Event Log 面板會按 cmd 顯示中／英名，例：0x8D 過熱警示 / Overheat warning）
+          summary: 胸板原始幀（Event Log 面板會按胸板 cmd 表顯示中／英名，例：0x8D 過熱警示 / Overheat warning）
           payload:
             type: chest_rcv
             data: { hex: "f8 8f 08 00 00 8d 02 97 ed" }
@@ -152,8 +157,33 @@ components:
           payload:
             type: chest_shutdown
             data: {}
+        - name: chest_forbid_action
+          summary: 胸板 0x8C 充電播放回應判為禁止動作（param[0]==3，或 5 且 param[1]<=18）；App 停動作並播提示（原廠行為）
+          payload:
+            type: chest_forbid_action
+            data: { param: "03" }
+        - name: chest_overheat_squat
+          summary: 胸板 0x92 過熱通知（param[0]==1）；App 播「蹲下站起」，播完發胸板 0x19 [0] 關馬達電（原廠行為）。squat=false 時唔會關馬達電
+          payload:
+            type: chest_overheat_squat
+            data: { squat: true, motorPowerOff: true }
+        - name: chest_touch_board
+          summary: 胸板 0x89 觸摸板（左／右手壓力；原廠只用於工廠測試）
+          payload:
+            type: chest_touch_board
+            data: { hand: left, param: "0100" }
+        - name: head_fall_direction
+          summary: 頭板 0x83 跌倒方向（side＝back 仰躺／front 趴住）；跌倒看門狗已開啟時 handled=true 並自動起身，否則只通知
+          payload:
+            type: head_fall_direction
+            data: { side: back, handled: false }
+        - name: head_sound_direction
+          summary: 頭板 0x82 聲源方向（angle 為有號 byte；1 秒節流；原廠會讀 servo 19 轉頭，呢度未移植）
+          payload:
+            type: head_sound_direction
+            data: { angle: -30, param0: 1 }
         - name: head_rcv
-          summary: 頭板原始幀（只原樣 publish，不解析）
+          summary: 頭板原始幀（Event Log 會按頭板 cmd 表顯示中／英名，例：頭 0x81 頭部按鍵 / Head 0x81 Head key）；收到後原廠會做嘅動作見 ChestHeadReactions
           payload:
             type: head_rcv
             data: { hex: "f8 8f 07 05 00 33 3a ed" }

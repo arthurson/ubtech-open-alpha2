@@ -4,7 +4,9 @@ import android.content.Context;
 import android.os.IBinder;
 import android.util.Log;
 
+import com.ubtechinc.alpha.hardware.DirectLedController;
 import com.ubtechinc.alpha.hardware.HardwareDirectManager;
+import com.ubtechinc.alpha.hardware.HardwareVersion;
 import com.ubtechinc.alpha.hardware.RobotWire;
 
 import java.lang.reflect.Method;
@@ -28,8 +30,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>0x83（胸板通知 Android 關機）亦走同一套 handshake，見
  * {@link #sendShutdownFramesAfter(Context, long)}；額外嘅 2 秒延時留俾告別 TTS。
  *
- * <p>省電模式（胸板 0x40）仍然未經真機證實：payload 按 PIR／mute LED 慣例估
- * {@code [on?1:0]}。
+ * <p>省電模式跟原廠 {@code robotTakeARest(boolean)}：
+ * <ul>
+ * <li>進入：關頭燈（2-mic 頭板 0x0B [0,0]；5-mic 全燈關）→ 停動作／TTS／小智播放 →
+ *     記低「省電中」→ 胸板 0x40 [1,1]；</li>
+ * <li>離開：關頭燈 → 清「省電中」→ 若胸板回報「充電時播放」已開就先送 0x35 [1] →
+ *     胸板 0x40 [0,0]。原廠喺頭鍵 6（open-alpha2＝雙鍵總停 0x5e）、播動作時自動離開，
+ *     見 {@link #exitPowerSaveIfNeeded(Context)}。</li>
+ * </ul>
+ *
+ * <p>重開機跟原廠 {@code startRebootSystem()}：只送頭板 0x21（無 payload），冇其他前置步驟，
+ * 斷電重啟全靠頭板 MCU。
  */
 final class PowerControl {
     private static final String TAG = "PowerControl";
@@ -44,13 +55,73 @@ final class PowerControl {
     /** Android shutdown 反射進行中；失敗會解鎖，容許面板再試。 */
     private static final AtomicBoolean androidShutdownAttempting = new AtomicBoolean(false);
 
+    /** 原廠 isInSavePower。 */
+    private static final AtomicBoolean inSavePower = new AtomicBoolean(false);
+    /** 原廠 mOpenChargePlay：來自胸板對 0x35 [2] 查詢嘅回覆（payload[2]!=0＝開）。 */
+    private static volatile boolean chargePlayOpen = false;
+
     private PowerControl() {}
 
     static HttpServer.ApiResponse powerSaveResponse(Context ctx, Map<String, String> query) {
         boolean on = ApiValidator.requireBoolean(query, "on");
-        boolean sent = HardwareDirectManager.get(ctx).chest().sendPowerSave(on);
-        Log.i(TAG, "power_save on=" + on + " chest cmd 0x40 -> " + sent);
-        return result(sent, "chest", 0x40, new byte[]{(byte) (on ? 1 : 0)});
+        HardwareDirectManager hw = HardwareDirectManager.get(ctx);
+        boolean sent = on ? enterPowerSave(hw) : leavePowerSave(hw);
+        Log.i(TAG, "power_save on=" + on + " chest cmd 0x40 -> " + sent
+                + " chargePlay=" + chargePlayOpen);
+        byte v = (byte) (on ? 1 : 0);
+        return result(sent, "chest", 0x40, new byte[]{v, v});
+    }
+
+    /** 原廠 robotTakeARest(true)。 */
+    private static boolean enterPowerSave(HardwareDirectManager hw) {
+        stopStateLed(hw);
+        // 對應原廠 stopActionPlay／onStopPlay／stopSpeechAndEnterIdleMode／STOPTTS broadcast。
+        MainActivity.prepareForShutdown(false);
+        inSavePower.set(true);
+        return hw.chest().sendPowerSave(true);
+    }
+
+    /** 原廠 robotTakeARest(false)。 */
+    private static boolean leavePowerSave(HardwareDirectManager hw) {
+        stopStateLed(hw);
+        inSavePower.set(false);
+        if (chargePlayOpen) hw.chest().setChargePlay(true);
+        return hw.chest().sendPowerSave(false);
+    }
+
+    /**
+     * 原廠 checkPowerSave()：頭鍵 6（雙鍵總停）、播動作時，若省電中就先離開省電。
+     * 原廠之後 sleep 100ms 再行動作；呢度唔 sleep（呼叫方可能係 main thread）。
+     */
+    static void exitPowerSaveIfNeeded(Context ctx) {
+        if (inSavePower.get()) {
+            leavePowerSave(HardwareDirectManager.get(ctx));
+        }
+    }
+
+    /** 原廠 mOpenChargePlay（胸板 0x8A 處理用）。 */
+    static boolean isChargePlayOpen() {
+        return chargePlayOpen;
+    }
+
+    /** 胸板回幀：0x35 查詢回覆（payload [35, ?, open]，長度 2 嘅係純 ACK）更新充電播放狀態。 */
+    static void onChestFrame(byte[] payload, int plen) {
+        if (plen >= 3 && payload[0] == RobotWire.CHEST_CMD_CHANGE_PLAY) {
+            chargePlayOpen = payload[2] != 0;
+        }
+    }
+
+    /** 原廠 stopEyeLED()：2-mic 頭板 0x0B [0,0]；5-mic ledSetOFF（全燈關）。 */
+    private static void stopStateLed(HardwareDirectManager hw) {
+        try {
+            if (HardwareVersion.is2Mic()) {
+                hw.head().send(RobotWire.HEAD_CMD_EYE_LED, new byte[]{0, 0});
+            } else {
+                DirectLedController.setOff();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "stopStateLed failed", t);
+        }
     }
 
     /**
@@ -75,9 +146,18 @@ final class PowerControl {
         return resultBoth(chest && head, chest, head, scheduled);
     }
 
-    /** 重開機：預設頭板 0x21（HEADER_SYSTEM_REBOOT）。Android 層 reboot 冇 REBOOT 權限，唔可行。 */
+    /**
+     * 重開機。預設跟原廠 startRebootSystem()：只送頭板 0x21（HEADER_SYSTEM_REBOOT，無
+     * payload），冇先停動作、冇胸板命令、冇 Android reboot（冇 REBOOT 權限，唔可行）。
+     * 有 target／cmd／param 任何一個就保留單幀試驗路徑。
+     */
     static HttpServer.ApiResponse rebootResponse(Context ctx, Map<String, String> query) {
-        return experimentalSend(ctx, query, "reboot", REBOOT_DEFAULT_CMD);
+        if (query.containsKey("target") || query.containsKey("cmd") || query.containsKey("param")) {
+            return experimentalSend(ctx, query, "reboot", REBOOT_DEFAULT_CMD);
+        }
+        boolean sent = HardwareDirectManager.get(ctx).head().send(RobotWire.HEADER_SYSTEM_REBOOT, null);
+        Log.i(TAG, "reboot head cmd 0x21 -> " + sent);
+        return result(sent, "head", REBOOT_DEFAULT_CMD, new byte[0]);
     }
 
     /**

@@ -3,6 +3,7 @@ package com.open.alpha2;
 import android.content.Context;
 import android.media.AudioManager;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.util.Log;
 
 import com.ubtechinc.alpha.hardware.HeadKeyPoller;
@@ -73,6 +74,8 @@ public final class GestureCenter {
     // 6秒，無感；按足6秒不放，停一停再按過就得）。兩樣都是main thread
     // 專用（start/stop/run 全經 mainHandler 排）。
     private int volumeRepeatGen = 0;
+    /** 上次總停（0x5e）時間，頭板 0x81 幀同 HeadKeyPoller 按鍵共用 1 秒去重。 */
+    private volatile long lastStopAllMs = -1;
     private static final int VOLUME_REPEAT_MAX_TICKS = 20;
     // 每格音量 tick 聲：系統 Effect_Tick.ogg（硬件音量按鈕同一個聲），經 SoundPool
     //播（低延遲，不必為了 80ms 的 blip 開整個 MediaPlayer）。跟 STREAM_MUSIC
@@ -158,6 +161,9 @@ public final class GestureCenter {
                        // 停止動作/小智說話/本地音樂/電台這四樣東西。
                        // （click 模型下這個 case 只靠 synthetic 0x5e＋raw 雙按
                        // 狀態，實測未見過，自己不會亂開火；雙擊窗已刪，見上。）
+                // 原廠頭鍵 6（interrupt）會先 checkPowerSave() 離開省電。
+                lastStopAllMs = SystemClock.elapsedRealtime();
+                PowerControl.exitPowerSaveIfNeeded(appContext);
                 stopAllViaPads();
                 break;
             case 0x5f: // 兩者皆已放開：無需再做任何事
@@ -168,6 +174,22 @@ public final class GestureCenter {
             default:
                 // 未知的手勢碼——不屬於上述 6 個已確認的值；忽略。
                 break;
+        }
+    }
+    /**
+     * 頭板 0x81 幀（原廠 head switch 嘅 HEADER_SEND_KEY）：4＝音量＋、5＝音量－、
+     * 6／7＝總停（原廠先 checkPowerSave 離開省電）。同 {@link HeadKeyPoller} 按鍵並存，
+     * 總停以 1 秒去重避免同一下按鍵行兩次。
+     */
+    public void onHeadMcuKey(int key) {
+        if (key == 4) {
+            stepVolume(true);
+        } else if (key == 5) {
+            stepVolume(false);
+        } else if (key == 6 || key == 7) {
+            long now = SystemClock.elapsedRealtime();
+            if (lastStopAllMs >= 0 && now - lastStopAllMs < 1000L) return;
+            mainHandler.post(() -> onGestureCode(0x5e));
         }
     }
     /** 雙鍵總停（僅 synthetic 0x5e＋raw 雙按狀態先到；重複 0x5e 由 HeadKeyPoller 擋）。 */

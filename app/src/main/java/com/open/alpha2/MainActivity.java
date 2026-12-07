@@ -906,7 +906,34 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     private void onDirectHeadFrame(byte[] frame) {
         if (frame == null || frame.length == 0) return;
         EventBus.get().publish("head_rcv", "{\"hex\":\"" + toHex(frame, frame.length) + "\"}");
-        // 頭幀僅 publish，不再做任何 latch。
+        // 頭幀不做 latch；收到 cmd 後原廠會做嘅動作（0x81 按鍵／0x83 跌倒／0x96 轉發…）
+        // 集中喺 ChestHeadReactions。
+        byte[] hp = stripSerialFrame(frame);
+        if (hp != null) {
+            try {
+                reactions().onHeadPayload(hp, hp.length);
+            } catch (Throwable t) {
+                Log.w(TAG, "head reactions failed", t);
+            }
+        }
+    }
+
+    private volatile ChestHeadReactions reactions;
+
+    private ChestHeadReactions reactions() {
+        ChestHeadReactions r = reactions;
+        if (r == null) {
+            r = new ChestHeadReactions(new ChestHeadReactions.Host() {
+                @Override public android.content.Context context() { return MainActivity.this; }
+                @Override public ActionDirect actionDirect() { return actionDirect; }
+                @Override public TtsCenter tts() { return ttsCenter; }
+                @Override public FallRecoveryCenter fall() { return fallRecoveryCenter; }
+                @Override public GestureCenter gesture() { return gestureCenter; }
+                @Override public void stopAction() { ubxPlayer.stop(); }
+            });
+            reactions = r;
+        }
+        return r;
     }
 
     private void onDirectChestFrame(byte[] frame) {
@@ -935,6 +962,14 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
             } catch (Throwable t) {
                 Log.w(TAG, "onChestTempBeyond failed", t);
             }
+        }
+        // 0x35 查詢回覆 → 省電離開時要唔要先重發充電播放（原廠 mOpenChargePlay）。
+        PowerControl.onChestFrame(payload, plen);
+        // 收到 cmd 後原廠會做嘅動作（0x8A／0x8C／0x8D／0x92／0x89／0x96），見 ChestHeadReactions。
+        try {
+            reactions().onChestPayload(payload, plen);
+        } catch (Throwable t) {
+            Log.w(TAG, "chest reactions failed", t);
         }
         // CHES_SEND_SHUTDWON (cmd 0x83) = 胸板通知 Android「我要斷電」。原廠
         // AlphaMainSeviceImpl 收到後行 processPowerOff(true)：停動作／播手動關機

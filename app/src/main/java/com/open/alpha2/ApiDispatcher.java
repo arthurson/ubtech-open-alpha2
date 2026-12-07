@@ -561,7 +561,7 @@ public final class ApiDispatcher {
                 boolean sent = HardwareDirectManager.get(appContext).head().setNoiseReduction(on);
                 return MainActivity.codeResponse(MainActivity.directCode(sent));
             }
-            // -- 省電／關機（body 在 PowerControl；經胸板／頭板串口，命令未經真機證實，見其 javadoc） --
+            // -- 省電／關機（body 在 PowerControl；經胸板／頭板串口，省電跟原廠 robotTakeARest、重開機跟 startRebootSystem，見其 javadoc） --
             case "misc/power_save":
                 return PowerControl.powerSaveResponse(appContext, query);
             case "misc/power_off":
@@ -853,7 +853,7 @@ public final class ApiDispatcher {
             // 服務，對 open alpha2 無用）。reboot 亦已
             // 移除：App 無 REBOOT 權限 (uid 無 grant，實機 verified 永遠
             // SecurityException)，改做手動重開機提示。
-            // （Android 層 reboot 仍不可行；misc/reboot 係另一條路：頭板串口 0x21，試驗性，見 PowerControl。）
+            // （Android 層 reboot 仍不可行；misc/reboot 係另一條路：頭板串口 0x21，跟原廠 startRebootSystem，見 PowerControl。）
 
             default:
                 return unknown("", path);

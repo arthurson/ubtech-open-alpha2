@@ -180,7 +180,7 @@ function refreshChestFw() {
 
 // ---------------- 電源：省電模式／關機 ----------------
 // 關機跟原廠 1.1.7.3 processPowerOff()：胸板 0x02＋頭板 0x16，再嘗試 Android shutdown；
-// 省電模式（胸板 0x40）仍未經真機證實。回應帶實際發出嘅 target／cmd／param，原樣顯示俾使用者對照。
+// 省電模式跟原廠 robotTakeARest（胸板 0x40 [1,1]／[0,0]）；重開機跟原廠 startRebootSystem（頭板 0x21）。回應帶實際發出嘅 target／cmd／param，原樣顯示俾使用者對照。
 function powerSetBusy(busy) {
   ["powerSaveOnBtn", "powerSaveOffBtn", "powerRebootBtn", "powerOffBtn"].forEach(function (id) {
     const el = document.getElementById(id);

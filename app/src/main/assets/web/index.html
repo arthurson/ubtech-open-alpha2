@@ -212,8 +212,8 @@
     </section>
 
     <!-- 電源：省電模式（胸板 cmd 0x40）／關機。關機跟原廠 1.1.7.3 processPowerOff()
-         的 handshake（胸板 0x02 → 頭板 0x16 → 嘗試 Android shutdown）；省電模式仍未經
-         真機證實。兩者都只顯示實際發出嘅 cmd，唔假裝知道機身狀態（冇可靠回讀）。 -->
+         的 handshake（胸板 0x02 → 頭板 0x16 → 嘗試 Android shutdown）；省電模式跟原廠 robotTakeARest（胸板 0x40 [1,1]／[0,0]），重開機跟原廠
+         startRebootSystem（頭板 0x21）。兩者都只顯示實際發出嘅 cmd，唔假裝知道機身狀態（冇可靠回讀）。 -->
     <section class="card" id="powerCard">
       <h2 data-i18n="power_heading">電源</h2>
       <div class="row">
@@ -222,7 +222,7 @@
         <button id="powerRebootBtn" class="danger-btn" onclick="powerReboot()" data-i18n="power_reboot_btn">🔄 重開機</button>
         <button id="powerOffBtn" class="danger-btn" onclick="powerOff()" data-i18n="power_off_btn">⏻ 關機</button>
       </div>
-      <p class="hint" data-i18n="power_hint">關機跟原廠流程：先送胸板 cmd 0x02，再送頭板 cmd 0x16，500ms 後嘗試 Android 關機。普通 sideload App 冇系統權限時，Android 未必真的斷電，但兩條 handshake 命令會照送。省電模式仍未經真機證實。下面會顯示實際發出嘅 cmd。</p>
+      <p class="hint" data-i18n="power_hint">關機跟原廠流程：先送胸板 cmd 0x02，再送頭板 cmd 0x16，500ms 後嘗試 Android 關機。普通 sideload App 冇系統權限時，Android 未必真的斷電，但兩條 handshake 命令會照送。省電模式跟原廠 robotTakeARest（胸板 0x40 [1,1]／[0,0]），重開機跟原廠 startRebootSystem（頭板 0x21）。下面會顯示實際發出嘅 cmd。</p>
       <p class="hint" id="powerStatusHint"></p>
     </section>
   </div>

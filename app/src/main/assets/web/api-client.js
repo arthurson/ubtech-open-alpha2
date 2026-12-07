@@ -615,14 +615,14 @@ const Alpha2Api = (function() {
   }
 
   function miscPowerSave(params) {
-    // 省電模式 (胸板 cmd 0x40，⚠ 未經真機證實)
+    // 省電模式 (胸板 cmd 0x40 [on,on]，跟原廠 robotTakeARest)
     return api('misc/power_save', params);
   }
 
   function miscReboot(params) {
     if (params && params.target != null) assertEnum(params.target, ['head', 'chest'], 'target');
     if (params && params.cmd != null) assertRange(Number(params.cmd), 0, 255, 'cmd');
-    // 重開機 (⚠ 試驗性，命令未經真機證實)
+    // 重開機 (頭板 cmd 0x21，跟原廠 startRebootSystem)
     return api('misc/reboot', params);
   }
 
