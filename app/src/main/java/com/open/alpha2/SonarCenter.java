@@ -2,6 +2,7 @@ package com.open.alpha2;
 
 import android.content.Context;
 
+import com.ubtechinc.alpha.hardware.DirectChestController;
 import com.ubtechinc.alpha.hardware.HardwareDirectManager;
 
 import java.util.Map;
@@ -192,8 +193,10 @@ public final class SonarCenter {
     // -- /api/alpha2/servo/sonar (ApiDispatcher 轉調；threshold state 經上面讀寫) --
     public HttpServer.ApiResponse servoSonarResponse(Map<String, String> query) {
         int distanceCm = ApiValidator.requireIntRange(query, "distance", 0, 100);
-        applySonarThreshold(distanceCm);
-        boolean sent = HardwareDirectManager.get(appContext).chest().configureSonar(distanceCm);
+        // V352 下限 30cm（1..29 會被 firmware 鉗到 30）：狀態存實際生效值，/servo/sonar/get 同 UI 先唔會同硬件唔一致。
+        int effectiveCm = DirectChestController.effectiveSonarCm(distanceCm);
+        applySonarThreshold(effectiveCm);
+        boolean sent = HardwareDirectManager.get(appContext).chest().configureSonar(effectiveCm);
         return MainActivity.sentReadyResponse(sent, directChestReady());
     }
 
@@ -279,13 +282,17 @@ public final class SonarCenter {
         if (distanceCm < 0 || distanceCm > 100) {
             return McpResult.err("distance_cm must be between 0 and 100, got: " + distanceCm);
         }
-        applySonarThreshold(distanceCm);
+        int effectiveCm = DirectChestController.effectiveSonarCm(distanceCm);
+        applySonarThreshold(effectiveCm);
         // pure-direct: 經 /dev/ttyS1 直發 cmd 4。
-        boolean sent = HardwareDirectManager.get(appContext).chest().configureSonar(distanceCm);
+        boolean sent = HardwareDirectManager.get(appContext).chest().configureSonar(effectiveCm);
         UbxErrorCode.API_ERROR_CODE code = MainActivity.directCode(sent);
         boolean ready = directChestReady();
+        String note = effectiveCm != distanceCm
+                ? " (effective threshold " + effectiveCm + "cm; firmware minimum is " + DirectChestController.SONAR_MIN_CM + "cm)"
+                : "";
         return new McpResult(!MainActivity.isOk(code) || !ready,
-                String.valueOf(code) + " (chestReady=" + ready + ")");
+                String.valueOf(code) + " (chestReady=" + ready + ")" + note);
     }
 }
 

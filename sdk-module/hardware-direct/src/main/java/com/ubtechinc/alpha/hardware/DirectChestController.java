@@ -118,7 +118,8 @@ public final class DirectChestController {
 
     /** 官方開機 START（cmd 0x01，無 payload）：狀態查詢＋電源初始化。官方
      *  ChestStartThread 在胸板串口連上後第一條發它（回覆 0x01 ACK 與 0x8A DC
-     *  狀態；0x8D 是獨立的週期過熱 telemetry，不是 START 回覆）。 */
+     *  狀態；實機只見 0x8D 單 byte 週期過熱 telemetry。V352 反組譯顯示 START handler 旗標成立時
+     *  亦可能發 3 byte 0x8D [01][hi][lo]，意義未知，所以唔好假設 0x8D 一定同 START 無關）。 */
     public boolean sendStart() {
         return port.send(RobotWire.CHEST_CMD_START, null);
     }
@@ -129,9 +130,20 @@ public final class DirectChestController {
         return port.send(RobotWire.CHEST_CMD_CHANGE_PLAY, new byte[]{2});
     }
 
-    /** 聲納配置：1.1.7.3 正確值為 subCmd=10, 距離 cm（byte 範圍，超限鉗 0-255 防 wrap） */
+    /** V352 firmware 聲納最小有效門檻（cm）：payload[1] 1..29 會被鉗到 30，只有 0 係關。 */
+    public static final int SONAR_MIN_CM = 30;
+
+    /** 聲納實際生效嘅門檻（cm）：<=0 → 0（關）；1..29 → 30（V352 下限）；上限 255（byte）。
+     *  呼叫方用嚟同步狀態／UI，避免顯示值同 firmware 實際值唔一致。 */
+    public static int effectiveSonarCm(int distanceCm) {
+        if (distanceCm <= 0) return 0;
+        return Math.max(SONAR_MIN_CM, Math.min(255, distanceCm));
+    }
+
+    /** 聲納配置：1.1.7.3 正確值為 subCmd=10, 距離 cm（byte 範圍）。
+     *  V352 反組譯：payload[1] 1..29 會被 firmware 鉗到 30，所以呢度先鉗，送出值＝實際生效值。 */
     public boolean configureSonar(int distanceCm) {
-        return port.send(RobotWire.CHEST_CMD_SETTING, new byte[]{10, (byte) clampByte(distanceCm)});
+        return port.send(RobotWire.CHEST_CMD_SETTING, new byte[]{10, (byte) effectiveSonarCm(distanceCm)});
     }
 
     /** PIR 使能：cmd=72，實測 1.1.7.3 固件有效 */
@@ -266,10 +278,11 @@ public final class DirectChestController {
     /** 讀機器人 SN/UUID (chest EEPROM, cmd 55 CHEST_READ_SID_EEPROM)。
      *  pure-direct 下取代經 alpha2services broadcast 查詢 (機身已無此 APK,
      *  robot.requestRobotUUID() 發出的 broadcast 永遠無人回覆, 見 misc/request_uuid)。
-     *  無參數: 編碼後 wire 幀為 F8 8F 07 00 00 37 3E ED。回覆經 OnFrameListener
+     *  payload [0x20]＝讀 32 byte（V352 firmware 將 payload[0] 當讀取長度並鉗 ≤0x20，
+     *  原廠 base.3.002 同樣送 [0x20]；舊版無 payload 靠 checksum 位 >32 巧合鉗成 32）。回覆經 OnFrameListener
      *  以 cmd=55 (0x37) 幀送回, 由 MainActivity.queryChestRobotUuid() 等待/解析。 */
     public boolean readSidEeprom() {
-        return port.send(RobotWire.CHEST_READ_SID_EEPROM, null);
+        return port.send(RobotWire.CHEST_READ_SID_EEPROM, new byte[]{0x20});
     }
 
     /** 官方升級請求 ID（upgrade APK Alpha2SerialProtocol 請求一律 ID=1；

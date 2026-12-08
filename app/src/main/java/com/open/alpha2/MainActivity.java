@@ -9,6 +9,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -82,6 +83,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     private static final int UI_ERR_BG = 0xFFFEF2F2;
     private static final int UI_ERR_BORDER = 0xFFFCA5A5;
     private static final int UI_TOKEN_BG = 0xFFF8FAFC;
+    /** URL 同 password 用同一個字級、同一種字體。 */
+    private static final float UI_VALUE_TEXT_SP = 32f;
 
     // (蹲下站起；停止語義不變，見 actionDirect.stopActionWithRecovery())。
 
@@ -104,8 +107,12 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     private TextView panelLinkView;
     /** 機身畫面顯示面板 token（大字）／停用警告（見 updatePanelAuthDisplay）。 */
     private TextView panelAuthView;
-    /** token 下面那行提示（按一下複製／停用警告）。 */
+    /** token 下面嗰行停用警告（啟用時收起）。 */
     private TextView panelAuthHintView;
+    /** 密碼卡嘅 Copy 掣（同網址卡同一個樣式）。 */
+    private Button panelAuthCopyBtn;
+    /** web panel 改／清 token 時即時更新機身畫面（onResume 註冊、onPause 取消）。 */
+    private SharedPreferences.OnSharedPreferenceChangeListener panelAuthPrefListener;
     private String currentPanelUrl;
     private final CameraController cameraController = new CameraController();
     private final AudioController audioController = new AudioController();
@@ -400,6 +407,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         // 裡面永遠跳過——行路跟不動得頭動就是這樣來的）。
         if (actionDirect != null) {
             try { colorTrackCenter.setActionDirect(actionDirect); } catch (Throwable ignored) {}
+            try { faceTrackCenter.setActionDirect(actionDirect); } catch (Throwable ignored) {}
             try { objectTrackCenter.setActionDirect(actionDirect); } catch (Throwable ignored) {}
         }
         // Sonar＋PIR sensors 包：只需要 ledCenter (紫燈指示)，在 xiaozhiBridge 之前起——
@@ -434,6 +442,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         semanticCenter.setDeviceStatus(deviceStatus);
         semanticCenter.setCameraApi(cameraApi);
         semanticCenter.setSpeechStopHost(this);
+        semanticCenter.setPrefs(getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE));
         // (sonarCenter 已在上面 xiaozhiBridge 之前建好；
         // dispatcher 放最尾。)
         // BT 手柄／鍵盤包（要 actionDirect＋ubxApi＋deviceStatus，A 端物理鍵＋B 端
@@ -444,7 +453,13 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         // 按住向前行／向後行（步態 assets/gait/walk_fwd.json＋walk_back.json，源自 .ubx）；手柄 walk:* 映射與 HTTP walk/* 共用。
         walkCenter = new WalkCenter(this, ubxPlayer);
         gamepadCenter.attachWalkCenter(walkCenter);
-        // 物件追蹤行路跟：前進／後退用 WalkCenter 連續步態（hold／release），要等 walkCenter 起好先掛入。
+        // 顏色／人臉／物件追蹤行路跟：前進／後退用 WalkCenter 連續步態（hold／release），要等 walkCenter 起好先掛入。
+        if (colorTrackCenter != null) {
+            try { colorTrackCenter.setWalkCenter(walkCenter); } catch (Throwable ignored) {}
+        }
+        if (faceTrackCenter != null) {
+            try { faceTrackCenter.setWalkCenter(walkCenter); } catch (Throwable ignored) {}
+        }
         if (objectTrackCenter != null) {
             try { objectTrackCenter.setWalkCenter(walkCenter); } catch (Throwable ignored) {}
         }
@@ -453,7 +468,13 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         // 跌倒自己起身看門狗（app 層，獨立於 policy 會話；開關記在 SharedPreferences，
         // 預設關）。用內建 BackStand／FrontStand 動作，不必 policy；policyCenter 只用來讓路。
         fallRecoveryCenter = new FallRecoveryCenter(this, deviceStatus, ubxPlayer, actionDirect, policyCenter, ubxApi);
-        // 物件追蹤行路跟：跌低要全部停指令、等看門狗起身，起身後自動繼續（要等 fallRecoveryCenter 起好先掛入）。
+        // 顏色／人臉／物件追蹤行路跟：跌低要全部停指令、等看門狗起身，起身後自動繼續（要等 fallRecoveryCenter 起好先掛入）。
+        if (colorTrackCenter != null) {
+            try { colorTrackCenter.setFallMonitor(fallRecoveryCenter); } catch (Throwable ignored) {}
+        }
+        if (faceTrackCenter != null) {
+            try { faceTrackCenter.setFallMonitor(fallRecoveryCenter); } catch (Throwable ignored) {}
+        }
         if (objectTrackCenter != null) {
             try { objectTrackCenter.setFallMonitor(fallRecoveryCenter); } catch (Throwable ignored) {}
         }
@@ -508,6 +529,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                 cameraApi, audioCenter, ringtoneCenter, micCenter, robot, grammarCenter,
                 ubxPlayer, musicController, localServices, sonarCenter, actionsPackController,
                 apkDownloadController, gamepadCenter, walkCenter, policyCenter, fallRecoveryCenter);
+        // YouTube Music MCP tool 與面板 HTTP 共用 dispatcher 內嗰個單例 controller。
+        xiaozhiBridge.setYouTubeMusic(apiDispatcher.youTubeMusic());
 
         // 播歌指示燈（disco 開住播歌）與「小智已連線」燈共用胸口同一盞 mute 燈，
         // 由 XiaozhiBridge 做 OR。起在 xiaozhiBridge 之後。
@@ -595,8 +618,14 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
             }
         });
         // 預設啟用面板 token（首次自動產生，機身畫面顯示）；必須在 server 開始收請求之前。
-        PanelAuth.ensureInitialized(this);
-        httpServer.start();
+        // token 未能可靠落盤就不開 server：否則空 token 會被當成「未啟用」，控制 API 全開（fail-open）。
+        if (PanelAuth.ensureInitialized(this)) {
+            httpServer.start();
+        } else {
+            Log.e(TAG, "PanelAuth init failed (token not persisted): HTTP control server NOT started");
+            Toast.makeText(this, "面板認證初始化失敗，HTTP 面板未啟動 / Panel auth init failed, HTTP panel not started",
+                    Toast.LENGTH_LONG).show();
+        }
         String scheme = "http";
 
         // 裝置上的螢幕「不會」以 WebView 鏡像 HTML 控制面板——該做法在此裝置的
@@ -636,25 +665,23 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         subtitleView.setPadding(0, dp(4), 0, dp(14));
         root.addView(subtitleView);
 
-        // ---- 面板網址 card ----
+        // ---- 面板網址 card：label → 數值 → Copy 掣 ----
         LinearLayout urlCard = makeCard();
         urlCard.addView(makeCardLabel("面板網址 · PANEL URL"));
 
-        LinearLayout linkRow = new LinearLayout(this);
-        linkRow.setOrientation(LinearLayout.HORIZONTAL);
-        linkRow.setGravity(Gravity.CENTER_VERTICAL);
-
         panelLinkView = new TextView(this);
         panelLinkView.setText(currentPanelUrl);
-        panelLinkView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        panelLinkView.setTextSize(TypedValue.COMPLEX_UNIT_SP, UI_VALUE_TEXT_SP);
         panelLinkView.setTextColor(UI_ACCENT);
         panelLinkView.setTypeface(Typeface.DEFAULT_BOLD);
-        panelLinkView.setPadding(0, dp(2), dp(12), dp(2));
-        LinearLayout.LayoutParams linkParams = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        panelLinkView.setLayoutParams(linkParams);
+        panelLinkView.setGravity(Gravity.CENTER);
+        panelLinkView.setPadding(dp(12), dp(16), dp(12), dp(16));
+        panelLinkView.setBackground(makeRoundedRect(UI_TOKEN_BG, UI_BORDER, 10));
+        panelLinkView.setLineSpacing(dp(4), 1f);
+        urlCard.addView(panelLinkView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        Button copyBtn = makePrimaryButton("複製 / Copy");
+        Button copyUrlBtn = makePrimaryButton("複製 / Copy");
         View.OnClickListener copyAction = new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -667,25 +694,36 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
             }
         };
         panelLinkView.setOnClickListener(copyAction);
-        copyBtn.setOnClickListener(copyAction);
-
-        linkRow.addView(panelLinkView);
-        linkRow.addView(copyBtn);
-        urlCard.addView(linkRow);
+        copyUrlBtn.setOnClickListener(copyAction);
+        urlCard.addView(makeCardActionRow(copyUrlBtn));
         root.addView(urlCard);
 
-        // ---- 面板密碼 card：token 是整頁焦點，用大字等寬字體 ----
+        // ---- 面板密碼 card：同樣係 label → 數值 → Copy 掣，字體／字級同 URL 一致 ----
+        final View.OnClickListener copyTokenAction = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String token = PanelAuth.currentTokenOrEmpty(MainActivity.this);
+                if (token.isEmpty()) return;
+                ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Alpha2 panel password", token));
+                    Toast.makeText(MainActivity.this, "已複製面板密碼 / Panel password copied", Toast.LENGTH_SHORT).show();
+                }
+            }
+        };
+
         LinearLayout authCard = makeCard();
         authCard.addView(makeCardLabel("面板密碼 · PANEL PASSWORD"));
 
         panelAuthView = new TextView(this);
         panelAuthView.setGravity(Gravity.CENTER);
-        panelAuthView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 32);
-        panelAuthView.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        panelAuthView.setTextColor(UI_TEXT);
+        panelAuthView.setTextSize(TypedValue.COMPLEX_UNIT_SP, UI_VALUE_TEXT_SP);
+        panelAuthView.setTypeface(Typeface.DEFAULT_BOLD);
+        panelAuthView.setTextColor(UI_ACCENT);
         panelAuthView.setPadding(dp(12), dp(16), dp(12), dp(16));
         panelAuthView.setBackground(makeRoundedRect(UI_TOKEN_BG, UI_BORDER, 10));
         panelAuthView.setLineSpacing(dp(4), 1f);
+        panelAuthView.setOnClickListener(copyTokenAction);
         authCard.addView(panelAuthView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -695,7 +733,12 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         panelAuthHintView.setGravity(Gravity.CENTER);
         panelAuthHintView.setPadding(0, dp(8), 0, 0);
         panelAuthHintView.setLineSpacing(dp(2), 1f);
+        panelAuthHintView.setVisibility(View.GONE);
         authCard.addView(panelAuthHintView);
+
+        panelAuthCopyBtn = makePrimaryButton("複製 / Copy");
+        panelAuthCopyBtn.setOnClickListener(copyTokenAction);
+        authCard.addView(makeCardActionRow(panelAuthCopyBtn));
 
         root.addView(authCard);
         updatePanelAuthDisplay();
@@ -951,6 +994,14 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                 deviceStatus.onChestPower(payload[2] & 0xFF, payload[3] != 0);
             } catch (Throwable t) {
                 Log.w(TAG, "onChestPower failed", t);
+            }
+        } else if (plen == 3 && payload[0] == (byte) 0x80 && deviceStatus != null
+                && HardwareVersion.is2Mic()) {
+            // 2-mic：[0x80, 低電旗標, 電量]（5-mic 先有第 3 個 param＝充電 flag），見 onChestPower2Mic。
+            try {
+                deviceStatus.onChestPower2Mic(payload[2] & 0xFF);
+            } catch (Throwable t) {
+                Log.w(TAG, "onChestPower2Mic failed", t);
             }
         }
         // CHES_SEND_TEMPBEYOND (cmd 0x8D) = 胸板 ~5s 一幀過熱警示：
@@ -1361,6 +1412,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         }
         // 逐個 null-guard（onCreate 中途炸/早退再 destroy）。
         mainHandler.removeCallbacks(bootVoiceRunnable);
+        unregisterPanelAuthPrefListener();
         if (gestureCenter != null) gestureCenter.shutdown();
         if (gamepadCenter != null) gamepadCenter.shutdown();
         if (ubxPlayer != null) ubxPlayer.stopVoice();
@@ -1439,51 +1491,83 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
             audioCenter.stopRadioPlayback();
             audioCenter.shutdown();
         }
+        if (apiDispatcher != null) apiDispatcher.shutdown(); // YouTube audio proxy loopback server
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        // token 可能在面板「實驗」分頁被改／清除，回來機身畫面時刷新。
+        // web panel 改／清 token 會寫同一個 SharedPreferences：註冊監聽即時刷新。
+        registerPanelAuthPrefListener();
+        // Wi-Fi IP 可能喺 pause 期間轉咗而 receiver 冇補到，入返畫面再對一次。
+        updatePanelUrlDisplay();
         updatePanelAuthDisplay();
     }
 
-    /** 機身畫面顯示面板 token（大字，輕觸複製）；停用時顯示紅色 OFF 警告。必須在 UI thread 呼叫。 */
+    @Override
+    protected void onPause() {
+        unregisterPanelAuthPrefListener();
+        super.onPause();
+    }
+
+    /** 機身畫面顯示面板 token（大字）；停用時顯示紅色 OFF 警告。必須喺 UI thread 呼叫。 */
     private void updatePanelAuthDisplay() {
         if (panelAuthView == null) return;
         final String token = PanelAuth.currentTokenOrEmpty(this);
-        if (token.isEmpty()) {
+        final boolean enabled = !token.isEmpty();
+
+        if (enabled) {
+            panelAuthView.setText(token);
+            panelAuthView.setTextSize(TypedValue.COMPLEX_UNIT_SP, UI_VALUE_TEXT_SP);
+            panelAuthView.setTextColor(UI_ACCENT);
+            panelAuthView.setBackground(makeRoundedRect(UI_TOKEN_BG, UI_BORDER, 10));
+        } else {
             panelAuthView.setText("OFF");
-            panelAuthView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 36);
+            panelAuthView.setTextSize(TypedValue.COMPLEX_UNIT_SP, UI_VALUE_TEXT_SP);
             panelAuthView.setTextColor(UI_ERR);
             panelAuthView.setBackground(makeRoundedRect(UI_ERR_BG, UI_ERR_BORDER, 10));
-            panelAuthView.setOnClickListener(null);
-            panelAuthView.setClickable(false);
-            if (panelAuthHintView != null) {
+        }
+        panelAuthView.setClickable(enabled);
+
+        if (panelAuthHintView != null) {
+            panelAuthHintView.setVisibility(enabled ? View.GONE : View.VISIBLE);
+            if (!enabled) {
                 panelAuthHintView.setText("面板認證已停用 · Auth disabled\n"
                         + "同網段任何人都可以控制機械人\n"
                         + "Anyone on this network can control the robot");
             }
-            return;
         }
-        panelAuthView.setText(token);
-        panelAuthView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 32);
-        panelAuthView.setTextColor(UI_TEXT);
-        panelAuthView.setBackground(makeRoundedRect(UI_TOKEN_BG, UI_BORDER, 10));
-        panelAuthView.setClickable(true);
-        panelAuthView.setOnClickListener(new View.OnClickListener() {
+        if (panelAuthCopyBtn != null) {
+            panelAuthCopyBtn.setEnabled(enabled);
+            panelAuthCopyBtn.setAlpha(enabled ? 1f : 0.4f);
+        }
+    }
+
+    /** 監聽 panel token：web panel 嘅 set／clear 同進程寫 SharedPreferences，會即時通知。 */
+    private void registerPanelAuthPrefListener() {
+        if (panelAuthPrefListener != null) return;
+        panelAuthPrefListener = new SharedPreferences.OnSharedPreferenceChangeListener() {
             @Override
-            public void onClick(View v) {
-                ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                if (clipboard != null) {
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Alpha2 panel password", token));
-                    Toast.makeText(MainActivity.this, "已複製面板密碼 / Panel password copied", Toast.LENGTH_SHORT).show();
-                }
+            public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
+                if (!PanelAuth.PREF_PANEL_TOKEN.equals(key)) return;
+                // SharedPreferences 通知可能喺 HTTP server thread；UI 更新要返主 thread。
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isFinishing() && !isDestroyed()) updatePanelAuthDisplay();
+                    }
+                });
             }
-        });
-        if (panelAuthHintView != null) {
-            panelAuthHintView.setText("輕觸複製 · Tap to copy");
-        }
+        };
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .registerOnSharedPreferenceChangeListener(panelAuthPrefListener);
+    }
+
+    private void unregisterPanelAuthPrefListener() {
+        if (panelAuthPrefListener == null) return;
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .unregisterOnSharedPreferenceChangeListener(panelAuthPrefListener);
+        panelAuthPrefListener = null;
     }
 
     // -- 機身狀態頁 UI helper（與 web panel 卡片式配色一致） ----------------------
@@ -1521,6 +1605,15 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         label.setAllCaps(false);
         label.setPadding(0, 0, 0, dp(6));
         return label;
+    }
+
+    /** 卡片底部動作列：兩張卡嘅 Copy 掣都用同一個位、同一個樣式。 */
+    private LinearLayout makeCardActionRow(View action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.END);
+        row.setPadding(0, dp(10), 0, 0);
+        row.addView(action);
+        return row;
     }
 
     private Button makePrimaryButton(String text) {

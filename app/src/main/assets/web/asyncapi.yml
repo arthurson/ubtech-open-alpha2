@@ -1,7 +1,7 @@
 asyncapi: 2.6.0
 info:
   title: Open Alpha2 WebSocket Events
-  version: beta 8.6
+  version: beta 8.7
   description: |
     WebSocket 即時事件總線 (RFC6455) `GET /ws`，由 `WebSocketServer.java:34` + `EventBus.java` + `RobotEventReceiver.java` 驅動。
     所有 HTTP `/api/*` 操作的非同步結果皆經此推送，無需輪詢。前端 `app-log.js` 全量訂閱。
@@ -66,9 +66,11 @@ components:
               - battery
               - battery_fw
               - bt_connection
+              - chest_battery_update
               - chest_broadcast_debug
               - chest_forbid_action
               - chest_fw
+              - chest_low_battery
               - chest_mute_key
               - chest_overheat_squat
               - chest_rcv
@@ -157,11 +159,21 @@ components:
           payload:
             type: chest_shutdown
             data: {}
+        - name: chest_battery_update
+          summary: 胸板 0x94 電池升級結果（param[0]==0＝成功）；原廠只 broadcast function.master，App 只通知
+          payload:
+            type: chest_battery_update
+            data: { success: true }
         - name: chest_forbid_action
           summary: 胸板 0x8C 充電播放回應判為禁止動作（param[0]==3，或 5 且 param[1]<=18）；App 停動作並播提示（原廠行為）
           payload:
             type: chest_forbid_action
             data: { param: "03" }
+        - name: chest_low_battery
+          summary: 胸板 0x80 低電旗標由「充足」轉「低電」（param[0]==0）；percent 為 -1 代表電量唔明。未充電時 App 會停動作（除非低電運動鎖已接管）並播警告（原廠行為）
+          payload:
+            type: chest_low_battery
+            data: { percent: 12, charging: false }
         - name: chest_overheat_squat
           summary: 胸板 0x92 過熱通知（param[0]==1）；App 播「蹲下站起」，播完發胸板 0x19 [0] 關馬達電（原廠行為）。squat=false 時唔會關馬達電
           payload:

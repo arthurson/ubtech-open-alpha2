@@ -478,8 +478,11 @@ function onSonarSliderInput(v) {
   document.getElementById("sonarDistVal").textContent = v + " cm";
 }
 
+// V352 firmware 聲納最小有效門檻 30cm（1..29 會被鉗到 30；0＝關，用開關而唔係滑桿）。
+const SONAR_MIN_CM = 30;
 function configureSonar(v) {
-  const distance = v !== undefined ? v : document.getElementById("sonarDist").value;
+  let distance = v !== undefined ? v : document.getElementById("sonarDist").value;
+  distance = String(Math.max(SONAR_MIN_CM, Number(distance) || SONAR_MIN_CM));
   document.getElementById("sonarDistVal").textContent = distance + " cm";
   sonarThresholdCm = Number(distance);
   drawSonarChart();
@@ -510,8 +513,9 @@ function syncSonarUi() {
     const slider = document.getElementById("sonarDist");
     const val = document.getElementById("sonarDistVal");
     const toggle = document.getElementById("sonarToggle");
-    if (slider) slider.value = String(th);
-    if (val) val.textContent = th + " cm";
+    // 滑桿最小 30（0＝關只由開關表示）：關閉時保留滑桿上次值。
+    if (slider && th > 0) slider.value = String(th);
+    if (val && th > 0) val.textContent = th + " cm";
     if (toggle) toggle.checked = th > 0;
     try { sonarThresholdCm = th; } catch (e) {}
     try { if (typeof drawSonarChart === "function") drawSonarChart(); } catch (e) {}

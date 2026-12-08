@@ -1037,7 +1037,10 @@ public final class ApiDispatcher {
             }
             case "sonar/config": {
                 int cm = ApiValidator.requireIntRange(query, "distance", 0, 100);
-                boolean ok = HardwareDirectManager.get(appContext).chest().configureSonar(cm);
+                // V352 下限 30cm：狀態同送出值都用實際生效值，同 servo/sonar 一致。
+                int effectiveCm = com.ubtechinc.alpha.hardware.DirectChestController.effectiveSonarCm(cm);
+                sensorState.applySonarThreshold(effectiveCm);
+                boolean ok = HardwareDirectManager.get(appContext).chest().configureSonar(effectiveCm);
                 return HttpServer.ApiResponse.okBool(ok);
             }
             case "led/head": {

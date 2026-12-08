@@ -15,7 +15,7 @@ android {
         // 只在 21+ 先碰 org.vosk）。Vosk 以外的 code 本身全部 API 19 安全。
         targetSdkVersion 22
         versionCode 9
-        versionName "beta 8.6"
+        versionName "beta 8.7"
 
         // 2026-08: 這部機只是 armeabi-v7a (RK3288, 32-bit ARM) - 其他 ABI 完全用不
         // 到, 亦不應該出現在這個專案任何一部分。opus.aar 已經在這個修訂移除了,

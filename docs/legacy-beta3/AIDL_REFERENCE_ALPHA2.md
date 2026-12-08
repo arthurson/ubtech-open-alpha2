@@ -328,65 +328,107 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 
 ## 5. `sendCommand` 序列埠 Command Byte 完整表
 
-`IAlpha2SerialPortService.sendCommand(byte nSessionID, byte nCmd, in byte[] nParam, int nLen)`（第 3.1 節 transaction #2）本身只是一個通用的信封——真正做事的是 `nCmd` 這個 byte，決定了胸口／頭部微控制器（MCU）實際執行哪個動作。這張表來自 `com.ubtechinc.constant.StaticValue` 這個常數類（和 SDK 一起派發，並非反編譯估計），是胸口／頭部 MCU 全部已知 command byte 的完整清單。**「Hex」欄新增；「狀態」欄已按 open-alpha2 beta 8.6 源碼（`DirectChestController`／`DirectHeadController`／`RobotWire`／`ChestQuery`／`MainActivity` 等所有 call site）重新核對，並對照 APK 內 `app-log.js` 嘅 `CHEST_CMD_NAMES`；原有 `StaticValue` 常數名保持不變，與源碼衝突處（`0x36`／`0x37`）已改正並註明。**標示「✅ 已用」的是這個 App 已經實際 call 著、有實測結果的；只列在表裡但沒標示的，是 SDK 派發但這個 App 沒用過、未經驗證的常數。
+`IAlpha2SerialPortService.sendCommand(byte nSessionID, byte nCmd, in byte[] nParam, int nLen)`（第 3.1 節 transaction #2）本身只是一個通用的信封——真正做事的是 `nCmd` 這個 byte，決定了胸口／頭部微控制器（MCU）實際執行哪個動作。這張表來自 `com.ubtechinc.constant.StaticValue` 這個常數類（和 SDK 一起派發，並非反編譯估計），是胸口／頭部 MCU 全部已知 command byte 的完整清單。**「Hex」欄新增；「狀態」欄已按 open-alpha2 beta 8.7 源碼（`DirectChestController`／`DirectHeadController`／`RobotWire`／`ChestQuery`／`MainActivity` 等所有 call site）重新核對，並對照 APK 內 `app-log.js` 嘅 `CHEST_CMD_NAMES`；原有 `StaticValue` 常數名保持不變，與源碼衝突處（`0x36`／`0x37`）已改正並註明。**標示「✅ 已用」的是這個 App 已經實際 call 著、有實測結果的；只列在表裡但沒標示的，是 SDK 派發但這個 App 沒用過、未經驗證的常數。
 
 **胸口 MCU（chest，經 `Alpha2Intent.ALPHA_SERIAL_SERVER` bind）**：
 
 | Byte（十進位） | Hex | 常數名 | 用途 | 狀態 |
 |---:|---:|---|---|---|
-| 1 | `0x01` | `CHEST_CMD_START` | 開始 | ✅ 已用——`sendStart()` 無 payload：開機握手第一條（`ActionDirect` 開機企姿後約 2.2 秒送），回 `0x01` ACK ＋ `0x8A` DC 狀態 |
-| 2 | `0x02` | `CHEST_CMD_STOP` | 停止（SDK 名）；firmware 實際語意＝「APP power off」 | ✅ 已用（原廠 1.1.7.3 同本 App 關機 handshake）——`processPowerOff()` 喺 Android 斷電前送 `sendCommand((byte) 2, null, 0)`。V142 firmware 收到會叫機械人坐低（`"Sit down."`）、放鬆舵機、切頭部電源，再 log `APP Power off ok.`；V352 只回 ACK／log。**唔係普通「停止播放」** |
-| 3 | `0x03` | `CHEST_CMD_SENDMOTOR` | 送馬達指令 | ✅ 已用——動作播放幀（.ubx／跳舞，`playAllServos()`）固定 cmd 3，payload `[20 軸 angle byte][time BE16]`；5-mic 嘅 `setAllServos()` 亦用 cmd 3（2-mic 用 `0x34`）；22 軸時 21／22 另各補一發 `0x05`；有舵機被關閉時改為逐粒 `0x05` |
-| 4 | `0x04` | `CHEST_CMD_SETTING` | 聲納開關 | ✅ **已確認（真機）＝聲納開關（含門檻）**——`configureSonar(cm)` payload `[0x0A, cm]`（sub-cmd `0x0A`，cm 鉗 0–255，API 限 0–100；`0`＝關）。`/api/servo/sonar`、`/api/direct/sonar/config`、toggle、MCP `set_sonar_threshold` 共用；ACK 為 `04 00` |
+| 1 | `0x01` | `CHEST_CMD_START` | 開始 | ✅ 已用——`sendStart()` 無 payload：開機握手第一條（`ActionDirect` 開機企姿後約 2.2 秒送），回 `0x01` ACK ＋ `0x8A` DC 狀態 **V352 firmware（靜態反組譯，未上機）**：回 ACK `[00]`；旗標成立時再發 `0x8A [01]`，另一旗標成立時再發 `0x8D [01][hi][lo]`（3 byte，hi/lo 係內部 16-bit 變數，意義待實測）。 |
+| 2 | `0x02` | `CHEST_CMD_STOP` | 停止（SDK 名）；firmware 實際語意＝「APP power off」 | ✅ 已用（原廠 1.1.7.3 同本 App 關機 handshake）——`processPowerOff()` 喺 Android 斷電前送 `sendCommand((byte) 2, null, 0)`。V142 firmware 收到會叫機械人坐低（`"Sit down."`）、放鬆舵機、切頭部電源，再 log `APP Power off ok.`；V352 行為見下方反組譯註解（未證實）。**唔係普通「停止播放」** **V352 firmware（靜態反組譯，未上機）**：handler 讀 `payload[0]`：`==0` 且冇進行中嘅關機流程 → 回 ACK 並啟動關機流程（呼叫 `0x0800FAA8(9)`、狀態旗標=6、500 tick 倒數）；非 0 → 完全冇回覆。原廠 app 送冇 payload 嘅幀，firmware 讀到嘅 `payload[0]` 位置其實係 checksum 位，所以真實行為要實機核對，「V352 只回 ACK」未證實，源碼註解已改為此結論。 |
+| 3 | `0x03` | `CHEST_CMD_SENDMOTOR` | 送馬達指令 | ✅ 已用——動作播放幀（.ubx／跳舞，`playAllServos()`）固定 cmd 3，payload `[20 軸 angle byte][time BE16]`；5-mic 嘅 `setAllServos()` 亦用 cmd 3（2-mic 用 `0x34`）；22 軸時 21／22 另各補一發 `0x05`；有舵機被關閉時改為逐粒 `0x05` **V352 firmware（靜態反組譯，未上機）**：payload 固定 22 byte（20 軸＋time BE16），checksum 驗 `sp[0x50]`；寫入播放緩衝 A（`0x2000009E`）；禁止動作時回 `0x8C [03 00]`；ID 17／18 有專屬分支（角度鉗 ≤ `0x7D`、time 欄最少 5，單位未確認）。 |
+| 4 | `0x04` | `CHEST_CMD_SETTING` | 聲納開關 | ✅ **已確認（真機）＝聲納開關（含門檻）**——`configureSonar(cm)` payload `[0x0A, cm]`（sub-cmd `0x0A`，cm 鉗 0–255，API 限 0–100；`0`＝關）。`/api/servo/sonar`、`/api/direct/sonar/config`、toggle、MCP `set_sonar_threshold` 共用；ACK 為 `04 00`；**原廠 alpha2services（alexa 版）**：`factory.test` 廣播發 `[0x0A, 40]`（開）／`[0x0A, 0]`（關），同 open-alpha2 真機結論（sub-cmd `0x0A`＋cm）一致 **V352 firmware（靜態反組譯，未上機）**：firmware 側冇按 sub-cmd 分派（真機結論 `[0x0A, cm]` 照用）：`payload[0]` 存入 `0x200000B1`（1–2 會被改成 3），`payload[1]` 存入 `0x200000E5`（**1–29 會被鉗到 30**，`0`＝停 TIM3＝關）。即 V352 最細有效門檻係 30cm；`payload[1]>0` 會啟動 TIM3（`0x40000400`）。`0x26`、`0x50` 共用同一組聲納狀態變數。**本 App 已修**：`DirectChestController.effectiveSonarCm()` 將 1–29 鉗成 30（0＝關），狀態、API、MCP、UI 滑桿（min 30）全部用實際生效值。 |
 | 5 | `0x05` | `CHES_CMD_MOTORANGLE` | 單一伺服角度 | ✅ 已用——`setSingleServo(id, angle, time)`，payload `[id][angle BE16][time BE16]`；angle 鉗 0–255、time 鉗 20–32767；舵機被關閉或低電量運動鎖時不發 |
-| 6 | `0x06` | `CHES_CMD_READANGLE` | 讀伺服角度 | ✅ 已用——`[id]` 讀即時角度（`ChestQuery.queryServoAbsAngle`），**同時令嗰粒舵機脫力**；舵機開關 OFF／跌倒保護嘅逐顆放鬆（`relaxAllNoWait`）都係逐顆打 `0x06`；raw 幀 `f8 8f 08 00 00 06 <id> <sum> ed`（00 00 頭）。「廣播放鬆全部」只係預設關閉嘅實驗常數，未驗證 |
-| 7 | `0x07` | `CHES_CMD_PAUSE` | 暫停 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`PlayMotorBlockData.pausePlay()` 發，無 payload |
-| 9 | `0x09` | `CHES_CMD_STOP` | 停止 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：亦無 sender |
-| 10 | `0x0A` | *(沒有對應常數名)* | 改單顆舵機 ID | ✅ 已用——`modifyServoId(old,new)` payload `[舊 id][新 id]`，胸板經 servo 碼 205 寫舵機 EEPROM（`/api/servo/modify-id`）；單發唔重試；範圍 1–22，被關閉舵機不發 |
-| 12 | `0x0C` | *(沒有對應常數名)* | 寫舵機 trim（偏差）入 chest EEPROM | ✅ 已用——`writeServoTrim(id, trim)` payload `[id][trim signed BE16]`，掉電保持；回覆 `09 05 00 0c 00 <id>`＝OK、`01 <id>`＝該軸無回授（`/api/servo/one` 帶 trim、`/api/servo/calibrate`） |
-| 13 | `0x0D` | *(沒有對應常數名)* | 讀舵機 trim（偏差原值） | ✅ 已用——`readServo(id)` payload `[id]`，讀 **trim／偏差**（源碼 javadoc 寫「角度」係舊稱）；正常回覆 `[00 id hi lo]`，壞舵機（如 5／6 號）回 `[0d 01 id]`（無值，唔好當角度解析） |
-| 14 | `0x0E` | *(沒有對應常數名)* | 讀舵機韌體版本 | ✅ 已用——`readMotorVersion(id)` payload `[id]`，胸板經 `FC CF` 轉發 servo 碼 1；純讀（`/api/servo/version`） |
-| 16 | `0x10` | *(沒有對應常數名)* | 舵機韌體升級開始 | ✅ 已用（**高危**）——`startMotorUpdate(id, len)` payload `[id][len BE32]`；格式係推斷，官方 upgrade APK 無舵機升級實現，真機未驗證（`ServoUpgrade`） |
-| 17 | `0x11` | *(沒有對應常數名)* | 舵機韌體升級資料頁 | ✅ 已用（**高危**）——`updateMotorPage(id, seq, 64B)` payload `[id][01][seq BE16][64B]`（共 68 byte）；112 頁＝7168 B app 區；上行結果見 `0x86` |
+| 6 | `0x06` | `CHES_CMD_READANGLE` | 讀伺服角度 | ✅ 已用——`[id]` 讀即時角度（`ChestQuery.queryServoAbsAngle`），**同時令嗰粒舵機脫力**；舵機開關 OFF／跌倒保護嘅逐顆放鬆（`relaxAllNoWait`）都係逐顆打 `0x06`；raw 幀 `f8 8f 08 00 00 06 <id> <sum> ed`（00 00 頭）。「廣播放鬆全部」只係預設關閉嘅實驗常數，未驗證；**原廠 alpha2services（alexa 版）**：`alpha2alexa` `MainActivity` 嘅回覆 layout 係 `[0x06, status, id, ?, 角度]`（`status==1` 即忙，200ms 後重讀；聲源轉頭固定讀 `[19]`，新角度＝`(角度+目前角度)&0xFF`） **V352 firmware（靜態反組譯，未上機）**：servo-bus handler：ID 白名單 1–22，分兩條 bus（見下「V352 逐 cmd 對照」）；模板 hdr `0xFA`，(aa,ab)＝(6,0)；`0x17`、`0x4B`、`0x4C` 模板相同。 |
+| 7 | `0x07` | `CHES_CMD_PAUSE` | 暫停 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`PlayMotorBlockData.pausePlay()` 發，無 payload **V352 firmware（靜態反組譯，未上機）**：落 dispatcher default（`0x0801B3BA`）：完全唔理，連 ACK 都冇。 |
+| 8 | `0x08` | `CMD_RESUME_MOTOR` | 恢復舵機（已棄用） | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，已棄用，冇 caller **V352 firmware（靜態反組譯，未上機）**：落 dispatcher default：完全唔理，連 ACK 都冇。 |
+| 9 | `0x09` | `CHES_CMD_STOP` | 停止 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：亦無 sender **V352 firmware（靜態反組譯，未上機）**：有 handler，只回 ACK `[00]`（62 byte，冇副作用）。 |
+| 10 | `0x0A` | `CMD_MODIFY_ID` | 改單顆舵機 ID | ✅ 已用——`modifyServoId(old,new)` payload `[舊 id][新 id]`，胸板經 servo 碼 205 寫舵機 EEPROM（`/api/servo/modify-id`）；單發唔重試；範圍 1–22，被關閉舵機不發 |
+| 11 | `0x0B` | `CMD_SET_MOTORLED` | 設定舵機 LED（已棄用） | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，已棄用，冇 caller **V352 firmware（靜態反組譯，未上機）**：**唔係 no-op**：V352 有 1.1KB servo-bus handler（hdr `0xFA`，(aa,ab)＝(5,0)）。 |
+| 12 | `0x0C` | `CMD_SET_ADJUST_ANGLE` | 寫舵機 trim（偏差）入 chest EEPROM | ✅ 已用——`writeServoTrim(id, trim)` payload `[id][trim signed BE16]`，掉電保持；回覆 `09 05 00 0c 00 <id>`＝OK、`01 <id>`＝該軸無回授（`/api/servo/one` 帶 trim、`/api/servo/calibrate`） |
+| 13 | `0x0D` | `CMD_READ_ADJUST_ANGLE` | 讀舵機 trim（偏差原值） | ✅ 已用——`readServo(id)` payload `[id]`，讀 **trim／偏差**（源碼 javadoc 寫「角度」係舊稱）；正常回覆 `[00 id hi lo]`，壞舵機（如 5／6 號）回 `[0d 01 id]`（無值，唔好當角度解析） |
+| 14 | `0x0E` | `CMD_READ_MOTOR_VERSION` | 讀舵機韌體版本 | ✅ 已用——`readMotorVersion(id)` payload `[id]`，胸板經 `FC CF` 轉發 servo 碼 1；純讀（`/api/servo/version`） |
+| 16 | `0x10` | `CMD_UPGRADE_MOTOR_START` | 舵機韌體升級開始 | ✅ 已用（**高危**）——`startMotorUpdate(id, len)` payload `[id][len BE32]`；格式係推斷，官方 upgrade APK 無舵機升級實現，真機未驗證（`ServoUpgrade`） |
+| 17 | `0x11` | `CMD_UPGRADE_MOTOR_PAGE` | 舵機韌體升級資料頁 | ✅ 已用（**高危**）——`updateMotorPage(id, seq, 64B)` payload `[id][01][seq BE16][64B]`（共 68 byte）；112 頁＝7168 B app 區；上行結果見 `0x86` |
+| 19 | `0x13` | `CMD_HEARTBEAT` | 心跳（已棄用） | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，已棄用，冇 caller **V352 firmware（靜態反組譯，未上機）**：落 dispatcher default：完全唔理。 |
 | 20 | `0x14` | `CHES_CMD_WIFISTATUS` | WiFi 狀態 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`Alpha2Connection.sendStatus2SerialBoard` 同 `WifiRomoteConfigure` 發 1 byte：`0`＝斷線、`1`＝已連、`2`＝連線中／配網中 |
-| 21 | `0x15` | `CHES_CMD_ACTION` | 動作 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：亦無 sender |
-| 22 | `0x16` | `CHES_CMD_BTSTATUS` | 藍牙狀態 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：收到藍牙連線 broadcast（`com.ubtechinc.services.bluetooth`）後發 `[BT_FLAG]`（`Alpha2BlueToothPacket.sendBlueToothConnectionBroadcast`） |
-| 23 | `0x17` | *(沒有對應常數名，0x17)* | 讀舵機實際角度（PC 工具「讀角度 6」） | ✅ 已用——`[id]` 讀回讀角度（`ChestQuery.queryServoBackAngle`／`UbxApi`，PC 工具「讀角度 6」同款）；純讀唔寫回，會唔會令舵機脫力源碼註解標示「未知」（`0x06` 會）；raw 幀 `f8 8f 08 00 00 17 <id> <sum> ed` |
+| 21 | `0x15` | `CHES_CMD_ACTION` | 動作 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：亦無 sender **V352 firmware（靜態反組譯，未上機）**：2-byte 空 stub（直接跳去出口），冇回覆。 |
+| 22 | `0x16` | `CHES_CMD_BTSTATUS` | 藍牙狀態 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：收到藍牙連線 broadcast（`com.ubtechinc.services.bluetooth`）後發 `[BT_FLAG]`（`Alpha2BlueToothPacket.sendBlueToothConnectionBroadcast`） **V352 firmware（靜態反組譯，未上機）**：2-byte 空 stub，冇回覆。 |
+| 23 | `0x17` | `CMD_READ_BACK_MOTOR_ANGLE` | 讀舵機實際角度（PC 工具「讀角度 6」） | ✅ 已用——`[id]` 讀回讀角度（`ChestQuery.queryServoBackAngle`／`UbxApi`，PC 工具「讀角度 6」同款）；純讀唔寫回，會唔會令舵機脫力源碼註解標示「未知」（`0x06` 會）；raw 幀 `f8 8f 08 00 00 17 <id> <sum> ed` **V352 firmware（靜態反組譯，未上機）**：servo-bus handler，模板同 `0x06` 一樣（hdr `0xFA`，(aa,ab)＝(6,0)）；兩者分別（脫力與否）未逐項解碼。 |
+| 24 | `0x18` | `CMD_ADJUST_PRESSZERO_VALUE` | 壓力感應歸零校正（已棄用） | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，已棄用，冇 caller **V352 firmware（靜態反組譯，未上機）**：**唔係 no-op**：V352 有 720 byte handler，冇 ID 白名單（似廣播類），hdr `0xFC`，(aa,ab)＝(5,0)。 |
 | 25 | `0x19` | `CHES_CMD_MOTOR_POWER` | 馬達電源 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`AlphaActonServiceUtil.DetectCompletedThread` 於動作播完（且已 `setmIsClosePowerAfterCompleted(true)`，即 0x92 蹲下流程）後發 `[0]` 關馬達電 |
-| 26 | `0x1A` | `CHES_CMD_SAVE_ALARM` | 儲存鬧鐘 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：XMPP／Socket handler 有發（儲存鬧鐘） |
-| 27 | `0x1B` | `CHES_CMD_END_ALARM` | 結束鬧鐘 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`AlarmManager`／`StandardAlarmListener` 發（結束鬧鐘） |
-| 28 | `0x1C` | `CHES_CMD_AJUST_TIME` | 調校時間 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`setRTCTime()`、XMPP `onAjustTimeRES`、Socket handler 發，7 byte `[年-2000, 月, 日, 星期, 時, 分, 秒]` |
-| 29 | `0x1D` | `CHES_CMD_READ_TIME` | 讀取時間 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`getRTCTime()` 無 payload；回覆 7 byte 同上排列，`isRobot` 為真時 `setSystemTime` |
-| 30 | `0x1E` | `CHES_CMD_READ_ALARM` | 讀取鬧鐘 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：XMPP／Socket handler 有發（讀鬧鐘） |
-| 33 | `0x21` | *(沒有對應常數名)* | 讀舵機硬件資訊 | ✅ 已用——`readMotorHardware(id)` payload `[id]`，servo 碼 18；純讀（`/api/servo/hardware`）。⚠ 與頭部表嘅 `33`（`HEADER_SYSTEM_REBOOT`）同值但屬不同 MCU |
+| 26 | `0x1A` | `CHES_CMD_SAVE_ALARM` | 儲存鬧鐘 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：XMPP／Socket handler 有發（儲存鬧鐘） **V352 firmware（靜態反組譯，未上機）**：2-byte 空 stub，冇回覆；「鬧鐘」喺 V352 冇實作。 |
+| 27 | `0x1B` | `CHES_CMD_END_ALARM` | 結束鬧鐘 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`AlarmManager`／`StandardAlarmListener` 發（結束鬧鐘） **V352 firmware（靜態反組譯，未上機）**：2-byte 空 stub，冇回覆；「鬧鐘」喺 V352 冇實作。 |
+| 28 | `0x1C` | `CHES_CMD_AJUST_TIME` | 調校時間 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`setRTCTime()`、XMPP `onAjustTimeRES`、Socket handler 發，7 byte `[年-2000, 月, 日, 星期, 時, 分, 秒]` **V352 firmware（靜態反組譯，未上機）**：讀 7 byte payload 寫入 RTC（I²C 地址 `0xA2`）。 |
+| 29 | `0x1D` | `CHES_CMD_READ_TIME` | 讀取時間 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`getRTCTime()` 無 payload；回覆 7 byte 同上排列，`isRobot` 為真時 `setSystemTime` **V352 firmware（靜態反組譯，未上機）**：讀 RTC（I²C `0xA3`）後回覆。 |
+| 30 | `0x1E` | `CHES_CMD_READ_ALARM` | 讀取鬧鐘 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：XMPP／Socket handler 有發（讀鬧鐘） **V352 firmware（靜態反組譯，未上機）**：落 dispatcher default：完全唔理（V352 冇「讀鬧鐘」）。 |
+| 33 | `0x21` | `CMD_MOTOR_HARDWARE_VERSION` | 讀舵機硬件資訊 | ✅ 已用——`readMotorHardware(id)` payload `[id]`，servo 碼 18；純讀（`/api/servo/hardware`）。⚠ 與頭部表嘅 `33`（`HEADER_SYSTEM_REBOOT`）同值但屬不同 MCU |
 | 48 | `0x30` | `CHES_CMD_START_UPDATE` | 開始韌體更新 | ✅ 已用（**危險**）——`ChestUpgrade`：`startUpdate` payload `[fileLen BE32]`。升級幀用 `01 <index>` 頭（index 1..127 滾動），**唔係** `05 00` |
 | 49 | `0x31` | `CHES_CMD_UPDATE_PAGE` | 更新分頁 | ✅ 已用（**危險**）——`updatePage` payload `[pageLen BE16][page data]`，`01 <index>` 頭 |
 | 50 | `0x32` | `CHES_CMD_UPDATE_END` | 更新結束 | ✅ 已用（**危險**）——`endUpdate` payload `[MD5 16 B]`，`01 <index>` 頭 |
 | 51 | `0x33` | `CHEST_READ_VERSION` | 讀取版本 | ✅ 已用——`readVersion()` 無 payload，raw 幀 `f8 8f 07 00 00 33 3a ed`；回覆 ASCII（實測 `ALPHA2Q-CHEST-A-V352-PATCHED`），`/api/chest/version` |
-| 52 | `0x34` | `CHEST_SET_ALL_ANGLE` | 全部 20 顆伺服角度 | ✅ 已用（僅 2-mic）——`setAllServos()` 在 2-mic 用 `0x34`（官方 `sendFreeAngle`／`robotStandup` 原文），payload `[20 軸][time BE16]`；5-mic 實測 `0x34` 有 ACK 但唔郁，改用 `0x03` |
+| 52 | `0x34` | `CHEST_SET_ALL_ANGLE` | 全部 20 顆伺服角度 | ✅ 已用（僅 2-mic）——`setAllServos()` 在 2-mic 用 `0x34`（官方 `sendFreeAngle`／`robotStandup` 原文），payload `[20 軸][time BE16]`；5-mic 實測 `0x34` 有 ACK 但唔郁，改用 `0x03` **V352 firmware（靜態反組譯，未上機）**：同 `0x03` 一樣係 22 byte payload，但寫入緩衝 B（`0x200000A0`），並要求緩衝 A、B 都係空先接受，兩者並唔等價。 |
 | 53 | `0x35` | `CHEST_CHANGE_PLAY` | 切換播放 | ✅ 已用——`queryChargePlay()` payload `[2]`：官方開機問「充電時播放」設定，開機握手第二條；MCU 順帶觸發 servo 掃描（模式 11） |
 | 54 | `0x36` | `CHEST_WRITE_SID_EEPROM` | 寫 EEPROM（**機械人 UUID**，非舵機 ID） | ✅ 已用——寫機械人 UUID（`/api/misc/set_uuid`）：payload `[len][SN ASCII]`（無 terminator／padding），源碼手砌 raw 幀（00 00 頭）。⚠ 舊表寫成「寫伺服 ID EEPROM」，與源碼不符；改舵機 ID 係 `0x0A` |
-| 55 | `0x37` | `CHEST_READ_SID_EEPROM` | 讀 EEPROM（**機械人 UUID**） | ✅ 已用——`readSidEeprom()` 無 payload，raw 幀 `f8 8f 07 00 00 37 3e ed`；回覆 cmd `0x37`，payload＝`[flag 00][SN ASCII][00 padding]`（`/api/misc/request_uuid`；舊「讀伺服 ID EEPROM」說法不符源碼） |
-| 56 | `0x38` | `CHEST_SQUAT` | 蹲下 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：亦無 sender（蹲下靠 action 檔＋0x92 流程） |
-| 57 | `0x39` | `CHEST_POWER_INFO` | 電池資訊／版本（V352 POWER_INFO） | ✅ 已用——`readBatteryVersion()` payload `[3]`；回覆 payload `[57,00,03,"V1.5"]`（`/api/battery/version`） |
+| 55 | `0x37` | `CHEST_READ_SID_EEPROM` | 讀 EEPROM（**機械人 UUID**） | ✅ 已用——`readSidEeprom()` 送 payload `[0x20]`（V352 firmware 將 `payload[0]` 當讀取長度並鉗 ≤`0x20`，原廠 base.3.002 同樣送 `[0x20]`；舊版無 payload 靠 checksum 位 >32 巧合鉗成 32）；回覆 cmd `0x37`，payload＝`[flag 00][SN ASCII][00 padding]`（`/api/misc/request_uuid`；舊「讀伺服 ID EEPROM」說法不符源碼） |
+| 56 | `0x38` | `CHEST_SQUAT` | 蹲下 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：亦無 sender（蹲下靠 action 檔＋0x92 流程） **V352 firmware（靜態反組譯，未上機）**：落 dispatcher default：完全唔理。 |
+| 57 | `0x39` | `CHEST_POWER_INFO` | 電池資訊／版本（V352 POWER_INFO） | ✅ 已用——`readBatteryVersion()` payload `[3]`；回覆 payload `[57,00,03,"V1.5"]`（`/api/battery/version`） **V352 firmware（靜態反組譯，未上機）**：最多讀 9 byte payload，經 byte-stuffing（`0xF0`／`0xF1` 轉義，`0x0800F9E4`）透傳去電池 MCU，唔止 `[3]`。 |
 | 64 | `0x40` | `CHEST_POWER_SAVE` | 省電模式 | ✅ 已用——`PowerControl.powerSaveResponse()` 經 `/api/misc/power_save` 按**原廠 `robotTakeARest()`** 送 **2 byte** payload：進入 `[01 01]`、離開 `[00 00]`（流程見下方「省電模式」）；**原廠 1.1.7.3**：`AlphaMainSeviceImpl.robotTakeARest()` 同 `Alpha2FirstimeBoot` 發，payload 同為 2 byte `{1,1}`／`{0,0}`（單 byte `[on?1:0]` 係舊估計，已更正） |
-| 68 | `0x44` | *(沒有對應常數名)* | 胸口 mute LED 開／熄 | ✅ 已用——胸口 mute LED `[1]`亮／`[0]`熄，raw 幀 `f8 8f 08 00 00 44 <d> <sum> ed`；**單發一次**（舊 openapi 註解「連發三次」已過期）。用處：`/api/led/mute/set`、小智連線狀態（`XiaozhiBridge`）、電量 <5% 全鎖時熄燈 |
+| 65 | `0x41` | `CMD_READ_HAND_VERSION` | 讀手部版本（已棄用） | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，已棄用，冇 caller **V352 firmware（靜態反組譯，未上機）**：**唔係 no-op**：V352 有 2.3KB handler（hdr `0xFC`，(aa,ab)＝(0x19,0)）。 |
+| 66 | `0x42` | `CMD_READ_BOOT_VERSION` | 讀 boot 版本（已棄用） | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，已棄用，冇 caller **V352 firmware（靜態反組譯，未上機）**：有 handler 並會回覆（用途同名稱未逐項核實）。 |
+| 67 | `0x43` | `CMD_READ_MOTOR_HARDWARE_VERSION` | 讀舵機硬件版本（已棄用） | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，已棄用，冇 caller **V352 firmware（靜態反組譯，未上機）**：有 handler 並會回覆（用途同名稱未逐項核實）。 |
+| 68 | `0x44` | `CMD_SET_MUTE_KEY` | 胸口 mute LED 開／熄 | ✅ 已用——胸口 mute LED `[1]`亮／`[0]`熄，raw 幀 `f8 8f 08 00 00 44 <d> <sum> ed`；**單發一次**（舊 openapi 註解「連發三次」已過期）。用處：`/api/led/mute/set`、小智連線狀態（`XiaozhiBridge`）、電量 <5% 全鎖時熄燈 |
+| 69 | `0x45` | `CHEST_BATTERY_UPDATE_START` | 電池模組升級開始 | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，`BatteryModuleUpgradeTaskTask` 使用；payload 同 0x30：`[檔案長度 4 byte 大端]` |
+| 70 | `0x46` | `CHEST_BATTERY_UPDATE_PAGE` | 電池模組升級分頁 | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，`BatteryModuleUpgradeTaskTask` 使用；payload 同 0x31：`[長度 2 byte 大端, 資料 ≤128 byte]` |
+| 71 | `0x47` | `CHEST_BATTERY_UPDATE_END` | 電池模組升級完成 | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，`BatteryModuleUpgradeTaskTask` 使用；payload 同 0x32：`[MD5 16 byte]` |
 | 72 | `0x48` | *(沒有對應常數名)* | 被動式紅外線開關 | ✅ **已確認（真機）＝被動式紅外線（PIR）開關**——`setPirEnabled(on)` payload `[1]`開／`[0]`關。開機時 `SonarCenter` 預設送一次關（最多重試 10 秒）；`/api/pir/set`、MCP `set_pir_enabled`、手柄映射共用。觸發事件見 `0x93` |
+| 73 | `0x49` | `CHEST_SHUTDOWN_SETTING` | 關機設定：`[01]`＝禁止關機、`[00]`＝可以關機 | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003**：升級開始前 `forbidPowerOFF(true)` 發 `[01]`，全部升級完成後發 `[00]`；**原廠 base.3.002**：`MainService` 首次開機（`FORBIT_INSTALL` 未設）發一次 `[00]`。1.1.7.3 冇呢條；**原廠 alpha2services（alexa 版）**：開機站起（`action_stand_up`）完成後發 `[00]` |
+| 18 | `0x12` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：servo-bus handler（ID 白名單 1–22，分兩條 bus），hdr `0xFA`，(aa,ab)＝(5,1)；用途未解碼 |
+| 31 | `0x1F` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：讀 `payload[0..1]`，經 GPIO 輔助函數 `0x08005D76`（同 `0x44` mute LED 同一個）動作；用途待確認 |
+| 32 | `0x20` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：讀 `payload[0]`，5 個 log 分支；用途待確認（頭板同值係開藍牙） |
+| 35 | `0x23` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：**一發全部 22 軸**：payload `[22 個角度（ID 1–22）][time BE16]`，checksum 驗 `sp[0x52]`；唔使另補 21／22 嘅 `0x05`；禁止動作回 `0x8C`／`0x8D` |
+| 37 | `0x25` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：逐 byte 複製收到嘅幀直到 `0xED`，似原始幀透傳；用途待確認 |
+| 38 | `0x26` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：開 TIM3，距離預設 `0x19`（25cm），共用 `0x04` 嘅聲納狀態變數；另一個聲納啟動模式 |
+| 39 | `0x27` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：**Android 電源控制**：`[00]`＝log `Power off android.`，設內部旗標，並主動上報 `0x83 [00]`；`[01]`＝log `Power on android.`。頭板同值 `0x27` 係降噪，唔好混淆 |
+| 40 | `0x28` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：`payload[0]==0` 設旗標 `0x20000163=1`；`==1` 時再按 `payload[1]` 分支（`0` 清一組旗標）；用途待確認 |
+| 74 | `0x4A` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：servo-bus handler（ID 白名單 1–22，分兩條 bus），模板未見 hdr 寫入；用途未解碼 |
+| 75 | `0x4B` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：servo-bus handler（ID 白名單 1–22，分兩條 bus），hdr `0xFA`，(aa,ab)＝(6,0)；用途未解碼 |
+| 76 | `0x4C` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：servo-bus handler（ID 白名單 1–22，分兩條 bus），hdr `0xFA`，(aa,ab)＝(6,0)、a9＝0；用途未解碼 |
+| 80 | `0x50` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：`payload[0]==1`：設旗標 `0x20000114`、距離 `0x1E`（30cm）、啟 TIM3（聲納類模式）；其他值清旗標；回 ACK `[00]` |
+| 82 | `0x52` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：回 `[00 01]`；呼叫同 `0x36`／`0x37` 一樣嘅 EEPROM 輔助函數（`0x0801BF70`），疑似同序號／資料區有關；用途待確認 |
+| 83 | `0x53` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：hdr `0xFC` 類 handler（無 ID 白名單）；用途未解碼 |
+| 85 | `0x55` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：回 `[00][變數 0x200000B4]`；用途待確認 |
+| 86 | `0x56` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：設旗標 `0x20000138=0x64`，**回 cmd `0x5D [00]`**（回覆 cmd 同請求唔同，同 `0x5D` 成對） |
+| 89 | `0x59` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：hdr `0xFC` 類 handler（無 ID 白名單）；用途未解碼 |
+| 90 | `0x5A` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：讀 7 byte payload 寫 RTC，再回 `[00]`＋讀回嘅 RTC 結構（`0x200002D8`）；似 `0x1C` 嘅「設定＋讀回」版本（模式推斷） |
+| 93 | `0x5D` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：清旗標 `0x20000138`／`0x20000139`，**回 cmd `0x56 [00]`**（同 `0x56` 成對） |
+| 94 | `0x5E` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：純 ACK echo `[00]`，冇副作用 |
+| 96 | `0x60` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：純 ACK echo `[00]`，冇副作用 |
+| 97 | `0x61` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：讀 flash `0x0803F800` 一頁入 RAM（`0x20008518`）並回覆 `[00]…`；呢個 bin 嗰頁而家全 `0xFF` |
+| 99 | `0x63` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：設旗標 `0x2000016B=1`，回 ACK `[00]` |
 | -128 | `0x80` | `CHEST_SEND_POWER` | 電量回報（接收方向） | ✅ 已用——解析 `[80][01][電量%][充電flag]` → `DeviceStatus.onChestPower`（胸板每 ~6.2 秒主動上報）；**原廠 1.1.7.3**：`param[0]==0`（低電，且之前係充足）→ 停動作＋隨機播 `offline_power_lower` TTS，記 `PowerState.Low`；`param[0]==1` → 回 `Enough`；`param[1]` 係電量值，5-mic `param[2]==1` 係充電中。每 5 幀或充電狀態變化先 `sendPowerValue` |
 | -127 | `0x81` | `CHES_SEND_OBSTACLE` | 障礙物／聲納（接收方向） | ⚠ 源碼仍處理（`SonarCenter.handleChestObstacleFrame`：`payload[1]≠0`＝觸發，發 `sonar_obstacle` 事件＋紫燈），但註解稱本機實測未收過；保留俾其他機身／韌體；**原廠 1.1.7.3**：`onEventHandlerTrigger(1, ...)`（可配置事件處理），工廠測試時再 `testSonar(param[0])` |
 | -126 | `0x82` | `CHES_SEND_ANGLEINFO` | 角度回報（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`）；**原廠 1.1.7.3**：主 dispatcher 冇 case，只 log `ches cmd = -126` |
-| -125 | `0x83` | `CHES_SEND_SHUTDWON` | 胸板通知 Android 關機（接收方向） | ✅ 已用（原廠 1.1.7.3 同本 App）——收到後行 `processPowerOff(true)`：停動作／播 `robotManualShutDown` TTS、2 秒後送胸板 0x02＋頭板 0x16、再 500ms 反射 `IPowerManager.shutdown(false,true)`。⚠ 頭板同值 `0x83` 係 `HEADER_FALL_DERECTION`（跌倒方向），唔好混淆 |
-| -122 | `0x86` | *(沒有對應常數名)* | 舵機韌體升級結果（接收方向） | ✅ 已用——`ServoUpgrade` 認領，payload `[status][id]`（`status 0`＝成功）；WS 事件 `servo_upgrade_result` |
+| -125 | `0x83` | `CHES_SEND_SHUTDWON` | 胸板通知 Android 關機（接收方向） | ✅ 已用（原廠 1.1.7.3 同本 App）——收到後行 `processPowerOff(true)`：停動作／播 `robotManualShutDown` TTS、2 秒後送胸板 0x02＋頭板 0x16、再 500ms 反射 `IPowerManager.shutdown(false,true)`。⚠ 頭板同值 `0x83` 係 `HEADER_FALL_DERECTION`（跌倒方向），唔好混淆 **V352 firmware（靜態反組譯，未上機）**：胸板收到 cmd `0x27 [00]` 時亦會主動上報 `0x83 [00]`。 |
+| -124 | `0x84` | `CHES_MOTOR_TEMP_BEYOND` | 舵機過熱（接收方向，已棄用） | 未用過；**原廠 base.3.002** dispatcher 列為已知但忽略（no-op case）；1.1.7.3 冇 case |
+| -123 | `0x85` | *(沒有對應常數名，0x85)* | 未命名上行 | 未用過；**原廠 base.3.002** 已知但忽略（no-op case） |
+| -122 | `0x86` | `CHES_MOTOR_UPGRADE` | 舵機韌體升級結果（接收方向） | ✅ 已用——`ServoUpgrade` 認領，payload `[status][id]`（`status 0`＝成功）；WS 事件 `servo_upgrade_result` |
 | -121 | `0x87` | `CHES_SEND_ALARM` | 鬧鐘通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`）；**原廠 1.1.7.3**：有 `case -121` 但 body 只係 `packet.getmParam();`，no-op |
+| -120 | `0x88` | *(沒有對應常數名，0x88)* | 未命名上行 | 未用過；**原廠 base.3.002** 已知但忽略（no-op case） |
 | -119 | `0x89` | `CHEST_TOUCH_BOARD` | 觸摸板（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`）；**原廠 1.1.7.3**：`isHardWareVersion`（預設 `true`）時行 `testChestTouchBoard`：`param[1]` 0＝左手壓力、1＝右手壓力，轉成 `HardwareTestData(cmd=4)` |
-| -118 | `0x8A` | `CHES_DC_STATE` | 直流電狀態（接收方向） | ✅ 已實測——`0x01` START 之後回 `f8 8f 08 00 00 8a 01 93 ed`（param[0]=1 插電中）；源碼只 publish `chest_rcv`，冇專用解析；**原廠 1.1.7.3**：**兩個方向都有**——`param[0]==0`（拔電）時，若開咗充電播放就停動作，並回發 `0x8A [00]`；`param[0]!=0`（插電）時，若開咗充電播放就停動作並觸發 `action_stand_up` |
-| -117 | `0x8B` | *(沒有對應常數名)* | 聲納距離 telemetry（接收方向） | ✅ 已實測 telemetry（sonar 開啟後 ~1Hz，`EA 04` = 1258 mm little-endian）；⚠ 源碼只喺 logcat 靜音計數同 `chest_rcv` 出現，**冇見到將 `0x8B` 轉成距離嘅解析**——`sonar_obstacle` 距離事件而家只由舊 `SONAR_DISTANCE_ACTION` broadcast 觸發 |
+| -118 | `0x8A` | `CHES_DC_STATE` | 直流電狀態（接收方向） | ✅ 已實測——`0x01` START 之後回 `f8 8f 08 00 00 8a 01 93 ed`（param[0]=1 插電中）；源碼只 publish `chest_rcv`，冇專用解析；**原廠 1.1.7.3**：**兩個方向都有**——`param[0]==0`（拔電）時，若開咗充電播放就停動作，並回發 `0x8A [00]`；`param[0]!=0`（插電）時，若開咗充電播放就停動作並觸發 `action_stand_up` **V352 firmware（靜態反組譯，未上機）**：V352 胸板亦會**接收** `0x8A`（Android→胸板）：呼叫 `0x08004B40(10)`、清兩個旗標，冇回覆。 |
+| -117 | `0x8B` | `CHES_SONAR_DISTANCE` | 聲納距離 telemetry（接收方向） | ✅ 已實測 telemetry（sonar 開啟後 ~1Hz，`EA 04` = 1258 mm little-endian）；⚠ 源碼只喺 logcat 靜音計數同 `chest_rcv` 出現，**冇見到將 `0x8B` 轉成距離嘅解析**——`sonar_obstacle` 距離事件而家只由舊 `SONAR_DISTANCE_ACTION` broadcast 觸發；**原廠 alpha2services（alexa 版）**：broadcast `sonar.distance`（extra `sonar_distance`＝`param[0]` 單 byte）；base.3.002 則解析為 `param[0]` ＋ short(`param[1]`,`param[2]`) |
 | -116 | `0x8C` | `CHES_CHARGE_PLAY_RSP` | 充電播放（0x35）回應／禁止動作通知（接收方向） | **原廠 1.1.7.3 專有，之前漏寫**——`param[0]==3`，或 `param[0]==5 && param[1]<=18`，即判為禁止動作：`stopActionPlay()` 再播 TTS `forbid_action_hint`。open-alpha2 已移植（見「收到 cmd 後原廠會自己做嘅動作」表） |
-| -115 | `0x8D` | *(沒有對應常數名)* | 胸板回報過熱警示（接收方向；量度對象未證實，多數係電池／充電溫度） | ✅ 已用——`payload[1]` 過熱 level → `DeviceStatus.onChestTempBeyond`（~5 秒一幀，30 秒無新幀回落 0；實測 `f8 8f 08 00 00 8d 02 97 ed`）。`StaticValue` 標 -110 同實機 -115 唔一致，以實測為準；**原廠 1.1.7.3**：`param[0]==1` 時播 TTS `tempreture_too_high`（zh：機器人溫度有點高，請先讓我休息冷卻一下吧。）；實測 level=2 唔會觸發 |
-| -111 | `0x91` | *(沒有對應常數名，0x91)* | 心口 mute 鍵按下 | ✅ 已用——mute 鍵：`payload[1]` 1＝按下／0＝放開 → `chest_mute_key` 事件＋`onMuteKeyEvent`（XiaozhiBridge）；raw 幀 `f8 8f 08 00 00 91 01 9a ed`／`… 91 00 99 ed` |
+| -115 | `0x8D` | `CHES_DC_TEMP_BEYOND` | 胸板回報過熱警示（接收方向；量度對象未證實，多數係電池／充電溫度） | ✅ 已用——`payload[1]` 過熱 level → `DeviceStatus.onChestTempBeyond`（~5 秒一幀，30 秒無新幀回落 0；實測 `f8 8f 08 00 00 8d 02 97 ed`）。`StaticValue` 標 -110 同實機 -115 唔一致，以實測為準；**原廠 1.1.7.3**：`param[0]==1` 時播 TTS `tempreture_too_high`（zh：機器人溫度有點高，請先讓我休息冷卻一下吧。）；實測 level=2 唔會觸發 |
+| -114 | `0x8E` | *(沒有對應常數名，0x8E)* | 未命名上行 | 未用過；**原廠 base.3.002** 已知但忽略（no-op case） |
+| -113 | `0x8F` | *(沒有對應常數名，0x8F)* | 未命名上行 | 未用過；**原廠 base.3.002** 已知但忽略（no-op case） |
+| -112 | `0x90` | *(沒有對應常數名，0x90)* | 未命名上行 | 未用過；**原廠 base.3.002** 已知但忽略（no-op case） |
+| -111 | `0x91` | `CHES_MUTE_KEY_STATE` | 心口 mute 鍵按下 | ✅ 已用——mute 鍵：`payload[1]` 1＝按下／0＝放開 → `chest_mute_key` 事件＋`onMuteKeyEvent`（XiaozhiBridge）；raw 幀 `f8 8f 08 00 00 91 01 9a ed`／`… 91 00 99 ed`；**原廠 alpha2services（alexa 版）**：`param[0]!=0` 行按下流程，`param[0]==0` 只 log「OPEN THE MIC」 |
 | -110 | `0x92` | `CHES_SEND_TEMPBEYOND` | 過熱通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`）；**原廠 1.1.7.3**：`param[0]==1` 時 `createEvent` 播「蹲下」（`action_squat`）並 `setmIsClosePowerAfterCompleted(true)`，動作播完後由 0x19 `[0]` 關馬達電 |
-| -109 | `0x93` | *(沒有對應常數名，0x93)* | 被動式紅外線感應（"PIR HUMON DETECT"） | ✅ 已用——PIR 觸發：`payload[1]` 1＝進入／0＝離開 → `alpha2_pir_state` 事件＋`onPirStateReceived` |
-| -106 | `0x96` | `CHES_SEND_TRANSFORM` | 姿態轉換通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`）；**原廠 1.1.7.3**：**兩個方向都有**——chest 收到即原樣轉發去 header 板（`mHeaderSerialService.sendCommand(0x96)`），header 收到亦原樣轉發去 chest 板，即兩板之間嘅透明橋 |
+| -109 | `0x93` | `CHES_PIR_STATE` | 被動式紅外線感應（"PIR HUMON DETECT"） | ✅ 已用——PIR 觸發：`payload[1]` 1＝進入／0＝離開 → `alpha2_pir_state` 事件＋`onPirStateReceived`；**原廠 alpha2services（alexa 版）**：PIR 感應狀態開啟時 broadcast `com.ubtech.securityCamera.pirStatus`（extra `pirStatus`＝`param[0]`，1 進入／0 離開），進入時觸發 Alexa `SurveillanceVideo_TriggeredByMonitors` |
+| -108 | `0x94` | `CHES_BATTERY_UPGRADE` | 電池升級通知（接收方向） | 未用過；**原廠 base.3.002**：`param[0]==0` 時 publish 內部事件 `ku`，冇訂閱者；**upgrade.base.2.003** 只有常數、冇 handler。**原廠 alpha2services（alexa 版）**：常數名 `StaticValue.CHES_BATTERY_UPDATE_SUCCESS`，`param[0]==0`＝電池升級成功，broadcast `function.master`（`get_command=5`、`get_parameter=成功?`）。1.1.7.3 冇 case |
+| -107 | `0x95` | *(沒有對應常數名，0x95)* | 未命名上行 | 未用過；**原廠 base.3.002** 已知但忽略（no-op case） **V352 firmware（靜態反組譯，未上機）**：疑似 V352 `0x28` handler 會回此 cmd（未逐項核實）。 |
+| -106 | `0x96` | `CHES_SEND_TRANSFORM` | 姿態轉換通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`）；**原廠 1.1.7.3**：**兩個方向都有**——chest 收到即原樣轉發去 header 板（`mHeaderSerialService.sendCommand(0x96)`），header 收到亦原樣轉發去 chest 板，即兩板之間嘅透明橋 **V352 firmware（靜態反組譯，未上機）**：**V352 胸板本身唔係透明橋**：收到 `0x96` 且 `payload[0]==3` 會回 `[03]`＋ASCII `Oct 31 2017 10:18:11`（韌體 build 日期時間）；其他 payload 冇回覆。透明橋係原廠 Android 層行為。 |
 | -105 | `0x97` | `CHES_SEND_FALLDOWN` | 跌倒通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`）；**原廠 1.1.7.3**：亦無 handler（只 log `ches cmd = -105`）；跌倒偵測靠頭板 0x83 |
 
 **`chest_setPirSensorEnabled()` 送出的 payload**：`sendCommand(72, [enabled ? 1 : 0], 1)`（cmd `0x48`，payload `01`／`00`）——單一 byte，1=開 0=關。**已在真機確認為被動式紅外線（PIR）開關。**
@@ -432,7 +474,7 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
         App 反射 IPowerManager.shutdown(false, true)
 ```
 
-- `0x02` 喺 `StaticValue` 叫 `CHEST_CMD_STOP`，但 V142 firmware 收到會 `"Sit down."`＋servo release＋切頭部電源＋log `APP Power off ok.`；V352 只回 ACK／log。所以佢嘅真正語意係「Android 要關機，你做收尾」，唔係普通停止。
+- `0x02` 喺 `StaticValue` 叫 `CHEST_CMD_STOP`，但 V142 firmware 收到會 `"Sit down."`＋servo release＋切頭部電源＋log `APP Power off ok.`；V352 反組譯：`payload[0]==0` 先動作，無 payload 時讀到 checksum 位，預期冇回覆（未上機）。所以佢嘅真正語意係「Android 要關機，你做收尾」，唔係普通停止。
 - `0x83` 只喺胸板有意義；頭板同值 `0x83` 係跌倒方向。
 - 最後一步同原廠一樣要 system／priv-app 權限。普通 sideload App 會 `SecurityException`，所以本 App 只保證 `0x02`／`0x16` 兩幀送到，Android 有冇真的斷電要睇實機權限。
 
@@ -454,7 +496,7 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 ```
 
 - `mOpenChargePlay` 來自胸板對 `0x35 [02]` 查詢嘅回覆（`payload[2]!=0`＝開）。
-- 兩個 payload byte 原廠永遠同值（`{1,1}`／`{0,0}`），第二個 byte 嘅獨立語意未知。
+- 兩個 payload byte 原廠實際永遠同值（`{1,1}`／`{0,0}`）。base.3.002 嘅 `or(boolean z, boolean z2)`（`bArr[0]=z?1:0`、`bArr[1]=z2?1:0`）證實係兩個獨立 boolean，不過全部 caller（`ic.a(boolean)`）只傳 `(true,true)`／`(false,false)`，第二個 flag 嘅語意仍然不明。
 
 **重開機（原廠 1.1.7.3 `startRebootSystem()`）**：XMPP／Socket msgID 48 → 頭板 `0x21`（`HEADER_SYSTEM_REBOOT`），無 payload，之後只回覆 msgID 48 俾 caller。原廠**冇**先停動作、**冇**送胸板命令、**冇**走 Android reboot，斷電重啟全靠頭板 MCU。
 
@@ -469,7 +511,9 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 胸 | `0x92` | `param[0]==1` | 播 `action_squat`（蹲下站起）＋播完 `0x19 [0]` 關馬達電 | ✅ 已移植＋WS 事件 `chest_overheat_squat`；動作起唔到就唔關馬達電；60 秒節流 |
 | 胸 | `0x89` | `param[1]` 0／1 | 工廠測試左／右手壓力 | ✅ 只 publish `chest_touch_board` |
 | 胸 | `0x83` | — | `processPowerOff(true)` | ✅ 早已移植（見關機 handshake） |
-| 胸 | `0x80` | `param[0]` 低電轉換 | 停動作＋低電 TTS | ❌ 未移植（open-alpha2 用 `MotionLock` 極低電量鎖，策略不同） |
+| 胸 | `0x80` | `param[0]==0`（Enough→Low 轉換）；`param[0]==1` 回復 Enough | 停動作＋低電 TTS（base.3.002 另要求未充電） | ✅ 已移植＋WS 事件 `chest_low_battery`：未充電先停動作（低電運動鎖已接管就唔停）並播警告；警告字句自擬。open-alpha2 原有 ≤10% 蹲下／<5% 全停（`DeviceStatus`）照舊 |
+| 胸 | `0x80`（2-mic） | `[低電旗標, 電量]` 只有 2 個 param；電量 byte `0xCC` ＝充電中 | 原廠以 `powerValue==-52` 判斷充電狀態變化 | ✅ 已移植（`DeviceStatus.onChestPower2Mic`）；充電中冇電量值，沿用上次胸板電量。之前 `plen>=4` 先解析，2-mic 嘅 0x80 會被直接略過 |
+| 胸 | `0x91` 咪鑰匙 | `param[0]==1` 按下 | base.3.002：短按切換咪靜音＋`0x44 [0/1]`；按住 3 秒開始／觸發配網 | ⚠ 短按切換靜音 LED 已有（`toggleChestMuteLed`）；3 秒長按配網未移植 |
 | 胸 | `0x81` | — | `onEventHandlerTrigger(1, ...)` | ❌ 未移植（open-alpha2 有自己嘅 `SonarCenter`） |
 | 胸 | `0x35` 回覆 | `payload[2]!=0` | 更新 `mOpenChargePlay` | ✅ 已移植（`PowerControl.onChestFrame`） |
 | 胸 | `0x1D` 回覆 | 7 byte RTC | `setSystemTime` | ❌ 未移植（需系統時間權限） |
@@ -479,6 +523,118 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 頭 | `0x82` 聲源方向 | 距上次 >1 秒、角度差 >5 | 向胸板發 `0x06 [19]` 讀 servo 19，再 `sendSpeechAngle` 轉頭 | ⚠ 只 publish `head_sound_direction`（轉頭未移植） |
 | 頭 | `0x80` | — | `onEventHandlerTrigger(0, ...)` | ❌ 未移植 |
 | 頭 | `0x84` | — | 冇 case | — |
+
+### V352 firmware 逐 cmd 對照（靜態反組譯）
+
+來源：`ALPHA2Q-CHEST-A-V352-PATCHED.bin`（256KB；`0x0000–0x2FFF` bootloader，`0x3000` 起 µC/OS-II 應用，`0x3F000` SN 區，`0x3F800` 設定頁全 `0xFF`）。全部係靜態反組譯，未上機；標「待確認／未解碼」嘅項目冇猜。
+
+**dispatcher**（`0x080115B0`）：收幀後以 `sp[0x39]` 作 cmd，payload 由 `sp[0x3A]` 起。checksum＝`LEN`、`SRC`、`DST`、`CMD`、payload 逐 byte 相加取低 8 bit（`0x0800F1E4`），同上面幀格式公式一致；唔對時走 `0x0801B3BE` 路徑（以 `[01]` 回覆）。ACK 慣例＝回同 cmd、payload `[00]`。cmd 查表：`0x00–0x30`、`0x32–0x49`、`0x4B–0x59` 三張 `tbh` 跳表，加 `0x31`、`0x4A`、`0x5A`、`0x5D`、`0x5E`、`0x60`、`0x61`、`0x63`、`0x8A`、`0x96` 嘅 if 鏈。
+
+**有 handler**：`0x01–0x06`、`0x09–0x0E`、`0x10–0x12`、`0x14`、`0x17–0x19`、`0x1C`、`0x1D`、`0x1F`、`0x20`、`0x21`、`0x23`、`0x25–0x28`、`0x30–0x37`、`0x39`、`0x40–0x4C`、`0x50`、`0x52`、`0x53`、`0x55`、`0x56`、`0x59`、`0x5A`、`0x5D`、`0x5E`、`0x60`、`0x61`、`0x63`、`0x8A`、`0x96`。
+
+**空 stub（無回覆）**：`0x15`、`0x16`、`0x1A`、`0x1B`。**落 default（無回覆）**：`0x00`、`0x07`、`0x08`、`0x0F`、`0x13`、`0x1E`、`0x22`、`0x24`、`0x29–0x2F`、`0x38`、`0x3A–0x3F`、`0x4D–0x4F`、`0x51`、`0x54`、`0x57`、`0x58`，以及上表 `>0x63` 嘅其他值。
+
+**舵機雙 bus**：servo-bus 類 handler（`0x06`、`0x0A–0x0E`、`0x12`、`0x17`、`0x21`、`0x4A–0x4C` 等）用 ID 白名單分兩組：bus A＝`1,2,3,7,8,9,10,11,17,19,20,21`；bus B＝`4,5,6,12,13,14,15,16,18,22`。每個舵機一個 172 byte（`0x2B×4`）狀態結構，基址 `0x200063DE`，byte 0 係幀頭（`0xFA` 或 `0xFC`）。bus A／B 各對應邊個 UART 未能從靜態分析確定。
+
+**共用 helper**：`0x0800D840` 發幀（src,dst,cmd,len,data）；`0x0800D3C8` 經 USART1（`0x40013800`）逐 byte 送出；`0x0800F9E4` 電池 UART 用嘅 byte-stuffing；`0x0801C2A4`／`0x0801C3EA` RTC（I²C `0xA2`／`0xA3`）寫／讀。
+
+**未解碼**：`0x4A`、`0x4B`、`0x4C`、`0x53`、`0x59` 嘅實際用途，以及 servo-bus 模板 (aa,ab) 兩個 byte 嘅語意；`0x0A`、`0x0C`、`0x0D`、`0x0E`、`0x21` 嘅 servo 子碼，本表只記錄 firmware 側觀察，冇同上面真機結論逐個覆核。
+
+### 原廠 base.3.002（ubtech-open-lynx）對照
+
+來源：`com.ubtechinc.alpha2services_base.3.002.apk`（jadx，3121 個 class 入面 4927 個 Java 檔，已混淆，主要邏輯喺 `defpackage/*`）。以下全部係靜態分析，未上機。
+
+**架構同 1.1.7.3 唔同嘅地方**
+
+- **只有胸板串口**：`qv`（SerialPortOp）開 `/dev/ttySAC0`（`ro.front.serial`），115200。串口 facade `rd` 只收 `board==0`，頭板會報 `Unsupported head command!!!`。`qv` 雖然有頭板（`ttySAC1`）分支，但全 APK 冇任何 `new rc(ctx, 1)`，所以 `tl.a(lr)` 嘅頭幀分發（0x81 頭鍵、0x82 聲源）係**死碼**。頭鍵經 `libhead_key_mgr.so`（`HeadkeyManager`）、頭燈經 `libhead_led.so`（`LedControl`）JNI，唔走串口。
+- **封包格式**同 1.1.7.3 一樣：`F8 8F len dst idx cmd params checksum ED`（`qx`）。上行判定：`cmd>=0x80`，或 `dst==0 && idx==0`，就當主動上報，以 `NotificationCenter` 發 `lr` 事件交 `tl` 分發；下行 `cmd<0x80 && dst==1` 就按 (dst, cmd, idx) 配對回覆，回覆 `param[0]!=0` 當失敗並可重發。
+- **發送行為**：`cmd==0x96` 唔等回覆（fire-and-forget）；胸板 `0x03` 只等 10ms，其餘等 2 秒。錯誤碼：`-1003` 逾時、`-1004` 中斷、`-1005` 配對唔到（`qv`），`-1001` 取唔到 index（`rc`）。
+- **冇嘅功能**：關機 handshake（0x02／0x19／0x16）、RTC／鬧鐘（0x1A–0x1E）、升級（0x30–0x32）、0x07／0x09／0x15／0x38、全部頭板命令。
+
+**base.3.002 實際會發嘅胸板 cmd（23 個 `io` 子類，全部掃到）**
+
+| cmd | 類別／op | payload | 備註 |
+|---|---|---|---|
+| `0x03` | `is`／`oc` | `[舵機資料..., 時間 short]` | 動作播放（`SENDMOTOR`） |
+| `0x05` | `jg`／`nv` | `[id, 角度 short, 時間 short]` 5 byte | 單舵機轉動 |
+| `0x06` | `ix`／`nx` | `[id]` | 讀角度（`e==true`，轉動前先讀） |
+| `0x17` | `ix`／`nz` | `[id]` | 讀角度（`e==false`）；聲源轉頭讀 servo 19 用呢條，唔係 0x06 |
+| `0x0A` | `ir`／`nu` | `[id, 新 id]` | 改舵機 ID |
+| `0x0C` | `jc`／`od` | `[id, 值 short]` | 寫舵機偏差 |
+| `0x0D` | `iw`／`ny` | `[id]` | 讀舵機偏差 |
+| `0x0E` | `iz`／`ob` | `[id]` | 讀舵機韌體版本（`EnterMototInfoMsgHandler`） |
+| `0x14` | `jk`／`og` | `[狀態]` | WiFi 狀態 |
+| `0x21` | `iy`／`oa` | `[id]` | 讀舵機硬件 |
+| `0x33` | `jb`／`ol`、`ju`／`om` | `[00]` | 讀胸板版本（兩個 op 同 payload） |
+| `0x34` | `jd`／`nw` | `[20 個角度, 時間 short]` 22 byte | 設全身角度 |
+| `0x35` | `je`／`oj`、`oo` | 查詢 `[02]`；設定 `[開?1:0]` | 充電時播放 |
+| `0x36` | `jm`／`ot` | `[長度+2, 資料..., 0x79 'y']` | 寫 SID EEPROM（序號） |
+| `0x37` | `ja`／`on` | `[0x20]` | 讀 SID EEPROM |
+| `0x39` | `iv`／`ok` | `[03]` | `VersionCollector` 讀電源資訊 |
+| `0x40` | `jj`／`or` | `[z?1:0, z2?1:0]` | 省電模式 |
+| `0x44` | `jh`／`op` | `[0/1]` | 咪鑰匙 LED／靜音 |
+| `0x48` | `ji`／`oq` | `[開?1:0]` | PIR 開關 |
+| `0x49` | `jl`／`os` | `[00]` | `CHEST_SHUTDOWN_SETTING`：`[00]`＝可以關機；首次開機寫一次（upgrade APK 嘅 `forbidPowerOFF` 用 `[01]` 禁止關機） |
+| `0x8A` | `iq`／`oi` | `[00]` | 回應 DC 狀態 |
+
+**base.3.002 收到上行 cmd 後做嘅動作**（`tl.b(lr)` switch + 各訂閱者）
+
+| cmd | 條件／解析 | 動作 |
+|---|---|---|
+| `0x80` | `param[0]==0` 低電；`param[1]` 電量；5-mic `len==3` 時 `param[2]==1` 充電中；2-mic `param[1]==0xCC` 當充電中 | 低電、未充電、未警告過：停動作＋隨機播 `offline_power_lower` TTS，記低已警告；之後更新電量 |
+| `0x83` | — | 發 `li`：停動作、停語音、`AppManager` 收尾、`TXAIAudioPlayerControl.pause()`，播 `robotManualShutDown` TTS（結束後原廠關機流程）；只做一次 |
+| `0x86` | `ld{a=param[1], b=param[0]==0}` | 訂閱者係空 handler，冇動作 |
+| `0x8A` | `inserted = param[0]==1` | 插電且「充電時播放」已開：播 `action_stand_up`（type 4）；否則：充電播放已開就先停動作，再回發 `0x8A [00]`（拔電，或者插電但冇開充電播放都會回發） |
+| `0x8B` | `lu{a=param[0], b=short(param[1],param[2])}` | 聲納距離；冇訂閱者 |
+| `0x8C` | `forbid = param[0]==3 \|\| (param[0]==5 && param[1]<=18)` | 更新「可播動作」旗標；`forbid` 時播 `forbid_action_hint` TTS。**唔會停動作**（1.1.7.3 會） |
+| `0x8D` | `param[0]==1` | 播 `tempreture_too_high` TTS |
+| `0x91` | 咪鑰匙；`param[0]` 1＝按下、其餘＝放開 | 先 `sendMuteKeyIntent`；`mute_key_state` 開時：按下記時並 3 秒後觸發 `e()`（未連 WiFi 就開始配網，已連就 `b(true)`）；3 秒內放開：已連 WiFi 就 `b(true)`，否則切換靜音（發 `0x44 [0/1]`＋5-mic 咪 LED `START/END_MUTE`） |
+| `0x93` | `lg{a=param[0]==1}` | 轉 `sendMuteKeyIntent`；冇訂閱者 |
+| `0x94` | `ku{a=param[0]==0}` | 冇訂閱者 |
+| `0x81`／`0x82`／`0x84`／`0x85`／`0x87`／`0x88`／`0x89`／`0x8E`／`0x8F`／`0x90`／`0x92`／`0x95`／`0x96` | — | 全部係 dispatcher 明列嘅 no-op case（已知但忽略） |
+
+### 原廠 alexaservices 系列對照
+
+來源：ubtech-open-alexaservices release `1.0` 三個 APK（jadx）。靜態分析，未上機。
+
+- **`com.ubtechinc.alpha2services.apk`**：1.1.x 系列嘅 alexa 版（部分混淆，`service/g/a.java` 係主 dispatcher，冇獨立常數類，cmd 數值直接內嵌）。胸板 switch 係 `-127 -125 -121 -119 -118 -117 -116 -115 -111 -109 -108 -106 48 49 50`：**冇 `0x92`（過熱蹲下）**；`0x8A` 只停動作＋回發 `[00]`，**插電唔會播站起**；`0x8C` 停動作＋播提示；`0x8D` `param[0]==1` 播過熱提示；`0x94` 有名（見上表）。會發嘅胸板 cmd：`0x01 0x02 0x04 0x06 0x16 0x1C 0x1D 0x33 0x35 0x36 0x37 0x39 0x40 0x49 0x8A 0x96`；頭板：`0x16 0x20 0x27 0x33 0x96`。
+- **回覆解析**：`0x33` 胸板版本、`0x39` 電池模組版本（`RobotVersion.BATTERY_VERSION`）、`0x35` 回覆 `bArr[2]`＝充電播放、`0x37` 回覆由 index 2 起 32 byte，遇 `'y'` 結尾取序號（`Robot_SerialNumber`）；`0x1D` 回覆 7 byte，有網絡時間時回寫胸板 RTC（`0x1C`）。
+- **`com.ubtrobot.leen.alpha2alexa.apk`**：Alexa 應用，自己唔開串口，經 `alpha2serverlib` AIDL：只發 `0x06 [19]`（讀 servo 19，聲源轉頭）同 `0x34`（站姿 20 byte＋時間 short）；收 `0x06` 回覆（layout 見上表）；頭板幀 `onListenSerialPortHeaderRcvData` 只 log。硬件版本以 `ro.hardware.version` 判斷：`alpha2_10005`＝5-mic、`alpha2_10002`＝2-mic（同 open-alpha2 `HardwareVersion` 一致）。
+- **`com.ubt.lynxupdate.apk`**：OTA 更新（Volley＋bsdiff `PatchUtils`、`UpdateAidlService`），**冇任何串口 cmd**。
+
+### 原廠 upgrade APK（`com.ubt.alpha2.upgrade_base.2.003.apk`）對照
+
+來源：ubtech-open-lynx release `1.0`（jadx，3732 個 Java 檔，**未混淆**）。`com.ubt.alpha2.upgrade.serial.ChestCmds` 係一份有名嘅胸板 cmd 總表，已用嚟補返上表缺嘅常數名。靜態分析，未上機。
+
+**升級 app 嘅串口做法**
+
+- 升級前 `SysApi.enterUpgradeMode()`（請主服務放開串口），自己開串口（胸板 `ro.front.serial`，預設 `/dev/ttySAC0`；頭板 `/dev/ttySAC1`），115200，完事後 `exitUpgradeMode()`。
+- 封包格式同其他 APK 一樣（`F8 8F len sid idx cmd params checksum ED`，checksum＝由 `len` 起逐 byte 相加取低 8 bit）。下行 `sid=1`；上行回讀 `sid=0 idx=0`。
+- 錯誤碼：`-1001` 忙（取唔到 index）、`-1002` 寫入失敗、`-1003` IO、`-1004` 未知、`-1005` 配對唔到（UNDO）、`-1006` 逾時。同 base.3.002 嘅碼唔同，唔好混用。
+
+**韌體升級協議（`EmbeddedModelUpgradeTask`）**
+
+| 步驟 | 胸板 | 電池模組 | payload |
+|---|---|---|---|
+| 開始 | `0x30` | `0x45` | `[檔案長度 4 byte 大端]` |
+| 分頁（每次 ≤128 byte，逐頁等回覆） | `0x31` | `0x46` | `[本頁長度 2 byte 大端, 資料...]` |
+| 完成 | `0x32` | `0x47` | `[檔案 MD5 16 byte]` |
+
+- 每步都等同 cmd 回覆，`error==0` 先行下一步；分頁失敗即中止並 `closeSerialPort`。
+- 完成成功後記 `needReboot`：`ScheduleManager` 發 `android.intent.action.REBOOT`（`nowait=1`）重啟 Android；`UpgradeManager` 另有路徑殺 `com.ubtechinc.alpha2services` 再重啟主服務。
+- 升級前後用 `0x49`：`forbidPowerOFF(true)` 發 `[01]`（禁止關機），全部完成發 `[00]`。
+- `UpgradeModel` 有 `embedded-head`、`embedded-motor` 模組名，`SerialType` 亦有 `TYPE_HEADER`，但實際只有 `ChestModuleUpgradeTaskTask`（0x30–0x32）同 `BatteryModuleUpgradeTaskTask`（0x45–0x47）兩個任務；**頭板、舵機（0x10／0x11）升級 task 呢個 APK 冇實作**（舵機只有常數＋上行通知 `0x86`）。1.1.7.3 `RobotSoftWareUpdate` 係咪真係升級頭板仍然要睇其 payload，未驗證。
+
+**`ChestCmds` 標示 `@Deprecated` 嘅 cmd**：`0x07`、`0x08`、`0x09`、`0x0B`、`0x13`、`0x15`、`0x16`、`0x18`、`0x38`、`0x41`–`0x43`；上行 `0x81`、`0x82`、`0x84`、`0x87`、`0x89`、`0x97`。（`0x92`、`0x85`、`0x88`、`0x8E`、`0x8F`、`0x90`、`0x95` 喺呢份表冇出現。）
+
+**同 1.1.7.3 比較**
+
+- `0x92` 同 `0x89`：base.3.002 係 no-op；1.1.7.3 先會「過熱蹲下＋關馬達電」同工廠測試觸摸板。
+- `0x8C`：base.3.002 只播提示，1.1.7.3 另外會停動作。
+- `0x8A`：插電但「充電時播放」冇開，base.3.002 照樣回發 `[00]`，1.1.7.3 唔回發。
+- 省電（`ic.a(boolean)`）：進入 ＝ 停動作 → `qs.a().b()`（疑似停語音，未反查）→ `TXAIAudioPlayerControl.pause()` → `0x40 [1,1]` → 設 `qi` 省電旗標 → broadcast `ACTION_CHANGE_SAVEPOWER_MODE=true`；離開 ＝（充電播放已開就先 `0x35 [1]`）→ `0x40 [0,0]` → 清旗標 → broadcast `false`。冇頭燈步驟（冇頭板串口）。頭鍵 6 喺省電中會先 `ic.a(false)` 再播 `action_wakeup_0`。
+- 聲源轉頭（死碼，邏輯仍可參考）：`to` 以 `nz(19,false)`＝`0x17 [19]` 讀 servo 19 角度，2-mic 距上次 >1 秒且角度差 >5 先轉；5-mic 將角度映射到 -90..90；最後 `nv` 發 `0x05 [19, 角度 short, 500ms]`。
+
 
 
 
@@ -499,15 +655,15 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 21 | `0x15` | `HEAD_ACTION` | 頭部動作 | 未用過（源碼無 call site） |
 | 22 | `0x16` | `HEAD_SHUTDOWN` | 頭部關機 | ✅ 已用（原廠 1.1.7.3 同本 App 關機 handshake）——`processPowerOff()` 送完胸板 0x02 後即刻送 `sendCommand((byte) 22, null, 0)`；同胸板 `0x16`（藍牙狀態）同值但屬不同 MCU |
 | 25 | `0x19` | `SOUND_CONTROL`／`HEADER_SEND_AMP` | 聲音控制／音量放大 | 未用過（源碼無 call site） |
-| 32 | `0x20` | `HEAD_BLUETOOTH_OPEN` | 開藍牙 | ✅ 已用（**僅 2-mic**）——`init2Mic()` 第二條，payload `[1]`（源碼常數名 `HEAD_CMD_READY_2MIC`，官方 `HeadStartThread` 同款） |
-| 39 | `0x27` | `HEAD_CONTROL_BYPASS`／`HEADER_SEND_NOISE` | 頭部降噪開關 | ✅ 已用——`setNoiseReduction(open)` payload `[open ? 0 : 1]`（`0`＝開降噪，同直覺相反）；開機預設送 `[0]`；降噪開關 API 共用 |
-| 48 | `0x30` | `HEAD_CMD_START_UPDATE` | 開始韌體更新 | 未用過（頭部無升級實現）；**原廠 1.1.7.3**：`RobotSoftWareUpdate` 對頭板同胸板都發（48／49／50），即**官方有頭板韌體升級**，「頭部無升級實現」只係指 open-alpha2 |
+| 32 | `0x20` | `HEAD_BLUETOOTH_OPEN` | 開藍牙 | ✅ 已用（**僅 2-mic**）——`init2Mic()` 第二條，payload `[1]`（源碼常數名 `HEAD_CMD_READY_2MIC`，官方 `HeadStartThread` 同款）；**原廠 alpha2services（alexa 版）**：`services.bluetooth.open` 廣播發 `[00]` |
+| 39 | `0x27` | `HEAD_CONTROL_BYPASS`／`HEADER_SEND_NOISE` | 頭部降噪開關 | ✅ 已用——`setNoiseReduction(open)` payload `[open ? 0 : 1]`（`0`＝開降噪，同直覺相反）；開機預設送 `[0]`；降噪開關 API 共用；**原廠 alpha2services（alexa 版）**：語音引擎係 `SPEECH_NUANCE` 時發 `[01]`，其他引擎發 `[00]`；`com.ubt.alpha2.digital.decode` 廣播時發 `[01]` |
+| 48 | `0x30` | `HEAD_CMD_START_UPDATE` | 開始韌體更新 | 未用過（頭部無升級實現）；**原廠 1.1.7.3**：`RobotSoftWareUpdate` 對頭板同胸板都發（48／49／50），即 1.1.7.3 有對頭板發升級 cmd，「頭部無升級實現」只係指 open-alpha2；不過 upgrade.base.2.003 只實作胸板同電池模組，頭板升級未證實 |
 | 49 | `0x31` | `HEAD_CMD_UPDATE_PAGE` | 更新分頁 | 未用過（頭部無升級實現）；**原廠 1.1.7.3**：同上 |
 | 50 | `0x32` | `HEAD_CMD_UPDATE_END` | 更新結束 | 未用過（頭部無升級實現）；**原廠 1.1.7.3**：同上；回報 `0x32` 兩塊板都處理（POST XMPP event 61） |
 | 51 | `0x33` | `HEADER_READ_VERSION` | 讀取版本 | 未用過（`RobotWire.HEADER_READ_VERSION` 只有常數，無 call site）；**原廠 1.1.7.3**：`AlphaMainSeviceImpl:3398/3405`、XMPP、Socket handler 對頭板同胸板一齊發，payload `param` |
 | 33 | `0x21` | `HEADER_SYSTEM_REBOOT` | 頭部重開機 | ✅ 已用——`PowerControl.rebootResponse()` 經 `/api/misc/reboot` 預設跟原廠 `startRebootSystem()`：只送頭板 0x21（無 payload，無前置步驟）；Android 層 reboot 仍冇 REBOOT 權限；**原廠 1.1.7.3**：XMPP／Socket msgID 48 → 頭板 0x21 |
 | -128 | `0x80` | `HEADER_SEND_OBSTACLE` | 障礙物（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析）；**原廠 1.1.7.3**：`onEventHandlerTrigger(0, ...)` 事件觸發 |
-| -127 | `0x81` | `HEADER_SEND_KEY` | 按鍵（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析）；**原廠 1.1.7.3**：按鍵：`param[0]`==5 音量－、4 音量＋；6 或 7 ＝停動作／語音／鬧鐘＋`checkPowerSave()` 離開省電＋播 `action_wakeup_0`（蹲下站起），7 另外喺未進配網時開始 QR code 配網；之後 `sendHeadKeyEvent`（頭鍵經 `handleHeadKeyEvent` 嘅路徑則 7 係進／出配網切換） |
+| -127 | `0x81` | `HEADER_SEND_KEY` | 按鍵（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析）；**原廠 1.1.7.3**：按鍵：`param[0]`==5 音量－、4 音量＋；6 或 7 ＝停動作／語音／鬧鐘＋`checkPowerSave()` 離開省電＋播 `action_wakeup_0`（蹲下站起），7 另外喺未進配網時開始 QR code 配網；之後 `sendHeadKeyEvent`（頭鍵經 `handleHeadKeyEvent` 嘅路徑則 7 係進／出配網切換）；**原廠 alpha2services（alexa 版）**：`param[0]` 另有 key 10（已知但冇動作）；4／5 按 `playingMode` 切換播放模式音量；每次按鍵 broadcast `key`（extra `param[0]`）。`alpha2alexa` 拍頭（key 6）有 3 秒去抖，3 秒內再拍忽略 |
 | -126 | `0x82` | `HEADER_SOUND_DIRECTION` | 聲源方向（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析）；**原廠 1.1.7.3**：`param[1]` 角度；距上次超過 1 秒、冇喺 QR code、冇停聲源定位、角度差大過 5 時，向胸板發 `0x06 [19]`（讀 servo 19）再 `sendSpeechAngle` |
 | -125 | `0x83` | `HEADER_FALL_DERECTION` | 跌倒方向（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析）。⚠ 同數值嘅胸板 `0x83` 係關機通知，兩者不同義；**原廠 1.1.7.3**：`param[0]==1` 觸發「躺著起來」，否則「趴著起來」 |
 | -124 | `0x84` | `HEADER_HIGHT_TEMP` | 過熱（接收方向） | 未用過（頭幀只 publish `head_rcv`，源碼完全不解析）；**原廠 1.1.7.3**：亦無 case，冇人處理 |

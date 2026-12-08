@@ -5,6 +5,7 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import com.ubtechinc.alpha.hardware.HardwareDirectManager;
+import com.ubtechinc.alpha.hardware.MotionLock;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -17,6 +18,10 @@ import java.util.concurrent.Executors;
  *
  * <p>已移植：
  * <ul>
+ * <li>胸 0x80 低電旗標：param[0]==0（由「電量充足」轉「低電」，且未充電）→ 停動作（除非
+ *     低電運動鎖已接管）＋播低電警告；param[0]==1 恢復「電量充足」。open-alpha2 自己嘅
+ *     ≤10% 蹲下／&lt;5% 全停策略（DeviceStatus）照舊。</li>
+ * <li>胸 0x94 電池升級結果：param[0]==0＝成功，只 publish 事件（原廠 broadcast function.master）。</li>
  * <li>胸 0x8A DC 狀態：拔電（param[0]==0）→ 若開咗「充電時播放」就停動作，並回發 0x8A [0]；
  *     插電 → 若開咗「充電時播放」就停動作＋播「蹲下站起」。</li>
  * <li>胸 0x8C 充電播放回應：param[0]==3，或 param[0]==5 且 param[1]&lt;=18 → 停動作＋播禁止動作提示。</li>
@@ -69,6 +74,8 @@ final class ChestHeadReactions {
     private final Host host;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
+    /** 原廠 mPowerState：初始 Enough。 */
+    private boolean powerEnough = true;
     private long lastForbidHintMs = -1;
     private long lastHotHintMs = -1;
     private long lastSquatMs = -1;
@@ -89,8 +96,18 @@ final class ChestHeadReactions {
         if (payload == null || plen < 1) return;
         byte[] params = Arrays.copyOfRange(payload, 1, plen);
         switch (payload[0] & 0xFF) {
+            case 0x80:
+                onPowerFlag(params);
+                break;
             case 0x8A:
                 onDcState(params);
+                break;
+            case 0x94:
+                // alexa 版原廠 CHES_BATTERY_UPDATE_SUCCESS：param[0]==0＝電池升級成功。
+                if (params.length >= 1) {
+                    EventBus.get().publish("chest_battery_update",
+                            "{\"success\":" + (params[0] == 0) + "}");
+                }
                 break;
             case 0x8C:
                 onChargePlayRsp(params);
@@ -114,6 +131,41 @@ final class ChestHeadReactions {
             default:
                 break;
         }
+    }
+
+    /**
+     * 原廠 0x80：param[0]==0 低電、==1 充足；param[1]＝電量；5-mic 另有 param[2]==1＝充電中。
+     * 1.1.7.3：Enough→Low 轉換時停動作＋隨機播 offline_power_lower；base.3.002 額外要求未充電
+     * （呢度跟 base.3.002）。警告字句原廠字串抽唔到，下面係自擬。
+     */
+    private void onPowerFlag(byte[] params) {
+        if (params.length < 1) return;
+        if (params[0] == 1) {
+            synchronized (this) { powerEnough = true; }
+            return;
+        }
+        if (params[0] != 0) return;
+        boolean charging = (params.length >= 3 && params[2] == 1)
+                || (params.length == 2 && (params[1] & 0xFF) == 0xCC);
+        synchronized (this) {
+            if (!powerEnough) return;
+            powerEnough = false;
+        }
+        final int pct = params.length >= 2 && (params[1] & 0xFF) <= 100 ? params[1] & 0xFF : -1;
+        EventBus.get().publish("chest_low_battery",
+                "{\"percent\":" + pct + ",\"charging\":" + charging + "}");
+        if (charging) return;
+        async(new Runnable() {
+            @Override public void run() {
+                if (!MotionLock.isLocked() && !MotionLock.isFull()) host.stopAction();
+                TtsCenter tts = host.tts();
+                if (tts != null) {
+                    tts.speakAndroidTts(pct >= 0
+                            ? "電量只剩百分之" + pct + "，請盡快幫我充電。"
+                            : "電量偏低，請盡快幫我充電。", java.util.Locale.TRADITIONAL_CHINESE);
+                }
+            }
+        });
     }
 
     private void onDcState(byte[] params) {

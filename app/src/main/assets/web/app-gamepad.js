@@ -589,8 +589,9 @@ function gamepadApplyToggleState(d) {
       var slider = document.getElementById("sonarDist");
       var val = document.getElementById("sonarDistVal");
       var tg = document.getElementById("sonarToggle");
-      if (slider) slider.value = String(th);
-      if (val) val.textContent = th + " cm";
+      // 滑桿最小 30（0＝關只由開關表示）：關閉時保留滑桿上次值。
+      if (slider && th > 0) slider.value = String(th);
+      if (val && th > 0) val.textContent = th + " cm";
       if (tg) tg.checked = th > 0;
       try { sonarThresholdCm = th; } catch (e) {}
       if (typeof drawSonarChart === "function") { try { drawSonarChart(); } catch (e) {} }

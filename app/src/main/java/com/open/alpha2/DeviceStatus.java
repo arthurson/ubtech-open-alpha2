@@ -199,6 +199,20 @@ public final class DeviceStatus implements SensorEventListener {
      * payload 是 MainActivity.stripSerialFrame() 拆出來的
      * {@code [0x80, param0, param1, param2]}；param1=電量%，param2=充電 flag。
      */
+    /**
+     * 2-mic 機嘅 0x80：只有 2 個 param [低電旗標, 電量]，電量 byte 為 0xCC 即係「充電中」
+     * （原廠 1.1.7.3／base.3.002 同樣用 -52 判斷），呢刻冇電量值，沿用上一次胸板電量。
+     * 未見過胸板電量就唔更新（冇值可沿用）。
+     */
+    public void onChestPower2Mic(int raw) {
+        if (raw == 0xCC) {
+            int last = lastBatteryLevel;
+            if (chestPowerSeen && last >= 0) onChestPower(last, true);
+            return;
+        }
+        onChestPower(raw, false);
+    }
+
     public void onChestPower(int percent, boolean charging) {
         if (percent < 0 || percent > 100) return;
         String status = percent >= 100 ? "full" : (charging ? "charging" : "discharging");

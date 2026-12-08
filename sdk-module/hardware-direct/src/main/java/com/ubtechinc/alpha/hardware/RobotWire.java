@@ -27,7 +27,10 @@ public final class RobotWire {
     public static final byte CHEST_CMD_START = 1;
     /** 官方關機 handshake 的胸板命令（cmd 0x02）。SDK 名 CHEST_CMD_STOP，
      *  但 firmware 實際當係「APP power off」：V142 會叫機械人坐低、放鬆舵機、
-     *  切頭部電源再 log "APP Power off ok."；V352 只回 ACK／log。
+     *  切頭部電源再 log "APP Power off ok."。V352 反組譯（未上機）：handler 讀 payload[0]，
+     *  ==0 先回 ACK 並啟動關機流程，非 0 完全冇回覆；本 App 同原廠一樣送冇 payload 嘅幀，
+     *  firmware 讀到嘅 payload[0] 位置係 checksum 位（0x0E，非 0），預期 V352 上冇回覆亦冇動作，
+     *  需實機核對（可試送 [0x00] 對比）。
      *  1.1.7.3 AlphaMainSeviceImpl.processPowerOff() 喺 Android 斷電前送它。 */
     public static final byte CHEST_CMD_STOP = 2;
     public static final byte CHES_CMD_MOTORANGLE = 5;

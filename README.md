@@ -2,7 +2,7 @@
 
 > Language: English (this file) | [繁體中文](README_zh-Hant.md)
 
-`com.open.alpha2` (`versionName "beta 8.6"`, `versionCode 9`) is an Android app
+`com.open.alpha2` (`versionName "beta 8.7"`, `versionCode 9`) is an Android app
 for the UBTECH Alpha2 robot. On boot it starts an HTTP + WebSocket server on
 port `8888`; open `http://<robot-ip>:8888/` from a browser on the same Wi-Fi for
 the full control panel. `/blockly.html` is a block-programming page; `/docs` is
@@ -52,7 +52,7 @@ Signed with the committed debug key `app/debug.keystore` (password `android`);
 uninstall first on a signature mismatch. The app auto-starts on boot. Run
 `./gradlew clean assembleDebug --offline` before shipping (incremental builds
 bloat the APK). CI (`build-apk.yml`) strips web comments, builds the APK and
-uploads `open-alpha2-beta8.6.apk`.
+uploads `open-alpha2-beta8.7.apk`.
 
 ## Control panel (`app/src/main/assets/web/`)
 

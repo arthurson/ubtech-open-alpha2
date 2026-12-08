@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>關機跟原廠 Alpha2Services 1.1.7.3 嘅 {@code processPowerOff()}：
  * <ol>
  * <li>胸板 cmd 0x02（{@code CHEST_CMD_STOP}，firmware 實際當係「APP power off」；
- *     V142 會坐低＋放舵機＋切頭部電源，V352 只回 ACK／log）；</li>
+ *     V142 會坐低＋放舵機＋切頭部電源，V352 反組譯：payload[0]==0 先動作，本 App 無 payload 預期冇回覆，未上機核對）；</li>
  * <li>頭板 cmd 0x16（{@code HEAD_SHUTDOWN}），同原廠一樣兩條命令前後腳送；</li>
  * <li>等 500ms 俾 MCU 收 frame，再反射 {@code IPowerManager.shutdown(false, true)}。</li>
  * </ol>
