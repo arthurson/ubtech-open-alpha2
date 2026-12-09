@@ -7079,7 +7079,7 @@ paths:
       tags:
       - audio
       summary: 查詢共用播放器 EQ 狀態（支援／開關／preset／每 band 頻率＋範圍＋現值）
-      description: Equalizer 綁 MediaPlayer session（本地＋電台共用，播緊自動套用已存設定）。未播過歌都問到 caps（經 session 0 探測）；部機真係無 EQ 才報 supported=false。
+      description: Equalizer 預設綁 MediaPlayer session（本地＋電台共用，播緊自動套用已存設定）；global=true 時改掛 session 0（global output mix，影響全機所有聲音）。未播過歌都問到 caps（經 session 0 探測）；部機真係無 EQ 才報 supported=false。globalActive 係 global EQ 實際有冇建立成功（global=true 但 globalActive=false 即部機唔支援，已自動 fallback 去 per-player）。
       parameters:
       - $ref: '#/components/parameters/PanelToken'
       responses:
@@ -7090,7 +7090,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/OkWrapper'
         '200':
-          description: '{ok, supported, bandsKnown, enabled, preset, bands[{band,freqHz,minMb,maxMb,levelMb}], customMb}'
+          description: '{ok, supported, bandsKnown, enabled, global, globalActive, preset, bands[{band,freqHz,minMb,maxMb,levelMb}], customMb}'
           content:
             application/json:
               schema:
@@ -7102,6 +7102,10 @@ paths:
                       type: boolean
                     enabled:
                       type: boolean
+                    global:
+                      type: boolean
+                    globalActive:
+                      type: boolean
                     preset:
                       type: string
       operationId: audioLocalMusicEqGet_get
@@ -7109,14 +7113,19 @@ paths:
     get:
       tags:
       - audio
-      summary: 設定共用播放器 EQ（開關／preset／自定每 band mB；播緊即時生效）
-      description: 三個參數全部可選（缺席即保留）。傳 levels 即轉 custom preset；levels 數目要啱部機 band 數（播緊先驗到，未播就照存、下首套嗰陣 clamp）。回包同 eq/get 同形狀，加 applied（有無即時套落播緊嘅歌）。
+      summary: 設定共用播放器 EQ（開關／全局／preset／自定每 band mB；播緊即時生效）
+      description: 四個參數全部可選（缺席即保留）。傳 levels 即轉 custom preset；levels 數目要啱部機 band 數（播緊先驗到，未播就照存、下首套嗰陣 clamp）。回包同 eq/get 同形狀，加 applied（有無即時套落播緊嘅歌）。
       parameters:
       - name: enabled
         in: query
         schema:
           type: boolean
         description: EQ 總開關（預設開；前端已無開關掣，一開就係標準）
+      - name: global
+        in: query
+        schema:
+          type: boolean
+        description: 全局模式（預設關）。true＝EQ 掛 session 0，影響整部機所有聲音（TTS／鈴聲／動作音效等），並接管 per-player EQ（唔會疊兩層）；false＝只影響音樂／電台播放器。頻譜（Visualizer）仍綁播放器 session，拎到嘅係未過全局 EQ 嘅聲，所以全局生效時後端會按 EQ 頻響近似補返倍數，令頻譜（同跟頻譜嘅 disco 燈）反映 EQ。
       - name: preset
         in: query
         schema:
@@ -7145,6 +7154,10 @@ paths:
                 - type: object
                   properties:
                     enabled:
+                      type: boolean
+                    global:
+                      type: boolean
+                    globalActive:
                       type: boolean
                     preset:
                       type: string

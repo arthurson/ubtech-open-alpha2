@@ -30,6 +30,15 @@ public final class MusicEqTest {
         }
     }
 
+    private static void near(double expected, double actual, String name) {
+        if (Math.abs(expected - actual) < 1e-3) {
+            passed++;
+        } else {
+            failed++;
+            System.out.println("FAIL " + name + ": expected=" + expected + " actual=" + actual);
+        }
+    }
+
     private static void eqArr(int[] expected, int[] actual, String name) {
         boolean ok = expected != null && actual != null && expected.length == actual.length;
         if (ok) {
@@ -114,6 +123,19 @@ public final class MusicEqTest {
         eq(300, MusicEq.clampMb(300, -1500, 1500), "clamp.mid");
         eq(300, MusicEq.dbToMb(3), "db.mb");
         eq(-1500, MusicEq.dbToMb(-15), "db.neg");
+
+        // ── 頻譜用 EQ 頻響近似 ──
+        double[] fq = { 60, 230, 910, 3600, 14000 };
+        double[] dbs = { 6, 5, 2, 0, -4 };
+        near(6.0, MusicEq.interpDb(fq, dbs, 20), "interp.below");
+        near(-4.0, MusicEq.interpDb(fq, dbs, 20000), "interp.above");
+        near(5.0, MusicEq.interpDb(fq, dbs, 230), "interp.exact");
+        near(5.5, MusicEq.interpDb(fq, dbs, Math.sqrt(60.0 * 230.0)), "interp.logmid");
+        near(0.0, MusicEq.interpDb(null, dbs, 100), "interp.null");
+        near(0.0, MusicEq.interpDb(fq, new double[] { 1, 2 }, 100), "interp.lenmismatch");
+        near(1.0, MusicEq.dbToAmp(0), "amp.0db");
+        near(2.0, MusicEq.dbToAmp(6.0206), "amp.6db");
+        near(0.5, MusicEq.dbToAmp(-6.0206), "amp.neg6db");
 
         System.out.println("MusicEqTest: passed=" + passed + " failed=" + failed);
         if (failed > 0) {

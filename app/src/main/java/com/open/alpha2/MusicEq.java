@@ -101,6 +101,31 @@ public final class MusicEq {
         return v;
     }
 
+    /**
+     * EQ 頻響近似：喺 log 頻率軸上線性插值各 band 嘅 dB，範圍外夾住邊緣 band。
+     * freqHz 要由低至高；長度不符／空即回 0 dB（唔改動頻譜）。
+     * 只係畫頻譜用嘅近似，唔係真 biquad 響應。
+     */
+    public static double interpDb(double[] freqHz, double[] db, double f) {
+        if (freqHz == null || db == null || freqHz.length == 0 || freqHz.length != db.length) return 0.0;
+        int n = freqHz.length;
+        if (n == 1 || f <= freqHz[0]) return db[0];
+        if (f >= freqHz[n - 1]) return db[n - 1];
+        for (int i = 0; i < n - 1; i++) {
+            if (f <= freqHz[i + 1]) {
+                double lo = Math.log(freqHz[i]);
+                double hi = Math.log(freqHz[i + 1]);
+                if (hi <= lo) return db[i + 1];
+                double t = (Math.log(f) - lo) / (hi - lo);
+                return db[i] * (1.0 - t) + db[i + 1] * t;
+            }
+        }
+        return db[n - 1];
+    }
+
+    /** dB → 振幅倍數（20·log10）。 */
+    public static double dbToAmp(double db) { return Math.pow(10.0, db / 20.0); }
+
     /** dB 整數 ↔ mB（前端推桿行 dB，後端 effect 行 mB）。 */
     public static int dbToMb(int db) { return db * 100; }
 }

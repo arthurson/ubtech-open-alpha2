@@ -2324,6 +2324,15 @@ function musicSetEqPreset(preset) {
   });
 }
 
+function musicToggleEqGlobal() {
+  const on = !(musicEqState && musicEqState.global);
+  Alpha2Api.audioLocalMusicEqSet({ global: on ? "true" : "false" }).then(function (res) {
+    if (!res || !res.ok) return;
+    musicEqState = res;
+    musicRenderEq();
+  });
+}
+
 function musicRenderEq() {
   const row = document.getElementById("musicEqRow");
   const bandsBox = document.getElementById("musicEqBands");
@@ -2336,6 +2345,10 @@ function musicRenderEq() {
     return;
   }
   row.style.display = "";
+  const gBtn = document.getElementById("musicEqGlobalBtn");
+  if (gBtn) gBtn.classList.toggle("selected", !!musicEqState.global);
+  const gInactive = document.getElementById("musicEqGlobalInactive");
+  if (gInactive) gInactive.style.display = (musicEqState.global && !musicEqState.globalActive) ? "" : "none";
   const presetBox = document.getElementById("musicEqPreset");
   if (presetBox) {
     presetBox.innerHTML = "";

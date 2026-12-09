@@ -1137,6 +1137,8 @@
     <div class="row" id="musicEqRow" style="display:none;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="hint" data-i18n="music_eq_heading" style="margin:0">🎚️ 等化器</span>
       <span id="musicEqPreset" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></span>
+      <button type="button" id="musicEqGlobalBtn" class="secondary eq-preset-sq" data-i18n="music_eq_global" data-i18n-title="music_eq_global_title" onclick="musicToggleEqGlobal()">🌐 全局音質</button>
+      <span id="musicEqGlobalInactive" class="hint" data-i18n="music_eq_global_inactive" style="display:none;margin:0">呢部機唔支援全局 EQ，已改為只影響音樂</span>
       <span id="musicEqUnsupported" class="hint" data-i18n="music_eq_unsupported" style="display:none;margin:0">呢部機無 EQ</span>
     </div>
     <div class="row music-progress-row" id="sharedProgressRow">

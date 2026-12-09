@@ -89,7 +89,7 @@ const Alpha2Api = (function() {
   }
 
   function audioLocalMusicEqSet(params) {
-    // 設定共用播放器 EQ（開關／preset／自定每 band mB；播緊即時生效）
+    // 設定共用播放器 EQ（開關／全局／preset／自定每 band mB；播緊即時生效）
     return api('audio/local_music/eq/set', params);
   }
 
