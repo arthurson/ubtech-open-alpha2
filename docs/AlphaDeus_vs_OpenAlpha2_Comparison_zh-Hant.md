@@ -373,7 +373,7 @@
 - **音樂完整：** 本地／電台／EQ／頻譜。
 - **Servo 完整：** 22 軸、回讀、trim、ID、firmware、calibration。
 - **Panel token：** opt-in 認證，constant-time 比對、log 脫敏。
-- **原廠關機 handshake：** 收到胸板 0x83 會停動作／播告別 TTS，再送胸板 0x02＋頭板 0x16；`/api/misc/power_off` 亦行同一套（真正斷電仍要 system 權限）。
+- **關機 handshake：** 收到胸板 0x83 或 `/api/misc/power_off` 會停動作／語音（跳過原廠告別 TTS），送胸板 0x02＋頭板 0x16（真正斷電仍要 system 權限）。
 - **代碼完整、可 build、可審、有 CI。**
 
 ---

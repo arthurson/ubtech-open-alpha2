@@ -29,6 +29,9 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  /* 手機瀏覽器工具列會食咗 100vh 底部：有 dvh 就用真正可視高度，
+     舊 WebView 唔識 dvh 會沿用上面 100vh。 */
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -123,7 +126,11 @@ body {
    each tab starts back at its own top since .tab-page display:none resets it. */
 main {
   flex: 1 1 auto;
-  overflow-y: auto;
+  min-height: 0;
+  /* 捲動交由 .main-pane 負責，令下面嘅 WebSocket log dock 永遠留在可視區底部。
+     唔用 position:sticky（Android 5.1 舊 WebView 唔支援，drawer 會跌到內容最底
+     睇唔到）；舊機同新機都用同一個 flex 版面。 */
+  overflow: hidden;
   max-width: none;
   width: 100%;
   margin: 0;
@@ -200,6 +207,21 @@ button.danger-btn {
   color: white;
 }
 button.danger-btn:hover { background: rgba(220, 38, 38, 1); }
+
+/* 重開機用琥珀色，同關機嘅紅色分開，避免兩個都似「危險／停止」。 */
+button.reboot-btn {
+  background: #f59e0b;
+  color: white;
+}
+button.reboot-btn:hover { background: #d97706; }
+
+/* 關機掣用 inline SVG；機身 WebView 冇 ⏻ (U+23FB) 字形，用 emoji 又會走樣。 */
+button .btn-icon {
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  vertical-align: -2px;
+}
 
 .fab-btn.talking {
   background: rgba(220, 38, 38, 0.85) !important;
@@ -1272,6 +1294,25 @@ button.eq-preset-sq.selected {
   font-size: 18px;
 }
 .album-tile:hover { border-color: var(--accent); }
+.album-tile-video {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: linear-gradient(135deg, #111827, #1e293b);
+  color: #e2e8f0;
+}
+.album-play-badge { font-size: 26px; line-height: 1; color: #f8fafc; }
+.album-video-name {
+  max-width: 100%;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .album-viewer {
   position: fixed;
   top: 0; right: 0; bottom: 0; left: 0;
@@ -1290,14 +1331,39 @@ button.eq-preset-sq.selected {
   max-width: 100%;
   min-width: 0;
 }
-.album-viewer-body img {
+.album-viewer-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 75vh;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #0b0d11;
+  touch-action: none;
+}
+.album-viewer-stage img {
+  display: block;
   max-width: 100%;
   max-height: 75vh;
   object-fit: contain;
+  transform-origin: center center;
+  will-change: transform;
+  cursor: zoom-in;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.album-viewer-stage.zoomed img { cursor: grab; }
+.album-viewer-stage.dragging img { cursor: grabbing; }
+.album-viewer-stage video {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
   border-radius: 6px;
-  background: #0b0d11;
+  background: #000;
 }
 .album-viewer-meta { color: #cbd5e1; font-size: 12px; text-align: center; word-break: break-all; }
+.album-viewer-zoom-hint { margin: 0; color: #94a3b8; font-size: 12px; text-align: center; }
 .album-viewer-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .album-viewer-btn {
   background: #1e293b;
@@ -1518,19 +1584,23 @@ button.eq-preset-sq.selected {
 }
 
 .music-list {
-  /* 一行三排 (3-column grid) — 歌多掃得快 */
+  /* 每格最少 190px，窄螢幕自動減欄；唔夠 190px 時 min(190px, 100%)
+     會令佢變單欄。每格可以縮過內容最小闊度，唔會撐闊 grid 出橫向
+     捲軸、推走改名／刪除嘅取消鍵。 */
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
   gap: 6px;
   margin-top: 10px;
   max-height: 320px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 .music-track-row {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 2px;
+  min-width: 0;
   background: #f8fafc;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1544,6 +1614,7 @@ button.eq-preset-sq.selected {
 }
 .music-track-name {
   flex: 1 1 auto;
+  min-width: 0;
   font-size: 13px;
   color: var(--text);
   overflow: hidden;
@@ -1561,17 +1632,20 @@ button.eq-preset-sq.selected {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
-.music-track-actions { display: inline-flex; gap: 6px; }
-/* 改名模式：橫跨整條清單（清單係 3 欄 grid，唔放寬輸入框同掣會被擠窄／遮住） */
-.music-track-row.renaming,
-.music-track-row.deleting { grid-column: 1 / -1; }
+.music-track-actions { display: inline-flex; gap: 6px; flex: 0 0 auto; }
+/* 改名／刪除留在原本格內（唔再 grid-column: 1 / -1），避免成個清單
+   跳位、成首歌「用哂成行」，同埋取消鍵被推去畫面外。 */
+.music-track-row.renaming { border-color: var(--accent); background: #eef2ff; }
 .music-track-row.deleting { border-color: rgba(220, 38, 38, 0.6); background: rgba(220, 38, 38, 0.06); }
-.music-delete-question { font-size: 13px; color: var(--text); word-break: break-all; }
+.music-track-row.renaming .music-track-meta,
+.music-track-row.deleting .music-track-meta { justify-content: flex-end; }
 .music-rename-btn {
   padding: 2px 10px;
   font-size: 12px;
   line-height: 1.6;
+  white-space: nowrap;
 }
 .music-rename-btn.icon {
   padding: 0 6px;
@@ -1584,6 +1658,8 @@ button.eq-preset-sq.selected {
 .music-rename-input {
   width: 100%;
   box-sizing: border-box;
+  /* 同歌名行高度接近，入改名模式唔會突然撐高成格 */
+  padding: 2px 6px;
   font-size: 13px;
 }
 
@@ -2634,23 +2710,30 @@ body.gp-fs-open { overflow: hidden; }
   .tab-btn-link { display: block; margin-top: auto; }
 }
 
-/* ---------------- WebSocket 事件日誌：貼底 dock（同其他卡片一致） ----------------
-   <section.card.event-log-card> 仍然係 <main> 內最後一張 .card：同其他卡片同闊、同邊距、同圓角／
-   邊框／底色／內距，唔再用 position:fixed 貼視窗邊。改用 position:sticky; bottom 貼住 <main> 可視區底部
-   （<main> 本身係捲動區，所以闊度自動對齊其他卡片，連桌面側邊欄、捲動條都唔使特別處理）。
-   預設縮到最細（只有標題列）；按標題列加 .open 放大，再按縮返。放大時 dock 係在 flow 內，
-   捲到底就唔會蓋住任何卡片。舊 WebView 唔支援 sticky 時，退化成 <main> 底部一張普通卡片。 */
-.main-pane { display: flex; flex-direction: column; gap: 14px; }
+/* ---------------- WebSocket 事件日誌：固定貼底 dock ----------------
+   <section.card.event-log-card> 係 <main> 的最後一個 flex item，佔用固定高度；
+   上面 .main-pane 自己捲動。咁樣 dock 永遠貼住 <main> 底部，唔靠 position:sticky，
+   所以 Android 5.1 舊 WebView（Chromium 37，唔支援 sticky）都睇得到。
+   預設縮到最細（只有標題列）；按標題列加 .open 放大，再按縮返。 */
+.main-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 
-body.has-log-dock main { padding-bottom: 10px; }
+body.has-log-dock main {
+  padding-bottom: 10px;
+  /* 新式手機（瀏海／手勢列）留安全區；舊 WebView 唔識 env() 會用上面 10px。 */
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
 .event-log-card {
-  position: -webkit-sticky;
-  position: sticky;
-  bottom: 0; /* sticky 偏移由 <main> 內距內緣起計，所以 bottom:0 ＋ main 下內距 10px ＝ 離底 10px（貼住同自然位置一致） */
-  z-index: 5;
   flex: 0 0 auto;
-  /* 第二層：用頁面底色填滿 dock 同視窗底之間嗰 10px，唔俾底下卡片露出一條邊。 */
-  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.14), 0 14px 0 0 var(--bg);
+  z-index: 5;
+  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.14);
 }
 .event-log-head {
   display: flex;

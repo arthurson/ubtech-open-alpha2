@@ -87,6 +87,7 @@ function refreshAppVersion() {
   const el = document.getElementById("sideBrandVersion");
   if (!el) return Promise.resolve();
   return Alpha2Api.status().then(function (r) {
+    if (r && r.ok && r.powerSave != null && !powerSaveTouched) powerSaveUi(r.powerSave);
     if (r && r.ok && r.appVersion && r.appVersion !== "?") {
       el.textContent = r.appVersion;
       document.title = "Open Alpha2 " + r.appVersion;
@@ -179,13 +180,30 @@ function refreshChestFw() {
 
 
 // ---------------- 電源：省電模式／關機 ----------------
-// 關機跟原廠 1.1.7.3 processPowerOff()：胸板 0x02＋頭板 0x16，再嘗試 Android shutdown；
-// 省電模式跟原廠 robotTakeARest（胸板 0x40 [1,1]／[0,0]）；重開機跟原廠 startRebootSystem（頭板 0x21）。回應帶實際發出嘅 target／cmd／param，原樣顯示俾使用者對照。
+// 關機跟原廠 1.1.7.3 processPowerOff()：胸板 0x02[00]＋頭板 0x16[00]，再嘗試 Android shutdown；
+// 省電模式跟原廠 robotTakeARest（胸板 0x40 [1,1]／[0,0]），但面板只有一個鍵：
+// 未開時顯示「進入省電」，按一下送 [1,1]；再按顯示「離開省電」，送 [0,0] 後自動企返起身。
+// 重開機跟原廠 startRebootSystem（頭板 0x21[00]）。
+// 原廠 serial service 對 len=0 的命令會補一個 0x00，所以電源命令全部帶 [00]，唔係空 payload。
+// 回應帶實際發出嘅 target／cmd／param，原樣顯示俾使用者對照。
+var powerSaveOn = false;
+var powerSaveTouched = false;
+
 function powerSetBusy(busy) {
-  ["powerSaveOnBtn", "powerSaveOffBtn", "powerRebootBtn", "powerOffBtn"].forEach(function (id) {
+  ["powerSaveBtn", "powerRebootBtn", "powerOffBtn"].forEach(function (id) {
     const el = document.getElementById(id);
     if (el) el.disabled = busy;
   });
+}
+
+/** 依後端實際省電狀態更新單一按鍵文字（data-i18n 一齊改，轉語言會跟返）。 */
+function powerSaveUi(on) {
+  powerSaveOn = !!on;
+  const btn = document.getElementById("powerSaveBtn");
+  if (!btn) return;
+  const key = powerSaveOn ? "power_save_off_btn" : "power_save_on_btn";
+  btn.setAttribute("data-i18n", key);
+  btn.textContent = t(key);
 }
 
 function powerShowResult(json) {
@@ -206,11 +224,14 @@ function powerShowResult(json) {
 async function powerSend(call) {
   powerSetBusy(true);
   try {
-    powerShowResult(await call());
+    const res = await call();
+    powerShowResult(res);
+    return res;
   } catch (e) {
     showError(t("power_ctx"), e);
     const hint = document.getElementById("powerStatusHint");
     if (hint) hint.textContent = e.message;
+    return null;
   } finally {
     powerSetBusy(false);
   }
@@ -218,6 +239,16 @@ async function powerSend(call) {
 
 function powerSaveSet(on) {
   return powerSend(function () { return Alpha2Api.miscPowerSave({ on: !!on }); });
+}
+
+/** 同一個按鍵切換：未開→進入，已開→離開。 */
+async function powerSaveToggle() {
+  const want = !powerSaveOn;
+  const res = await powerSaveSet(want);
+  if (res && res.ok) {
+    powerSaveTouched = true;
+    powerSaveUi(res.powerSave != null ? res.powerSave : want);
+  }
 }
 
 function powerOff() {

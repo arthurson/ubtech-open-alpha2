@@ -106,6 +106,7 @@ paths:
                 appVersion: beta 8.7
                 chestAvailable: true
                 headerAvailable: true
+                powerSave: false
                 androidTtsReady: true
   /api/chest/version:
     get:
@@ -8746,7 +8747,7 @@ paths:
       tags:
       - core
       summary: 省電模式 (胸板 cmd 0x40 [on,on]，跟原廠 robotTakeARest)
-      description: 跟原廠 1.1.7.3 robotTakeARest()。進入：關頭燈（2-mic 頭板 0x0B [0,0]；5-mic 全燈關）→ 停動作／TTS／小智播放 → 胸板 cmd 0x40 [1,1]。離開：關頭燈 → 若胸板回報「充電時播放」已開就先送 0x35 [1] → 胸板 cmd 0x40 [0,0]。省電中按雙鍵總停（0x5e）會自動離開。ok 只代表幀已寫入串口，唔保證機器真係進咗省電。
+      description: 跟原廠 1.1.7.3 robotTakeARest()。進入：關頭燈（2-mic 頭板 0x0B [0,0]；5-mic 全燈關）→ 停動作／TTS／小智播放 → 胸板 cmd 0x40 [1,1]。離開：關頭燈 → 若胸板回報「充電時播放」已開就先送 0x35 [1] → 胸板 cmd 0x40 [0,0] → 500ms 後送固定站姿（20 軸、2s）叫機械人企返起身（0x40 [1,1] 會令機身蹲低）。省電中按雙鍵總停（0x5e）會自動離開。ok 只代表幀已寫入串口，唔保證機器真係進咗省電。
       parameters:
       - name: 'on'
         in: query
@@ -8787,7 +8788,7 @@ paths:
       tags:
       - core
       summary: 關機（原廠 1.1.7.3 handshake：胸板 0x02＋頭板 0x16；Android 斷電需系統權限）
-      description: 預設跟原廠 AlphaMainSeviceImpl.processPowerOff()：送胸板 cmd 0x02 (CHEST_CMD_STOP，firmware 當「APP power off」) → 頭板 cmd 0x16 (HEAD_SHUTDOWN) → 500ms 後反射 IPowerManager.shutdown(false,true)。普通 sideload App 冇 system/priv-app 權限，最後一步會 SecurityException，所以 ok 只保證兩條 handshake 幀已寫入串口，唔保證真係斷電。有 target／cmd／param 任何一個 override 時，改行舊單幀試驗路徑，方便真機試唔同組合。
+      description: 預設跟原廠 AlphaMainSeviceImpl.processPowerOff()：送胸板 cmd 0x02[00] (CHEST_CMD_STOP，firmware 當「APP power off」) → 頭板 cmd 0x16[00] (HEAD_SHUTDOWN) → 500ms 後反射 IPowerManager.shutdown(false,true)。普通 sideload App 冇 system/priv-app 權限，最後一步會 SecurityException，所以 ok 只保證兩條 handshake 幀已寫入串口，唔保證真係斷電。有 target／cmd／param 任何一個 override 時，改行舊單幀試驗路徑，方便真機試唔同組合。
       parameters:
       - name: target
         in: query
@@ -8857,7 +8858,7 @@ paths:
       tags:
       - core
       summary: 重開機 (頭板 cmd 0x21，跟原廠 startRebootSystem)
-      description: Android 層 reboot 冇 REBOOT 權限，唔可行；預設跟原廠 startRebootSystem()：只經頭板串口發 cmd 0x21 (HEADER_SYSTEM_REBOOT，無 payload)，冇先停動作、冇胸板命令。target／cmd／param 可覆寫，方便真機試唔同組合。成功時面板同 API 會一齊斷線，等機器重開。ok 只代表幀已寫入串口。
+      description: Android 層 reboot 冇 REBOOT 權限，唔可行；預設跟原廠 startRebootSystem()：只經頭板串口發 cmd 0x21 (HEADER_SYSTEM_REBOOT，原廠 len=0 經 serial service 補 0x00，線上 payload [00])，冇先停動作、冇胸板命令。target／cmd／param 可覆寫，方便真機試唔同組合。成功時面板同 API 會一齊斷線，等機器重開。ok 只代表幀已寫入串口。
       parameters:
       - name: target
         in: query
@@ -10724,6 +10725,9 @@ components:
             type: boolean
           headerAvailable:
             type: boolean
+          powerSave:
+            type: boolean
+            description: 是否正在省電模式（面板單一按鍵切換狀態）
           androidTtsReady:
             type: boolean
     ErrorResponse:

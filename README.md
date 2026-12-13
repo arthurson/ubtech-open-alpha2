@@ -75,7 +75,8 @@ English / Traditional Chinese, 10 tabs, live updates over WebSocket.
 - **LED** — head / eye / mouth presets.
 - **Camera** — MJPEG stream, snapshot, hi-res photo, mp4 recording, zoom,
   pan-tilt joystick, mic listening, face tracking, colour tracking and object tracking (box a target in the preview; with
-  optional walk-follow).
+  optional walk-follow). Album lists robot photos and mp4 videos (in-browser playback); photos
+  open in a zoomable/pannable viewer.
 - **Xiaozhi** — AI voice-chat bridge: pairing, connect, text chat, TTS output
   choice, custom OTA/server, per-tool MCP enable/disable.
 - **Experiment** — panel token, boot-voice mode, resource downloads (Vosk

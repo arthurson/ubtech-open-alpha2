@@ -9,7 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
- * 相機拍照層：單幀快照／存檔／資訊（串流走 /stream/camera，不在這裡）。
+ * 相機拍照層：單幀快照／存檔／資訊（串流走 /stream/camera，不在這裡），
+ * 以及 /sdcard/DCIM/Alpha2 相簿（jpg／mp4）的列表、讀取、刪除同串流播放。
  * 硬件經傳入的同一個 CameraController；存檔廣播經 Context；
  * 快門聲經 RingtoneCenter。
  */
@@ -436,8 +437,10 @@ public final class CameraApi {
         }
         // 真正單張拍攝（picture 尺寸，經 Camera.takePicture 完整 ISP），存入 Android
         // 若未指定，用最大 picture 尺寸 (見 openapi default w=4208 h=3120)。
+        // base64=false：只存檔不回傳大圖 base64（網頁影相後唔再 preview，省頻寬／記憶體）。
         int reqW = ApiValidator.optionalIntRange(query, "w", 1, 4208, 4208);
         int reqH = ApiValidator.optionalIntRange(query, "h", 1, 3120, 3120);
+        boolean includeBase64 = ApiValidator.optionalBoolean(query, "base64", true);
         HttpServer.ApiResponse startErr = startCameraOrError();
         if (startErr != null) return startErr;
         CameraController.PhotoResult photo = cameraController.takePhoto(reqW, reqH, 8000);
@@ -454,25 +457,44 @@ public final class CameraApi {
             java.io.File outFile = new java.io.File(dir, name);
             try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) { fos.write(outJpeg); }
             try { appContext.sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, android.net.Uri.fromFile(outFile))); } catch (Exception ignored) {}
-            String b64 = android.util.Base64.encodeToString(outJpeg, android.util.Base64.NO_WRAP);
-            return HttpServer.ApiResponse.ok("{\"ok\":true,\"path\":\"" + MainActivity.jsonSafe(outFile.getAbsolutePath()) + "\",\"jpegBase64\":\"" + b64 + "\",\"width\":" + reqW + ",\"height\":" + reqH + ",\"bytes\":" + outJpeg.length + "}");
+            StringBuilder json = new StringBuilder();
+            json.append("{\"ok\":true,\"path\":\"").append(MainActivity.jsonSafe(outFile.getAbsolutePath()))
+                    .append("\",\"width\":").append(reqW)
+                    .append(",\"height\":").append(reqH)
+                    .append(",\"bytes\":").append(outJpeg.length);
+            if (includeBase64) {
+                String b64 = android.util.Base64.encodeToString(outJpeg, android.util.Base64.NO_WRAP);
+                json.append(",\"jpegBase64\":\"").append(b64).append('"');
+            }
+            json.append('}');
+            return HttpServer.ApiResponse.ok(json.toString());
         } catch (Exception e) {
             return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"" + MainActivity.jsonSafe(e.getMessage()) + "\"}");
         }
     }
 
-    // ---------------- 相簿：列出／讀取／刪除 /sdcard/DCIM/Alpha2 嘅相片 ----------------
-    // 網頁「相機」tab 嘅相簿 card 用。只處理該資料夾「直接底下」嘅 .jpg；檔名一律拿去同資料夾
-    // 清單逐個比對（同 audio/local_music/delete 一樣），唔會把 name 拼進路徑，所以不可能路徑穿越。
+    // ---------------- 相簿：列出／讀取／刪除 /sdcard/DCIM/Alpha2 嘅相片／影片 ----------------
+    // 網頁「相機」tab 嘅相簿 card 用。只處理該資料夾「直接底下」嘅 .jpg／.mp4；檔名一律拿去同
+    // 資料夾清單逐個比對（同 audio/local_music/delete 一樣），唔會把 name 拼進路徑，所以不可能路徑穿越。
     private static final String ALBUM_DIR = "/sdcard/DCIM/Alpha2";
     private static final int ALBUM_PAGE_MAX = 200;
     private static final int ALBUM_THUMB_MAX_PX = 240;
+
+    private static boolean isAlbumVideoName(String name) {
+        return name != null && name.toLowerCase(java.util.Locale.US).endsWith(".mp4");
+    }
+
+    private static boolean isAlbumMediaName(String name) {
+        if (name == null) return false;
+        String n = name.toLowerCase(java.util.Locale.US);
+        return n.endsWith(".jpg") || n.endsWith(".mp4");
+    }
 
     private static java.io.File[] listAlbumFiles() {
         java.io.File dir = new java.io.File(ALBUM_DIR);
         java.io.File[] files = dir.listFiles(new java.io.FileFilter() {
             @Override public boolean accept(java.io.File f) {
-                return f.isFile() && f.getName().toLowerCase(java.util.Locale.US).endsWith(".jpg");
+                return f.isFile() && isAlbumMediaName(f.getName());
             }
         });
         if (files == null) return new java.io.File[0];
@@ -509,6 +531,7 @@ public final class CameraApi {
             if (!first) sb.append(',');
             first = false;
             sb.append("{\"name\":\"").append(MainActivity.jsonSafe(f.getName()))
+              .append("\",\"kind\":\"").append(isAlbumVideoName(f.getName()) ? "video" : "photo")
               .append("\",\"size\":").append(f.length())
               .append(",\"mtime\":").append(f.lastModified()).append('}');
         }
@@ -522,6 +545,9 @@ public final class CameraApi {
         java.io.File f = findAlbumFile(name);
         if (f == null) {
             return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"file not found\"}");
+        }
+        if (isAlbumVideoName(f.getName())) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"not a photo; use /stream/album for video\"}");
         }
         try {
             byte[] jpeg;
@@ -598,6 +624,117 @@ public final class CameraApi {
         // 通知媒體庫移除，系統相簿先唔會留低死縮圖
         try { appContext.sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, android.net.Uri.fromFile(f))); } catch (Exception ignored) {}
         return HttpServer.ApiResponse.ok("{\"ok\":true,\"deleted\":\"" + MainActivity.jsonSafe(name) + "\"}");
+    }
+
+    /** 相簿檔案串流（瀏覽器 &lt;video&gt;／下載用）：支援 HTTP Range，先可以 seek。
+     *  只會串流 listAlbumFiles() 揀到嘅 .jpg／.mp4；name 不會拼進路徑（防路徑穿越）。
+     *  由 MainActivity.handleStream 的 /stream/album 路由呼叫（已過 PanelAuth）。 */
+    public void handleAlbumStream(java.net.Socket socket, Map<String, String> query,
+            Map<String, String> headers) throws java.io.IOException {
+        java.io.OutputStream out = socket.getOutputStream();
+        String name = query != null ? query.get("name") : null;
+        if (name == null || name.isEmpty()) {
+            writeAlbumStreamError(out, 400, "Bad Request", "missing name");
+            return;
+        }
+        java.io.File f = findAlbumFile(name);
+        if (f == null || !f.isFile()) {
+            writeAlbumStreamError(out, 404, "Not Found", "file not found");
+            return;
+        }
+        long total = f.length();
+        long start = 0;
+        long end = total > 0 ? total - 1 : 0;
+        boolean partial = false;
+        String range = headers != null ? headers.get("range") : null;
+        if (range != null && range.startsWith("bytes=")) {
+            // 只處理單一 range（video 正常只會送一個）；多個 range 取第一個。
+            String spec = range.substring(6).trim();
+            int comma = spec.indexOf(',');
+            if (comma >= 0) spec = spec.substring(0, comma);
+            int dash = spec.indexOf('-');
+            if (dash >= 0) {
+                String first = spec.substring(0, dash).trim();
+                String last = spec.substring(dash + 1).trim();
+                try {
+                    if (first.isEmpty()) {
+                        long suffix = Long.parseLong(last);
+                        if (suffix > 0) {
+                            start = Math.max(0, total - suffix);
+                            end = total - 1;
+                            partial = true;
+                        }
+                    } else {
+                        start = Long.parseLong(first);
+                        end = last.isEmpty() ? total - 1 : Long.parseLong(last);
+                        if (start < 0) start = 0;
+                        if (end >= total) end = total - 1;
+                        partial = true;
+                    }
+                } catch (NumberFormatException e) {
+                    // 格式唔啱就當冇 Range，回完整檔案。
+                    start = 0;
+                    end = total > 0 ? total - 1 : 0;
+                    partial = false;
+                }
+                if (partial && (start >= total || start > end)) {
+                    byte[] msg = "{\"ok\":false,\"error\":\"range not satisfiable\"}".getBytes(StandardCharsets.UTF_8);
+                    out.write(("HTTP/1.1 416 Range Not Satisfiable\r\n"
+                            + "Content-Type: application/json; charset=utf-8\r\n"
+                            + "Content-Range: bytes */" + total + "\r\n"
+                            + "Content-Length: " + msg.length + "\r\n"
+                            + "Access-Control-Allow-Origin: *\r\n"
+                            + "Connection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                    out.write(msg);
+                    out.flush();
+                    return;
+                }
+            }
+        }
+        long length = total <= 0 ? 0 : end - start + 1;
+        String contentType = isAlbumVideoName(f.getName()) ? "video/mp4" : "image/jpeg";
+        StringBuilder head = new StringBuilder();
+        head.append(partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
+        head.append("Content-Type: ").append(contentType).append("\r\n");
+        head.append("Content-Length: ").append(length).append("\r\n");
+        head.append("Accept-Ranges: bytes\r\n");
+        if (partial) {
+            head.append("Content-Range: bytes ").append(start).append('-').append(end)
+                    .append('/').append(total).append("\r\n");
+        }
+        head.append("Access-Control-Allow-Origin: *\r\n");
+        head.append("Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\n");
+        head.append("Connection: close\r\n\r\n");
+        out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
+        java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r");
+        try {
+            raf.seek(start);
+            byte[] buf = new byte[64 * 1024];
+            long remaining = length;
+            while (remaining > 0) {
+                int n = raf.read(buf, 0, (int) Math.min(buf.length, remaining));
+                if (n < 0) break;
+                out.write(buf, 0, n);
+                remaining -= n;
+            }
+            out.flush();
+        } finally {
+            try { raf.close(); } catch (java.io.IOException ignored) {}
+        }
+    }
+
+    private static void writeAlbumStreamError(java.io.OutputStream out, int status, String statusText,
+            String error) throws java.io.IOException {
+        byte[] msg = ("{\"ok\":false,\"error\":\"" + MainActivity.jsonSafe(error) + "\"}")
+                .getBytes(StandardCharsets.UTF_8);
+        out.write(("HTTP/1.1 " + status + " " + statusText + "\r\n"
+                + "Content-Type: application/json; charset=utf-8\r\n"
+                + "Content-Length: " + msg.length + "\r\n"
+                + "Access-Control-Allow-Origin: *\r\n"
+                + "Cache-Control: no-store\r\n"
+                + "Connection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+        out.write(msg);
+        out.flush();
     }
 
     // 播放機器人自身喇叭發出的「Sirrah」快門提示音（見

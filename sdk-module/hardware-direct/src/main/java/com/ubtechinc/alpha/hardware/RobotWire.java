@@ -27,10 +27,11 @@ public final class RobotWire {
     public static final byte CHEST_CMD_START = 1;
     /** 官方關機 handshake 的胸板命令（cmd 0x02）。SDK 名 CHEST_CMD_STOP，
      *  但 firmware 實際當係「APP power off」：V142 會叫機械人坐低、放鬆舵機、
-     *  切頭部電源再 log "APP Power off ok."。V352 反組譯（未上機）：handler 讀 payload[0]，
-     *  ==0 先回 ACK 並啟動關機流程，非 0 完全冇回覆；本 App 同原廠一樣送冇 payload 嘅幀，
-     *  firmware 讀到嘅 payload[0] 位置係 checksum 位（0x0E，非 0），預期 V352 上冇回覆亦冇動作，
-     *  需實機核對（可試送 [0x00] 對比）。
+     *  切頭部電源再 log "APP Power off ok."。V352 反組譯：handler 讀 payload[0]，
+     *  ==0 先回 ACK 並啟動關機流程，非 0 完全冇回覆。
+     *  <p>原廠 1.1.7.3 serial service 對 len=0 的命令都會補一個 0x00
+     *  （{@code f.b()}：LEN=8、cmd 後一個 0x00），所以線上 payload 係 [00]，唔係空。
+     *  {@link com.open.alpha2.PowerControl} 關機時跟原廠送 [00]。
      *  1.1.7.3 AlphaMainSeviceImpl.processPowerOff() 喺 Android 斷電前送它。 */
     public static final byte CHEST_CMD_STOP = 2;
     public static final byte CHES_CMD_MOTORANGLE = 5;
@@ -90,12 +91,14 @@ public final class RobotWire {
     public static final byte HEAD_CMD_READY_2MIC = 0x20;
     public static final byte HEAD_CONTROL_BYPASS = 39;
     public static final byte HEADER_READ_VERSION = 51;
-    /** 頭部關機 cmd 0x16：官方 processPowerOff() 送完胸板 0x02 後即刻送它。 */
+    /** 頭部關機 cmd 0x16：官方 processPowerOff() 送完胸板 0x02 後即刻送它；
+     *  原廠 len=0 會補一個 0x00，線上 payload 係 [00]。 */
     public static final byte HEAD_SHUTDOWN = 22;
     /** 語音狀態耳燈 cmd 0x0A（2-mic；原廠 Alpha2SpeechStateIndication.startEarLED）。 */
     public static final byte HEAD_CMD_EAR_LED = 10;
     /** 語音狀態眼燈 cmd 0x0B（2-mic）；原廠 stopEyeLED 發 [0,0]，進／離省電、關機前先行。 */
     public static final byte HEAD_CMD_EYE_LED = 11;
-    /** 頭部重開機 cmd 0x21（HEADER_SYSTEM_REBOOT，無 payload）。 */
+    /** 頭部重開機 cmd 0x21（HEADER_SYSTEM_REBOOT）。原廠 msgID 48 handler 送
+     *  header cmd 33、len=0，經 serial service 組幀後線上 payload 係 [00]。 */
     public static final byte HEADER_SYSTEM_REBOOT = 33;
 }

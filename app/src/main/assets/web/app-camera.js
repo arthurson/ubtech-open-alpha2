@@ -247,8 +247,8 @@ async function refreshSupportedSizes() {
   } catch (e) { if (hint) hint.textContent = t("cam_read_err", { msg: e.message }); }
 }
 
-// ---------------- Camera: 9 檔影相並存入 Android (/sdcard/DCIM/Alpha2) ----------------
-// preview 9 檔用 snapshot_save（快速，基於當前串流幀），picture 5 檔用 take_photo_save（真正單張，高解像經完整 ISP）
+// ---------------- Camera: 影相並存入 Android (/sdcard/DCIM/Alpha2) ----------------
+// 影相後唔再喺相機卡下面 preview；相片統一喺相簿睇（albumRefresh 會即時更新）。
 async function buildCameraPhoto9Grid() {
   // 已簡化為單一 4208x3120 按鈕，grid 隱藏，無需動態建
   return;
@@ -260,20 +260,14 @@ async function capturePhotoAtResolution(w,h,btnEl,isPicture) {
   const mode = isPicture ? t("cam_mode_picture") : t("cam_mode_snapshot");
   if (hint) hint.textContent = t("cam_shoot_status", { w: w, h: h, mode: mode });
   try {
+    // 唔再需要大圖 base64 做 preview，叫後端只存檔（省頻寬／記憶體）。
     const res = isPicture
-      ? await Alpha2Api.cameraTakePhotoSave({w:w,h:h})
+      ? await Alpha2Api.cameraTakePhotoSave({w:w,h:h,base64:false})
       : await Alpha2Api.cameraSnapshotSave({w:w,h:h});
     if (!res.ok) throw new Error(res.error||"unknown");
     if (hint) hint.textContent = t("cam_saved", { w: w, h: h, path: res.path, bytes: res.bytes || "?" });
     try { Alpha2Api.cameraShutterSound(); } catch(e){}
     try { flashCaptureLed(); } catch(e){}
-    const byteChars = atob(res.jpegBase64);
-    const bytes = new Uint8Array(byteChars.length);
-    for (let i=0;i<byteChars.length;i++) bytes[i]=byteChars.charCodeAt(i);
-    const blob = new Blob([bytes],{type:"image/jpeg"});
-    const url = URL.createObjectURL(blob);
-    const filename = res.path ? res.path.split("/").pop() : ("alpha2_" + w + "x" + h + "_" + Date.now() + ".jpg");
-    addCaptureItem("photo", url, filename);
     try { albumRefresh(); } catch(e){}
   } catch (e) {
     showError(t("cam_photo_ctx", { w: w, h: h }), e);
@@ -283,32 +277,26 @@ async function capturePhotoAtResolution(w,h,btnEl,isPicture) {
   }
 }
 
-// ---------------- 相機：拍照 ----------------
+// ---------------- 相機：瀏覽器錄影結果（WebM） ----------------
 //
-//重用既有的 GET /api/camera/snapshot 端點（單張 JPEG 幀，base64 編碼），
-//而不是新增伺服器端的「存成檔案」端點——這是最簡單的路徑，且若相機尚未運
-//行，它本來就會啟動相機。
+//影相結果唔再經相機卡 preview；下面呢個清單只放瀏覽器 MediaRecorder 錄出嚟嘅
+//WebM（機端 mp4 錄影會直接入相簿）。重用 canvas.captureStream 係因為後端冇
+//MediaRecorder 管線，見上面「影片錄製」段。
 
-function addCaptureItem(kind, url, filename, thumbSrc) {
+function addCaptureVideoItem(url, filename) {
   const list = document.getElementById("cameraCaptureList");
   if (!list) return;
   const item = document.createElement("div");
   item.className = "capture-item";
-  if (kind === "photo") {
-    const img = document.createElement("img");
-    img.src = thumbSrc || url;
-    item.appendChild(img);
-  } else {
-    const video = document.createElement("video");
-    video.src = url;
-    video.controls = true;
-    video.muted = true;
-    item.appendChild(video);
-  }
+  const video = document.createElement("video");
+  video.src = url;
+  video.controls = true;
+  video.muted = true;
+  item.appendChild(video);
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
-  link.textContent = kind === "photo" ? t("cam_dl_photo") : t("cam_dl_video");
+  link.textContent = t("cam_dl_video");
   item.appendChild(link);
   list.insertBefore(item, list.firstChild);
 }
@@ -433,7 +421,7 @@ function startRecording() {
     const blob = new Blob(recordChunks, { type: mediaRecorder.mimeType || "video/webm" });
     const url = URL.createObjectURL(blob);
     const filename = "alpha2-video-" + Date.now() + ".webm";
-    addCaptureItem("video", url, filename);
+    addCaptureVideoItem(url, filename);
     document.getElementById("cameraStatusHint").textContent = t("cam_rec_stopped");
   };
   mediaRecorder.start();
@@ -1491,18 +1479,19 @@ async function cameraModeStopTrackers() {
 
 // ---------------- 相機：相簿（機端 /sdcard/DCIM/Alpha2） ----------------
 //
-// 後端三個 API：camera/photos（分頁列表）、camera/photo（逐張讀，thumb=true 由機端縮細）、
-// camera/photo_delete。縮圖用 data: URL（細），大圖用 Blob URL（可直接下載）。
+// 後端：camera/photos（分頁列表，jpg＋mp4）、camera/photo（jpg 原圖／縮圖）、
+// camera/photo_delete（jpg／mp4）、/stream/album（mp4 播放／下載，支援 Range seek）。
+// 縮圖用 data: URL（細），大圖用 Blob URL（可直接下載）；影片由 stream endpoint 播放。
 // 縮圖逐張慢慢攞（同時 2 張），唔好一次過壓機器人；cache 以「檔名＋mtime」為 key。
 const ALBUM_PAGE = 24;
 const ALBUM_THUMB_WORKERS = 2;
 const ALBUM_STALE_MS = 10000;
-let albumItems = [];          // [{name,size,mtime}]，新→舊，同後端 offset 對應
+let albumItems = [];          // [{name,kind,size,mtime}]，新→舊，同後端 offset 對應
 let albumTotal = 0;
 let albumLoading = false;
 let albumLoadedAt = 0;
 let albumGen = 0;             // 每次重新整理 +1，舊一輪嘅縮圖回應直接丟棄
-const albumThumbCache = {};   // key -> data URL
+const albumThumbCache = {};   // key -> data URL（只 cache jpg）
 let albumThumbQueue = [];
 let albumThumbActive = 0;
 let albumViewerIdx = -1;
@@ -1510,6 +1499,20 @@ let albumViewerUrl = null;    // 目前大圖嘅 Blob URL（換圖／關閉時 r
 let albumViewerSeq = 0;
 
 function albumKey(it) { return it.name + "|" + it.mtime; }
+
+function albumIsVideo(it) {
+  return !!(it && (it.kind === "video" || /\.mp4$/i.test(it.name || "")));
+}
+
+/** 機端相簿檔案 URL；<video> 同下載連結都用它。token 以 query fallback 帶（同 MJPEG 一樣）。 */
+function albumMediaUrl(name) {
+  let url = "/stream/album?name=" + encodeURIComponent(name);
+  try {
+    const pt = (typeof panelTokenGet === "function") ? panelTokenGet() : "";
+    if (pt) url += "&panel_token=" + encodeURIComponent(pt);
+  } catch (e) {}
+  return url;
+}
 
 function albumFmtSize(n) {
   if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
@@ -1540,13 +1543,26 @@ function albumB64ToBlobUrl(b64) {
 function albumMakeTile(it) {
   const tile = document.createElement("button");
   tile.type = "button";
-  tile.className = "album-tile loading";
   tile.title = it.name;
   tile.setAttribute("data-key", albumKey(it));
   tile.onclick = function () {
     const idx = albumItems.findIndex(function (x) { return x.name === it.name; });
     if (idx >= 0) albumViewerOpen(idx);
   };
+  if (albumIsVideo(it)) {
+    // 唔為每條片拉 metadata（24 條片會壓機器人）；用播放圖示做封面。
+    tile.className = "album-tile album-tile-video";
+    const play = document.createElement("span");
+    play.className = "album-play-badge";
+    play.textContent = "▶";
+    const name = document.createElement("span");
+    name.className = "album-video-name";
+    name.textContent = it.name;
+    tile.appendChild(play);
+    tile.appendChild(name);
+    return tile;
+  }
+  tile.className = "album-tile loading";
   const cached = albumThumbCache[albumKey(it)];
   if (cached) albumFillTile(tile, cached);
   else albumQueueThumb(it, albumGen);
@@ -1581,6 +1597,7 @@ function albumPumpThumbs() {
 
 async function albumFetchThumb(job) {
   const it = job.it;
+  if (albumIsVideo(it)) return;
   try {
     const res = await Alpha2Api.cameraPhoto({ name: it.name, thumb: true });
     if (!res.ok) throw new Error(res.error || "unknown");
@@ -1652,9 +1669,117 @@ document.addEventListener("click", function (e) {
   if (btn) albumEnsureFresh();
 });
 
-// ---- 大圖檢視 ----
+// ---- 大圖／影片檢視 ----
+// JPG：滾輪／雙指縮放、拖曳平移、雙擊 1x/2.5x；影片：原生 controls，唔做縮放。
+let albumZoom = 1;
+let albumPanX = 0;
+let albumPanY = 0;
+let albumZoomPtrs = {};
+let albumPinchLastDist = 0;
+let albumDragLast = null;
+let albumViewerZoomBound = false;
+
 function albumViewerRevoke() {
   if (albumViewerUrl) { try { URL.revokeObjectURL(albumViewerUrl); } catch (e) {} albumViewerUrl = null; }
+}
+
+function albumViewerIsVideoOpen() {
+  const video = document.getElementById("albumViewerVideo");
+  return !!(video && video.style.display !== "none");
+}
+
+function albumViewerApplyZoom() {
+  const img = document.getElementById("albumViewerImg");
+  const stage = document.getElementById("albumViewerStage");
+  if (!img) return;
+  if (albumZoom <= 1.001) {
+    albumZoom = 1;
+    albumPanX = 0;
+    albumPanY = 0;
+    img.style.transform = "";
+  } else {
+    img.style.transform = "translate(" + albumPanX.toFixed(1) + "px," + albumPanY.toFixed(1) + "px) scale(" + albumZoom.toFixed(3) + ")";
+  }
+  if (stage) {
+    stage.classList.toggle("zoomed", albumZoom > 1.01);
+    stage.classList.toggle("dragging", !!albumDragLast);
+  }
+  const reset = document.getElementById("albumViewerReset");
+  if (reset) reset.style.display = albumZoom > 1.01 ? "" : "none";
+  const hint = document.getElementById("albumViewerZoomHint");
+  if (hint && !albumViewerIsVideoOpen()) {
+    hint.textContent = albumZoom > 1.01
+      ? t("album_zoom_level", { z: albumZoom.toFixed(1) })
+      : t("album_zoom_hint");
+  }
+}
+
+function albumViewerClampPan() {
+  const stage = document.getElementById("albumViewerStage");
+  const img = document.getElementById("albumViewerImg");
+  if (!stage || !img || albumZoom <= 1.001) {
+    albumPanX = 0;
+    albumPanY = 0;
+    return;
+  }
+  const sw = stage.clientWidth, sh = stage.clientHeight;
+  const iw = img.clientWidth, ih = img.clientHeight;
+  if (!sw || !sh || !iw || !ih) return;
+  const maxX = Math.max(0, (iw * albumZoom - sw) / 2);
+  const maxY = Math.max(0, (ih * albumZoom - sh) / 2);
+  albumPanX = Math.max(-maxX, Math.min(maxX, albumPanX));
+  albumPanY = Math.max(-maxY, Math.min(maxY, albumPanY));
+}
+
+function albumViewerResetZoom() {
+  albumZoom = 1;
+  albumPanX = 0;
+  albumPanY = 0;
+  albumZoomPtrs = {};
+  albumPinchLastDist = 0;
+  albumDragLast = null;
+  albumViewerApplyZoom();
+}
+
+function albumViewerZoomAt(factor, clientX, clientY) {
+  const stage = document.getElementById("albumViewerStage");
+  if (!stage) return;
+  const prev = albumZoom;
+  const next = Math.max(1, Math.min(8, prev * factor));
+  if (Math.abs(next - prev) < 0.001) return;
+  const r = stage.getBoundingClientRect();
+  const px = clientX - (r.left + r.width / 2);
+  const py = clientY - (r.top + r.height / 2);
+  const ratio = next / prev;
+  albumPanX = px - (px - albumPanX) * ratio;
+  albumPanY = py - (py - albumPanY) * ratio;
+  albumZoom = next;
+  albumViewerClampPan();
+  albumViewerApplyZoom();
+}
+
+function albumViewerSetVideoMode(on) {
+  const img = document.getElementById("albumViewerImg");
+  const video = document.getElementById("albumViewerVideo");
+  const hint = document.getElementById("albumViewerZoomHint");
+  if (img) img.style.display = on ? "none" : "";
+  if (video) video.style.display = on ? "" : "none";
+  if (hint) hint.style.display = on ? "none" : "";
+  if (!on) {
+    const reset = document.getElementById("albumViewerReset");
+    if (reset) reset.style.display = albumZoom > 1.01 ? "" : "none";
+    if (hint) hint.textContent = albumZoom > 1.01
+      ? t("album_zoom_level", { z: albumZoom.toFixed(1) })
+      : t("album_zoom_hint");
+  }
+}
+
+function albumViewerStopVideo() {
+  const video = document.getElementById("albumViewerVideo");
+  if (!video) return;
+  try { video.pause(); } catch (e) {}
+  video.removeAttribute("src");
+  try { video.load(); } catch (e) {}
 }
 
 async function albumViewerOpen(idx) {
@@ -1664,25 +1789,46 @@ async function albumViewerOpen(idx) {
   const seq = ++albumViewerSeq;
   const box = document.getElementById("albumViewer");
   const img = document.getElementById("albumViewerImg");
+  const video = document.getElementById("albumViewerVideo");
   const meta = document.getElementById("albumViewerMeta");
   const dl = document.getElementById("albumViewerDl");
+  if (!box) return;
   box.style.display = "flex";
-  // 先用縮圖頂住，原圖（可能幾 MB 嘅 base64）攞到再換
-  img.src = albumThumbCache[albumKey(it)] || "";
-  meta.textContent = it.name + " · " + albumFmtSize(it.size) + " · " + new Date(it.mtime).toLocaleString()
-    + " · " + (idx + 1) + "/" + albumItems.length + " · " + t("album_full_loading");
-  dl.removeAttribute("href");
   albumViewerRevoke();
+  albumViewerStopVideo();
+  albumViewerResetZoom();
+  dl.removeAttribute("href");
+  const isVideo = albumIsVideo(it);
+  albumViewerSetVideoMode(isVideo);
+  const info = it.name + " · " + albumFmtSize(it.size) + " · " + new Date(it.mtime).toLocaleString()
+    + " · " + (idx + 1) + "/" + albumItems.length;
+  if (isVideo) {
+    meta.textContent = info;
+    const url = albumMediaUrl(it.name);
+    dl.href = url;
+    dl.download = it.name;
+    if (video) {
+      video.src = url;
+      try { video.load(); } catch (e) {}
+      try {
+        const p = video.play();
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
+    }
+    return;
+  }
+  // 先用縮圖頂住，原圖（可能幾 MB 嘅 base64）攞到再換
+  if (img) img.src = albumThumbCache[albumKey(it)] || "";
+  meta.textContent = info + " · " + t("album_full_loading");
   try {
     const res = await Alpha2Api.cameraPhoto({ name: it.name });
     if (!res.ok) throw new Error(res.error || "unknown");
     if (seq !== albumViewerSeq) return;   // 期間已經跳去另一張／關咗
     albumViewerUrl = albumB64ToBlobUrl(res.jpegBase64);
-    img.src = albumViewerUrl;
+    if (img) img.src = albumViewerUrl;
     dl.href = albumViewerUrl;
     dl.download = it.name;
-    meta.textContent = it.name + " · " + albumFmtSize(it.size) + " · " + new Date(it.mtime).toLocaleString()
-      + " · " + (idx + 1) + "/" + albumItems.length;
+    meta.textContent = info;
   } catch (e) {
     if (seq !== albumViewerSeq) return;
     showError(t("album_ctx"), e);
@@ -1701,10 +1847,14 @@ function albumViewerClose() {
   albumViewerSeq++;
   albumViewerIdx = -1;
   albumViewerRevoke();
+  albumViewerStopVideo();
+  albumViewerResetZoom();
   const box = document.getElementById("albumViewer");
   if (box) box.style.display = "none";
   const img = document.getElementById("albumViewerImg");
-  if (img) img.removeAttribute("src");
+  if (img) { img.removeAttribute("src"); img.style.display = ""; }
+  const video = document.getElementById("albumViewerVideo");
+  if (video) video.style.display = "none";
 }
 
 async function albumViewerDelete() {
@@ -1736,9 +1886,118 @@ async function albumViewerDelete() {
   albumViewerOpen(Math.min(idx, albumItems.length - 1));   // 刪完跳去下一張（最後一張就上一張）
 }
 
+function albumViewerZoomInit() {
+  if (albumViewerZoomBound) return;
+  const stage = document.getElementById("albumViewerStage");
+  if (!stage) return;
+  albumViewerZoomBound = true;
+
+  function pointersList() {
+    const a = [];
+    for (const k in albumZoomPtrs) {
+      if (Object.prototype.hasOwnProperty.call(albumZoomPtrs, k)) a.push(albumZoomPtrs[k]);
+    }
+    return a;
+  }
+  function pinchDist() {
+    const a = pointersList();
+    if (a.length < 2) return 0;
+    const dx = a[0].x - a[1].x;
+    const dy = a[0].y - a[1].y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  stage.addEventListener("wheel", function (e) {
+    if (albumViewerIsVideoOpen()) return;
+    e.preventDefault();
+    albumViewerZoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+  }, false);
+
+  stage.addEventListener("dblclick", function (e) {
+    if (albumViewerIsVideoOpen()) return;
+    e.preventDefault();
+    if (albumZoom > 1.01) albumViewerResetZoom();
+    else albumViewerZoomAt(2.5, e.clientX, e.clientY);
+  });
+
+  stage.addEventListener("pointerdown", function (e) {
+    if (albumViewerIsVideoOpen()) return;
+    if (e.pointerType === "mouse") {
+      if (albumZoom <= 1.01) return; // 未放大：唔攔正常 click／右鍵
+      if (e.button !== 0) return;
+    }
+    albumZoomPtrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+    const n = Object.keys(albumZoomPtrs).length;
+    if (n >= 2) {
+      albumDragLast = null;
+      albumPinchLastDist = pinchDist();
+    } else if (albumZoom > 1.01) {
+      albumDragLast = { x: e.clientX, y: e.clientY };
+      stage.classList.add("dragging");
+    }
+  });
+
+  stage.addEventListener("pointermove", function (e) {
+    const prev = albumZoomPtrs[e.pointerId];
+    if (!prev) return;
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    albumZoomPtrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    const n = Object.keys(albumZoomPtrs).length;
+    if (n >= 2) {
+      const dist = pinchDist();
+      if (albumPinchLastDist > 0 && dist > 0) {
+        const a = pointersList();
+        const mx = a.length >= 2 ? (a[0].x + a[1].x) / 2 : e.clientX;
+        const my = a.length >= 2 ? (a[0].y + a[1].y) / 2 : e.clientY;
+        const factor = dist / albumPinchLastDist;
+        if (Math.abs(factor - 1) > 0.001) albumViewerZoomAt(factor, mx, my);
+      }
+      albumPinchLastDist = dist;
+      e.preventDefault();
+      return;
+    }
+    if (albumDragLast && albumZoom > 1.01) {
+      albumPanX += dx;
+      albumPanY += dy;
+      albumDragLast = { x: e.clientX, y: e.clientY };
+      albumViewerClampPan();
+      albumViewerApplyZoom();
+      e.preventDefault();
+    }
+  });
+
+  function endPointer(e) {
+    if (!albumZoomPtrs[e.pointerId]) return;
+    delete albumZoomPtrs[e.pointerId];
+    try { stage.releasePointerCapture(e.pointerId); } catch (err) {}
+    const n = Object.keys(albumZoomPtrs).length;
+    if (n < 2) albumPinchLastDist = 0;
+    if (n === 0) {
+      albumDragLast = null;
+      stage.classList.remove("dragging");
+      albumViewerApplyZoom();
+    } else if (n === 1) {
+      const a = pointersList();
+      albumDragLast = albumZoom > 1.01 ? { x: a[0].x, y: a[0].y } : null;
+    }
+  }
+  stage.addEventListener("pointerup", endPointer);
+  stage.addEventListener("pointercancel", endPointer);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", albumViewerZoomInit);
+} else {
+  albumViewerZoomInit();
+}
+
 document.addEventListener("keydown", function (e) {
   const box = document.getElementById("albumViewer");
   if (!box || box.style.display === "none") return;
+  const video = document.getElementById("albumViewerVideo");
+  if (video && video.style.display !== "none" && document.activeElement === video) return;
   if (e.key === "Escape") albumViewerClose();
   else if (e.key === "ArrowLeft") albumViewerStep(-1);
   else if (e.key === "ArrowRight") albumViewerStep(1);

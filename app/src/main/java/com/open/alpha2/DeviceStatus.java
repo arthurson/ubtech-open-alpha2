@@ -733,6 +733,7 @@ public final class DeviceStatus implements SensorEventListener {
                 + "\"apiLevel\":" + android.os.Build.VERSION.SDK_INT + ","
                 + "\"chestAvailable\":" + directChestReady() + ","
                 + "\"headerAvailable\":" + directHeaderReady() + ","
+                + "\"powerSave\":" + PowerControl.isInSavePower() + ","
                 + "\"androidTtsReady\":" + ttsCenter.isReady() + "}");
     }
 

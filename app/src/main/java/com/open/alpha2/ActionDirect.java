@@ -532,7 +532,22 @@ public final class ActionDirect {
     }
 
     /**
-     * 內部共用：一鍵全停（動作部分）——截停 UbxPlayer 後补播 STOP_RECOVERY_ACTION_ID
+     * 只送官方固定站姿（20 軸、2 秒），唔發開機 START／queryChargePlay。
+     * 離開省電時 0x40 [0,0] 之後用呢個直接叫機械人企返起身；
+     * 唔經 action 播放，所以唔會觸發 PowerControl.exitPowerSaveIfNeeded()。
+     */
+    public boolean standUp() {
+        HardwareDirectManager dm = HardwareDirectManager.get(appContext);
+        if (!dm.chest().isAvailable()) return false;
+        boolean sent = dm.chest().setAllServos(OFFICIAL_BOOT_STANDUP_POSE,
+                (short) OFFICIAL_BOOT_STANDUP_TIME_MS);
+        if (sent) ubxPlayer.notePose(OFFICIAL_BOOT_STANDUP_POSE);
+        Log.i(TAG, "power-save standUp sent=" + sent);
+        return sent;
+    }
+
+    /**
+     * 內部共用：一鍵全停（動作部分）——截停 UbxPlayer 后补播 STOP_RECOVERY_ACTION_ID
      * 蹲下站起回位。回位播不播到不影響返回值。供 0x5e 手勢（含拍頭雙 pad）、
      * MCP stop_action、HTTP action/stop 共用。
      */

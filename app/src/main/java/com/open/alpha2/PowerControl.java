@@ -12,35 +12,46 @@ import com.ubtechinc.alpha.hardware.RobotWire;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 省電模式／關機（面板 Status tab 兩個掣）。經胸板／頭板串口發命令，不用 Android
+ * 省電模式／關機／重開機（面板 Status tab 三個掣；省電是同一個鍵切換入／離）。經胸板／頭板串口發命令，不用 Android
  * broadcast（舊 misc/power_save 就係發 broadcast 俾已不存在嘅 alpha2services，假活，已移除）。
  *
  * <p>關機跟原廠 Alpha2Services 1.1.7.3 嘅 {@code processPowerOff()}：
  * <ol>
  * <li>胸板 cmd 0x02（{@code CHEST_CMD_STOP}，firmware 實際當係「APP power off」；
- *     V142 會坐低＋放舵機＋切頭部電源，V352 反組譯：payload[0]==0 先動作，本 App 無 payload 預期冇回覆，未上機核對）；</li>
+ *     V142 會坐低＋放舵機＋切頭部電源，V352 反組譯：payload[0]==0 先動作）；</li>
  * <li>頭板 cmd 0x16（{@code HEAD_SHUTDOWN}），同原廠一樣兩條命令前後腳送；</li>
  * <li>等 500ms 俾 MCU 收 frame，再反射 {@code IPowerManager.shutdown(false, true)}。</li>
  * </ol>
+ *
+ * <p><b>無參數命令要送一個 0x00：</b>原廠 1.1.7.3 的
+ * {@code Alpha2SerialPortService} 組幀時，即使 caller 傳 {@code null, len=0}，
+ * 都會喺 cmd 後面補一個 0x00（{@code f.b()}：i==0 時 {@code bArr[6]=0}、LEN=8）。
+ * V352 胸板同頭板 handler 會直接讀 {@code payload[0]}，所以本 App 以前送
+ * LEN=7、完全冇 payload 嘅 0x02／0x16／0x21，firmware 讀到嘅其實係 checksum
+ * （非 0），結果關機被當成其他動作、重開機被忽略。以下三條電源命令全部跟原廠
+ * 送 {@code [00]}。</p>
  * 最後一步同原廠一樣要系統／priv-app 權限；普通 sideload App 會 SecurityException，
  * 所以 API 的 {@code ok} 只保證 handshake 兩幀已寫入串口，唔保證真係斷電。
  *
  * <p>0x83（胸板通知 Android 關機）亦走同一套 handshake，見
- * {@link #sendShutdownFramesAfter(Context, long)}；額外嘅 2 秒延時留俾告別 TTS。
+ * {@link #sendShutdownFrames(Context)}；唔會播任何告別 TTS。
  *
  * <p>省電模式跟原廠 {@code robotTakeARest(boolean)}：
  * <ul>
  * <li>進入：關頭燈（2-mic 頭板 0x0B [0,0]；5-mic 全燈關）→ 停動作／TTS／小智播放 →
- *     記低「省電中」→ 胸板 0x40 [1,1]；</li>
+ *     記低「省電中」→ 胸板 0x40 [1,1]（機身會蹲低）；</li>
  * <li>離開：關頭燈 → 清「省電中」→ 若胸板回報「充電時播放」已開就先送 0x35 [1] →
- *     胸板 0x40 [0,0]。原廠喺頭鍵 6（open-alpha2＝雙鍵總停 0x5e）、播動作時自動離開，
- *     見 {@link #exitPowerSaveIfNeeded(Context)}。</li>
+ *     胸板 0x40 [0,0] → 面板／API 直接離開時 500ms 後送固定站姿企返起身。
+ *     原廠喺頭鍵 6（open-alpha2＝雙鍵總停 0x5e）會自動離開，該路徑本身會播
+ *     蹲下站起回位動作，所以唔再重複送站姿，見
+ *     {@link #exitPowerSaveIfNeeded(Context)}。</li>
  * </ul>
  *
- * <p>重開機跟原廠 {@code startRebootSystem()}：只送頭板 0x21（無 payload），冇其他前置步驟，
- * 斷電重啟全靠頭板 MCU。
+ * <p>重開機跟原廠 {@code startRebootSystem()}：只送頭板 0x21，payload 用原廠
+ * {@code [00]}（見上），冇其他前置步驟，斷電重啟全靠頭板 MCU。
  */
 final class PowerControl {
     private static final String TAG = "PowerControl";
@@ -49,14 +60,21 @@ final class PowerControl {
     private static final int REBOOT_DEFAULT_CMD = RobotWire.HEADER_SYSTEM_REBOOT;  // 頭部重開機
     private static final int PARAM_MAX_BYTES = 16;
     private static final long ANDROID_SHUTDOWN_DELAY_MS = 500L;
+    /**
+     * 原廠無參數命令的線上格式：cmd 後補一個 0x00（LEN=8），唔係 LEN=7 空 payload。
+     * 0x02／0x16／0x21 handler 會讀 payload[0]，冇呢個 byte 就會讀到 checksum。
+     */
+    private static final byte[] ZERO_PARAM = new byte[]{0};
 
-    /** 原廠 processPowerOff() 只行一次；0x83 可能重複上報，靠這個鎖擋（唔重播 TTS）。 */
+    /** 原廠 processPowerOff() 只行一次；0x83 可能重複上報，靠這個鎖擋（唔重複行關機流程）。 */
     private static final AtomicBoolean shutdownStarted = new AtomicBoolean(false);
     /** Android shutdown 反射進行中；失敗會解鎖，容許面板再試。 */
     private static final AtomicBoolean androidShutdownAttempting = new AtomicBoolean(false);
 
     /** 原廠 isInSavePower。 */
     private static final AtomicBoolean inSavePower = new AtomicBoolean(false);
+    /** 離開省電嘅企返起身排程；快速連按時只保留最新一次。 */
+    private static final AtomicInteger standUpGeneration = new AtomicInteger();
     /** 原廠 mOpenChargePlay：來自胸板對 0x35 [2] 查詢嘅回覆（payload[2]!=0＝開）。 */
     private static volatile boolean chargePlayOpen = false;
 
@@ -65,28 +83,60 @@ final class PowerControl {
     static HttpServer.ApiResponse powerSaveResponse(Context ctx, Map<String, String> query) {
         boolean on = ApiValidator.requireBoolean(query, "on");
         HardwareDirectManager hw = HardwareDirectManager.get(ctx);
-        boolean sent = on ? enterPowerSave(hw) : leavePowerSave(hw);
+        boolean sent = on ? enterPowerSave(hw) : leavePowerSave(hw, true);
         Log.i(TAG, "power_save on=" + on + " chest cmd 0x40 -> " + sent
                 + " chargePlay=" + chargePlayOpen);
         byte v = (byte) (on ? 1 : 0);
-        return result(sent, "chest", 0x40, new byte[]{v, v});
+        // 面板只有一個省電鍵，response 帶實際狀態俾前端更新按鈕文字。
+        return HttpServer.ApiResponse.ok("{\"ok\":" + sent
+                + ",\"code\":\"" + MainActivity.directCode(sent) + "\""
+                + ",\"target\":\"chest\""
+                + ",\"cmd\":64"
+                + ",\"param\":\"" + toHex(new byte[]{v, v}) + "\""
+                + ",\"powerSave\":" + inSavePower.get() + "}");
     }
 
-    /** 原廠 robotTakeARest(true)。 */
+    /** 原廠 robotTakeARest(true)。0x40 [1,1] 會令機身蹲低，離開時才送站姿企返起身。 */
     private static boolean enterPowerSave(HardwareDirectManager hw) {
         stopStateLed(hw);
         // 對應原廠 stopActionPlay／onStopPlay／stopSpeechAndEnterIdleMode／STOPTTS broadcast。
-        MainActivity.prepareForShutdown(false);
-        inSavePower.set(true);
-        return hw.chest().sendPowerSave(true);
+        MainActivity.prepareForShutdown();
+        boolean sent = hw.chest().sendPowerSave(true);
+        inSavePower.set(sent);
+        return sent;
     }
 
-    /** 原廠 robotTakeARest(false)。 */
-    private static boolean leavePowerSave(HardwareDirectManager hw) {
+    /**
+     * 原廠 robotTakeARest(false)。{@code standUp} true 時（面板／API 直接離開）
+     * 再送固定站姿企返起身；頭鍵總停等路徑本身會播回位動作，傳 false 免得打架。
+     */
+    private static boolean leavePowerSave(HardwareDirectManager hw, boolean standUp) {
         stopStateLed(hw);
-        inSavePower.set(false);
         if (chargePlayOpen) hw.chest().setChargePlay(true);
-        return hw.chest().sendPowerSave(false);
+        boolean sent = hw.chest().sendPowerSave(false);
+        if (sent) {
+            inSavePower.set(false);
+            if (standUp) scheduleStandUp(500L);
+        }
+        return sent;
+    }
+
+    /** 背景送固定站姿；快速連按離開時用 generation 棄掉舊排程。 */
+    private static void scheduleStandUp(long delayMs) {
+        final int gen = standUpGeneration.incrementAndGet();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Thread.sleep(Math.max(0L, delayMs));
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                if (gen != standUpGeneration.get()) return;
+                boolean ok = MainActivity.standUpForPowerSave();
+                Log.i(TAG, "power save stand-up -> " + ok);
+            }
+        }, "power-save-standup").start();
     }
 
     /**
@@ -95,8 +145,13 @@ final class PowerControl {
      */
     static void exitPowerSaveIfNeeded(Context ctx) {
         if (inSavePower.get()) {
-            leavePowerSave(HardwareDirectManager.get(ctx));
+            leavePowerSave(HardwareDirectManager.get(ctx), false);
         }
+    }
+
+    /** 原廠 isInSavePower；面板單鍵靠佢決定按鈕顯示「進入」定「離開」。 */
+    static boolean isInSavePower() {
+        return inSavePower.get();
     }
 
     /** 原廠 mOpenChargePlay（胸板 0x8A 處理用）。 */
@@ -135,11 +190,12 @@ final class PowerControl {
         }
         boolean first = beginShutdown();
         // 同原廠一樣先停動作／播放，免得動作播放同胸板「坐低／放舵機」打架。
-        MainActivity.prepareForShutdown(false);
+        MainActivity.prepareForShutdown();
         HardwareDirectManager hw = HardwareDirectManager.get(ctx);
-        boolean chest = hw.chest().send(RobotWire.CHEST_CMD_STOP, null);
-        boolean head = hw.head().send(RobotWire.HEAD_SHUTDOWN, null);
-        Log.i(TAG, "power_off handshake chest 0x02=" + chest + " head 0x16=" + head
+        // 原廠 f.b() 對 len=0 都會補一個 0x00；V352 handler 靠 payload[0]==0 分辨真關機。
+        boolean chest = hw.chest().send(RobotWire.CHEST_CMD_STOP, ZERO_PARAM);
+        boolean head = hw.head().send(RobotWire.HEAD_SHUTDOWN, ZERO_PARAM);
+        Log.i(TAG, "power_off handshake chest 0x02[00]=" + chest + " head 0x16[00]=" + head
                 + " first=" + first);
         // 每次按都再排一次 Android shutdown；反射失敗會解鎖，容許重試。
         boolean scheduled = scheduleAndroidShutdown(ANDROID_SHUTDOWN_DELAY_MS);
@@ -147,38 +203,36 @@ final class PowerControl {
     }
 
     /**
-     * 重開機。預設跟原廠 startRebootSystem()：只送頭板 0x21（HEADER_SYSTEM_REBOOT，無
-     * payload），冇先停動作、冇胸板命令、冇 Android reboot（冇 REBOOT 權限，唔可行）。
-     * 有 target／cmd／param 任何一個就保留單幀試驗路徑。
+     * 重開機。預設跟原廠 startRebootSystem()：只送頭板 0x21（HEADER_SYSTEM_REBOOT），
+     * payload 用原廠 f.b() 嘅 [00]（見 class javadoc；空 payload 會被 handler 讀成
+     * checksum 而唔動作）。冇先停動作、冇胸板命令、冇 Android reboot（冇 REBOOT
+     * 權限，唔可行）。有 target／cmd／param 任何一個就保留單幀試驗路徑。
      */
     static HttpServer.ApiResponse rebootResponse(Context ctx, Map<String, String> query) {
         if (query.containsKey("target") || query.containsKey("cmd") || query.containsKey("param")) {
             return experimentalSend(ctx, query, "reboot", REBOOT_DEFAULT_CMD);
         }
-        boolean sent = HardwareDirectManager.get(ctx).head().send(RobotWire.HEADER_SYSTEM_REBOOT, null);
-        Log.i(TAG, "reboot head cmd 0x21 -> " + sent);
-        return result(sent, "head", REBOOT_DEFAULT_CMD, new byte[0]);
+        boolean sent = HardwareDirectManager.get(ctx).head()
+                .send(RobotWire.HEADER_SYSTEM_REBOOT, ZERO_PARAM);
+        Log.i(TAG, "reboot head cmd 0x21[00] -> " + sent);
+        return result(sent, "head", REBOOT_DEFAULT_CMD, ZERO_PARAM);
     }
 
     /**
-     * 0x83（胸板通知 Android 關機）用：原廠流程係先停動作／播告別 TTS，
-     * 等 {@code preDelayMs}（原廠 2000ms），再送胸板 0x02＋頭板 0x16，
+     * 0x83（胸板通知 Android 關機）用：停動作／語音後直接送胸板 0x02＋頭板 0x16，
      * 再等 500ms 先嘗試 Android shutdown。呼叫方要先 {@link #beginShutdown()}。
+     * 唔會播原廠嘅告別 TTS，所以亦冇 2 秒前置等待。
      */
-    static void sendShutdownFramesAfter(Context ctx, long preDelayMs) {
+    static void sendShutdownFrames(Context ctx) {
         final Context app = ctx.getApplicationContext();
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    Thread.sleep(Math.max(0L, preDelayMs));
                     HardwareDirectManager hw = HardwareDirectManager.get(app);
-                    boolean chest = hw.chest().send(RobotWire.CHEST_CMD_STOP, null);
-                    boolean head = hw.head().send(RobotWire.HEAD_SHUTDOWN, null);
-                    Log.i(TAG, "shutdown notify: chest 0x02=" + chest + " head 0x16=" + head);
+                    boolean chest = hw.chest().send(RobotWire.CHEST_CMD_STOP, ZERO_PARAM);
+                    boolean head = hw.head().send(RobotWire.HEAD_SHUTDOWN, ZERO_PARAM);
+                    Log.i(TAG, "shutdown notify: chest 0x02[00]=" + chest + " head 0x16[00]=" + head);
                     scheduleAndroidShutdown(ANDROID_SHUTDOWN_DELAY_MS);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    Log.w(TAG, "shutdown handshake interrupted");
                 } catch (Throwable t) {
                     Log.w(TAG, "shutdown handshake failed", t);
                 }
@@ -267,10 +321,11 @@ final class PowerControl {
                 + ",\"code\":\"" + MainActivity.directCode(ok) + "\""
                 + ",\"target\":\"chest+head\""
                 + ",\"cmd\":" + (RobotWire.CHEST_CMD_STOP & 0xFF)
-                + ",\"param\":\"\""
+                + ",\"param\":\"00\""
                 + ",\"chestOk\":" + chest
                 + ",\"headOk\":" + head
                 + ",\"headCmd\":" + (RobotWire.HEAD_SHUTDOWN & 0xFF)
+                + ",\"headParam\":\"00\""
                 + ",\"shutdownScheduled\":" + shutdownScheduled + "}");
     }
 

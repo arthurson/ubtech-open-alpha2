@@ -1579,6 +1579,9 @@ function ytLyricsOnStatus(res) {
 function musicRefreshList() {
   const container = document.getElementById("musicListContainer");
   if (!container) return Promise.resolve();
+  // 「載入中」會清空內容，記住捲到邊，載完重畫後復原（改名／刪除後唔會彈返頂）。
+  const scrollTop = container.scrollTop;
+  const scrollLeft = container.scrollLeft;
   container.textContent = t("music_list_loading");
   return Alpha2Api.audioLocalMusicList().then(function (res) {
     if (!res.ok) return;
@@ -1590,12 +1593,17 @@ function musicRefreshList() {
       return true;
     });
     musicRenderList();
+    container.scrollTop = scrollTop;
+    container.scrollLeft = scrollLeft;
   });
 }
 
 function musicRenderList() {
   const container = document.getElementById("musicListContainer");
   if (!container) return;
+  // 重畫時保住捲動位置：focus 輸入框／增刪項目都唔會令清單彈上彈落。
+  const scrollTop = container.scrollTop;
+  const scrollLeft = container.scrollLeft;
   container.innerHTML = "";
   if (musicTracks.length === 0) {
     const p = document.createElement("p");
@@ -1610,17 +1618,16 @@ function musicRenderList() {
     row.className = "music-track-row" + (track.name === musicCurrentName ? " active" : "");
 
     if (track.name === musicDeletingName) {
-      // 刪除確認模式：永久刪除冇得復原，所以要再撳一次「刪除」。整行唔再 click 播放。
+      // 刪除確認模式：位置／闊度保持不變（唔再跨成行），只將右手邊兩個
+      // icon 換成「刪除／取消」；確認問題放喺清單上方 status 行，唔會撐走
+      // 取消鍵。永久刪除冇得復原，所以要再撳一次「刪除」。
       row.classList.add("deleting");
       row.style.cursor = "default";
-      const q = document.createElement("span");
-      q.className = "music-delete-question";
-      q.textContent = t("music_delete_confirm", { name: track.name });
-      const actions = document.createElement("div");
-      actions.className = "music-track-meta";
-      const hint = document.createElement("span");
-      hint.className = "music-track-size";
-      hint.textContent = musicFormatSize(track.sizeBytes || 0);
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "music-track-name";
+      nameSpan.textContent = track.name;
+      const meta = document.createElement("div");
+      meta.className = "music-track-meta";
       const btns = document.createElement("span");
       btns.className = "music-track-actions";
       const delBtn = document.createElement("button");
@@ -1635,16 +1642,17 @@ function musicRenderList() {
       cancelBtn.onclick = function () { musicCancelDelete(); };
       btns.appendChild(delBtn);
       btns.appendChild(cancelBtn);
-      actions.appendChild(hint);
-      actions.appendChild(btns);
-      row.appendChild(q);
-      row.appendChild(actions);
+      meta.appendChild(btns);
+      row.appendChild(nameSpan);
+      row.appendChild(meta);
       container.appendChild(row);
       return;
     }
 
     if (track.name === musicRenamingName) {
-      // 改名模式：輸入框（唔含副檔名／[videoId]，後端會補返）＋ 儲存／取消。整行唔再 click 播放。
+      // 改名模式：輸入框原地取代歌名，儲存／取消喺同一格右邊；唔再橫跨
+      // 成行，所以清單唔會跳位，取消鍵亦一定喺原本嗰格。副檔名提示放喺
+      // 清單上方 status 行。
       row.classList.add("renaming");
       row.style.cursor = "default";
       const input = document.createElement("input");
@@ -1660,11 +1668,8 @@ function musicRenderList() {
       };
       renameInput = input;
 
-      const actions = document.createElement("div");
-      actions.className = "music-track-meta";
-      const hint = document.createElement("span");
-      hint.className = "music-track-size";
-      hint.textContent = t("music_rename_ext_hint", { ext: musicFileExt(track.name) });
+      const meta = document.createElement("div");
+      meta.className = "music-track-meta";
       const btns = document.createElement("span");
       btns.className = "music-track-actions";
       const okBtn = document.createElement("button");
@@ -1679,10 +1684,9 @@ function musicRenderList() {
       cancelBtn.onclick = function () { musicCancelRename(); };
       btns.appendChild(okBtn);
       btns.appendChild(cancelBtn);
-      actions.appendChild(hint);
-      actions.appendChild(btns);
+      meta.appendChild(btns);
       row.appendChild(input);
-      row.appendChild(actions);
+      row.appendChild(meta);
       container.appendChild(row);
       return;
     }
@@ -1728,10 +1732,13 @@ function musicRenderList() {
   });
   if (renameInput) {
     // 重畫後輸入框已係新元素：補返焦點（游標放最後）。
-    renameInput.focus();
+    // preventScroll：唔好一 focus 就將清單捲去唔同位置（會「彈下彈下」）。
+    try { renameInput.focus({ preventScroll: true }); } catch (e) { renameInput.focus(); }
     const len = renameInput.value.length;
     try { renameInput.setSelectionRange(len, len); } catch (e) { /* 舊瀏覽器 */ }
   }
+  container.scrollTop = scrollTop;
+  container.scrollLeft = scrollLeft;
 }
 
 // ---------------- 改名 ----------------
@@ -1755,7 +1762,7 @@ function musicStartRename(name) {
   musicDeletingName = null;
   musicRenamingName = name;
   musicRenameDraft = musicRenameBaseName(name);
-  musicSetListStatus("");
+  musicSetListStatus(t("music_rename_ext_hint", { ext: musicFileExt(name) }));
   musicRenderList();
   // 預設全選方便直接打新名（musicRenderList 已 focus；select 一次）。
   const el = document.querySelector("#musicListContainer .music-rename-input");
@@ -1765,6 +1772,7 @@ function musicStartRename(name) {
 function musicCancelRename() {
   musicRenamingName = null;
   musicRenameDraft = "";
+  musicSetListStatus("");
   musicRenderList();
 }
 
@@ -1817,12 +1825,13 @@ function musicStartDelete(name) {
   musicRenamingName = null;
   musicRenameDraft = "";
   musicDeletingName = name;
-  musicSetListStatus("");
+  musicSetListStatus(t("music_delete_confirm", { name: name }));
   musicRenderList();
 }
 
 function musicCancelDelete() {
   musicDeletingName = null;
+  musicSetListStatus("");
   musicRenderList();
 }
 
