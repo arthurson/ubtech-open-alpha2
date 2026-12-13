@@ -5,6 +5,8 @@
 
 // ---------------- 動作 ----------------
 
+// type 4＝中文發音瑜伽、type 5＝英語發音瑜伽（動作一樣，配樂／語音唔同），同屬 yoga tab，
+// 顯示名加（中）／（英）分辨（見 displayNameOf）；type 6＝Lynx 新增動作，獨立一個 tab。
 // 機器人自己的動作清單所回傳的類別（Alpha2RobotApi row[1] = type）。機器
 // 人的靜態動作資訊檔使用數字類型（1/2/3/4）；某些執行期建置則改以文字回
 // 報相同的類別。無論哪種，basic/dance/story/yoga 各自擁有一個具獨特主題
@@ -16,12 +18,13 @@ const ACTION_CATEGORIES = [
   { key: "dance",  label: "跳舞", labelEn: "Dance", color: "#db2777" },
   { key: "story",  label: "故事", labelEn: "Story", color: "#d97706" },
   { key: "yoga",   label: "瑜伽", labelEn: "Yoga",  color: "#16a34a" },
+  { key: "lynx",   label: "Lynx", labelEn: "Lynx", color: "#0ea5e9" },
   { key: "others", label: "其他", labelEn: "Other", color: "#6b7280" },
 ];
 // 白名單: 數字 type (actionInfo.txt 靜態格式) 與文字 type (部分機身 runtime 格式) 都對應埋。
 const ACTION_CATEGORY_MAP = {
-  "1": "basic", "2": "dance", "3": "story", "4": "yoga",
-  basic: "basic", dance: "dance", story: "story", yoga: "yoga",
+  "1": "basic", "2": "dance", "3": "story", "4": "yoga", "5": "yoga", "6": "lynx",
+  basic: "basic", dance: "dance", story: "story", yoga: "yoga", lynx: "lynx",
 };
 let allActions = [];
 let activeActionCategory = "basic";
@@ -85,10 +88,15 @@ function subCategoryOf(action) {
 /** 取回一個動作應該顯示的名: 跟主 UI 語言 (uiLang), 但如果那個語言沒有資料 (例如英文名與
  *  中文名一樣, 或者其中一邊是空), 就 fallback 去另一個, 不會顯示空白 chip。 */
 function displayNameOf(action) {
-  if (uiLang === "en") {
-    return action.nameEn || action.nameCn;
-  }
-  return action.nameCn || action.nameEn;
+  const n = uiLang === "en" ? (action.nameEn || action.nameCn) : (action.nameCn || action.nameEn);
+  // yoga 有兩個版本：type 4（或文字 "yoga"）＝中文發音、type 5＝英語發音，動作一樣，
+  // 只係配樂／語音唔同。同屬 yoga tab，顯示名加（中）／（英）先分得清；
+  // 名已經帶標記（xiaozhi_actions.json 後備）就唔重複加。
+  const ty = String(action.type);
+  const tag = ty === "5" ? (uiLang === "en" ? " (EN)" : "（英）")
+    : (ty === "4" || ty === "yoga") ? (uiLang === "en" ? " (CN)" : "（中）") : "";
+  if (n && tag && n.indexOf(tag) < 0) return n + tag;
+  return n;
 }
 
 function loadActionList() {
@@ -106,7 +114,7 @@ function loadActionList() {
   });
 }
 
-/** 建構 5 個類別子分頁（basic/dance/story/yoga/others），每個透過在按鈕上
+/** 建構 6 個類別子分頁（basic/dance/story/yoga/lynx/others），每個透過在按鈕上
  * 以內嵌方式設定的 CSS 自訂屬性套用自己的強調色。 */
 function buildActionSubTabs() {
   const bar = document.getElementById("actionSubTabBar");
@@ -159,6 +167,9 @@ const SUB_CATEGORY_LABELS_EN = {
   "品牌 / 客製舞蹈":    "Brand / Custom Dance",
   "中國寓言":          "Chinese Fables",
   "西方寓言 / 故事":    "Western Fables / Stories",
+  "Lynx / 互動類":      "Lynx / Interaction",
+  "Lynx / 電影台詞":    "Lynx / Movie Lines",
+  "Lynx / 移動類":      "Lynx / Locomotion",
 };
 
 /** 取回一個子分類應該顯示的名: 跟主 UI 語言 (uiLang)。內部 filter 仍然用回 `sub`

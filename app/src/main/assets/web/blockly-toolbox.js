@@ -65,6 +65,7 @@ window.buildAlphaToolbox = function () {
         { kind: 'block', type: 'alpha_action_play_dance' },
         { kind: 'block', type: 'alpha_action_play_story' },
         { kind: 'block', type: 'alpha_action_play_yoga' },
+        { kind: 'block', type: 'alpha_action_play_lynx' },
         { kind: 'block', type: 'alpha_action_play_others' },
         { kind: 'sep' },
         { kind: 'block', type: 'alpha_action_play' },

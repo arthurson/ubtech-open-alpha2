@@ -242,17 +242,18 @@ function gamepadFillRadioSelect(sel, cur) {
   sel.dataset.radioFilled = favs.length ? "1" : "";
 }
 
-// 動作 5 大類（sub→類映射；細 sub 名不再逐個列）。
+// 動作 6 大類（sub→類映射；細 sub 名不再逐個列）。
 // basic＝基本（移動／手勢／頭部），dance＝舞蹈，story＝寓言故事，
-// yoga＝瑜伽（站立平衡／伸展／踢腿動態），others＝其餘＋未分類。
-var GAMEPAD_ACTION_KINDS5 = ["basic", "dance", "story", "yoga", "others"];
+// yoga＝瑜伽（站立平衡／伸展／踢腿動態），lynx＝Lynx 新增動作（type 6），others＝其餘＋未分類。
+var GAMEPAD_ACTION_KINDS5 = ["basic", "dance", "story", "yoga", "lynx", "others"];
 var GAMEPAD_ACTION_KIND_KEYS = { basic: "gamepad_act_basic", dance: "gamepad_act_dance",
-  story: "gamepad_act_story", yoga: "gamepad_act_yoga", others: "gamepad_act_others" };
+  story: "gamepad_act_story", yoga: "gamepad_act_yoga", lynx: "gamepad_act_lynx", others: "gamepad_act_others" };
 var GAMEPAD_ACTION_SUB2KIND = {
   "移動類": "basic", "手勢類": "basic", "頭部類": "basic",
   "兒童歌曲 / 卡通舞蹈": "dance", "流行 / 節奏舞蹈": "dance", "品牌 / 客製舞蹈": "dance",
   "中國寓言": "story", "西方寓言 / 故事": "story",
-  "站立式 / 平衡式": "yoga", "伸展式": "yoga", "踢腿 / 動態式": "yoga"
+  "站立式 / 平衡式": "yoga", "伸展式": "yoga", "騎馬式": "yoga", "踢腿 / 動態式": "yoga",
+  "Lynx / 互動類": "lynx", "Lynx / 電影台詞": "lynx", "Lynx / 移動類": "lynx"
 };
 
 // （B 端開關／輪詢已移除：本頁只做 A 端顯示＋映射。）
@@ -665,7 +666,10 @@ var __gpActionById = {};
 
 function gamepadActionDisplayName(a) {
   // 只顯中／英文名，數字 id（14xxxxx／15xxxxx）不顯示；存值照用 id，不影響。
-  return (uiLang === "en" ? (a.nameEn || a.nameCn) : (a.nameCn || a.nameEn)) || a.id;
+  // 與 action tab 共用 displayNameOf（yoga 中／英版本會帶（中）／（英）標記）
+  var n = (typeof displayNameOf === "function") ? displayNameOf(a)
+    : (uiLang === "en" ? (a.nameEn || a.nameCn) : (a.nameCn || a.nameEn));
+  return n || a.id;
 }
 
 function gamepadLoadActions() {

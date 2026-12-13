@@ -392,6 +392,7 @@
       case 'alpha_action_play_dance':
       case 'alpha_action_play_story':
       case 'alpha_action_play_yoga':
+      case 'alpha_action_play_lynx':
       case 'alpha_action_play_others': {
         const name = block.getFieldValue('NAME');
         if (!name) { logLine(t('run_no_action_selected'), 'warn'); return; }

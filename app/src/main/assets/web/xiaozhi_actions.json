@@ -1013,5 +1013,260 @@
     "id": "FrontStand",
     "nameCn": "趴著站立",
     "nameEn": "FrontStand"
+  },
+  {
+    "id": "1464835936038",
+    "nameCn": "右擊拳",
+    "nameEn": "avatar_right_punch"
+  },
+  {
+    "id": "1464835936044",
+    "nameCn": "左擊拳",
+    "nameEn": "avatar_left_punch"
+  },
+  {
+    "id": "1464835936103",
+    "nameCn": "蹲下站起",
+    "nameEn": "squat_and_stand_up"
+  },
+  {
+    "id": "1464835936161",
+    "nameCn": "蹲下",
+    "nameEn": "avatar_squat"
+  },
+  {
+    "id": "1496222140316",
+    "nameCn": "打招呼",
+    "nameEn": "avatar_hi"
+  },
+  {
+    "id": "1496222140317",
+    "nameCn": "賣萌",
+    "nameEn": "avatar_be_happy"
+  },
+  {
+    "id": "1496222140318",
+    "nameCn": "握手",
+    "nameEn": "avatar_shake_hand"
+  },
+  {
+    "id": "1496222140319",
+    "nameCn": "擁抱",
+    "nameEn": "avatar_hug"
+  },
+  {
+    "id": "1496222140320",
+    "nameCn": "擊拳",
+    "nameEn": "avatar_high_five"
+  },
+  {
+    "id": "1496222140321",
+    "nameCn": "碰碰拳頭",
+    "nameEn": "avatar_fist_bump"
+  },
+  {
+    "id": "1496222140322",
+    "nameCn": "我爲和平而來",
+    "nameEn": "avatar_i_come_in_peace"
+  },
+  {
+    "id": "1496222140323",
+    "nameCn": "稍息",
+    "nameEn": "avatar_at_ease"
+  },
+  {
+    "id": "1496222140324",
+    "nameCn": "你被炒了",
+    "nameEn": "avatar_you_are_fired"
+  },
+  {
+    "id": "1496222140325",
+    "nameCn": "我會回來的",
+    "nameEn": "avatar_i_will_be_back"
+  },
+  {
+    "id": "1496222140326",
+    "nameCn": "你被終結了",
+    "nameEn": "avatar_you_are_terminated"
+  },
+  {
+    "id": "1496222140327",
+    "nameCn": "你要跟我走",
+    "nameEn": "avatar_you_are_coming_with_me"
+  },
+  {
+    "id": "1496222140329",
+    "nameCn": "阿凡達前進",
+    "nameEn": "avatar_move_forward"
+  },
+  {
+    "id": "1496222140334",
+    "nameCn": "揮右手",
+    "nameEn": "avatar_wave_right_hand"
+  },
+  {
+    "id": "1496222140337",
+    "nameCn": "展臂式（英）",
+    "nameEn": "arm_stretch (EN)"
+  },
+  {
+    "id": "1496222140338",
+    "nameCn": "左踢式（英）",
+    "nameEn": "left_kick (EN)"
+  },
+  {
+    "id": "1496222140339",
+    "nameCn": "左腿騎馬式（英）",
+    "nameEn": "left_leg_forward_horseriding (EN)"
+  },
+  {
+    "id": "1496222140340",
+    "nameCn": "左腿伸展式（英）",
+    "nameEn": "left_leg_stretch (EN)"
+  },
+  {
+    "id": "1496222140341",
+    "nameCn": "左側腰踢腿式（英）",
+    "nameEn": "left_side_bow_with_right_leg_kick (EN)"
+  },
+  {
+    "id": "1496222140342",
+    "nameCn": "左腰伸展式（英）",
+    "nameEn": "left_waist_stretch (EN)"
+  },
+  {
+    "id": "1496222140343",
+    "nameCn": "金雞獨立（英）",
+    "nameEn": "one_foot_standing (EN)"
+  },
+  {
+    "id": "1496222140344",
+    "nameCn": "右踢式（英）",
+    "nameEn": "right_kick (EN)"
+  },
+  {
+    "id": "1496222140345",
+    "nameCn": "右腿騎馬式（英）",
+    "nameEn": "right_leg_forward_horseriding (EN)"
+  },
+  {
+    "id": "1496222140346",
+    "nameCn": "右腿伸展式（英）",
+    "nameEn": "right_leg_stretch (EN)"
+  },
+  {
+    "id": "1496222140347",
+    "nameCn": "右側腰踢腿式（英）",
+    "nameEn": "right_side_bow_with_left_leg_kick (EN)"
+  },
+  {
+    "id": "1496222140348",
+    "nameCn": "右腰伸展式（英）",
+    "nameEn": "right_waist_stretch (EN)"
+  },
+  {
+    "id": "1496222140349",
+    "nameCn": "敬禮式（英）",
+    "nameEn": "salute (EN)"
+  },
+  {
+    "id": "1496222140350",
+    "nameCn": "蹲式（英）",
+    "nameEn": "squat_pose (EN)"
+  },
+  {
+    "id": "1496222140351",
+    "nameCn": "前伸展式（英）",
+    "nameEn": "stretch_forward (EN)"
+  },
+  {
+    "id": "1496222140430",
+    "nameCn": "阿凡達右轉",
+    "nameEn": "avatar_turn_right"
+  },
+  {
+    "id": "1496222140431",
+    "nameCn": "阿凡達左轉",
+    "nameEn": "avatar_turn_left"
+  },
+  {
+    "id": "1496222140432",
+    "nameCn": "阿凡達左前轉",
+    "nameEn": "avatar_left_anterior_bolique"
+  },
+  {
+    "id": "1496222140433",
+    "nameCn": "阿凡達右前轉",
+    "nameEn": "avatar_right_anterior_bolique"
+  },
+  {
+    "id": "1502431211644",
+    "nameCn": "感覺身體被掏空",
+    "nameEn": "avatar_exhausted"
+  },
+  {
+    "id": "1504072789051",
+    "nameCn": "今晚盛裝出席",
+    "nameEn": "all-decked-out-tonight"
+  },
+  {
+    "id": "1504072789052",
+    "nameCn": "商務自由",
+    "nameEn": "business-freedom"
+  },
+  {
+    "id": "1504072789053",
+    "nameCn": "永恆與更多",
+    "nameEn": "eternity_and_more"
+  },
+  {
+    "id": "1504072789054",
+    "nameCn": "生日快樂",
+    "nameEn": "happy_birthday"
+  },
+  {
+    "id": "1504072789055",
+    "nameCn": "快樂提升",
+    "nameEn": "happy_uplifting"
+  },
+  {
+    "id": "1504072789056",
+    "nameCn": "亢奮",
+    "nameEn": "hyper"
+  },
+  {
+    "id": "1504072789057",
+    "nameCn": "叮叮噹",
+    "nameEn": "jingle_bells"
+  },
+  {
+    "id": "1504072789058",
+    "nameCn": "躺下來",
+    "nameEn": "lay-it-down"
+  },
+  {
+    "id": "1504072789059",
+    "nameCn": "柔和",
+    "nameEn": "mellow"
+  },
+  {
+    "id": "1504072789060",
+    "nameCn": "沒有時間的遊戲",
+    "nameEn": "no-time-for-games"
+  },
+  {
+    "id": "1504072789061",
+    "nameCn": "聖誕快樂",
+    "nameEn": "we_wish_you_a_merry_christmas"
+  },
+  {
+    "id": "1504072789062",
+    "nameCn": "生活的時刻",
+    "nameEn": "live_the_moment"
+  },
+  {
+    "id": "1504072789063",
+    "nameCn": "時髦的房子跳舞",
+    "nameEn": "funky-house-dance"
   }
 ]

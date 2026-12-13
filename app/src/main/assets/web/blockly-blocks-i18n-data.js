@@ -28,6 +28,7 @@ window.ALPHA_BLOCK_I18N = {
   action_cat_dance:          { zh: '跳舞', en: 'Dance' },
   action_cat_story:          { zh: '故事', en: 'Story' },
   action_cat_yoga:           { zh: '瑜伽', en: 'Yoga' },
+  action_cat_lynx:           { zh: 'Lynx', en: 'Lynx' },
   action_cat_others:         { zh: '其他', en: 'Other' },
   action_no_items:           { zh: '(這個分類沒有動作)', en: '(no actions in this category)' },
   action_all_subcat:         { zh: '(全部)', en: '(all)' },
@@ -393,6 +394,9 @@ window.ALPHA_BLOCK_I18N = {
   sub_label_horse_yoga:      { zh: '騎馬式', en: 'Horse-riding poses' },
   sub_label_kick_yoga:       { zh: '踢腿 / 動態式', en: 'Kicking / Dynamic poses' },
   sub_label_neuron_stand:    { zh: 'Neuron 起身動作', en: 'Neuron get-up actions' },
+  sub_label_lynx_interact:   { zh: 'Lynx / 互動類', en: 'Lynx / Interaction' },
+  sub_label_lynx_line:       { zh: 'Lynx / 電影台詞', en: 'Lynx / Movie lines' },
+  sub_label_lynx_move:       { zh: 'Lynx / 移動類', en: 'Lynx / Locomotion' },
 };
 
 // t(key, vars?) — 取回 key 對應的字串, 跟 window.getUiLanguage() 選語言,

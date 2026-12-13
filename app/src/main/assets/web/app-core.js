@@ -212,6 +212,7 @@ const I18N = {
   gamepad_act_dance:   { zh: "跳舞", en: "Dance" },
   gamepad_act_story:   { zh: "故事", en: "Story" },
   gamepad_act_yoga:    { zh: "瑜伽", en: "Yoga" },
+  gamepad_act_lynx:    { zh: "Lynx", en: "Lynx" },
   gamepad_act_others:  { zh: "其他", en: "Others" },
   gamepad_dual_bg:     { zh: "藍綠", en: "Blue-Green" },
   gamepad_dual_rg:     { zh: "紅綠", en: "Red-Green" },

@@ -178,6 +178,7 @@
   makeActionCategoryBlock('alpha_action_play_dance', 'dance', 'action_cat_dance');
   makeActionCategoryBlock('alpha_action_play_story', 'story', 'action_cat_story');
   makeActionCategoryBlock('alpha_action_play_yoga', 'yoga', 'action_cat_yoga');
+  makeActionCategoryBlock('alpha_action_play_lynx', 'lynx', 'action_cat_lynx');
   makeActionCategoryBlock('alpha_action_play_others', 'others', 'action_cat_others');
 
   Blockly.Blocks['alpha_action_play_dropdown'] = {
