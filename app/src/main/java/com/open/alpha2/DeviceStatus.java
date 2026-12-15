@@ -145,37 +145,33 @@ public final class DeviceStatus implements SensorEventListener {
     private volatile boolean chestPowerSeen = false;
     private volatile String batterySource = "unknown";
     /**
-     * 低電量兩級鎖（電量來自胸板 0x80，每 ~6s 一次）：
+     * 低電量保護（電量來自胸板 0x80，每 ~6s 一次；只認胸板／Android 回報嘅充電 flag）：
      * <ul>
-     * <li>第一級「運動鎖」：電量 ≤ {@link #LOW_BATT_LOCK_PCT}% 且未充電 → 蹲下，並全部停所有會動舵機的
-     *     上層邏輯（追蹤、行路 follower、行路、policy…）；開始充電或電量 &gt;
-     *     {@link #LOW_BATT_RELEASE_PCT}% 先解鎖。</li>
-     * <li>第二級「全停鎖」：電量 &lt; {@link #FULL_LOCK_PCT}% 且未充電 → 再停 LED／TTS／音頻
-     *     (speaker)／鏡頭／mic／小智；開始充電或電量 &gt; {@link #FULL_RELEASE_PCT}% 解鎖。</li>
+     * <li>電量 ≤ {@link #LOW_BATT_POWER_SAVE_PCT}% 且未充電 → 進入省電（停動作／播放、關頭燈、
+     *     胸板 0x40 [1,1] 蹲低），並鎖住所有會動舵機嘅 TX（MotionLock）。</li>
+     * <li>電量 ≤ {@link #LOW_BATT_POWER_OFF_PCT}% 且未充電 → 關機（原廠 handshake：
+     *     胸板 0x02 → 頭板 0x16 → Android shutdown）。</li>
+     * <li>開始充電 → 一律回復正常：解鎖、離開省電（自動站起）、清除關機旗標。
+     *     唔靠電量回升解除（放電停載後電壓回彈會令讀數跳高，唔可靠）。</li>
      * </ul>
      * 舵機層攔截見 MotionLock／DirectChestController／UbxPlayer。
      */
-    static final int LOW_BATT_LOCK_PCT = 10;
-    static final int LOW_BATT_RELEASE_PCT = 15;
-    static final int FULL_LOCK_PCT = 5;
-    static final int FULL_RELEASE_PCT = 10;
-    /** 低電量蹲下用「蹲下」（1514366181328，蹲下不站回起身）。 */
-    static final String LOW_BATT_SQUAT_ACTION_ID = "1514366181328";
-    private boolean batteryLowLocked = false;
-    private boolean batteryFullLocked = false;
-    /** 蹲下動作已成功啟動（失敗就在下一次胸板上報 ~6s 重試，鎖住期間一直試到成功）。 */
-    private volatile boolean lowBattSquatStarted = false;
-    private final java.util.concurrent.atomic.AtomicBoolean lowBattSquatBusy =
-            new java.util.concurrent.atomic.AtomicBoolean(false);
+    static final int LOW_BATT_POWER_SAVE_PCT = 10;
+    static final int LOW_BATT_POWER_OFF_PCT = 5;
+    /** 低電量保護已進入省電（亦即 MotionLock 已鎖）。只靠充電解除。 */
+    private boolean lowBattProtectEngaged = false;
+    /** 省電命令（胸板 0x40 [1,1]）已成功寫入；失敗就喺下一次胸板上報重試。 */
+    private boolean lowBattPowerSaveSent = false;
+    /** 5% 關機已觸發（只觸發一次，直至充電回復）。 */
+    private boolean lowBattPowerOffTriggered = false;
+    /** 保護動作（停動作、串口命令）串行跑，唔阻塞胸板串口 reader 線程，亦唔會「離開」撞「進入」。 */
+    private final java.util.concurrent.ExecutorService lowBattExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
 
     /** MainActivity 注入：鎖定時停各個 Center（DeviceStatus 不直接認識它們）。在 worker 線程呼叫。 */
     public interface LowBatteryHooks {
-        /** 第一級：停追蹤／行路 follower／行路／policy 等會動舵機的上層邏輯。 */
+        /** 進入省電前：停追蹤／行路 follower／行路／policy 等會動舵機的上層邏輯。 */
         void onMotionLock();
-        /** 第二級（全停鎖已生效、LED 閘暫時繞過）：關 LED。 */
-        void onFullLockLedOff();
-        /** 第二級：停 TTS／音頻／鏡頭／mic／小智。 */
-        void onFullLockStop();
     }
 
     private volatile LowBatteryHooks lowBatteryHooks;
@@ -234,7 +230,7 @@ public final class DeviceStatus implements SensorEventListener {
         }
         // 用戶要求：電量 ≤10%（且不在充電）蹲下並全部停會動舵機的邏輯，充電或 >15% 解鎖；
         // <5% 再停 LED／TTS／音頻／鏡頭，充電或 >10% 解鎖。每次上報（~6s）都行，不靠「數值有變」。
-        maybeLowBatterySquat(percent, charging);
+        maybeLowBatteryProtect(percent, charging);
     }
 
     /**
@@ -324,7 +320,7 @@ public final class DeviceStatus implements SensorEventListener {
                 }
                 publishBatteryEvent();
                 int pct = level * 100 / scale;
-                maybeLowBatterySquat(pct, charging);
+                maybeLowBatteryProtect(pct, charging);
             }
         };
         appContext.registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -371,76 +367,65 @@ public final class DeviceStatus implements SensorEventListener {
                 + ",\"source\":\"" + source + "\"}");
     }
 
-    /** 兩級低電量鎖狀態機；每次胸板上報都行。5%–10%／10%–15% 為遲滯區：保持原狀態。 */
-    private synchronized void maybeLowBatterySquat(int pct, boolean charging) {
-        // 第一級：運動鎖＋蹲下
-        if (batteryLowLocked) {
-            if (charging || pct > LOW_BATT_RELEASE_PCT) {
-                batteryLowLocked = false;
-                lowBattSquatStarted = false;
-                com.ubtechinc.alpha.hardware.MotionLock.unlock();
-                Log.i(TAG, "low-battery motion lock released (pct=" + pct + " charging=" + charging + ")");
-            } else if (!lowBattSquatStarted) {
-                startLowBatterySquat(false); // 上次未成功蹲下：重試
+    /** 低電量保護狀態機；每次胸板上報都行。充電優先：充電中一律回復正常。 */
+    private synchronized void maybeLowBatteryProtect(int pct, boolean charging) {
+        if (charging) {
+            if (lowBattProtectEngaged || lowBattPowerOffTriggered) {
+                lowBattProtectEngaged = false;
+                lowBattPowerSaveSent = false;
+                lowBattPowerOffTriggered = false;
+                Log.i(TAG, "low-battery protection released: charging (pct=" + pct + ")");
+                lowBattExecutor.execute(new Runnable() {
+                    @Override public void run() {
+                        // 先解鎖，離開省電嘅「站起」先發得到舵機幀。
+                        com.ubtechinc.alpha.hardware.MotionLock.unlock();
+                        PowerControl.lowBatteryRestore(appContext);
+                    }
+                });
             }
-        } else if (!charging && pct >= 0 && pct <= LOW_BATT_LOCK_PCT) {
-            batteryLowLocked = true;
-            lowBattSquatStarted = false;
-            com.ubtechinc.alpha.hardware.MotionLock.lock(LOW_BATT_SQUAT_ACTION_ID);
-            Log.w(TAG, "low-battery motion lock engaged (pct=" + pct + ")");
-            startLowBatterySquat(true);
+            return;
         }
-        // 第二級：全停鎖
-        if (batteryFullLocked) {
-            if (charging || pct > FULL_RELEASE_PCT) {
-                batteryFullLocked = false;
-                com.ubtechinc.alpha.hardware.MotionLock.setFull(false);
-                Log.i(TAG, "low-battery full lock released (pct=" + pct + " charging=" + charging + ")");
-            }
-        } else if (!charging && pct >= 0 && pct < FULL_LOCK_PCT) {
-            batteryFullLocked = true;
-            com.ubtechinc.alpha.hardware.MotionLock.setFull(true);
-            Log.w(TAG, "low-battery full lock engaged (pct=" + pct + ")");
-            startFullLockStop();
-        }
-    }
+        if (pct < 0 || pct > LOW_BATT_POWER_SAVE_PCT) return;
 
-    private void startLowBatterySquat(final boolean runHooks) {
-        if (!lowBattSquatBusy.compareAndSet(false, true)) return;
-        new Thread(new Runnable() {
-            @Override public void run() {
-                try {
+        // ≤10%：進入省電（失敗就每次上報重試直至成功）
+        if (!lowBattProtectEngaged) {
+            lowBattProtectEngaged = true;
+            lowBattPowerSaveSent = false;
+            com.ubtechinc.alpha.hardware.MotionLock.lock("");
+            Log.w(TAG, "low-battery power save engaged (pct=" + pct + ")");
+            lowBattExecutor.execute(new Runnable() {
+                @Override public void run() {
                     LowBatteryHooks h = lowBatteryHooks;
-                    if (runHooks && h != null) {
+                    if (h != null) {
                         try { h.onMotionLock(); } catch (Throwable t) { Log.w(TAG, "onMotionLock failed", t); }
                     }
-                    // 先硬停當前動作／行路／policy task（鎖已生效，新幀都會被擋）。
-                    ubxPlayer.stop();
-                    if (actionDirect.playActionDirect(LOW_BATT_SQUAT_ACTION_ID)
-                            == UbxErrorCode.API_ERROR_CODE.API_ERROR_SUCCEED) {
-                        lowBattSquatStarted = true;
-                    } else {
-                        Log.w(TAG, "low-battery squat not started (will retry): " + ubxPlayer.lastError());
-                    }
-                } finally {
-                    lowBattSquatBusy.set(false);
+                    enterLowBatteryPowerSave();
                 }
-            }
-        }, "LowBatterySquat").start();
+            });
+        } else if (!lowBattPowerSaveSent) {
+            lowBattExecutor.execute(new Runnable() {
+                @Override public void run() { enterLowBatteryPowerSave(); }
+            });
+        }
+
+        // ≤5%：關機（只觸發一次）
+        if (pct <= LOW_BATT_POWER_OFF_PCT && !lowBattPowerOffTriggered) {
+            lowBattPowerOffTriggered = true;
+            Log.w(TAG, "low-battery power off (pct=" + pct + ")");
+            lowBattExecutor.execute(new Runnable() {
+                @Override public void run() { PowerControl.lowBatteryPowerOff(appContext); }
+            });
+        }
     }
 
-    private void startFullLockStop() {
-        new Thread(new Runnable() {
-            @Override public void run() {
-                LowBatteryHooks h = lowBatteryHooks;
-                if (h == null) return;
-                // 全停鎖已生效：關燈這步暫時繞過 LED 閘。
-                com.ubtechinc.alpha.hardware.MotionLock.enterFullBypass();
-                try { h.onFullLockLedOff(); } catch (Throwable t) { Log.w(TAG, "onFullLockLedOff failed", t); }
-                finally { com.ubtechinc.alpha.hardware.MotionLock.leaveFullBypass(); }
-                try { h.onFullLockStop(); } catch (Throwable t) { Log.w(TAG, "onFullLockStop failed", t); }
-            }
-        }, "LowBatteryFullStop").start();
+    /** 在 lowBattExecutor 線程跑。結果喺 synchronized 內回寫，同狀態機用同一把鎖。 */
+    private void enterLowBatteryPowerSave() {
+        boolean sent = PowerControl.lowBatteryEnterPowerSave(appContext);
+        synchronized (this) {
+            // 期間若已充電回復（engaged 被清），唔好標成功，亦唔好留低省電狀態。
+            if (lowBattProtectEngaged) lowBattPowerSaveSent = sent;
+        }
+        if (!sent) Log.w(TAG, "low-battery power save not sent (will retry on next report)");
     }
 
     /** /api/battery/status：胸板 0x80 為主，Android battery 只是 fallback。 */

@@ -478,46 +478,16 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         if (objectTrackCenter != null) {
             try { objectTrackCenter.setFallMonitor(fallRecoveryCenter); } catch (Throwable ignored) {}
         }
-        // 低電量兩級鎖的「全部停」動作（DeviceStatus 偵測電量，這裡負責停各個 Center）。
+        // 低電量保護（DeviceStatus 偵測電量：≤10% 省電、≤5% 關機、充電回復；這裡負責停各個 Center）。
         // 全部 null-guard＋各自 try/catch；在 DeviceStatus 的 worker 線程跑，不是 main thread。
         deviceStatus.setLowBatteryHooks(new DeviceStatus.LowBatteryHooks() {
             @Override public void onMotionLock() {
-                // ≤10%：停追蹤／行路 follower／行路／policy（舵機層已被 MotionLock 擋住，這裡停埋上層迴圈）。
+                // ≤10% 進省電前：停追蹤／行路 follower／行路／policy（舵機層已被 MotionLock 擋住，這裡停埋上層迴圈）。
                 if (faceTrackCenter != null) { try { faceTrackCenter.stop(); } catch (Throwable ignored) {} }
                 if (colorTrackCenter != null) { try { colorTrackCenter.stop(); } catch (Throwable ignored) {} }
                 if (objectTrackCenter != null) { try { objectTrackCenter.stop(); } catch (Throwable ignored) {} }
                 if (walkCenter != null) { try { walkCenter.stopNow(); } catch (Throwable ignored) {} }
                 if (policyCenter != null) { try { policyCenter.stopResponse(); } catch (Throwable ignored) {} }
-            }
-
-            @Override public void onFullLockLedOff() {
-                // <5%：全部關 LED（頭／眼／嘴＋胸口 mute 燈 cmd 68）；之後 LED 閘會擋住所有新 LED 指令。
-                try { com.ubtechinc.alpha.hardware.DirectLedController.setOff(); } catch (Throwable ignored) {}
-                try {
-                    byte[] frame = {(byte) 0xF8, (byte) 0x8F, 0x08, 0x00, 0x00, (byte) 68, 0, (byte) ((8 + 68) & 0xFF), (byte) 0xED};
-                    com.ubtechinc.alpha.hardware.HardwareDirectManager.get(MainActivity.this).chest().sendRaw(frame);
-                } catch (Throwable ignored) {}
-            }
-
-            @Override public void onFullLockStop() {
-                // <5%：TTS／音樂／鈴聲／speaker／mic／小智／鏡頭全停。
-                if (ttsCenter != null) { try { ttsCenter.stop(); } catch (Throwable ignored) {} }
-                if (xiaozhiBridge != null) {
-                    try { if (xiaozhiBridge.isConnected()) xiaozhiBridge.toggleConnection(); } catch (Throwable ignored) {}
-                    try { xiaozhiBridge.stopSpeechPlayback(); } catch (Throwable ignored) {}
-                }
-                if (audioCenter != null) {
-                    try { audioCenter.stopLocalMusicPlayback(); } catch (Throwable ignored) {}
-                    try { audioCenter.stopRadioPlayback(); } catch (Throwable ignored) {}
-                }
-                try { musicController.stop(); } catch (Throwable ignored) {}
-                if (ringtoneCenter != null) { try { ringtoneCenter.stopRingtonePlayback(); } catch (Throwable ignored) {} }
-                try { audioPlaybackController.stop(); } catch (Throwable ignored) {}
-                try { ubxPlayer.stopVoice(); } catch (Throwable ignored) {}
-                if (vosk != null) { try { vosk.stopListening(); } catch (Throwable ignored) {} }
-                try { audioController.stopIfIdle(); } catch (Throwable ignored) {}
-                if (videoCenter != null) { try { videoCenter.stopIfRecording(); } catch (Throwable ignored) {} }
-                try { cameraController.stopIfIdle(); } catch (Throwable ignored) {}
             }
         });
         // dispatcher 包全部上面 controller (+speechCenter 做 Host；sensorState
@@ -1764,6 +1734,10 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         }
         if ("camera".equals(path)) {
             cameraApi.handleCameraStream(socket);
+        } else if ("album".equals(path)) {
+            cameraApi.handleAlbumStream(socket, query, headers);
+        } else if ("album_zip".equals(path)) {
+            cameraApi.handleAlbumZip(socket, query);
         } else if ("mic".equals(path)) {
             micCenter.handleMicStream(socket);
         } else {

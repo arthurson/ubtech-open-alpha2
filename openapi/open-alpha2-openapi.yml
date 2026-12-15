@@ -103,9 +103,10 @@ paths:
                 $ref: '#/components/schemas/StatusResponse'
               example:
                 ok: true
-                appVersion: beta 8.8
+                appVersion: beta 8.7
                 chestAvailable: true
                 headerAvailable: true
+                powerSave: false
                 androidTtsReady: true
   /api/chest/version:
     get:
@@ -4368,6 +4369,12 @@ paths:
           maximum: 3120
           default: 3120
         description: sensor picture 最大高度 3120 (最大 picture 尺寸)
+      - name: base64
+        in: query
+        schema:
+          type: boolean
+          default: true
+        description: false＝只存檔，不回傳 jpegBase64（網頁影相後唔再 preview 時用，省頻寬／記憶體）
       - $ref: '#/components/parameters/PanelToken'
       responses:
         '401':
@@ -4377,7 +4384,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/OkWrapper'
         '200':
-          description: 路徑與 base64
+          description: 路徑與 base64（base64=false 時冇 jpegBase64）
           content:
             application/json:
               schema:
@@ -10225,6 +10232,106 @@ paths:
               schema:
                 type: string
       operationId: streamCamera_get
+  /stream/album:
+    get:
+      tags:
+      - stream
+      summary: 相簿檔案串流 (jpg／mp4，支援 HTTP Range)
+      description: >-
+        播放 `/sdcard/DCIM/Alpha2` 內嘅 mp4／下載檔案。`name` 要同 `/api/camera/photos`
+        回傳完全一樣；支援 `Range: bytes=...`（回 206），瀏覽器可以 seek。面板 token 啟用後要認證
+        （`<video>` 設不到 header，用 `?panel_token=` query；缺／錯回 401）。
+      parameters:
+      - name: name
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 現有檔名（含副檔名，要完全相同）
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '200':
+          description: 完整檔案
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Range 部分內容（Content-Range 回傳實際範圍）
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '404':
+          description: 檔案不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '416':
+          description: 'Range 無法滿足（Content-Range: bytes */total）'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: streamAlbum_get
+  /stream/album_zip:
+    get:
+      tags:
+      - stream
+      summary: 相簿批量下載 (多個檔案即時打包成 zip)
+      description: >-
+        把 `names` 指定嘅 `/sdcard/DCIM/Alpha2` 檔案打成一個 zip 串流落嚟（jpg／mp4 已壓縮，所以唔再壓縮；
+        冇 Content-Length，靠關閉連線收尾，亦唔支援 Range）。`names` 以 `/` 分隔（檔名本身不可能含 `/`），
+        每個名要同 `/api/camera/photos` 回傳完全一樣；揀唔到嘅名（例如剛被刪）靜靜跳過，全部揀唔到先回 404。
+        一次最多 100 個檔。面板 token 啟用後要認證（下載連結設不到 header，用 `?panel_token=` query；缺／錯回 401）。
+      parameters:
+      - name: names
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 檔名清單，以 `/` 相連（要 URL encode），最多 100 個
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '200':
+          description: zip 檔案（Content-Disposition 附 alpha2-album-<時間>.zip）
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: 缺 names 或超過 100 個
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '404':
+          description: names 內一個檔案都揀唔到
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: streamAlbumZip_get
   /stream/mic:
     get:
       tags:
@@ -10776,6 +10883,9 @@ components:
             type: boolean
           headerAvailable:
             type: boolean
+          powerSave:
+            type: boolean
+            description: 是否正在省電模式（面板單一按鍵切換狀態）
           androidTtsReady:
             type: boolean
     ErrorResponse:

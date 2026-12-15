@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Open Alpha2</title>
-<link rel="stylesheet" href="style.css?v=20261215b">
+<link rel="stylesheet" href="style.css?v=20261215c">
 </head>
 <body class="has-log-dock">
 
@@ -819,13 +819,40 @@
     <p class="hint" id="cameraPhoto9Hint" style="display:none"></p>
   </section>
 
-  <!-- 相簿：列出機端 /sdcard/DCIM/Alpha2 嘅相片（camera/photos＋camera/photo＋camera/photo_delete）。
-       縮圖由機端縮細先傳；撳縮圖開大圖檢視（前後張、下載、刪除）。邏輯見 app-camera.js「相簿」。 -->
+  <!-- 相簿：列出機端 /sdcard/DCIM/Alpha2 嘅相片／影片（camera/photos＋camera/photo＋camera/photo_delete；
+       mp4 播放經 /stream/album，支援 Range seek）。縮圖由機端縮細先傳；撳縮圖開大圖／播片
+       （前後張、下載、刪除；JPG 可滾輪／雙指縮放＋拖曳平移）。影片有縮圖（機端抽一格）；可篩選／排序／按日期分組，
+       亦可多選批量刪除或打包 zip 下載（/stream/album_zip）。邏輯見 app-camera.js「相簿」。 -->
   <section class="card" id="cameraAlbumCard">
     <h2 data-i18n="album_heading">相簿</h2>
     <div class="row">
       <button id="albumRefreshBtn" onclick="albumRefresh()" data-i18n="album_refresh">🔄 重新整理</button>
       <span class="hint" id="albumCount" style="margin:0"></span>
+    </div>
+    <!-- 篩選（相片／影片）＋排序＋按日期分組＋多選：篩選同排序喺機端做（camera/photos 嘅 kind／sort），分頁先會準 -->
+    <div class="row album-toolbar" id="albumFilterRow">
+      <div class="album-seg" role="group">
+        <button type="button" class="album-seg-btn active" data-kind="all" onclick="albumSetKind('all')"><span data-i18n="album_kind_all">全部</span> <span class="album-seg-n" id="albumNAll"></span></button>
+        <button type="button" class="album-seg-btn" data-kind="photo" onclick="albumSetKind('photo')"><span data-i18n="album_kind_photo">📷 相片</span> <span class="album-seg-n" id="albumNPhoto"></span></button>
+        <button type="button" class="album-seg-btn" data-kind="video" onclick="albumSetKind('video')"><span data-i18n="album_kind_video">🎬 影片</span> <span class="album-seg-n" id="albumNVideo"></span></button>
+      </div>
+      <label class="switch-label"><span data-i18n="album_sort_label">排序</span>
+        <select id="albumSort" onchange="albumSetSort(this.value)">
+          <option value="newest" data-i18n="album_sort_newest">新 → 舊</option>
+          <option value="oldest" data-i18n="album_sort_oldest">舊 → 新</option>
+          <option value="name" data-i18n="album_sort_name">檔名 A → Z</option>
+          <option value="size" data-i18n="album_sort_size">檔案大 → 細</option>
+        </select>
+      </label>
+      <label class="switch-label"><input type="checkbox" id="albumGroupDate" checked onchange="albumSetGroup(this.checked)"><span data-i18n="album_group_date">按日期分組</span></label>
+      <button type="button" id="albumSelectBtn" class="secondary" onclick="albumSelectToggle()" data-i18n="album_select">☑ 選擇</button>
+    </div>
+    <div class="row album-selbar" id="albumSelBar" style="display:none">
+      <span class="hint" id="albumSelCount" style="margin:0"></span>
+      <button type="button" class="secondary" onclick="albumSelectAllLoaded()" data-i18n="album_select_all">全選（已載入）</button>
+      <button type="button" class="secondary" onclick="albumSelectNone()" data-i18n="album_select_none">取消全選</button>
+      <button type="button" id="albumSelDlBtn" onclick="albumSelDownload()" data-i18n="album_sel_download">⬇ 下載 (zip)</button>
+      <button type="button" id="albumSelDelBtn" class="danger-btn" onclick="albumSelDelete()" data-i18n="album_sel_delete">🗑 刪除所選</button>
     </div>
     <div id="albumGrid" class="album-grid"></div>
     <p class="hint" id="albumHint"></p>
@@ -837,10 +864,15 @@
   <div id="albumViewer" class="album-viewer" style="display:none" onclick="albumViewerClose()">
     <button class="album-viewer-nav album-viewer-prev" onclick="event.stopPropagation();albumViewerStep(-1)" aria-label="‹">‹</button>
     <div class="album-viewer-body" onclick="event.stopPropagation()">
-      <img id="albumViewerImg" alt="">
+      <div id="albumViewerStage" class="album-viewer-stage">
+        <img id="albumViewerImg" alt="" draggable="false">
+        <video id="albumViewerVideo" playsinline controls style="display:none"></video>
+      </div>
       <div class="album-viewer-meta" id="albumViewerMeta"></div>
+      <p class="album-viewer-zoom-hint" id="albumViewerZoomHint" data-i18n="album_zoom_hint"></p>
       <div class="album-viewer-bar">
         <a id="albumViewerDl" class="album-viewer-btn" data-i18n="album_download">⬇ 下載</a>
+        <button id="albumViewerReset" class="album-viewer-btn" style="display:none" onclick="albumViewerResetZoom()" data-i18n="album_zoom_reset">↺ 重設縮放</button>
         <button class="album-viewer-btn album-viewer-del" onclick="albumViewerDelete()" data-i18n="album_delete">🗑 刪除</button>
         <button class="album-viewer-btn" onclick="albumViewerClose()" data-i18n="album_close">✕ 關閉</button>
       </div>
@@ -1735,7 +1767,7 @@
        3. 中間檔案之間沒有排序依賴（function hoisting），保持原 section 順序方便對照。
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完才到那個 inline script。 -->
-<script src="app-core.js?v=20261215a"></script>
+<script src="app-core.js?v=20261215c"></script>
 <script src="api-client.js?v=20261130a"></script>
 <script src="app-status.js?v=20261215a"></script>
 <script src="app-actions.js?v=20261117a"></script>
@@ -1745,9 +1777,9 @@
 <script src="app-ik.js?v=20261031a"></script>
 <script src="app-gamepad.js?v=20261207a"></script>
 <script src="app-led.js?v=20261117a"></script>
-<script src="app-camera.js?v=20261207a"></script>
+<script src="app-camera.js?v=20261215c"></script>
 <script src="app-xiaozhi.js?v=20261017a"></script>
-<script src="app-music.js?v=20261130b"></script>
+<script src="app-music.js?v=20261215c"></script>
 <script src="app-radio.js?v=20261117a"></script>
 <script src="app-group.js?v=20261001a"></script>
 <script src="app-mic.js?v=20261017a"></script>

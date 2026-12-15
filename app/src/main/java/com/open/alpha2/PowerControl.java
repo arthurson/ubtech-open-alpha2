@@ -253,6 +253,25 @@ final class PowerControl {
         }, "power-off-handshake").start();
     }
 
+    /** 低電量保護（DeviceStatus，≤10%）：進入省電；回傳胸板 0x40 [1,1] 是否寫入。 */
+    static boolean lowBatteryEnterPowerSave(Context ctx) {
+        return enterPowerSave(HardwareDirectManager.get(ctx));
+    }
+
+    /** 低電量保護（DeviceStatus，≤5%）：同面板「關機」一樣行原廠 handshake（胸板 0x02 → 頭板 0x16 → Android shutdown）。 */
+    static void lowBatteryPowerOff(Context ctx) {
+        powerOffResponse(ctx, java.util.Collections.<String, String>emptyMap());
+    }
+
+    /**
+     * 低電量保護（DeviceStatus，開始充電）：回復正常。清關機旗標（Android 關機若冇權限，
+     * 機身未必真係斷電），再離開省電並自動站起。呼叫方要先解 MotionLock。
+     */
+    static void lowBatteryRestore(Context ctx) {
+        shutdownStarted.set(false);
+        leavePowerSave(HardwareDirectManager.get(ctx), true);
+    }
+
     /** 回 false 代表程序內已經有人開始關機（0x83 重複上報／面板重複按）。 */
     static boolean beginShutdown() {
         return shutdownStarted.compareAndSet(false, true);
