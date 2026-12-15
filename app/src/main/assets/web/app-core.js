@@ -819,6 +819,10 @@ const I18N = {
   music_disco_heading:          { zh: "🎵 節奏燈",           en: "🎵 Rhythm LED" },
   music_disco_on:               { zh: "開",                    en: "On" },
   music_disco_off:              { zh: "關",                    en: "Off" },
+  vib_card_heading:             { zh: "📳 按鍵震動", en: "📳 Button vibration" },
+  vib_strength_off:             { zh: "關", en: "Off" },
+  vib_strength_mid:             { zh: "中", en: "Medium" },
+  vib_strength_strong:          { zh: "強", en: "Strong" },
   music_eq_heading:             { zh: "🎚️ 等化器",            en: "🎚️ Equalizer" },
   music_eq_preset_normal:       { zh: "標準",                  en: "Normal" },
   music_eq_preset_classical:    { zh: "古典",                  en: "Classical" },
@@ -1762,3 +1766,105 @@ function panelLockUnlock() {
 }
 
 
+
+// ---------------- 按鍵震動回饋（手機） ----------------
+// 全面板統一：撳任何按鍵／灰藍開關鍵／分頁／toggle 都輕震一下。
+// Android（Chrome／Firefox／WebView）：navigator.vibrate。
+// iOS Safari 17.4+ 冇 vibrate API：用隱藏 <input type=checkbox switch> 嘅 label.click() 觸發系統開關觸覺。
+// 事件委派，動態生成嘅按鍵（EQ preset、歌單等）都包。範圍／輸入框唔震。
+(function () {
+  var hasVibrate = (typeof navigator !== "undefined" && typeof navigator.vibrate === "function");
+  var iosLabel = null;
+  function ensureIosHaptic() {
+    if (iosLabel) return iosLabel;
+    try {
+      var lab = document.createElement("label");
+      lab.setAttribute("aria-hidden", "true");
+      lab.style.cssText = "position:fixed;left:-100px;top:0;width:1px;height:1px;overflow:hidden;opacity:0.01;pointer-events:none";
+      var inp = document.createElement("input");
+      inp.type = "checkbox";
+      inp.setAttribute("switch", "");
+      inp.tabIndex = -1;
+      lab.appendChild(inp);
+      document.body.appendChild(lab);
+      iosLabel = lab;
+    } catch (e) { iosLabel = null; }
+    return iosLabel;
+  }
+  function buzz(ms) {
+    if (!(ms > 0)) return;
+    if (hasVibrate) { navigator.vibrate(ms); return; }
+    var l = ensureIosHaptic();
+    if (l) l.click();
+  }
+  // 強度（ms）：0＝關；存 localStorage，預設 40（太短嘅脈衝好多手機馬達感覺唔到）。
+  window.hapticMs = 40;
+  try {
+    var saved = localStorage.getItem("hapticMs");
+    var sv = (saved === null) ? NaN : parseInt(saved, 10);
+    if (sv === 0 || sv === 40 || sv === 80) window.hapticMs = sv; // 舊版 20ms 等其他值 → 預設中（40）
+  } catch (e) {}
+  window.hapticSet = function (ms) {
+    window.hapticMs = ms;
+    try { localStorage.setItem("hapticMs", String(ms)); } catch (e) {}
+    hapticRefreshUi();
+    buzz(ms); // 即時預覽新強度
+  };
+  window.hapticRefreshUi = function () {
+    var btns = document.querySelectorAll("[data-haptic-ms]");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle("selected", parseInt(btns[i].getAttribute("data-haptic-ms"), 10) === window.hapticMs);
+    }
+  };
+  document.addEventListener("DOMContentLoaded", function () { window.hapticRefreshUi(); });
+  // 撳落（pointerdown）即刻震，唔等手指放開／click，反應先夠即時。
+  // 範圍：button／連結／label／select／summary／有 onclick 或 role 嘅元素／
+  // checkbox・radio・range 等 input，加上任何 cursor:pointer 嘅可撳元素（向上搵 5 層）。
+  var SEL = "button, a[href], label, select, summary, [onclick], [role=button], [role=tab], [role=switch], " +
+            "input[type=range], input[type=checkbox], input[type=radio], input[type=button], input[type=submit], " +
+            "input[type=file], input[type=color]";
+  function pickTarget(t0) {
+    var el = t0, n = 0;
+    while (el && el.nodeType === 1 && el !== document.body && n < 5) {
+      if (el.disabled) return null;
+      if (el.matches(SEL)) return el;
+      if (window.getComputedStyle(el).cursor === "pointer") return el;
+      el = el.parentElement; n++;
+    }
+    return null;
+  }
+  document.addEventListener("pointerdown", function (ev) {
+    try {
+      if (ev.button > 0) return; // 只理主鍵／觸控
+      var ms = window.hapticMs;
+      if (!(ms > 0)) return;
+      var el = pickTarget(ev.target);
+      if (!el) return;
+      // 強度揀緊嗰排掣自己會即時預覽，唔重複震。
+      if (el.hasAttribute("data-haptic-ms")) return;
+      buzz(el.classList.contains("danger-btn") ? Math.round(ms * 1.5) : ms);
+    } catch (e) {}
+  }, { capture: true, passive: true });
+  // Slider：拖動期間每變一格輕震一下（節流 60ms，免得狂震／塞住）。
+  var lastTick = 0;
+  document.addEventListener("input", function (ev) {
+    try {
+      var el = ev.target;
+      if (!el || el.tagName !== "INPUT" || el.type !== "range") return;
+      var ms = window.hapticMs;
+      if (!(ms > 0)) return;
+      var now = Date.now();
+      if (now - lastTick < 60) return;
+      lastTick = now;
+      buzz(Math.max(10, Math.round(ms / 2)));
+    } catch (e) {}
+  }, { capture: true, passive: true });
+})();
+
+// ---------------- 按鍵震動卡（進階 tab）：開關＝展開／收起 ----------------
+function vibCardToggle() {
+  var cb = document.getElementById("vibCardEnabled");
+  var body = document.getElementById("vibCardBody");
+  if (body) body.style.display = (cb && cb.checked) ? "" : "none";
+  if (typeof hapticRefreshUi === "function") hapticRefreshUi();
+}

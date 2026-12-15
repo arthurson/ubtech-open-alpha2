@@ -38,7 +38,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 所以 API 的 {@code ok} 代表 handshake 兩幀已寫入串口。
  *
  * <p>0x83（胸板通知 Android 關機）亦走同一套 handshake，見
- * {@link #sendShutdownFramesAfter(Context, long)}；額外嘅 2 秒延時留俾告別 TTS。
+ * {@link #sendShutdownFramesAfter(Context, long)}。關機告別 TTS 已移除，
+ * 停播後直接送 frame，唔再等 2 秒。
  *
  * <p>省電模式跟原廠 {@code robotTakeARest(boolean)}：
  * <ul>
@@ -108,7 +109,7 @@ final class PowerControl {
     private static boolean enterPowerSave(HardwareDirectManager hw) {
         stopStateLed(hw);
         // 對應原廠 stopActionPlay／onStopPlay／stopSpeechAndEnterIdleMode／STOPTTS broadcast。
-        MainActivity.prepareForShutdown(false);
+        MainActivity.prepareForShutdown();
         boolean sent = hw.chest().sendPowerSave(true);
         inSavePower.set(sent);
         return sent;
@@ -198,7 +199,7 @@ final class PowerControl {
         }
         boolean first = beginShutdown();
         // 同原廠一樣先停動作／播放，免得動作播放同胸板「坐低／放舵機」打架。
-        MainActivity.prepareForShutdown(false);
+        MainActivity.prepareForShutdown();
         HardwareDirectManager hw = HardwareDirectManager.get(ctx);
         // 原廠 f.b() 對 len=0 都會補一個 0x00；V352 handler 靠 payload[0]==0 分辨真關機。
         boolean chest = hw.chest().send(RobotWire.CHEST_CMD_STOP, ZERO_PARAM);
@@ -228,8 +229,8 @@ final class PowerControl {
     }
 
     /**
-     * 0x83（胸板通知 Android 關機）用：原廠流程係先停動作／播告別 TTS，
-     * 等 {@code preDelayMs}（原廠 2000ms），再送胸板 0x02＋頭板 0x16，
+     * 0x83（胸板通知 Android 關機）用：停播後等 {@code preDelayMs}（本 App 傳 0，
+     * 因為關機告別 TTS 已移除），再送胸板 0x02＋頭板 0x16，
      * 再等 500ms 先嘗試 Android shutdown。呼叫方要先 {@link #beginShutdown()}。
      */
     static void sendShutdownFramesAfter(Context ctx, long preDelayMs) {

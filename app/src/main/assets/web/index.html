@@ -1150,22 +1150,17 @@
     <!-- 共用顯示：本地或電台，JS 同步更新 #musicNowPlaying/#radioNowPlaying/#sharedNowPlaying -->
     <div class="row" id="sharedNowPlayingRow" style="gap:8px;align-items:center;flex-wrap:wrap">
       <p id="sharedNowPlaying" class="hint" data-i18n="music_now_playing_none" style="margin:0;flex:1;min-width:120px">未播放</p>
-      <label class="switch-label" style="border-left:1px solid var(--border); padding-left:12px;" title="開啟的話，播歌/播電台期間機械人會不定時自己動，停止才停" data-i18n-title="tip_music_filler">
+      <!-- 隨機動作／Disco LED／全局音質：同一行灰藍鍵（開＝深灰藍，關＝淺灰藍）。
+           checkbox 保留（視覺隱藏），JS／手柄同步照寫 .checked，樣式靠 input:checked + span。 -->
+      <label class="gb-btn" title="開啟的話，播歌/播電台期間機械人會不定時自己動，停止才停" data-i18n-title="tip_music_filler">
+        <input type="checkbox" id="musicFillerToggle" onchange="musicSetFillerActionEnabled(this.checked)">
         <span data-i18n="music_filler_heading">💃 隨機動作</span>
-        <span class="toggle-switch">
-          <input type="checkbox" id="musicFillerToggle" onchange="musicSetFillerActionEnabled(this.checked)">
-          <span class="toggle-track"></span>
-        </span>
       </label>
-      <span id="musicFillerStateLabel" class="hint" data-i18n="music_filler_on" style="margin:0;">開</span>
-      <label class="switch-label" style="border-left:1px solid var(--border); padding-left:12px;" title="開啟的話，播歌期間頭做水位錶、眼跟人聲轉色、嘴跟大細聲呼吸" data-i18n-title="tip_music_disco">
+      <label class="gb-btn" title="開啟的話，播歌期間頭做水位錶、眼跟人聲轉色、嘴跟大細聲呼吸" data-i18n-title="tip_music_disco">
+        <input type="checkbox" id="musicDiscoToggle" onchange="musicSetDiscoEnabled(this.checked)">
         <span data-i18n="music_disco_heading">🪩 Disco LED</span>
-        <span class="toggle-switch">
-          <input type="checkbox" id="musicDiscoToggle" onchange="musicSetDiscoEnabled(this.checked)">
-          <span class="toggle-track"></span>
-        </span>
       </label>
-      <span id="musicDiscoStateLabel" class="hint" data-i18n="music_disco_off" style="margin:0;">關</span>
+      <button type="button" id="musicEqGlobalBtn" class="gb-btn" style="display:none" data-i18n="music_eq_global" data-i18n-title="music_eq_global_title" onclick="musicToggleEqGlobal()">🌐 全局音質</button>
     </div>
     <p id="musicNowPlaying" class="hint" style="display:none">未選擇歌曲</p>
     <span id="radioNowPlaying" class="hint" style="display:none">未播放電台</span>
@@ -1177,7 +1172,6 @@
     <div class="row" id="musicEqRow" style="display:none;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="hint" data-i18n="music_eq_heading" style="margin:0">🎚️ 等化器</span>
       <span id="musicEqPreset" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></span>
-      <button type="button" id="musicEqGlobalBtn" class="secondary eq-preset-sq" data-i18n="music_eq_global" data-i18n-title="music_eq_global_title" onclick="musicToggleEqGlobal()">🌐 全局音質</button>
       <span id="musicEqGlobalInactive" class="hint" data-i18n="music_eq_global_inactive" style="display:none;margin:0">呢部機唔支援全局 EQ，已改為只影響音樂</span>
       <span id="musicEqUnsupported" class="hint" data-i18n="music_eq_unsupported" style="display:none;margin:0">呢部機無 EQ</span>
     </div>
@@ -1249,6 +1243,26 @@
         <button class="danger-btn" onclick="panelAuthClear()" data-i18n="panel_auth_clear_btn">停用</button>
       </div>
       <p id="panelAuthMsg" class="hint"></p>
+      </div>
+    </section>
+    <!-- 按鍵震動：同「面板認證」卡一致——開關只係展開／收起（預設收起，唔記狀態），
+         入面關／中／強 三揀一，設定記喺手機瀏覽器 localStorage（hapticMs）。 -->
+    <section class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h2 style="margin:0" data-i18n="vib_card_heading">📳 按鍵震動</h2>
+        <label class="switch-label">
+          <span class="toggle-switch">
+            <input type="checkbox" id="vibCardEnabled" onchange="vibCardToggle()">
+            <span class="toggle-track"></span>
+          </span>
+        </label>
+      </div>
+      <div id="vibCardBody" style="display:none;margin-top:10px">
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button type="button" class="gb-btn" data-haptic-ms="0" data-i18n="vib_strength_off" onclick="hapticSet(0)">關</button>
+          <button type="button" class="gb-btn" data-haptic-ms="40" data-i18n="vib_strength_mid" onclick="hapticSet(40)">中</button>
+          <button type="button" class="gb-btn" data-haptic-ms="80" data-i18n="vib_strength_strong" onclick="hapticSet(80)">強</button>
+        </div>
       </div>
     </section>
 
@@ -1767,7 +1781,7 @@
        3. 中間檔案之間沒有排序依賴（function hoisting），保持原 section 順序方便對照。
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完才到那個 inline script。 -->
-<script src="app-core.js?v=20261215c"></script>
+<script src="app-core.js?v=20261215i"></script>
 <script src="api-client.js?v=20261130a"></script>
 <script src="app-status.js?v=20261215a"></script>
 <script src="app-actions.js?v=20261117a"></script>

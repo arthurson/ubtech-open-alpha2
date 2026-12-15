@@ -2350,12 +2350,18 @@ function musicRenderEq() {
   if (!musicEqState.supported) {
     // 後端 latch 證實過真是無 EQ：成列收起，不阻位。
     row.style.display = "none";
+    const gBtnOff = document.getElementById("musicEqGlobalBtn");
+    if (gBtnOff) gBtnOff.style.display = "none";
     if (bandsBox) bandsBox.classList.remove("on");
     return;
   }
   row.style.display = "";
+  // 全局音質鍵已搬去「隨機動作／Disco LED」同一行；EQ 支援先顯示。
   const gBtn = document.getElementById("musicEqGlobalBtn");
-  if (gBtn) gBtn.classList.toggle("selected", !!musicEqState.global);
+  if (gBtn) {
+    gBtn.style.display = "";
+    gBtn.classList.toggle("selected", !!musicEqState.global);
+  }
   const gInactive = document.getElementById("musicEqGlobalInactive");
   if (gInactive) gInactive.style.display = (musicEqState.global && !musicEqState.globalActive) ? "" : "none";
   const presetBox = document.getElementById("musicEqPreset");

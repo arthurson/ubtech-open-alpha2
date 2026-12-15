@@ -60,15 +60,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
 
     static final String PREFS_NAME = "robotpanel";
 
-    /** 胸板 0x83 手動關機告別語（原廠 robotManualShutDown 中文版，隨機揀一句）。 */
-    private static final String[] SHUTDOWN_TTS = {
-            "說關機的你真的不怎麼可愛，但我還是很愛你，拜拜",
-            "雖然很想再陪你一會，但我會聽話的",
-            "好的，下次見啦，我會想你的",
-            "好的，我去睡覺了，要想我喔",
-            "青山常在，綠水長流，英雄，我們後會有期！",
-            "咦，你是不是要做什麼不能讓我知道的事"
-    };
+    // 關機告別 TTS 已移除：所有關機路徑都只停播放，不會再講嘢。
 
     // 機身狀態頁配色：與 web panel 的 style.css 一致（--bg/--card-bg/--border/--text/
     // --muted/--accent/--err），令機身畫面與瀏覽器面板看落是同一個產品。
@@ -993,8 +985,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
             Log.w(TAG, "chest reactions failed", t);
         }
         // CHES_SEND_SHUTDWON (cmd 0x83) = 胸板通知 Android「我要斷電」。原廠
-        // AlphaMainSeviceImpl 收到後行 processPowerOff(true)：停動作／播手動關機
-        // TTS、2 秒後送胸板 0x02＋頭板 0x16、再 500ms 反射 IPowerManager.shutdown。
+        // AlphaMainSeviceImpl 收到後行 processPowerOff(true)：停動作／播關機 TTS、
+        // 2 秒後送胸板 0x02＋頭板 0x16。本 App 已移除關機 TTS，停播後即刻送 frame。
         if (plen >= 1 && payload[0] == RobotWire.CHES_SEND_SHUTDOWN) {
             try {
                 onChestShutdownNotify();
@@ -1032,9 +1024,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
 
     /**
      * 胸板 0x83（CHES_SEND_SHUTDWON）＝胸板通知 Android 佢要斷電。
-     * 跟原廠 AlphaMainSeviceImpl.processPowerOff(true) 的次序：
-     * 停目前 TTS／動作／小智播放 → 播一句手動關機告別語 → 等 2 秒 →
-     * 胸板 cmd 0x02＋頭板 cmd 0x16 → 再等 500ms → 嘗試 Android shutdown。
+     * 停目前 TTS／動作／小智播放 → 胸板 cmd 0x02＋頭板 cmd 0x16 →
+     * 再等 500ms → 嘗試 Android shutdown。關機告別 TTS 已移除，所以唔使等 2 秒。
      * 重複的 0x83 由上層 {@link PowerControl#beginShutdown()} 擋掉。
      */
     private void onChestShutdownNotify() {
@@ -1044,9 +1035,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         }
         Log.i(TAG, "chest 0x83 shutdown notify: graceful shutdown start");
         EventBus.get().publish("chest_shutdown", "{}");
-        prepareForShutdown(true);
-        // 原廠 processPowerOff() 的 2 秒：留俾告別 TTS 起播。
-        PowerControl.sendShutdownFramesAfter(this, 2000L);
+        prepareForShutdown();
+        PowerControl.sendShutdownFramesAfter(this, 0L);
     }
 
     /** 省電模式用：只送固定站姿，唔經 action 播放（唔會自動離開省電）。
@@ -1063,13 +1053,13 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     }
 
     /** PowerControl 關機前共用（HTTP 面板／0x83）：停動作、小智播放、TTS。
-     *  announce=true 時再播一句手動關機告別語（原廠 robotManualShutDown）。 */
-    static void prepareForShutdown(boolean announce) {
+     *  關機告別 TTS 已移除，呢度只停播、唔會再講嘢。 */
+    static void prepareForShutdown() {
         MainActivity m = sInstance;
-        if (m != null) m.prepareForShutdownInternal(announce);
+        if (m != null) m.prepareForShutdownInternal();
     }
 
-    private void prepareForShutdownInternal(boolean announce) {
+    private void prepareForShutdownInternal() {
         try {
             ubxPlayer.stop();
         } catch (Throwable t) {
@@ -1083,13 +1073,9 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         try {
             if (ttsCenter != null) {
                 ttsCenter.stop();
-                if (announce) {
-                    String text = SHUTDOWN_TTS[new java.util.Random().nextInt(SHUTDOWN_TTS.length)];
-                    ttsCenter.speakAndroidTts(text, java.util.Locale.TRADITIONAL_CHINESE);
-                }
             }
         } catch (Throwable t) {
-            Log.w(TAG, "shutdown: announce failed", t);
+            Log.w(TAG, "shutdown: stop TTS failed", t);
         }
     }
 

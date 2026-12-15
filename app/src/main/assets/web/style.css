@@ -2828,3 +2828,52 @@ body.has-log-dock main {
 .event-log-body { display: none; margin-top: 12px; }
 .event-log-card.open .event-log-body { display: block; }
 .event-log-card .event-log { height: 36vh; max-height: none; margin: 0; }
+
+/* 共用播放器：隨機動作／Disco LED／全局音質 灰藍鍵（關＝淺灰藍，開＝界面主藍）。
+   label 版：checkbox 視覺隱藏，狀態靠 input:checked + span；button 版（全局音質）靠 .selected。 */
+.gb-btn {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.gb-btn input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.gb-btn > span,
+button.gb-btn {
+  display: inline-block;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #dbe2ec;
+  color: #4a5a70;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s;
+}
+button.gb-btn { padding: 7px 12px; }
+.gb-btn:hover > span,
+button.gb-btn:hover { background: #cbd5e2; }
+.gb-btn input:checked + span,
+button.gb-btn.selected {
+  background: var(--accent);
+  color: #fff;
+}
+.gb-btn:hover input:checked + span,
+button.gb-btn.selected:hover { background: var(--accent-hover); }
+.gb-btn input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 撳掣即時反應：取消雙擊放大等候（舊瀏覽器 click 可延遲到 300ms）。 */
+button, a, label, select, summary, input[type=checkbox], input[type=radio], [onclick], [role=button] {
+  touch-action: manipulation;
+}
