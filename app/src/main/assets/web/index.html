@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Open Alpha2</title>
-<link rel="stylesheet" href="style.css?v=20261213a">
+<link rel="stylesheet" href="style.css?v=20261215a">
 </head>
 <body class="has-log-dock">
 
@@ -51,8 +51,7 @@
 </nav>
 
 <main>
-<!-- .main-pane：全部 tab 內容，自己捲動；WebSocket 事件 Log 係下面獨立嘅貼底 dock，
-     喺所有闊度都固定喺畫面底部（唔用 sticky，舊 Android WebView 都顯示到）。 -->
+<!-- .main-pane：全部 tab 內容；WebSocket 事件 Log 喺所有闊度都放最底（桌面版唔再分左右兩欄） -->
 <div class="main-pane">
 
 <div id="pagesAlpha2" data-backend-pages="alpha2">
@@ -216,8 +215,8 @@
          再按離開（[0,0]）。0x40 [1,1] 會令機身蹲低，所以離開後會送固定站姿
          叫機械人企返起身。按鈕文字由 /api/status 的 powerSave 同每次回應同步。
          關機跟原廠 1.1.7.3 processPowerOff()：胸板 0x02[00] → 頭板 0x16[00] → 嘗試
-         Android shutdown；重開機跟 startRebootSystem（頭板 0x21[00]）。全部只顯示
-         實際發出嘅 cmd，唔假裝知道機身狀態（冇可靠回讀）。 -->
+         Android shutdown；重開機先送頭板 0x21[00]，再用 sys.powerctl=reboot 真正重開。
+         全部只顯示實際發出嘅 cmd，唔假裝知道機身狀態（冇可靠回讀）。 -->
     <section class="card" id="powerCard">
       <h2 data-i18n="power_heading">電源</h2>
       <div class="row">
@@ -230,7 +229,7 @@
           </svg><span data-i18n="power_off_btn">關機</span>
         </button>
       </div>
-      <p class="hint" data-i18n="power_hint">關機：胸板 0x02 → 頭板 0x16 → 嘗試 Android 關機（sideload 版可能無權限）。省電：同一鍵切換，離開後自動站起。重開機：頭板 0x21。⚠ 關機／重開機時舵機會鬆脫，請先扶穩。</p>
+      <p class="hint" data-i18n="power_hint">關機：胸板 0x02[00] → 頭板 0x16[00] → 嘗試 Android 關機（胸板會真正斷電）。省電：同一個掣切換，離開後自動站起。重開機：頭板 0x21[00] → sys.powerctl=reboot。⚠ 關機／重開機時舵機會鬆脫，請先扶穩。</p>
       <p class="hint" id="powerStatusHint"></p>
     </section>
   </div>
@@ -814,15 +813,13 @@
     </div>
     <p class="hint" id="cameraZoomHint" data-i18n="camera_zoom_hint" style="text-align:center">數位變焦 x1–x5（硬件支援時為硬件變焦，否則為軟件裁切；串流由前端即時縮放，拍照存檔由後端裁切）</p>
     <p class="hint" id="cameraStatusHint"></p>
-    <!-- 只放瀏覽器 MediaRecorder 錄出嚟嘅 WebM；影相結果唔再喺相機卡 preview，統一喺下面相簿睇。 -->
     <div id="cameraCaptureList" class="capture-list"></div>
     <div id="cameraPhoto9Grid" class="photo-9-grid" style="display:none"></div>
     <p class="hint" id="cameraPhoto9Hint" style="display:none"></p>
   </section>
 
-  <!-- 相簿：列出機端 /sdcard/DCIM/Alpha2 嘅相片／影片（camera/photos＋camera/photo＋camera/photo_delete；
-       mp4 播放經 /stream/album，支援 Range seek）。縮圖由機端縮細先傳；撳縮圖開大圖／播片
-       （前後張、下載、刪除；JPG 可滾輪／雙指縮放＋拖曳平移）。邏輯見 app-camera.js「相簿」。 -->
+  <!-- 相簿：列出機端 /sdcard/DCIM/Alpha2 嘅相片（camera/photos＋camera/photo＋camera/photo_delete）。
+       縮圖由機端縮細先傳；撳縮圖開大圖檢視（前後張、下載、刪除）。邏輯見 app-camera.js「相簿」。 -->
   <section class="card" id="cameraAlbumCard">
     <h2 data-i18n="album_heading">相簿</h2>
     <div class="row">
@@ -839,15 +836,10 @@
   <div id="albumViewer" class="album-viewer" style="display:none" onclick="albumViewerClose()">
     <button class="album-viewer-nav album-viewer-prev" onclick="event.stopPropagation();albumViewerStep(-1)" aria-label="‹">‹</button>
     <div class="album-viewer-body" onclick="event.stopPropagation()">
-      <div id="albumViewerStage" class="album-viewer-stage">
-        <img id="albumViewerImg" alt="" draggable="false">
-        <video id="albumViewerVideo" playsinline controls style="display:none"></video>
-      </div>
+      <img id="albumViewerImg" alt="">
       <div class="album-viewer-meta" id="albumViewerMeta"></div>
-      <p class="album-viewer-zoom-hint" id="albumViewerZoomHint" data-i18n="album_zoom_hint"></p>
       <div class="album-viewer-bar">
         <a id="albumViewerDl" class="album-viewer-btn" data-i18n="album_download">⬇ 下載</a>
-        <button id="albumViewerReset" class="album-viewer-btn" style="display:none" onclick="albumViewerResetZoom()" data-i18n="album_zoom_reset">↺ 重設縮放</button>
         <button class="album-viewer-btn album-viewer-del" onclick="albumViewerDelete()" data-i18n="album_delete">🗑 刪除</button>
         <button class="album-viewer-btn" onclick="albumViewerClose()" data-i18n="album_close">✕ 關閉</button>
       </div>
@@ -1187,9 +1179,9 @@
 
   <!-- ============ 分頁：進階 ============ -->
   <!-- 機械人 ID 變更器：一張 card 涵蓋查詢／複製／QR 顯示、輸入新 ID 即時在 canvas
-       預覽新 QR（oninput，未寫入 EEPROM）、寫入 EEPROM、手動重開機提示。
+       預覽新 QR（oninput，未寫入 EEPROM）、寫入 EEPROM、重開機提示。
        QR 內容 "robotSeq=<ID>"（與官方 bind QR 一致），離線生成（app-qr.js）。
-       寫入後請長按電源鍵手動重開機（App 無 REBOOT 權限）。
+       寫入後用電源卡「重開機」掣（sys.powerctl）重開。
        高風險操作（直寫 chest EEPROM），預設收起，要開關展開後顯示；
        每次入頁預設關閉，不記狀態（見 uuidCardToggle()）。 -->
   <div id="tab-advanced" class="tab-page">
@@ -1301,7 +1293,7 @@
         </div>
         <p class="hint" style="margin-top:6px" id="voskCatStatusOut">—</p>
         <h4 data-i18n="actions_pack_heading" style="margin:8px 0 4px">⬇ 動作包下載</h4>
-        <p class="hint" data-i18n="actions_pack_hint">更新包有 202 個動作，下載並自動解壓到 sdcard（舊 /sdcard/actions 會改名 /sdcard/actions-backup）。完成後去動作頁重新載入列表。</p>
+        <p class="hint" data-i18n="actions_pack_hint">更新包有 254 個動作，下載並自動解壓到 sdcard（舊 /sdcard/actions 會改名 /sdcard/actions-backup）。完成後去動作頁重新載入列表。</p>
         <div class="row" style="margin-top:6px">
           <button id="actionsPackDlBtn" onclick="actionsPackDownload()" data-i18n="actions_pack_download_btn">⬇ 下載 actions.zip</button>
           <button class="secondary" id="actionsPackCancelBtn" onclick="actionsPackCancel()" data-i18n="actions_pack_cancel_btn" style="display:none">取消下載</button>
@@ -1450,11 +1442,10 @@
          所以不必改 Java／OpenAPI。前提：全部機同一個 Wi-Fi。 -->
     <!-- 與其他進階卡一致寫法：預設收起，總開關（groupCardEnabled）揭開先顯示內容，
          每次入頁預設關閉，不記狀態；裡面的 Mirror 按鈕狀態獨立記在 localStorage。 -->
-    <!-- ⏸ 暫時隱藏（2026-10-28）：卡片不出現在界面，但功能全保留——
+    <!-- 2026-10-28 曾暫時隱藏；2026-12-15 恢復顯示。功能一直全保留——
          app-group.js 照樣載入，mirrorFanout 照樣掛在 api()/sysApi()/directApi()，
-         localStorage（mirror_on、group_ips）與自動搜機全部照舊。
-         要恢復顯示：刪走下面 section 的 style="display:none" 即可。 -->
-    <section class="card" style="display:none">
+         localStorage（mirror_on、group_ips）與自動搜機全部照舊。 -->
+    <section class="card">
       <div class="row" style="justify-content:space-between;align-items:center">
         <h2 style="margin:0" data-i18n="group_heading">👯 群控鏡像</h2>
         <label class="switch-label">
@@ -1662,7 +1653,7 @@
           <button class="danger-btn" onclick="uuidWriteNew()" data-i18n="uuid_write_btn">寫入 EEPROM</button>
         </div>
         <p id="uuidWriteStatus" class="hint"></p>
-        <p class="hint" data-i18n="uuid_manual_reboot_hint">寫入後請手動重開機（長按機身電源鍵關機再開），新 ID 先會生效。App 沒有系統權限自動重開機。</p>
+        <p class="hint" data-i18n="uuid_manual_reboot_hint">寫入後請用電源卡嘅「重開機」掣（sys.powerctl）重開，新 ID 先會生效。</p>
       </div>
     </section>
 
@@ -1699,15 +1690,14 @@
     <section class="card">
       <h3 data-i18n="about_version_heading">ℹ️ Open Alpha2 版本</h3>
       <div class="row">
-        <button onclick="window.open('https://github.com/arthurson/ubtech-open-alpha2/releases','_blank','noopener')" style="font-weight:700;">Open Alpha2 beta 8.7 ↗</button>
+        <button onclick="window.open('https://github.com/arthurson/ubtech-open-alpha2/releases','_blank','noopener')" style="font-weight:700;">Open Alpha2 beta 8.8 ↗</button>
       </div>
     </section>
   </div>
 
 </div><!-- /.main-pane -->
 
-  <!-- ============ EVENT LOG (常駐貼底 dock；按標題列放大／縮細，不屬於任何一個tab) ============
-       .main-pane 係唯一捲動區，所以呢張卡唔會被內容推走，舊 WebView 都固定喺底部。 -->
+  <!-- ============ EVENT LOG (常駐，貼住 main 可視區底部；按標題列放大／縮細，不屬於任何一個tab) ============ -->
   <section class="card event-log-card" id="eventLogDock">
     <div class="event-log-head" id="eventLogHead" role="button" tabindex="0" aria-expanded="false"
          onclick="toggleEventLog()" onkeydown="eventLogHeadKey(event)">
@@ -1744,9 +1734,9 @@
        3. 中間檔案之間沒有排序依賴（function hoisting），保持原 section 順序方便對照。
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完才到那個 inline script。 -->
-<script src="app-core.js?v=20261207c"></script>
+<script src="app-core.js?v=20261215a"></script>
 <script src="api-client.js?v=20261130a"></script>
-<script src="app-status.js?v=20261207b"></script>
+<script src="app-status.js?v=20261215a"></script>
 <script src="app-actions.js?v=20261117a"></script>
 <script src="app-speech.js?v=20261117a"></script>
 <script src="app-vosk.js?v=20261001a"></script>
@@ -1754,9 +1744,9 @@
 <script src="app-ik.js?v=20261031a"></script>
 <script src="app-gamepad.js?v=20261207a"></script>
 <script src="app-led.js?v=20261117a"></script>
-<script src="app-camera.js?v=20261212b"></script>
+<script src="app-camera.js?v=20261207a"></script>
 <script src="app-xiaozhi.js?v=20261017a"></script>
-<script src="app-music.js?v=20261212a"></script>
+<script src="app-music.js?v=20261130b"></script>
 <script src="app-radio.js?v=20261117a"></script>
 <script src="app-group.js?v=20261001a"></script>
 <script src="app-mic.js?v=20261017a"></script>

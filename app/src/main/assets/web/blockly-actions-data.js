@@ -20,8 +20,8 @@
 // 與其餘 199 個動作一致的大小寫風格, 不要僅那 18 個變完大楷開頭。現在全部
 // 200 個 id 都經核對, 對得上機身 actionInfo.txt 的原廠 nameEn。
 //
-// ⚠️ 2026-10 更新: 使用者要求保留原本 202 個動作, 只補回「不愛洗澡的小豬」
-// (1487404045427) 1 個, 清單總數為 203 個 (201 個機身動作 + 2 個 Neuron 動作)。
+// ⚠️ 2026-10 更新: 使用者要求保留當時全部動作, 只補回「不愛洗澡的小豬」
+// (1487404045427) 1 個; 之後 2026-12 動作包擴充, 現時清單總數為 254 個。
 //
 // 分類邏輯: 5 個 main (basic/dance/story/yoga/others) 之下再分 15 個 sub, 對照
 // 如下 (main -> [sub,...]):
@@ -307,7 +307,7 @@
     { id: '1511247506520', nameCn: '左踢瑜伽（中）', nameEn: 'left kick yoga (CN)', main: 'yoga', sub: '踢腿 / 動態式' },
     { id: '1464835936103', nameCn: '蹲下站起', nameEn: 'squat_and_stand_up', main: 'basic', sub: '全身 / 其他動作' },
     // 2026-12 動作包 actions.zip 新增 (type 5 英語發音瑜伽／type 6 Lynx 新增動作／type 2 新舞蹈)，
-    // 分類跟 action_classification.json 一致；type 5 瑜伽（英語發音）動作同 type 4（中文發音，
+    // 清單總數增至 254 個；分類跟 action_classification.json 一致；type 5 瑜伽（英語發音）動作同 type 4（中文發音，
     // 1509004…／1511247…）一樣，只係配樂／語音唔同，同屬 yoga 分類，名後加（中）／（英）分辨。
     { id: '1464835936038', nameCn: '右擊拳', nameEn: 'avatar_right_punch', main: 'lynx', sub: 'Lynx / 互動類' },
     { id: '1464835936044', nameCn: '左擊拳', nameEn: 'avatar_left_punch', main: 'lynx', sub: 'Lynx / 互動類' },

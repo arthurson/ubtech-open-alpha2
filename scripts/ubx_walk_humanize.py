@@ -53,7 +53,7 @@ LEAD_TICKS = 0
 # 只在有 lead-in 那段（＝播放序第一段）生效，會延長總時長 (FIRST_MOVE_TICKS-SUB_S)。
 FIRST_MOVE_TICKS = 0
 # >1：合併子幀——每 m 格子幀併成 1 格大格（move=SUB_S*m tick），減少胸板命令
-# 密度。原因：官方 202 招 move 96% ≥500ms、最細 150ms；太密（例 100ms/格）胸板
+# 密度。原因：官方 254 招 move 96% ≥500ms、最細 150ms；太密（例 100ms/格）胸板
 # 行不到指定速度，真機手腳會「忽然快」。不整除時自動選最大可用因數
 # （例 10%4→2、152%4→4）。預設 1＝不併（HTML 邏輯）。
 MERGE_SUB = 1
@@ -251,7 +251,7 @@ def angles_of_eblob_template(raw):
 
 # ---------------------------------------------------------------------------
 # 官方播放流程引擎（Alpha2Services 1.1.7.3 反編譯語意；與 web/ubx-parse.js
-# buildOfficial 及 sdk UbxParser.computeOfficialPlan 逐格對齊，全語料 202 招
+# buildOfficial 及 sdk UbxParser.computeOfficialPlan 逐格對齊，全語料 254 招
 # 驗證一致）。入口 (-1,0) 葉 → block（e==leaf.c）內置 f 表 gate（row[a==leaf.d].d：
 # 0/3 播、1 中斷、2 跳過、其餘死路）→ 按 block f 分派：
 #   f0 servo（timebase static 後蓋前）；f1 跳 track（g＝目標 id，當前鏈完）；

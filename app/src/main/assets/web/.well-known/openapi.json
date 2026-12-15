@@ -3,7 +3,7 @@
   "info": {
     "title": "Open Alpha2 API",
     "description": "`com.open.alpha2` 裝在 UBTECH Alpha2 機械人 (Android 5.1.1, API 22) 上的本地控制面板 HTTP + WebSocket API。\n依 `MainActivity handleApi()` / `HttpServer` 反向生成，\n覆蓋機械人全部本機能力（原 17 個 AIDL interface 功能，現經直驅實現），加上獨立的 system/xiaozhi/stream/upload 命名空間。\n預設由 `HttpServer.PORT = 8888` 以純 HTTP 提供 (`http://<robot-ip>:8888/`)，同 WiFi 任何瀏覽器可直接訪問。\n所有 `/api/*` 回應皆為 `application/json; charset=utf-8` 的 `{ok: boolean, ...}` 形狀，失敗時帶 `error` 欄位。401 一律附 `WWW-Authenticate: Bearer realm=\"panel\"`。\n即時事件 (觸摸/ASR/電池/跌落/PIR 等) 經 `GET /ws` (RFC6455 WebSocket) 推送，非輪詢。\n實驗 tab 管理面板 token (`/api/system/auth/*`，見 PanelAuth.java)：預設啟用——首次啟動自動產生 token 並顯示於機身畫面（用戶主動清除＝停用，重啟後不會自動重新啟用）； 啟用後成個面板上鎖——全部 `/api/*`（含讀操作、其他分頁、Blockly）、全部 `/upload/*`、 `/stream/*` 同 `/ws` 要帶認證（`Authorization: Bearer <token>` 主；設不到 header 的 `<img>`／WebSocket 用 `?panel_token=` fallback），缺／錯回 401；淨 `system/auth/*` （解鎖入口）同靜態頁開放。Token 記喺瀏覽器 localStorage（同一個面板地址跨 tab 共用）。 舊 `?token=` 別名已移除（同小智 ota `token` 撞名），curl 請用 `-H \"Authorization: Bearer ...\"` 或 `?panel_token=`。\n",
-    "version": "beta 8.7",
+    "version": "beta 8.8",
     "contact": {
       "name": "Open Alpha2",
       "url": "https://github.com/arthurson/ubtech-open-alpha2"
@@ -137,10 +137,9 @@
                 },
                 "example": {
                   "ok": true,
-                  "appVersion": "beta 8.7",
+                  "appVersion": "beta 8.8",
                   "chestAvailable": true,
                   "headerAvailable": true,
-                  "powerSave": false,
                   "androidTtsReady": true
                 }
               }
@@ -11798,7 +11797,7 @@
           "audio"
         ],
         "summary": "查詢共用播放器 EQ 狀態（支援／開關／preset／每 band 頻率＋範圍＋現值）",
-        "description": "Equalizer 預設綁 MediaPlayer session（本地＋電台共用，播緊自動套用已存設定）；global=true 時改掛 session 0（global output mix，影響全機所有聲音）。未播過歌都問到 caps（經 session 0 探測）；部機真係無 EQ 才報 supported=false。globalActive 係 global EQ 實際有冇建立成功（global=true 但 globalActive=false 即部機唔支援，已自動 fallback 去 per-player）。",
+        "description": "Equalizer 音樂固定綁 MediaPlayer session（本地＋電台共用，播緊自動套用已存設定，global 開關都照用，確保音樂一定有 EQ）；global=true 時額外掛 session 0（global output mix）令 TTS／鈴聲／動作音效／其他 app 都跟 EQ（呢部機 session 0 唔會過落 MediaPlayer，所以兩條並存）。未播過歌都問到 caps（經 session 0 探測）；部機真係無 EQ 才報 supported=false。globalActive 係 global EQ 實際有冇建立成功（global=true 但 globalActive=false 即部機唔支援，音樂仍由 per-player EQ 生效）。",
         "parameters": [
           {
             "$ref": "#/components/parameters/PanelToken"
@@ -11875,7 +11874,7 @@
             "schema": {
               "type": "boolean"
             },
-            "description": "全局模式（預設關）。true＝EQ 掛 session 0，影響整部機所有聲音（TTS／鈴聲／動作音效等），並接管 per-player EQ（唔會疊兩層）；false＝只影響音樂／電台播放器。頻譜（Visualizer）仍綁播放器 session，拎到嘅係未過全局 EQ 嘅聲，所以全局生效時後端會按 EQ 頻響近似補返倍數，令頻譜（同跟頻譜嘅 disco 燈）反映 EQ。"
+            "description": "全局模式（預設關）。true＝額外掛 session 0，令 TTS／鈴聲／動作音效等其它聲音都跟 EQ；音樂本身永遠有 per-player EQ，唔會因為開 global 而失效。false＝只影響音樂／電台播放器。頻譜（Visualizer）喺呢部機拎到嘅係未過 EQ 嘅 dry 聲，所以無論 global 開定關，後端都會按現行 EQ 頻響近似補返倍數，令頻譜（同跟頻譜嘅 disco 燈）反映 EQ。"
           },
           {
             "name": "preset",
@@ -14679,7 +14678,7 @@
           "core"
         ],
         "summary": "省電模式 (胸板 cmd 0x40 [on,on]，跟原廠 robotTakeARest)",
-        "description": "跟原廠 1.1.7.3 robotTakeARest()。進入：關頭燈（2-mic 頭板 0x0B [0,0]；5-mic 全燈關）→ 停動作／TTS／小智播放 → 胸板 cmd 0x40 [1,1]。離開：關頭燈 → 若胸板回報「充電時播放」已開就先送 0x35 [1] → 胸板 cmd 0x40 [0,0] → 500ms 後送固定站姿（20 軸、2s）叫機械人企返起身（0x40 [1,1] 會令機身蹲低）。省電中按雙鍵總停（0x5e）會自動離開。ok 只代表幀已寫入串口，唔保證機器真係進咗省電。",
+        "description": "跟原廠 1.1.7.3 robotTakeARest()。進入：關頭燈（2-mic 頭板 0x0B [0,0]；5-mic 全燈關）→ 停動作／TTS／小智播放 → 胸板 cmd 0x40 [1,1]（機身蹲低）。離開：關頭燈 → 若胸板回報「充電時播放」已開就先送 0x35 [1] → 胸板 cmd 0x40 [0,0] → 500ms 後送固定站姿企返起身（20 軸、2 秒）。省電中按雙鍵總停（0x5e）會自動離開；該路徑本身會播回位動作，所以唔會再重複送站姿。ok 代表幀已寫入串口且有更新省電狀態；response 的 powerSave 係後端實際狀態。",
         "parameters": [
           {
             "name": "on",
@@ -14730,6 +14729,10 @@
                         "param": {
                           "type": "string",
                           "description": "十六進位 payload"
+                        },
+                        "powerSave": {
+                          "type": "boolean",
+                          "description": "後端實際省電狀態（true＝省電中）"
                         }
                       }
                     }
@@ -14748,7 +14751,7 @@
           "core"
         ],
         "summary": "關機（原廠 1.1.7.3 handshake：胸板 0x02＋頭板 0x16；Android 斷電需系統權限）",
-        "description": "預設跟原廠 AlphaMainSeviceImpl.processPowerOff()：送胸板 cmd 0x02[00] (CHEST_CMD_STOP，firmware 當「APP power off」) → 頭板 cmd 0x16[00] (HEAD_SHUTDOWN) → 500ms 後反射 IPowerManager.shutdown(false,true)。普通 sideload App 冇 system/priv-app 權限，最後一步會 SecurityException，所以 ok 只保證兩條 handshake 幀已寫入串口，唔保證真係斷電。有 target／cmd／param 任何一個 override 時，改行舊單幀試驗路徑，方便真機試唔同組合。",
+        "description": "預設跟原廠 AlphaMainSeviceImpl.processPowerOff()：送胸板 cmd 0x02[00] (CHEST_CMD_STOP，firmware 當「APP power off」，已實機驗證會真正斷電) → 頭板 cmd 0x16[00] (HEAD_SHUTDOWN) → 500ms 後反射 IPowerManager.shutdown(false,true)（普通 sideload App 會 SecurityException，只係後備）。ok 代表兩條 handshake 幀已寫入串口。有 target／cmd／param 任何一個 override 時，改行舊單幀試驗路徑，方便真機試唔同組合。",
         "parameters": [
           {
             "name": "target",
@@ -14856,8 +14859,8 @@
         "tags": [
           "core"
         ],
-        "summary": "重開機 (頭板 cmd 0x21，跟原廠 startRebootSystem)",
-        "description": "Android 層 reboot 冇 REBOOT 權限，唔可行；預設跟原廠 startRebootSystem()：只經頭板串口發 cmd 0x21 (HEADER_SYSTEM_REBOOT，原廠 len=0 經 serial service 補 0x00，線上 payload [00])，冇先停動作、冇胸板命令。target／cmd／param 可覆寫，方便真機試唔同組合。成功時面板同 API 會一齊斷線，等機器重開。ok 只代表幀已寫入串口。",
+        "summary": "重開機 (頭板 cmd 0x21 ＋ sys.powerctl=reboot)",
+        "description": "預設先經頭板串口發 cmd 0x21 (HEADER_SYSTEM_REBOOT，原廠 len=0 經 serial service 補 0x00，線上 payload [00]) reset 頭板 MCU，再排程 800ms 後以 app UID 執行 setprop sys.powerctl reboot，真正重開 Android（本機 Android 5.1 property service 准許 app UID 寫 sys.powerctl，已實機驗證）。IPowerManager.reboot 反射仍受簽名級 REBOOT 權限限制，所以唔行反射。成功時面板同 API 會一齊斷線，等機器重開。target／cmd／param 可覆寫成單幀試驗路徑。ok 代表頭板幀已寫入或 Android reboot 已排程；androidRebootScheduled 表示真正重開有冇排到。",
         "parameters": [
           {
             "name": "target",
@@ -14932,6 +14935,14 @@
                         "param": {
                           "type": "string",
                           "description": "十六進位 payload"
+                        },
+                        "headOk": {
+                          "type": "boolean",
+                          "description": "頭板 0x21 幀有冇寫入串口"
+                        },
+                        "androidRebootScheduled": {
+                          "type": "boolean",
+                          "description": "有冇排程 sys.powerctl=reboot（真正重開 Android）"
                         }
                       }
                     }
@@ -17940,10 +17951,6 @@
               },
               "headerAvailable": {
                 "type": "boolean"
-              },
-              "powerSave": {
-                "type": "boolean",
-                "description": "是否正在省電模式（面板單一按鍵切換狀態）"
               },
               "androidTtsReady": {
                 "type": "boolean"

@@ -25,7 +25,7 @@ info:
 或 `?panel_token=`。
 
     '
-  version: beta 8.7
+  version: beta 8.8
   contact:
     name: Open Alpha2
     url: https://github.com/arthurson/ubtech-open-alpha2
@@ -103,10 +103,9 @@ paths:
                 $ref: '#/components/schemas/StatusResponse'
               example:
                 ok: true
-                appVersion: beta 8.7
+                appVersion: beta 8.8
                 chestAvailable: true
                 headerAvailable: true
-                powerSave: false
                 androidTtsReady: true
   /api/chest/version:
     get:
@@ -4369,12 +4368,6 @@ paths:
           maximum: 3120
           default: 3120
         description: sensor picture 最大高度 3120 (最大 picture 尺寸)
-      - name: base64
-        in: query
-        schema:
-          type: boolean
-          default: true
-        description: false＝只存檔，不回傳 jpegBase64（網頁影相後唔再 preview 時用，省頻寬／記憶體）
       - $ref: '#/components/parameters/PanelToken'
       responses:
         '401':
@@ -4384,7 +4377,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/OkWrapper'
         '200':
-          description: 路徑與 base64（base64=false 時冇 jpegBase64）
+          description: 路徑與 base64
           content:
             application/json:
               schema:
@@ -4407,8 +4400,8 @@ paths:
     get:
       tags:
       - camera
-      summary: 列出相簿相片／影片 (/sdcard/DCIM/Alpha2)
-      description: 只列資料夾直接底下嘅 .jpg／.mp4，按修改時間新→舊；用 limit／offset 分頁。jpg 縮圖同原圖逐張用 /api/camera/photo 攞；mp4 用 /stream/album 播放。
+      summary: 列出相簿相片 (/sdcard/DCIM/Alpha2)
+      description: 只列資料夾直接底下嘅 .jpg，按修改時間新→舊；用 limit／offset 分頁。縮圖同原圖要逐張用 /api/camera/photo 攞。
       parameters:
       - name: limit
         in: query
@@ -4444,7 +4437,7 @@ paths:
                   properties:
                     total:
                       type: integer
-                      description: 相簿總檔案數（jpg＋mp4）
+                      description: 相簿總張數
                     offset:
                       type: integer
                     photos:
@@ -4454,9 +4447,6 @@ paths:
                         properties:
                           name:
                             type: string
-                          kind:
-                            type: string
-                            enum: [photo, video]
                           size:
                             type: integer
                             description: 位元組
@@ -4519,8 +4509,8 @@ paths:
     get:
       tags:
       - camera
-      summary: 刪除相簿內一張相片或影片
-      description: 永久刪除（冇得復原）。檔名要完全相同（唔做模糊比對）；只會刪相簿資料夾直接底下嘅 .jpg／.mp4。
+      summary: 刪除相簿內一張相片
+      description: 永久刪除（冇得復原）。檔名要完全相同（唔做模糊比對）；只會刪相簿資料夾直接底下嘅 .jpg。
       parameters:
       - name: name
         in: query
@@ -7089,7 +7079,7 @@ paths:
       tags:
       - audio
       summary: 查詢共用播放器 EQ 狀態（支援／開關／preset／每 band 頻率＋範圍＋現值）
-      description: Equalizer 預設綁 MediaPlayer session（本地＋電台共用，播緊自動套用已存設定）；global=true 時改掛 session 0（global output mix，影響全機所有聲音）。未播過歌都問到 caps（經 session 0 探測）；部機真係無 EQ 才報 supported=false。globalActive 係 global EQ 實際有冇建立成功（global=true 但 globalActive=false 即部機唔支援，已自動 fallback 去 per-player）。
+      description: Equalizer 音樂固定綁 MediaPlayer session（本地＋電台共用，播緊自動套用已存設定，global 開關都照用，確保音樂一定有 EQ）；global=true 時額外掛 session 0（global output mix）令 TTS／鈴聲／動作音效／其他 app 都跟 EQ（呢部機 session 0 唔會過落 MediaPlayer，所以兩條並存）。未播過歌都問到 caps（經 session 0 探測）；部機真係無 EQ 才報 supported=false。globalActive 係 global EQ 實際有冇建立成功（global=true 但 globalActive=false 即部機唔支援，音樂仍由 per-player EQ 生效）。
       parameters:
       - $ref: '#/components/parameters/PanelToken'
       responses:
@@ -7135,7 +7125,7 @@ paths:
         in: query
         schema:
           type: boolean
-        description: 全局模式（預設關）。true＝EQ 掛 session 0，影響整部機所有聲音（TTS／鈴聲／動作音效等），並接管 per-player EQ（唔會疊兩層）；false＝只影響音樂／電台播放器。頻譜（Visualizer）仍綁播放器 session，拎到嘅係未過全局 EQ 嘅聲，所以全局生效時後端會按 EQ 頻響近似補返倍數，令頻譜（同跟頻譜嘅 disco 燈）反映 EQ。
+        description: 全局模式（預設關）。true＝額外掛 session 0，令 TTS／鈴聲／動作音效等其它聲音都跟 EQ；音樂本身永遠有 per-player EQ，唔會因為開 global 而失效。false＝只影響音樂／電台播放器。頻譜（Visualizer）喺呢部機拎到嘅係未過 EQ 嘅 dry 聲，所以無論 global 開定關，後端都會按現行 EQ 頻響近似補返倍數，令頻譜（同跟頻譜嘅 disco 燈）反映 EQ。
       - name: preset
         in: query
         schema:
@@ -8756,7 +8746,7 @@ paths:
       tags:
       - core
       summary: 省電模式 (胸板 cmd 0x40 [on,on]，跟原廠 robotTakeARest)
-      description: 跟原廠 1.1.7.3 robotTakeARest()。進入：關頭燈（2-mic 頭板 0x0B [0,0]；5-mic 全燈關）→ 停動作／TTS／小智播放 → 胸板 cmd 0x40 [1,1]。離開：關頭燈 → 若胸板回報「充電時播放」已開就先送 0x35 [1] → 胸板 cmd 0x40 [0,0] → 500ms 後送固定站姿（20 軸、2s）叫機械人企返起身（0x40 [1,1] 會令機身蹲低）。省電中按雙鍵總停（0x5e）會自動離開。ok 只代表幀已寫入串口，唔保證機器真係進咗省電。
+      description: 跟原廠 1.1.7.3 robotTakeARest()。進入：關頭燈（2-mic 頭板 0x0B [0,0]；5-mic 全燈關）→ 停動作／TTS／小智播放 → 胸板 cmd 0x40 [1,1]（機身蹲低）。離開：關頭燈 → 若胸板回報「充電時播放」已開就先送 0x35 [1] → 胸板 cmd 0x40 [0,0] → 500ms 後送固定站姿企返起身（20 軸、2 秒）。省電中按雙鍵總停（0x5e）會自動離開；該路徑本身會播回位動作，所以唔會再重複送站姿。ok 代表幀已寫入串口且有更新省電狀態；response 的 powerSave 係後端實際狀態。
       parameters:
       - name: 'on'
         in: query
@@ -8791,13 +8781,16 @@ paths:
                     param:
                       type: string
                       description: 十六進位 payload
+                    powerSave:
+                      type: boolean
+                      description: 後端實際省電狀態（true＝省電中）
       operationId: miscPowerSave_get
   /api/misc/power_off:
     get:
       tags:
       - core
       summary: 關機（原廠 1.1.7.3 handshake：胸板 0x02＋頭板 0x16；Android 斷電需系統權限）
-      description: 預設跟原廠 AlphaMainSeviceImpl.processPowerOff()：送胸板 cmd 0x02[00] (CHEST_CMD_STOP，firmware 當「APP power off」) → 頭板 cmd 0x16[00] (HEAD_SHUTDOWN) → 500ms 後反射 IPowerManager.shutdown(false,true)。普通 sideload App 冇 system/priv-app 權限，最後一步會 SecurityException，所以 ok 只保證兩條 handshake 幀已寫入串口，唔保證真係斷電。有 target／cmd／param 任何一個 override 時，改行舊單幀試驗路徑，方便真機試唔同組合。
+      description: 預設跟原廠 AlphaMainSeviceImpl.processPowerOff()：送胸板 cmd 0x02[00] (CHEST_CMD_STOP，firmware 當「APP power off」，已實機驗證會真正斷電) → 頭板 cmd 0x16[00] (HEAD_SHUTDOWN) → 500ms 後反射 IPowerManager.shutdown(false,true)（普通 sideload App 會 SecurityException，只係後備）。ok 代表兩條 handshake 幀已寫入串口。有 target／cmd／param 任何一個 override 時，改行舊單幀試驗路徑，方便真機試唔同組合。
       parameters:
       - name: target
         in: query
@@ -8866,8 +8859,8 @@ paths:
     get:
       tags:
       - core
-      summary: 重開機 (頭板 cmd 0x21，跟原廠 startRebootSystem)
-      description: Android 層 reboot 冇 REBOOT 權限，唔可行；預設跟原廠 startRebootSystem()：只經頭板串口發 cmd 0x21 (HEADER_SYSTEM_REBOOT，原廠 len=0 經 serial service 補 0x00，線上 payload [00])，冇先停動作、冇胸板命令。target／cmd／param 可覆寫，方便真機試唔同組合。成功時面板同 API 會一齊斷線，等機器重開。ok 只代表幀已寫入串口。
+      summary: 重開機 (頭板 cmd 0x21 ＋ sys.powerctl=reboot)
+      description: '預設先經頭板串口發 cmd 0x21 (HEADER_SYSTEM_REBOOT，原廠 len=0 經 serial service 補 0x00，線上 payload [00]) reset 頭板 MCU，再排程 800ms 後以 app UID 執行 setprop sys.powerctl reboot，真正重開 Android（本機 Android 5.1 property service 准許 app UID 寫 sys.powerctl，已實機驗證）。IPowerManager.reboot 反射仍受簽名級 REBOOT 權限限制，所以唔行反射。成功時面板同 API 會一齊斷線，等機器重開。target／cmd／param 可覆寫成單幀試驗路徑。ok 代表頭板幀已寫入或 Android reboot 已排程；androidRebootScheduled 表示真正重開有冇排到。'
       parameters:
       - name: target
         in: query
@@ -8919,6 +8912,12 @@ paths:
                     param:
                       type: string
                       description: 十六進位 payload
+                    headOk:
+                      type: boolean
+                      description: 頭板 0x21 幀有冇寫入串口
+                    androidRebootScheduled:
+                      type: boolean
+                      description: 有冇排程 sys.powerctl=reboot（真正重開 Android）
       operationId: miscReboot_get
   /api/misc/request_uuid:
     get:
@@ -10183,60 +10182,6 @@ paths:
               schema:
                 type: string
       operationId: streamCamera_get
-  /stream/album:
-    get:
-      tags:
-      - stream
-      summary: 相簿檔案串流 (jpg／mp4，支援 HTTP Range)
-      description: 播放 `/sdcard/DCIM/Alpha2` 內嘅 mp4／下載檔案。`name` 要同 `/api/camera/photos`
-        回傳完全一樣；支援 `Range: bytes=...`（回 206），瀏覽器可以 seek。面板 token 啟用後要認證
-        （`<video>` 設不到 header，用 `?panel_token=` query；缺／錯回 401）。
-      parameters:
-      - name: name
-        in: query
-        required: true
-        schema:
-          type: string
-        description: 現有檔名（含副檔名，要完全相同）
-      - $ref: '#/components/parameters/PanelToken'
-      responses:
-        '200':
-          description: 完整檔案
-          content:
-            video/mp4:
-              schema:
-                type: string
-                format: binary
-            image/jpeg:
-              schema:
-                type: string
-                format: binary
-        '206':
-          description: Range 部分內容（Content-Range 回傳實際範圍）
-          content:
-            video/mp4:
-              schema:
-                type: string
-                format: binary
-        '401':
-          description: 面板 token 缺／錯（僅啟用後）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OkWrapper'
-        '404':
-          description: 檔案不存在
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OkWrapper'
-        '416':
-          description: Range 無法滿足（Content-Range: bytes */total）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OkWrapper'
-      operationId: streamAlbum_get
   /stream/mic:
     get:
       tags:
@@ -10788,9 +10733,6 @@ components:
             type: boolean
           headerAvailable:
             type: boolean
-          powerSave:
-            type: boolean
-            description: 是否正在省電模式（面板單一按鍵切換狀態）
           androidTtsReady:
             type: boolean
     ErrorResponse:

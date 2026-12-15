@@ -1479,19 +1479,34 @@ async function cameraModeStopTrackers() {
 
 // ---------------- 相機：相簿（機端 /sdcard/DCIM/Alpha2） ----------------
 //
-// 後端：camera/photos（分頁列表，jpg＋mp4）、camera/photo（jpg 原圖／縮圖）、
-// camera/photo_delete（jpg／mp4）、/stream/album（mp4 播放／下載，支援 Range seek）。
+// 後端：camera/photos（分頁列表，jpg＋mp4；kind 篩選／sort 排序喺機端做，分頁先準）、
+// camera/photo（jpg 原圖／縮圖；mp4 只出縮圖＝機端抽一格）、camera/photo_delete（jpg／mp4）、
+// /stream/album（mp4 播放／下載，支援 Range seek）、/stream/album_zip（多選打包下載）。
 // 縮圖用 data: URL（細），大圖用 Blob URL（可直接下載）；影片由 stream endpoint 播放。
 // 縮圖逐張慢慢攞（同時 2 張），唔好一次過壓機器人；cache 以「檔名＋mtime」為 key。
+// 功能：篩選（全部／相片／影片）、排序、按日期分組（只喺新→舊／舊→新有效）、
+// 多選（批量刪除、批量 zip 下載）。篩選／排序／分組嘅選擇記喺 localStorage。
 const ALBUM_PAGE = 24;
 const ALBUM_THUMB_WORKERS = 2;
 const ALBUM_STALE_MS = 10000;
-let albumItems = [];          // [{name,kind,size,mtime}]，新→舊，同後端 offset 對應
-let albumTotal = 0;
+const ALBUM_ZIP_CHUNK = 50;                      // 每個 zip 最多幾多檔（後端上限 100；request line 上限 8192 字元）
+const ALBUM_ZIP_CONFIRM_BYTES = 300 * 1048576;   // 超過呢個大細先問一聲
+const ALBUM_PREFS_KEY = "alpha2.album.prefs";
+let albumItems = [];          // [{name,kind,size,mtime}]，按目前篩選／排序，同後端 offset 對應
+let albumTotal = 0;           // 符合目前篩選嘅總數（分頁用）
+let albumCounts = { all: 0, photo: 0, video: 0 };   // 唔受篩選影響，俾篩選掣顯示數量
+let albumKind = "all";        // all | photo | video
+let albumSort = "newest";     // newest | oldest | name | size
+let albumGroup = true;        // 按日期分組（name／size 排序時無效）
+let albumSelectMode = false;
+const albumSelected = new Set();   // 已選檔名（跨重新整理保留，退出選擇模式先清）
+let albumLastDay = null;      // 最後一個已加落 grid 嘅日期組 key
+let albumReloadPending = false;    // 載入期間改咗篩選／排序：載完即重新載入
 let albumLoading = false;
 let albumLoadedAt = 0;
-let albumGen = 0;             // 每次重新整理 +1，舊一輪嘅縮圖回應直接丟棄
-const albumThumbCache = {};   // key -> data URL（只 cache jpg）
+let albumGen = 0;             // 每次重新整理／重畫 +1，舊一輪嘅縮圖回應直接丟棄
+const albumThumbCache = {};   // key -> data URL（jpg 同影片縮圖）
+const albumDurCache = {};     // key -> 影片片長 ms
 let albumThumbQueue = [];
 let albumThumbActive = 0;
 let albumViewerIdx = -1;
@@ -1504,14 +1519,23 @@ function albumIsVideo(it) {
   return !!(it && (it.kind === "video" || /\.mp4$/i.test(it.name || "")));
 }
 
-/** 機端相簿檔案 URL；<video> 同下載連結都用它。token 以 query fallback 帶（同 MJPEG 一樣）。 */
-function albumMediaUrl(name) {
-  let url = "/stream/album?name=" + encodeURIComponent(name);
+/** 面板 token（鎖機時）以 query fallback 帶，<video>／下載連結設不到 header。 */
+function albumTokenQuery() {
   try {
     const pt = (typeof panelTokenGet === "function") ? panelTokenGet() : "";
-    if (pt) url += "&panel_token=" + encodeURIComponent(pt);
+    if (pt) return "&panel_token=" + encodeURIComponent(pt);
   } catch (e) {}
-  return url;
+  return "";
+}
+
+/** 機端相簿檔案 URL；<video> 同下載連結都用它。 */
+function albumMediaUrl(name) {
+  return "/stream/album?name=" + encodeURIComponent(name) + albumTokenQuery();
+}
+
+/** 多選打包下載 URL：names 以 "/" 相連（檔名不可能含 "/"）。 */
+function albumZipUrl(names) {
+  return "/stream/album_zip?names=" + encodeURIComponent(names.join("/")) + albumTokenQuery();
 }
 
 function albumFmtSize(n) {
@@ -1520,9 +1544,88 @@ function albumFmtSize(n) {
   return n + " B";
 }
 
+function albumPad2(n) { return (n < 10 ? "0" : "") + n; }
+
+function albumFmtDur(ms) {
+  const s = Math.round(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return (h > 0 ? h + ":" + albumPad2(m) : String(m)) + ":" + albumPad2(s % 60);
+}
+
 function albumSetHint(msg) {
   const el = document.getElementById("albumHint");
   if (el) el.textContent = msg || "";
+}
+
+// ---- 篩選／排序／分組偏好 ----
+function albumPrefsLoad() {
+  try {
+    const p = JSON.parse(localStorage.getItem(ALBUM_PREFS_KEY) || "{}");
+    if (["all", "photo", "video"].indexOf(p.kind) >= 0) albumKind = p.kind;
+    if (["newest", "oldest", "name", "size"].indexOf(p.sort) >= 0) albumSort = p.sort;
+    if (typeof p.group === "boolean") albumGroup = p.group;
+  } catch (e) {}
+}
+
+function albumPrefsSave() {
+  try {
+    localStorage.setItem(ALBUM_PREFS_KEY, JSON.stringify({ kind: albumKind, sort: albumSort, group: albumGroup }));
+  } catch (e) {}
+}
+
+/** 日期分組只喺按時間排序先有意義。 */
+function albumGroupActive() {
+  return albumGroup && (albumSort === "newest" || albumSort === "oldest");
+}
+
+function albumDayKey(ms) {
+  const d = new Date(ms);
+  return d.getFullYear() + "-" + albumPad2(d.getMonth() + 1) + "-" + albumPad2(d.getDate());
+}
+
+function albumDayLabel(ms) {
+  const key = albumDayKey(ms);
+  const now = new Date();
+  let lead = "";
+  if (key === albumDayKey(now.getTime())) {
+    lead = t("album_today") + " · ";
+  } else if (key === albumDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime())) {
+    lead = t("album_yesterday") + " · ";
+  }
+  let wd = "";
+  try {
+    wd = new Date(ms).toLocaleDateString(uiLang === "en" ? "en-US" : "zh-HK", { weekday: "short" });
+  } catch (e) {}
+  return lead + key + (wd ? " " + wd : "");
+}
+
+function albumMakeGroupHead(ms) {
+  const head = document.createElement("div");
+  head.className = "album-group-head";
+  head.textContent = albumDayLabel(ms);
+  return head;
+}
+
+// ---- 工具列／計數 ----
+function albumRenderToolbar() {
+  const segs = document.querySelectorAll("#albumFilterRow .album-seg-btn");
+  for (let i = 0; i < segs.length; i++) {
+    segs[i].classList.toggle("active", segs[i].getAttribute("data-kind") === albumKind);
+  }
+  const nAll = document.getElementById("albumNAll");
+  const nPhoto = document.getElementById("albumNPhoto");
+  const nVideo = document.getElementById("albumNVideo");
+  if (nAll) nAll.textContent = albumCounts.all ? "(" + albumCounts.all + ")" : "";
+  if (nPhoto) nPhoto.textContent = albumCounts.photo ? "(" + albumCounts.photo + ")" : "";
+  if (nVideo) nVideo.textContent = albumCounts.video ? "(" + albumCounts.video + ")" : "";
+  const sortSel = document.getElementById("albumSort");
+  if (sortSel) sortSel.value = albumSort;
+  const grp = document.getElementById("albumGroupDate");
+  if (grp) {
+    grp.checked = albumGroup;
+    grp.disabled = !(albumSort === "newest" || albumSort === "oldest");
+  }
 }
 
 function albumRenderCount() {
@@ -1530,7 +1633,10 @@ function albumRenderCount() {
   if (el) el.textContent = t("album_count", { n: albumTotal });
   const more = document.getElementById("albumMoreBtn");
   if (more) more.style.display = albumItems.length < albumTotal ? "" : "none";
-  if (!albumLoading) albumSetHint(albumTotal === 0 ? t("album_empty") : "");
+  if (!albumLoading) {
+    albumSetHint(albumTotal === 0 ? t(albumCounts.all === 0 ? "album_empty" : "album_empty_filtered") : "");
+  }
+  albumRenderToolbar();
 }
 
 function albumB64ToBlobUrl(b64) {
@@ -1540,42 +1646,62 @@ function albumB64ToBlobUrl(b64) {
   return URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
 }
 
+// ---- 縮圖格 ----
 function albumMakeTile(it) {
   const tile = document.createElement("button");
   tile.type = "button";
   tile.title = it.name;
   tile.setAttribute("data-key", albumKey(it));
   tile.onclick = function () {
+    if (albumSelectMode) { albumToggleSelect(it.name, tile); return; }
     const idx = albumItems.findIndex(function (x) { return x.name === it.name; });
     if (idx >= 0) albumViewerOpen(idx);
   };
-  if (albumIsVideo(it)) {
-    // 唔為每條片拉 metadata（24 條片會壓機器人）；用播放圖示做封面。
-    tile.className = "album-tile album-tile-video";
+  const video = albumIsVideo(it);
+  // 影片：未有縮圖（或抽幀失敗）時以播放圖示＋檔名做封面；有縮圖後見 albumFillTile。
+  tile.className = video ? "album-tile album-tile-video" : "album-tile loading";
+  if (albumSelected.has(it.name)) tile.classList.add("selected");
+  if (video) {
     const play = document.createElement("span");
     play.className = "album-play-badge";
     play.textContent = "▶";
+    const dur = document.createElement("span");
+    dur.className = "album-duration";
+    dur.style.display = "none";
     const name = document.createElement("span");
     name.className = "album-video-name";
     name.textContent = it.name;
     tile.appendChild(play);
+    tile.appendChild(dur);
     tile.appendChild(name);
-    return tile;
   }
-  tile.className = "album-tile loading";
+  const check = document.createElement("span");
+  check.className = "album-check";
+  check.textContent = "✓";
+  tile.appendChild(check);
   const cached = albumThumbCache[albumKey(it)];
-  if (cached) albumFillTile(tile, cached);
+  if (cached) albumFillTile(tile, cached, it);
   else albumQueueThumb(it, albumGen);
   return tile;
 }
 
-function albumFillTile(tile, src) {
+function albumFillTile(tile, src, it) {
   tile.classList.remove("loading");
-  tile.textContent = "";
+  const old = tile.querySelector("img");
+  if (old) old.remove();
   const img = document.createElement("img");
   img.src = src;
   img.alt = "";
-  tile.appendChild(img);
+  tile.insertBefore(img, tile.firstChild);
+  if (albumIsVideo(it)) {
+    tile.classList.add("has-thumb");
+    const ms = albumDurCache[albumKey(it)];
+    const dur = tile.querySelector(".album-duration");
+    if (dur && ms > 0) {
+      dur.textContent = albumFmtDur(ms);
+      dur.style.display = "";
+    }
+  }
 }
 
 function albumQueueThumb(it, gen) {
@@ -1597,26 +1723,59 @@ function albumPumpThumbs() {
 
 async function albumFetchThumb(job) {
   const it = job.it;
-  if (albumIsVideo(it)) return;
   try {
     const res = await Alpha2Api.cameraPhoto({ name: it.name, thumb: true });
     if (!res.ok) throw new Error(res.error || "unknown");
     const src = "data:image/jpeg;base64," + res.jpegBase64;
     albumThumbCache[albumKey(it)] = src;
+    if (albumIsVideo(it) && res.durationMs > 0) albumDurCache[albumKey(it)] = res.durationMs;
     if (job.gen !== albumGen) return;
     const grid = document.getElementById("albumGrid");
     if (!grid) return;
     const tiles = grid.querySelectorAll(".album-tile");
     for (let i = 0; i < tiles.length; i++) {
-      if (tiles[i].getAttribute("data-key") === albumKey(it)) { albumFillTile(tiles[i], src); break; }
+      if (tiles[i].getAttribute("data-key") === albumKey(it)) { albumFillTile(tiles[i], src, it); break; }
     }
   } catch (e) {
-    // 單張縮圖失敗唔打斷成個相簿（例如剛好被刪咗）；格仔留低「…」
+    // 單張縮圖失敗唔打斷成個相簿（例如剛好被刪咗、影片未寫完抽唔到幀）；
+    // 相片格仔留低「…」，影片格仔維持播放圖示＋檔名封面。
   }
 }
 
+/** 將一批 item 加落 grid 尾（按需要先插日期分組標題）。 */
+function albumAppendItems(list) {
+  const grid = document.getElementById("albumGrid");
+  if (!grid) return;
+  const grouped = albumGroupActive();
+  for (let i = 0; i < list.length; i++) {
+    if (grouped) {
+      const day = albumDayKey(list[i].mtime);
+      if (day !== albumLastDay) {
+        grid.appendChild(albumMakeGroupHead(list[i].mtime));
+        albumLastDay = day;
+      }
+    }
+    grid.appendChild(albumMakeTile(list[i]));
+  }
+}
+
+/** 用目前 albumItems 重畫整個 grid（刪除、改分組後用；縮圖有 cache 唔使重攞）。 */
+function albumRenderGrid() {
+  albumGen++;
+  albumThumbQueue = [];
+  const grid = document.getElementById("albumGrid");
+  if (!grid) return;
+  grid.textContent = "";
+  albumLastDay = null;
+  albumAppendItems(albumItems);
+  albumRenderCount();
+}
+
 async function albumLoadPage(reset) {
-  if (albumLoading) return;
+  if (albumLoading) {
+    if (reset) albumReloadPending = true;   // 載入期間改咗篩選／排序：載完再重新載入，唔好吞咗
+    return;
+  }
   albumLoading = true;
   const refreshBtn = document.getElementById("albumRefreshBtn");
   const moreBtn = document.getElementById("albumMoreBtn");
@@ -1629,21 +1788,31 @@ async function albumLoadPage(reset) {
       albumThumbQueue = [];
     }
     const offset = reset ? 0 : albumItems.length;
-    const res = await Alpha2Api.cameraPhotos({ limit: ALBUM_PAGE, offset: offset });
+    const res = await Alpha2Api.cameraPhotos({
+      limit: ALBUM_PAGE, offset: offset, kind: albumKind, sort: albumSort });
     if (!res.ok) throw new Error(res.error || "unknown");
     const grid = document.getElementById("albumGrid");
     if (reset) {
       albumItems = [];
+      albumLastDay = null;
       if (grid) grid.textContent = "";
     }
     albumTotal = res.total;
+    // 舊版機端冇 totalAll／photoCount／videoCount：退回用 total
+    albumCounts = {
+      all: res.totalAll != null ? res.totalAll : res.total,
+      photo: res.photoCount != null ? res.photoCount : 0,
+      video: res.videoCount != null ? res.videoCount : 0
+    };
+    const fresh = [];
     const list = res.photos || [];
     for (let i = 0; i < list.length; i++) {
       // 分頁之間如果有新相片插隊，同名會重覆；跳過已有嘅
       if (albumItems.some(function (x) { return x.name === list[i].name; })) continue;
       albumItems.push(list[i]);
-      if (grid) grid.appendChild(albumMakeTile(list[i]));
+      fresh.push(list[i]);
     }
+    albumAppendItems(fresh);
     albumLoadedAt = Date.now();
   } catch (e) {
     showError(t("album_ctx"), e);
@@ -1653,6 +1822,10 @@ async function albumLoadPage(reset) {
     if (refreshBtn) refreshBtn.disabled = false;
     if (moreBtn) moreBtn.disabled = false;
     albumRenderCount();
+    if (albumReloadPending) {
+      albumReloadPending = false;
+      albumLoadPage(true);
+    }
   }
 }
 
@@ -1668,6 +1841,175 @@ document.addEventListener("click", function (e) {
   const btn = e.target && e.target.closest ? e.target.closest('.tab-btn[data-tab="tab-camera"]') : null;
   if (btn) albumEnsureFresh();
 });
+
+// ---- 篩選／排序／分組 ----
+function albumSetKind(k) {
+  if (k === albumKind) return;
+  albumKind = k;
+  albumSelected.clear();            // 唔俾揀咗但睇唔到嘅檔案被批量刪除
+  albumPrefsSave();
+  albumRenderToolbar();
+  albumRenderSelBar();
+  albumRefresh();
+}
+
+function albumSetSort(v) {
+  if (v === albumSort) return;
+  albumSort = v;
+  albumSelected.clear();
+  albumPrefsSave();
+  albumRenderToolbar();
+  albumRenderSelBar();
+  albumRefresh();
+}
+
+function albumSetGroup(on) {
+  albumGroup = !!on;
+  albumPrefsSave();
+  albumRenderGrid();
+}
+
+// ---- 多選：批量刪除／批量 zip 下載 ----
+function albumSyncTileSelection() {
+  const grid = document.getElementById("albumGrid");
+  if (!grid) return;
+  const tiles = grid.querySelectorAll(".album-tile");
+  for (let i = 0; i < tiles.length; i++) {
+    tiles[i].classList.toggle("selected", albumSelected.has(tiles[i].title));
+  }
+}
+
+function albumRenderSelBar() {
+  const cnt = document.getElementById("albumSelCount");
+  if (cnt) cnt.textContent = t("album_sel_count", { n: albumSelected.size });
+  const none = albumSelected.size === 0;
+  const dl = document.getElementById("albumSelDlBtn");
+  const del = document.getElementById("albumSelDelBtn");
+  if (dl) dl.disabled = none;
+  if (del) del.disabled = none;
+}
+
+function albumApplySelectUi() {
+  const grid = document.getElementById("albumGrid");
+  if (grid) grid.classList.toggle("select-mode", albumSelectMode);
+  const bar = document.getElementById("albumSelBar");
+  if (bar) bar.style.display = albumSelectMode ? "" : "none";
+  const btn = document.getElementById("albumSelectBtn");
+  if (btn) {
+    const key = albumSelectMode ? "album_select_done" : "album_select";
+    btn.setAttribute("data-i18n", key);
+    btn.textContent = t(key);
+  }
+  albumSyncTileSelection();
+  albumRenderSelBar();
+}
+
+function albumSelectToggle() {
+  albumSelectMode = !albumSelectMode;
+  if (!albumSelectMode) albumSelected.clear();
+  albumApplySelectUi();
+}
+
+function albumToggleSelect(name, tile) {
+  if (albumSelected.has(name)) albumSelected.delete(name);
+  else albumSelected.add(name);
+  if (tile) tile.classList.toggle("selected", albumSelected.has(name));
+  albumRenderSelBar();
+}
+
+function albumSelectAllLoaded() {
+  for (let i = 0; i < albumItems.length; i++) albumSelected.add(albumItems[i].name);
+  albumSyncTileSelection();
+  albumRenderSelBar();
+}
+
+function albumSelectNone() {
+  albumSelected.clear();
+  albumSyncTileSelection();
+  albumRenderSelBar();
+}
+
+async function albumSelDownload() {
+  const names = Array.from(albumSelected);
+  if (!names.length) { albumSetHint(t("album_sel_none_hint")); return; }
+  const sizeOf = {};
+  for (let i = 0; i < albumItems.length; i++) sizeOf[albumItems[i].name] = albumItems[i].size;
+  let bytes = 0;
+  for (let i = 0; i < names.length; i++) bytes += sizeOf[names[i]] || 0;
+  if (bytes > ALBUM_ZIP_CONFIRM_BYTES
+      && !window.confirm(t("album_zip_big_confirm", { size: albumFmtSize(bytes) }))) return;
+  const chunks = [];
+  for (let i = 0; i < names.length; i += ALBUM_ZIP_CHUNK) chunks.push(names.slice(i, i + ALBUM_ZIP_CHUNK));
+  albumSetHint(t("album_zip_started", { n: names.length, k: chunks.length }));
+  for (let i = 0; i < chunks.length; i++) {
+    const a = document.createElement("a");
+    a.href = albumZipUrl(chunks[i]);
+    a.download = "";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // 瀏覽器對連續多個下載會較嚴，錯開一下
+    if (i < chunks.length - 1) await new Promise(function (r) { setTimeout(r, 1200); });
+  }
+}
+
+/** 刪除成功（或機端已經冇咗呢個檔）之後：改 albumItems／計數／選擇／縮圖 cache。批量同 viewer 刪除共用。 */
+function albumAfterDelete(name) {
+  const idx = albumItems.findIndex(function (x) { return x.name === name; });
+  const it = idx >= 0 ? albumItems[idx] : { name: name };
+  if (idx >= 0) {
+    delete albumThumbCache[albumKey(it)];
+    delete albumDurCache[albumKey(it)];
+    albumItems.splice(idx, 1);
+  }
+  albumSelected.delete(name);
+  const video = albumIsVideo(it);
+  albumCounts.all = Math.max(0, albumCounts.all - 1);
+  if (video) albumCounts.video = Math.max(0, albumCounts.video - 1);
+  else albumCounts.photo = Math.max(0, albumCounts.photo - 1);
+  if (albumKind === "all" || (albumKind === "video") === video) albumTotal = Math.max(0, albumTotal - 1);
+}
+
+async function albumSelDelete() {
+  const names = Array.from(albumSelected);
+  if (!names.length) { albumSetHint(t("album_sel_none_hint")); return; }
+  if (!window.confirm(t("album_confirm_delete_n", { n: names.length }))) return;
+  const dl = document.getElementById("albumSelDlBtn");
+  const del = document.getElementById("albumSelDelBtn");
+  if (dl) dl.disabled = true;
+  if (del) del.disabled = true;
+  let ok = 0, fail = 0, lastErr = "";
+  for (let i = 0; i < names.length; i++) {
+    albumSetHint(t("album_deleting_n", { i: i + 1, n: names.length }));
+    try {
+      const res = await Alpha2Api.cameraPhotoDelete({ name: names[i] });
+      // 機端已經冇呢個檔（例如另一部瀏覽器刪咗）：當成功，同步移走
+      if (!res.ok && res.error !== "file not found") throw new Error(res.error || "unknown");
+      albumAfterDelete(names[i]);
+      ok++;
+    } catch (e) {
+      fail++;
+      lastErr = e.message;
+    }
+  }
+  albumRenderGrid();
+  albumRenderSelBar();
+  albumSetHint(fail
+    ? t("album_delete_partial", { ok: ok, fail: fail, msg: lastErr })
+    : t("album_deleted_n", { n: ok }));
+}
+
+function albumInit() {
+  albumPrefsLoad();
+  albumRenderToolbar();
+  albumApplySelectUi();
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", albumInit);
+} else {
+  albumInit();
+}
 
 // ---- 大圖／影片檢視 ----
 // JPG：滾輪／雙指縮放、拖曳平移、雙擊 1x/2.5x；影片：原生 controls，唔做縮放。
@@ -1869,18 +2211,9 @@ async function albumViewerDelete() {
     albumSetHint(t("album_delete_fail", { msg: e.message }));
     return;
   }
-  delete albumThumbCache[albumKey(it)];
-  const grid = document.getElementById("albumGrid");
-  if (grid) {
-    const tiles = grid.querySelectorAll(".album-tile");
-    for (let i = 0; i < tiles.length; i++) {
-      if (tiles[i].getAttribute("data-key") === albumKey(it)) { tiles[i].remove(); break; }
-    }
-  }
   const idx = albumViewerIdx;
-  albumItems.splice(idx, 1);
-  albumTotal = Math.max(0, albumTotal - 1);
-  albumRenderCount();
+  albumAfterDelete(it.name);   // 同批量刪除共用：改 albumItems／計數／選擇／縮圖 cache
+  albumRenderGrid();
   albumSetHint(t("album_deleted", { name: it.name }));
   if (!albumItems.length) { albumViewerClose(); return; }
   albumViewerOpen(Math.min(idx, albumItems.length - 1));   // 刪完跳去下一張（最後一張就上一張）

@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
  * SensorEventListener、handleApi status 健康聚合 (statusResponse)。
  * 低電量蹲下經傳入的同一個 ActionDirect；synchronized 鎖用自己
  * (調用方全部經同一個 instance，互斥等價；見 AudioCenter 與例)。
- * reboot 無（App 無 REBOOT 權限，實機 verified 永遠 SecurityException)；
+ * reboot 唔喺呢個 class（PowerControl 用 sys.powerctl=reboot，app UID 實機驗證）；
  * TtsCenter readiness 經傳入的同一個 instance 讀。
  */
 public final class DeviceStatus implements SensorEventListener {
@@ -737,9 +737,10 @@ public final class DeviceStatus implements SensorEventListener {
                 + "\"androidTtsReady\":" + ttsCenter.isReady() + "}");
     }
 
-    // 無 reboot：App 是第三方 sideload，無 REBOOT 權限 (signature|system)，實機回
-    // "Neither user 10020 nor current process has android.permission.REBOOT"，su
-    // 亦在 app context 拿不到 (Permission denied)——UUID 卡改做手動重開機提示。
+    // 無 reboot：IPowerManager 反射要 signature|system 的 REBOOT 權限，實機回
+    // "Neither user 10020 nor current process has android.permission.REBOOT"；
+    // 真正重開已改由 PowerControl 用 `setprop sys.powerctl reboot` 做
+    // （app UID 實機驗證成功），UUID 卡提示亦已改為用電源卡重開掣。
 
     // 面板 URL/顯示用本機 IP（updatePanelUrlDisplay/複製連結經這裡讀）。
     public String getWifiIp() {

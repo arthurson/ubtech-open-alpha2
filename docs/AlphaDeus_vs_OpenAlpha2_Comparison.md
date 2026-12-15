@@ -25,7 +25,7 @@ These are **not two versions of the same project**. They solve the same problem 
 | Source code | Not included; binary APK + opaque `patcher.exe` | Full Gradle project, GPL-3.0, CI, tests, OpenAPI |
 | Best for | Keeping the original UBTECH voice/behavior stack, Lynx recovery, simple local revival | Safe long-term use, API automation, Blockly, Xiaozhi AI, 2-mic/4.4 support |
 
-**Bottom line:** Open Alpha2 is substantially more complete, more maintainable, and safer to install. Alpha Deus Revival remains useful only when you specifically need the original UBTECH service stack, **guaranteed system-level power-off/reboot** (Open Alpha2 now sends the original chest 0x02 + head 0x16 handshake and handles 0x83, but a sideloaded app still cannot force the Android power cut), or Lynx support, and you accept the risks of rooting and patching the system.
+**Bottom line:** Open Alpha2 is substantially more complete, more maintainable, and safer to install. Alpha Deus Revival remains useful only when you specifically need the original UBTECH service stack, Lynx support, or an app that rewrites `/system`, and you accept the risks of rooting and patching the system. Open Alpha2 now powers off for real via chest `0x02[00]` and reboots via `setprop sys.powerctl reboot` (both verified on the robot).
 
 ---
 
@@ -144,7 +144,7 @@ These are **not two versions of the same project**. They solve the same problem 
 | `.ubx` action playback | ✅ | ✅ | Both use `/sdcard/actions` |
 | Action categories / list | ✅ | ✅ five groups | |
 | Playback speed | ❓ | ✅ 0.5–2.0x, servos and mp3 follow | |
-| Action pack | ✅ installer pushes about 286 `.ubx` | ✅ 202-action download pack | Local set includes duplicates/unindexed files |
+| Action pack | ✅ installer pushes about 286 `.ubx` | ✅ 254-action download pack | Local set includes duplicates/unindexed files |
 | IK actions | ❌ not found | ✅ squat, split, kick, side lunge, half squat, bent-arm reach, front/back split | Open only |
 | Direct transition | ❌ | ✅ blend from current pose to target pose | |
 | Gamepad / keyboard | ❌ not found | ✅ BT HID + browser Gamepad API | |
@@ -152,7 +152,7 @@ These are **not two versions of the same project**. They solve the same problem 
 | Turn / strafe | ✅ voice commands | ❓ not listed | |
 | Emergency stop | ✅ | ✅ | |
 | Sleep / wake | ✅ | ❓ not listed | |
-| Reboot / shutdown | ✅ system UID and REBOOT permission | ⚠ API + original handshake (chest 0x02 + head 0x16, handles 0x83); actual power cut/reboot still needs system/priv-app | Alpha Deus can guarantee a real power cut |
+| Reboot / shutdown | ✅ system UID and REBOOT permission | ✅ Verified: chest `0x02[00]` cuts power; reboot sends head `0x21[00]`, then `setprop sys.powerctl reboot` really restarts Android as the app UID | Both work; Open needs no `/system` changes |
 | Servo sliders | ✅ | ✅ 22 axes grouped by head/arm/leg/extra | |
 | Live angle read-back | ❓ | ✅ `servo/back-angle-all`, single-servo reads | |
 | Trim / offset calibration | ❓ | ✅ backup/restore and factory-style calibration | |
@@ -356,7 +356,7 @@ These are **not two versions of the same project**. They solve the same problem 
 
 - **Memory Manager**: SQL database of learned phrases and responses, editable from the web console.
 - **Virtual Input**: inject fake voice commands for testing or noisy environments.
-- **Sleep/wake and real system shutdown/reboot**: possible because the app has system UID and REBOOT permission.
+- **Sleep/wake and real system shutdown/reboot**: possible because the app has system UID and REBOOT permission (Open Alpha2 also does shutdown/reboot via chest `0x02` and `sys.powerctl`; see the table).
 - **Original UBTECH voice/behavior stack**: iflytek/Nuance/XMPP components and the original action engine remain present.
 - **Lynx compatibility hints**: PDF caveats and a Lynx `services.jar` recovery image.
 - **Bundled offline resources**: Vosk model, about 286 `.ubx` files, and Google TTS installed in one pass.

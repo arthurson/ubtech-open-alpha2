@@ -33,11 +33,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * LEN=7、完全冇 payload 嘅 0x02／0x16／0x21，firmware 讀到嘅其實係 checksum
  * （非 0），結果關機被當成其他動作、重開機被忽略。以下三條電源命令全部跟原廠
  * 送 {@code [00]}。</p>
- * 最後一步同原廠一樣要系統／priv-app 權限；普通 sideload App 會 SecurityException，
- * 所以 API 的 {@code ok} 只保證 handshake 兩幀已寫入串口，唔保證真係斷電。
+ * 關機最後一步反射 {@code IPowerManager.shutdown} 要系統／priv-app 權限，普通 sideload
+ * App 會 SecurityException；但胸板 0x02[00] 已足夠令呢部機真正斷電（實機驗證），
+ * 所以 API 的 {@code ok} 代表 handshake 兩幀已寫入串口。
  *
  * <p>0x83（胸板通知 Android 關機）亦走同一套 handshake，見
- * {@link #sendShutdownFrames(Context)}；唔會播任何告別 TTS。
+ * {@link #sendShutdownFramesAfter(Context, long)}；額外嘅 2 秒延時留俾告別 TTS。
  *
  * <p>省電模式跟原廠 {@code robotTakeARest(boolean)}：
  * <ul>
@@ -50,8 +51,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  *     {@link #exitPowerSaveIfNeeded(Context)}。</li>
  * </ul>
  *
- * <p>重開機跟原廠 {@code startRebootSystem()}：只送頭板 0x21，payload 用原廠
- * {@code [00]}（見上），冇其他前置步驟，斷電重啟全靠頭板 MCU。
+ * <p>重開機：保留原廠 {@code startRebootSystem()} 嘅頭板 0x21[00]（硬體 parity），
+ * 但實機證實 0x21 只 reset 頭板 MCU，唔會重開 Android。真正重開用
+ * {@code setprop sys.powerctl reboot}：呢部 Android 5.1 嘅 property service 准許
+ * app UID 寫 {@code sys.powerctl}（已用 run-as 以 app UID 實測），init 收到就會
+ * {@code android_reboot(ANDROID_RB_RESTART)}。重開掣因此唔再係假活。
  */
 final class PowerControl {
     private static final String TAG = "PowerControl";
@@ -60,16 +64,20 @@ final class PowerControl {
     private static final int REBOOT_DEFAULT_CMD = RobotWire.HEADER_SYSTEM_REBOOT;  // 頭部重開機
     private static final int PARAM_MAX_BYTES = 16;
     private static final long ANDROID_SHUTDOWN_DELAY_MS = 500L;
+    /** 等 HTTP 回應同頭板 0x21 frame 寫完，先叫 init 重開。 */
+    private static final long ANDROID_REBOOT_DELAY_MS = 800L;
     /**
      * 原廠無參數命令的線上格式：cmd 後補一個 0x00（LEN=8），唔係 LEN=7 空 payload。
      * 0x02／0x16／0x21 handler 會讀 payload[0]，冇呢個 byte 就會讀到 checksum。
      */
     private static final byte[] ZERO_PARAM = new byte[]{0};
 
-    /** 原廠 processPowerOff() 只行一次；0x83 可能重複上報，靠這個鎖擋（唔重複行關機流程）。 */
+    /** 原廠 processPowerOff() 只行一次；0x83 可能重複上報，靠這個鎖擋（唔重播 TTS）。 */
     private static final AtomicBoolean shutdownStarted = new AtomicBoolean(false);
     /** Android shutdown 反射進行中；失敗會解鎖，容許面板再試。 */
     private static final AtomicBoolean androidShutdownAttempting = new AtomicBoolean(false);
+    /** Android reboot 排程中，避免連按開幾條 thread。 */
+    private static final AtomicBoolean androidRebootAttempting = new AtomicBoolean(false);
 
     /** 原廠 isInSavePower。 */
     private static final AtomicBoolean inSavePower = new AtomicBoolean(false);
@@ -100,7 +108,7 @@ final class PowerControl {
     private static boolean enterPowerSave(HardwareDirectManager hw) {
         stopStateLed(hw);
         // 對應原廠 stopActionPlay／onStopPlay／stopSpeechAndEnterIdleMode／STOPTTS broadcast。
-        MainActivity.prepareForShutdown();
+        MainActivity.prepareForShutdown(false);
         boolean sent = hw.chest().sendPowerSave(true);
         inSavePower.set(sent);
         return sent;
@@ -190,7 +198,7 @@ final class PowerControl {
         }
         boolean first = beginShutdown();
         // 同原廠一樣先停動作／播放，免得動作播放同胸板「坐低／放舵機」打架。
-        MainActivity.prepareForShutdown();
+        MainActivity.prepareForShutdown(false);
         HardwareDirectManager hw = HardwareDirectManager.get(ctx);
         // 原廠 f.b() 對 len=0 都會補一個 0x00；V352 handler 靠 payload[0]==0 分辨真關機。
         boolean chest = hw.chest().send(RobotWire.CHEST_CMD_STOP, ZERO_PARAM);
@@ -203,10 +211,9 @@ final class PowerControl {
     }
 
     /**
-     * 重開機。預設跟原廠 startRebootSystem()：只送頭板 0x21（HEADER_SYSTEM_REBOOT），
-     * payload 用原廠 f.b() 嘅 [00]（見 class javadoc；空 payload 會被 handler 讀成
-     * checksum 而唔動作）。冇先停動作、冇胸板命令、冇 Android reboot（冇 REBOOT
-     * 權限，唔可行）。有 target／cmd／param 任何一個就保留單幀試驗路徑。
+     * 重開機：先送原廠頭板 0x21[00]（硬體 parity），再排 Android reboot。
+     * 0x21 只 reset 頭板 MCU；真正成部機重開靠 {@code setprop sys.powerctl reboot}，
+     * 已用 app UID 實機驗證。有 target／cmd／param 任何一個就保留單幀試驗路徑。
      */
     static HttpServer.ApiResponse rebootResponse(Context ctx, Map<String, String> query) {
         if (query.containsKey("target") || query.containsKey("cmd") || query.containsKey("param")) {
@@ -214,25 +221,31 @@ final class PowerControl {
         }
         boolean sent = HardwareDirectManager.get(ctx).head()
                 .send(RobotWire.HEADER_SYSTEM_REBOOT, ZERO_PARAM);
-        Log.i(TAG, "reboot head cmd 0x21[00] -> " + sent);
-        return result(sent, "head", REBOOT_DEFAULT_CMD, ZERO_PARAM);
+        boolean scheduled = scheduleAndroidReboot(ANDROID_REBOOT_DELAY_MS);
+        Log.i(TAG, "reboot head cmd 0x21[00] -> " + sent
+                + " androidRebootScheduled=" + scheduled);
+        return resultReboot(sent, scheduled);
     }
 
     /**
-     * 0x83（胸板通知 Android 關機）用：停動作／語音後直接送胸板 0x02＋頭板 0x16，
+     * 0x83（胸板通知 Android 關機）用：原廠流程係先停動作／播告別 TTS，
+     * 等 {@code preDelayMs}（原廠 2000ms），再送胸板 0x02＋頭板 0x16，
      * 再等 500ms 先嘗試 Android shutdown。呼叫方要先 {@link #beginShutdown()}。
-     * 唔會播原廠嘅告別 TTS，所以亦冇 2 秒前置等待。
      */
-    static void sendShutdownFrames(Context ctx) {
+    static void sendShutdownFramesAfter(Context ctx, long preDelayMs) {
         final Context app = ctx.getApplicationContext();
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
+                    Thread.sleep(Math.max(0L, preDelayMs));
                     HardwareDirectManager hw = HardwareDirectManager.get(app);
                     boolean chest = hw.chest().send(RobotWire.CHEST_CMD_STOP, ZERO_PARAM);
                     boolean head = hw.head().send(RobotWire.HEAD_SHUTDOWN, ZERO_PARAM);
                     Log.i(TAG, "shutdown notify: chest 0x02[00]=" + chest + " head 0x16[00]=" + head);
                     scheduleAndroidShutdown(ANDROID_SHUTDOWN_DELAY_MS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    Log.w(TAG, "shutdown handshake interrupted");
                 } catch (Throwable t) {
                     Log.w(TAG, "shutdown handshake failed", t);
                 }
@@ -292,6 +305,55 @@ final class PowerControl {
         }
     }
 
+    /**
+     * 排 Android 重開：等 {@code delayMs}（俾 HTTP 回應同 0x21 frame 寫完），
+     * 再 {@code setprop sys.powerctl reboot}。init 收到 {@code sys.powerctl=reboot}
+     * 會直接 {@code android_reboot(ANDROID_RB_RESTART)}。
+     *
+     * <p>呢部機嘅 property service 准 app UID 寫 {@code sys.powerctl}（用
+     * {@code run-as com.open.alpha2} 以 app UID 實測成功）；唔同 Android 版本／
+     * ROM 可能收緊權限，失敗只 log，唔 crash。
+     *
+     * @return true 代表已排程（唔代表 init 一定接受）
+     */
+    private static boolean scheduleAndroidReboot(long delayMs) {
+        if (!androidRebootAttempting.compareAndSet(false, true)) return false;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Thread.sleep(Math.max(0L, delayMs));
+                    rebootAndroid();
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    androidRebootAttempting.set(false);
+                }
+            }
+        }, "power-reboot-android").start();
+        return true;
+    }
+
+    /**
+     * 以 app UID 執行 {@code /system/bin/setprop sys.powerctl reboot}。
+     * 成功時部機會即刻斷線重開，所以 {@code waitFor()} 可能永遠唔返；
+     * 呢個 method 只喺背景 thread 行，唔會阻塞 HTTP 回應。
+     */
+    static boolean rebootAndroid() {
+        try {
+            Process p = Runtime.getRuntime().exec(
+                    new String[]{"/system/bin/setprop", "sys.powerctl", "reboot"});
+            int rc = p.waitFor();
+            Log.i(TAG, "rebootAndroid: setprop sys.powerctl reboot exit=" + rc);
+            return rc == 0;
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (Throwable t) {
+            Log.w(TAG, "rebootAndroid failed", t);
+            return false;
+        }
+    }
+
     private static HttpServer.ApiResponse experimentalSend(Context ctx, Map<String, String> query,
                                                            String what, int defaultCmd) {
         String target = ApiValidator.optionalEnum(query, "target", new String[]{"head", "chest"}, "head");
@@ -327,6 +389,18 @@ final class PowerControl {
                 + ",\"headCmd\":" + (RobotWire.HEAD_SHUTDOWN & 0xFF)
                 + ",\"headParam\":\"00\""
                 + ",\"shutdownScheduled\":" + shutdownScheduled + "}");
+    }
+
+    /** 重開機的回應：頭板 0x21 frame 同 Android reboot 排程分開交代。 */
+    private static HttpServer.ApiResponse resultReboot(boolean head, boolean androidScheduled) {
+        boolean ok = head || androidScheduled;
+        return HttpServer.ApiResponse.ok("{\"ok\":" + ok
+                + ",\"code\":\"" + MainActivity.directCode(ok) + "\""
+                + ",\"target\":\"head\""
+                + ",\"cmd\":" + (RobotWire.HEADER_SYSTEM_REBOOT & 0xFF)
+                + ",\"param\":\"00\""
+                + ",\"headOk\":" + head
+                + ",\"androidRebootScheduled\":" + androidScheduled + "}");
     }
 
     /** "" → 空；"0a1B" → {0x0A,0x1B}。奇數長度／非十六進位／超過 16 byte 即 400。 */

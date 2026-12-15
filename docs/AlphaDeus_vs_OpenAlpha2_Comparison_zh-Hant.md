@@ -25,7 +25,7 @@
 | 源碼 | 沒有；只有 binary APK＋閉源 `patcher.exe` | 完整 Gradle 專案、GPL-3.0、CI、測試、OpenAPI |
 | 適合 | 保留原廠 UBTECH 語音／行為、Lynx 回復、簡單本地復活 | 安全長期使用、API 自動化、Blockly、小智 AI、2-mic／4.4 支援 |
 
-**結論：** Open Alpha2 在功能、可維護性、安全性與代碼完整度上都明顯較強。Alpha Deus Revival 只在需要保留原廠 UBTECH service stack、**保證真正斷電／重啟**（Open Alpha2 已跟原廠送胸板 0x02＋頭板 0x16 handshake 同處理 0x83，但普通 sideload App 仍冇權限強制 Android 斷電），或 Lynx 相容性時才有優勢，而且必須接受 root、改 system 與無源碼的風險。
+**結論：** Open Alpha2 在功能、可維護性、安全性與代碼完整度上都明顯較強。Alpha Deus Revival 只在需要保留原廠 UBTECH service stack、Lynx 相容性，或者需要一個會改寫 `/system` 嘅方案時才有優勢，而且必須接受 root、改 system 與無源碼的風險。Open Alpha2 而家已經可以真正關機（胸板 `0x02[00]`）同真正重開機（`setprop sys.powerctl reboot`），兩者都已實機驗證。
 
 ---
 
@@ -144,7 +144,7 @@
 | `.ubx` 動作播放 | ✅ | ✅ | 兩者都用 `/sdcard/actions` |
 | 動作分類／清單 | ✅ | ✅ 5 大組 | |
 | 播放速度控制 | ❓ | ✅ 0.5–2.0x，舵機＋mp3 同步 | |
-| 動作包 | ✅ installer 推約 286 個 `.ubx` | ✅ 202 招下載包 | 本地有些重複／未索引 |
+| 動作包 | ✅ installer 推約 286 個 `.ubx` | ✅ 254 招下載包 | 本地有些重複／未索引 |
 | IK 動作 | ❌ 未見 | ✅ 蹲、劈腿、踢、側弓步、半蹲、屈臂、前後一字馬 | Open 獨有 |
 | Direct transition | ❌ | ✅ 由目前 pose 直接混合 | |
 | Gamepad／鍵盤 | ❌ 未見 | ✅ BT HID＋瀏覽器 Gamepad API | |
@@ -152,7 +152,7 @@
 | 轉向／橫移 | ✅ 語音指令 | ❓ 未列 | |
 | Emergency stop | ✅ | ✅ | |
 | Sleep／Wake | ✅ | ❓ 未列 | |
-| Reboot／關機 | ✅ 有 system UID／REBOOT 權限 | ⚠ 有 API 同原廠 handshake（胸板 0x02＋頭板 0x16、處理 0x83）；真正斷電／重啟仍要 system/priv-app 權限 | Alpha Deus 可保證真正斷電 |
+| Reboot／關機 | ✅ 有 system UID／REBOOT 權限 | ✅ 已實機驗證：關機用胸板 0x02[00] 真正斷電；重開機先送頭板 0x21[00]，再以 app UID `setprop sys.powerctl reboot` 真正重開 Android | 兩邊都做到；Open 唔需要改 /system |
 | 舵機 slider | ✅ | ✅ 22 軸分組 | |
 | 角度回讀 | ❓ | ✅ `servo/back-angle-all`、單顆讀取 | |
 | Trim／offset 校准 | ❓ | ✅ 備份／還原／factory-style calibration | |
@@ -356,7 +356,7 @@
 
 - **Memory Manager：** SQL 學習語句／回覆，可從 web console 查看、編輯、刪除。
 - **Virtual Input：** 直接注入假語音命令，適合測試／嘈雜環境。
-- **Sleep／Wake、真正系統關機／重啟：** 因為有 system UID／REBOOT 權限。
+- **Sleep／Wake、真正系統關機／重啟：** 因為有 system UID／REBOOT 權限（Open Alpha2 亦已用胸板 0x02 同 `sys.powerctl` 做到，見上表）。
 - **原廠 UBTECH 語音與行為：** 保留 iflytek／Nuance／XMPP 元件與原廠動作引擎。
 - **Lynx 相容性：** PDF 有 Lynx 注意事項，Recovery 也有 Lynx `services.jar`。
 - **安裝包自帶完整離線資源：** Vosk 模型、約 286 個 `.ubx`、Google TTS，一次過裝好。
@@ -373,7 +373,7 @@
 - **音樂完整：** 本地／電台／EQ／頻譜。
 - **Servo 完整：** 22 軸、回讀、trim、ID、firmware、calibration。
 - **Panel token：** opt-in 認證，constant-time 比對、log 脫敏。
-- **關機 handshake：** 收到胸板 0x83 或 `/api/misc/power_off` 會停動作／語音（跳過原廠告別 TTS），送胸板 0x02＋頭板 0x16（真正斷電仍要 system 權限）。
+- **原廠關機 handshake：** 收到胸板 0x83 會停動作／播告別 TTS，再送胸板 0x02＋頭板 0x16；`/api/misc/power_off` 亦行同一套（真正斷電仍要 system 權限）。
 - **代碼完整、可 build、可審、有 CI。**
 
 ---

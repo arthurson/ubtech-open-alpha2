@@ -183,7 +183,7 @@ function refreshChestFw() {
 // 關機跟原廠 1.1.7.3 processPowerOff()：胸板 0x02[00]＋頭板 0x16[00]，再嘗試 Android shutdown；
 // 省電模式跟原廠 robotTakeARest（胸板 0x40 [1,1]／[0,0]），但面板只有一個鍵：
 // 未開時顯示「進入省電」，按一下送 [1,1]；再按顯示「離開省電」，送 [0,0] 後自動企返起身。
-// 重開機跟原廠 startRebootSystem（頭板 0x21[00]）。
+// 重開機：先送原廠頭板 0x21[00]（只 reset 頭板 MCU），再叫 Android 用 sys.powerctl=reboot 真正重開。
 // 原廠 serial service 對 len=0 的命令會補一個 0x00，所以電源命令全部帶 [00]，唔係空 payload。
 // 回應帶實際發出嘅 target／cmd／param，原樣顯示俾使用者對照。
 var powerSaveOn = false;
@@ -209,6 +209,10 @@ function powerSaveUi(on) {
 function powerShowResult(json) {
   const hint = document.getElementById("powerStatusHint");
   if (!hint) return;
+  if (json && json.ok && json.androidRebootScheduled) {
+    hint.textContent = t("power_reboot_sent");
+    return;
+  }
   const both = !!(json && json.headCmd != null);
   const p = {
     target: json && json.target != null ? json.target : "?",

@@ -133,7 +133,7 @@ public final class AudioCenter {
     private final int[] musicSpectrumBands = new int[MUSIC_SPECTRUM_BANDS];
     /** FFT bin -> band 的對照表, 第一次收到 FFT 數據時才建立 (需要知道 samplingRate)。 */
     private int[] musicSpectrumBinMap = null;
-    /** 頻譜 band 上限頻率（buildMusicSpectrumBinMap 定；算 band 中心頻率補 global EQ 用）。 */
+    /** 頻譜 band 上限頻率（buildMusicSpectrumBinMap 定；算 band 中心頻率補 EQ 用）。 */
     private volatile double musicSpectrumMaxHz = 0;
 
     /** FFT raw bytes (re0,im0,re1,im1,... 交錯排列) -> MUSIC_SPECTRUM_BANDS 條
@@ -147,7 +147,9 @@ public final class AudioCenter {
             if (musicSpectrumBinMap == null) return;
         }
         int bins = fft.length / 2;
-        final double[][] eqCurve = globalEqCurve; // global EQ 生效先有（見 global EQ 段註解）
+        // Visualizer 喺呢部機攞到嘅係未過 EQ 嘅 dry 聲（per-player 同 global 都係，
+        // 見下面 EQ 段註解），所以頻譜要按現行 EQ 頻響補返倍數。
+        final double[][] eqCurve = spectrumEqCurve;
         final double maxHz = musicSpectrumMaxHz;
         for (int b = 0; b < MUSIC_SPECTRUM_BANDS; b++) {
             int from = musicSpectrumBinMap[b];
@@ -841,21 +843,24 @@ public final class AudioCenter {
 
     // -- Global EQ（影響整部機所有聲音，不止音樂播放器）-----------
     // Equalizer(0, 0)＝session 0＝global output mix，TTS／鈴聲／動作音效／
-    // 其他 app 都經過。開咗就接管：per-player EQ 會釋放，避免雙重增益。
-    // 注意：Visualizer 仍綁 player session，global EQ 喺 output mix 層，
-    // 所以 Visualizer 攞到嘅係未過 global EQ 嘅 dry 聲；為咗令頻譜（同跟頻譜嘅
-    // disco 燈）反映 EQ，global 生效時 updateMusicSpectrumFromFft 會按 EQ 頻響
-    // （MusicEq.interpDb 近似）逐 band 乘返倍數。per-player 模式 EQ 同 Visualizer
-    // 同 session，唔使補償（補咗會雙重計）。
+    // 其他 app 都經過。不過呢部機嘅 session 0 EQ 唔會過落 MediaPlayer 聲
+    // （offload／HAL 只做 per-stream），所以 global 開住時音樂照樣要 per-player
+    // EQ 先有聲：global 只負責其它聲音，per-player 確保音樂一定生效。
+    // 注意：Visualizer 綁 player session，喺呢部機拎到嘅係未過 EQ 嘅 dry 聲
+    // （per-player 都一樣），所以無論 global 開定關，updateMusicSpectrumFromFft
+    // 都會按現行 EQ 頻響（MusicEq.interpDb 近似）逐 band 乘返倍數，令頻譜
+    // （同跟頻譜嘅 disco 燈）反映 EQ。
     // 預設關（影響範圍大，要用戶自己開）；effect 隨 process 消失，
     // 所以 constructor 要重建。
     private static final String PREF_EQ_GLOBAL = "music_eq_global";
     private volatile android.media.audiofx.Equalizer globalEqualizer;
-    /** global EQ 頻響快照 {中心頻率 Hz[], 各 band dB[]}；null＝唔補償。單一 volatile 免讀到一半新一半舊。 */
-    private volatile double[][] globalEqCurve;
+    /** 頻譜顯示用嘅 EQ 頻響快照 {中心頻率 Hz[], 各 band dB[]}；null＝唔補償。
+     *  有 per-player EQ 就影 per-player（音樂實際聽到嗰條），冇才影 global。
+     *  單一 volatile 免讀到一半新一半舊。 */
+    private volatile double[][] spectrumEqCurve;
 
-    private void snapshotGlobalEqCurve(android.media.audiofx.Equalizer eq, boolean enabled) {
-        if (!enabled) { globalEqCurve = null; return; }
+    private void snapshotSpectrumEqCurve(android.media.audiofx.Equalizer eq, boolean enabled) {
+        if (!enabled || eq == null) { spectrumEqCurve = null; return; }
         try {
             short n = eq.getNumberOfBands();
             double[] f = new double[n];
@@ -864,10 +869,18 @@ public final class AudioCenter {
                 f[b] = eq.getCenterFreq(b) / 1000.0; // mHz -> Hz
                 d[b] = eq.getBandLevel(b) / 100.0;   // mB -> dB
             }
-            globalEqCurve = new double[][] { f, d };
+            spectrumEqCurve = new double[][] { f, d };
         } catch (Throwable t) {
-            globalEqCurve = null;
+            spectrumEqCurve = null;
         }
+    }
+
+    /** 重影頻譜補償曲線（呼叫方要持 this 鎖）：音樂行 per-player 優先，
+     *  未播歌／冇 per-player 才用 global。 */
+    private void refreshSpectrumEqCurveLocked() {
+        android.media.audiofx.Equalizer eq =
+                musicEqualizer != null ? musicEqualizer : globalEqualizer;
+        snapshotSpectrumEqCurve(eq, isEqEnabled());
     }
 
     private boolean isEqGlobal() {
@@ -881,7 +894,6 @@ public final class AudioCenter {
     private void releaseGlobalEqualizerLocked() {
         android.media.audiofx.Equalizer g = globalEqualizer;
         globalEqualizer = null;
-        globalEqCurve = null;
         if (g != null) {
             try {
                 g.setEnabled(false);
@@ -889,10 +901,14 @@ public final class AudioCenter {
             } catch (Exception ignored) {
             }
         }
+        // 音樂嗰條 per-player 仍在就照用它的曲線；兩條都冇才清空。
+        refreshSpectrumEqCurveLocked();
     }
 
-    /** 按 prefs 建立／更新 global EQ。回 true＝global EQ 已生效；false＝未開或部機唔支援
-     *  （唔會 latch eqUnsupported：session 0 失敗唔代表 per-player 都失敗，由 caller fallback）。 */
+    /** 按 prefs 建立／更新 global EQ。回 true＝global EQ 已建立；false＝未開或部機唔支援
+     *  （唔會 latch eqUnsupported：session 0 失敗唔代表 per-player 都失敗，由 caller fallback）。
+     *  注意：global 只影響 session 0 的聲音；音樂一律另有 per-player EQ（見
+     *  setupMusicEqualizerLocked），唔會因為呢度成敗而冇 EQ。 */
     private boolean syncGlobalEqualizerLocked() {
         if (!isEqGlobal() || eqUnsupported) {
             releaseGlobalEqualizerLocked();
@@ -909,7 +925,7 @@ public final class AudioCenter {
             boolean on = isEqEnabled();
             eq.setEnabled(on);
             globalEqualizer = eq;
-            snapshotGlobalEqCurve(eq, on);
+            refreshSpectrumEqCurveLocked();
             return true;
         } catch (Throwable t) {
             Log.w(TAG, "Global equalizer unavailable on this device", t);
@@ -921,10 +937,11 @@ public final class AudioCenter {
         }
     }
 
-    /** 而家生效緊嘅 EQ（global 優先，否則 per-player）。 */
+    /** 而家音樂／UI 對住嘅 EQ：per-player 優先（音樂實際聽到嗰條，band 數／範圍
+     *  同 UI 曲線一致），冇才用 global。 */
     private android.media.audiofx.Equalizer activeEq() {
-        android.media.audiofx.Equalizer g = globalEqualizer;
-        return g != null ? g : musicEqualizer;
+        android.media.audiofx.Equalizer m = musicEqualizer;
+        return m != null ? m : globalEqualizer;
     }
 
     private boolean isEqEnabled() {
@@ -947,8 +964,10 @@ public final class AudioCenter {
 
     private void setupMusicEqualizerLocked(android.media.MediaPlayer mp) {
         releaseMusicEqualizerLocked();
-        // 全局模式生效就唔再掛 per-player EQ（否則同一首歌過兩次 EQ）。
-        if (syncGlobalEqualizerLocked()) return;
+        // global 開住都要繼續保持 session 0 effect（TTS／鈴聲等），但音樂唔可以
+        // 靠它：呢部機 session 0 EQ 唔會過落 MediaPlayer，只靠 global 會變咗
+        // 開 global 之後音樂完全無 EQ。所以下面照掛 per-player。
+        if (isEqGlobal()) syncGlobalEqualizerLocked();
         if (eqUnsupported || mp == null) return;
         try {
             android.media.audiofx.Equalizer eq =
@@ -956,11 +975,13 @@ public final class AudioCenter {
             applyEqSettingsLocked(eq);
             eq.setEnabled(isEqEnabled());
             musicEqualizer = eq;
+            refreshSpectrumEqCurveLocked();
         } catch (Throwable t) {
             // 與 Visualizer 一樣：effect 不保證每台機都有，無就無 EQ，不要拖累播歌。
             Log.w(TAG, "Equalizer unavailable on this device", t);
             musicEqualizer = null;
             eqUnsupported = true;
+            refreshSpectrumEqCurveLocked();
         }
     }
 
@@ -973,6 +994,8 @@ public final class AudioCenter {
             }
             musicEqualizer = null;
         }
+        // global 仍在就轉用它的曲線（音樂停了但 global 照影響其它聲音）。
+        refreshSpectrumEqCurveLocked();
     }
 
     /** 按 prefs（preset／custom levels）寫入全部 bands，逐 band clamp 落 device range。 */
@@ -990,7 +1013,10 @@ public final class AudioCenter {
         if (MusicEq.CUSTOM.equals(preset)) {
             try {
                 String csv = prefs().getString(PREF_EQ_LEVELS, "");
-                return MusicEq.parseLevelsMb(csv, nBands, nBands);
+                int[] saved = MusicEq.parseLevelsMb(csv, 1, 16);
+                // global（session 0）同 per-player 嘅 band 數可能唔同：數目唔啱
+                // 照比例 resample，不要靜靜跌落 normal。
+                return saved.length == nBands ? saved : MusicEq.resampleDb(saved, nBands);
             } catch (Throwable ignore) {
                 // 自定值壞／數目不對（換過機／band 數變）即跌落 normal，不要不出聲。
             }
@@ -1135,29 +1161,33 @@ public final class AudioCenter {
         // 正在播即時套（未播就下首 setup 自動套，不必等）。
         boolean applied = false;
         synchronized (this) {
-            if (globalMode && syncGlobalEqualizerLocked()) {
-                // global 接管：釋放 per-player EQ，避免雙重增益。
-                releaseMusicEqualizerLocked();
-                applied = true;
+            boolean globalApplied = false;
+            if (globalMode) {
+                // session 0：令 TTS／鈴聲／動作音效／其他 app 都跟 EQ。
+                globalApplied = syncGlobalEqualizerLocked();
             } else {
-                // 關咗 global（或部機唔支援）：回到 per-player，播緊歌即刻掛返。
                 releaseGlobalEqualizerLocked();
-                if (musicEqualizer == null) {
-                    android.media.MediaPlayer mp = preparedMusicPlayer != null
-                            ? preparedMusicPlayer : currentRadioPlayer;
-                    if (mp != null) setupMusicEqualizerLocked(mp);
-                }
-                android.media.audiofx.Equalizer eq = musicEqualizer;
-                if (eq != null) {
-                    try {
-                        applyEqSettingsLocked(eq);
-                        eq.setEnabled(enabled);
-                        applied = true;
-                    } catch (Throwable t) {
-                        Log.w(TAG, "musicEqSet apply failed", t);
-                    }
+            }
+            // 音樂永遠行 per-player：呢部機 session 0 EQ 唔會過落 MediaPlayer，
+            // global 開住時如果釋放 per-player，音樂就會完全無 EQ（用家實測）。
+            if (musicEqualizer == null) {
+                android.media.MediaPlayer mp = preparedMusicPlayer != null
+                        ? preparedMusicPlayer : currentRadioPlayer;
+                if (mp != null) setupMusicEqualizerLocked(mp);
+            }
+            android.media.audiofx.Equalizer eq = musicEqualizer;
+            if (eq != null) {
+                try {
+                    applyEqSettingsLocked(eq);
+                    eq.setEnabled(enabled);
+                    applied = true;
+                } catch (Throwable t) {
+                    Log.w(TAG, "musicEqSet apply failed", t);
                 }
             }
+            // 未播歌（冇 per-player）但 global 已建立，都算套咗。
+            if (!applied && globalApplied) applied = true;
+            refreshSpectrumEqCurveLocked();
         }
         EqCaps caps = liveEqCaps();
         if (caps == null) caps = probeEqCaps();

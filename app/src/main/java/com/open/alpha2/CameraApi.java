@@ -516,18 +516,66 @@ public final class CameraApi {
         return null;
     }
 
+    /** 相簿排序：newest／oldest 按修改時間（同時間按檔名），name 按檔名（不分大細楷），size 大→細。 */
+    private static void sortAlbumFiles(java.util.List<java.io.File> list, String sort) {
+        java.util.Comparator<java.io.File> cmp;
+        if ("oldest".equals(sort)) {
+            cmp = new java.util.Comparator<java.io.File>() {
+                @Override public int compare(java.io.File a, java.io.File b) {
+                    long la = a.lastModified(), lb = b.lastModified();
+                    if (la != lb) return la < lb ? -1 : 1;
+                    return a.getName().compareTo(b.getName());
+                }
+            };
+        } else if ("name".equals(sort)) {
+            cmp = new java.util.Comparator<java.io.File>() {
+                @Override public int compare(java.io.File a, java.io.File b) {
+                    int c = a.getName().compareToIgnoreCase(b.getName());
+                    return c != 0 ? c : a.getName().compareTo(b.getName());
+                }
+            };
+        } else if ("size".equals(sort)) {
+            cmp = new java.util.Comparator<java.io.File>() {
+                @Override public int compare(java.io.File a, java.io.File b) {
+                    long sa = a.length(), sb = b.length();
+                    if (sa != sb) return sb < sa ? -1 : 1;
+                    return a.getName().compareTo(b.getName());
+                }
+            };
+        } else {
+            return; // newest：listAlbumFiles() 已經係新→舊
+        }
+        java.util.Collections.sort(list, cmp);
+    }
+
     public HttpServer.ApiResponse photos(Map<String, String> query) {
         int limit = ApiValidator.optionalIntRange(query, "limit", 1, ALBUM_PAGE_MAX, 24);
         int offset = ApiValidator.optionalIntRange(query, "offset", 0, Integer.MAX_VALUE, 0);
-        java.io.File[] files = listAlbumFiles();
+        String kind = ApiValidator.optionalEnum(query, "kind", new String[]{"all", "photo", "video"}, "all");
+        String sort = ApiValidator.optionalEnum(query, "sort",
+                new String[]{"newest", "oldest", "name", "size"}, "newest");
+        java.io.File[] all = listAlbumFiles();
+        int photoCount = 0, videoCount = 0;
+        java.util.List<java.io.File> sel = new java.util.ArrayList<java.io.File>(all.length);
+        for (java.io.File f : all) {
+            boolean video = isAlbumVideoName(f.getName());
+            if (video) videoCount++; else photoCount++;
+            if ("all".equals(kind) || ("video".equals(kind) == video)) sel.add(f);
+        }
+        sortAlbumFiles(sel, sort);
         StringBuilder sb = new StringBuilder();
-        sb.append("{\"ok\":true,\"total\":").append(files.length)
+        sb.append("{\"ok\":true,\"total\":").append(sel.size())
+          .append(",\"totalAll\":").append(all.length)
+          .append(",\"photoCount\":").append(photoCount)
+          .append(",\"videoCount\":").append(videoCount)
+          .append(",\"kind\":\"").append(kind).append('"')
+          .append(",\"sort\":\"").append(sort).append('"')
           .append(",\"offset\":").append(offset)
           .append(",\"photos\":[");
-        int end = (int) Math.min((long) files.length, (long) offset + limit);
+        int end = (int) Math.min((long) sel.size(), (long) offset + limit);
         boolean first = true;
         for (int i = offset; i < end; i++) {
-            java.io.File f = files[i];
+            java.io.File f = sel.get(i);
             if (!first) sb.append(',');
             first = false;
             sb.append("{\"name\":\"").append(MainActivity.jsonSafe(f.getName()))
@@ -547,7 +595,11 @@ public final class CameraApi {
             return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"file not found\"}");
         }
         if (isAlbumVideoName(f.getName())) {
-            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"not a photo; use /stream/album for video\"}");
+            // 影片只開放縮圖（抽一格畫面）；原檔播放／下載行 /stream/album。
+            if (!thumb) {
+                return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"not a photo; use /stream/album for video\"}");
+            }
+            return videoThumb(f);
         }
         try {
             byte[] jpeg;
@@ -609,6 +661,58 @@ public final class CameraApi {
             return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"out of memory\"}");
         } catch (Exception e) {
             return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"" + MainActivity.jsonSafe(String.valueOf(e.getMessage())) + "\"}");
+        }
+    }
+
+    /**
+     * 影片縮圖：MediaMetadataRetriever 抽一格（片長 &gt;1.5s 取第 1 秒，避開開頭黑畫面；
+     * 否則取第 0 格），縮到長邊 {@link #ALBUM_THUMB_MAX_PX} 再 JPEG 70。API 22 冇
+     * getScaledFrameAtTime，所以要先拎成幀再縮，用完即 recycle／release。
+     * 回應格式同相片縮圖一樣（jpegBase64），另帶 kind／durationMs（毫秒，攞唔到＝0）。
+     */
+    private HttpServer.ApiResponse videoThumb(java.io.File f) {
+        android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+        android.graphics.Bitmap frame = null;
+        try {
+            mmr.setDataSource(f.getAbsolutePath());
+            long durMs = 0L;
+            try {
+                String d = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if (d != null) durMs = Long.parseLong(d.trim());
+            } catch (NumberFormatException ignored) {}
+            long atUs = durMs > 1500L ? 1000000L : 0L;
+            frame = mmr.getFrameAtTime(atUs, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (frame == null && atUs != 0L) {
+                frame = mmr.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            }
+            if (frame == null) {
+                return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"no video frame\"}");
+            }
+            int bw = frame.getWidth(), bh = frame.getHeight();
+            int longSide = Math.max(bw, bh);
+            android.graphics.Bitmap out = frame;
+            if (longSide > ALBUM_THUMB_MAX_PX) {
+                float k = (float) ALBUM_THUMB_MAX_PX / longSide;
+                out = android.graphics.Bitmap.createScaledBitmap(frame,
+                        Math.max(1, Math.round(bw * k)), Math.max(1, Math.round(bh * k)), true);
+            }
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, bos);
+            if (out != frame) out.recycle();
+            String b64 = android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
+            return HttpServer.ApiResponse.ok("{\"ok\":true,\"name\":\"" + MainActivity.jsonSafe(f.getName())
+                    + "\",\"kind\":\"video\",\"size\":" + f.length() + ",\"mtime\":" + f.lastModified()
+                    + ",\"durationMs\":" + durMs
+                    + ",\"thumb\":true,\"jpegBase64\":\"" + b64 + "\"}");
+        } catch (OutOfMemoryError oom) {
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"out of memory\"}");
+        } catch (RuntimeException e) {
+            // setDataSource／getFrameAtTime 遇到壞檔、未寫完嘅 mp4 會拋 RuntimeException
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"video thumbnail failed: "
+                    + MainActivity.jsonSafe(String.valueOf(e.getMessage())) + "\"}");
+        } finally {
+            if (frame != null) frame.recycle();
+            try { mmr.release(); } catch (Exception ignored) {}
         }
     }
 
@@ -721,6 +825,78 @@ public final class CameraApi {
         } finally {
             try { raf.close(); } catch (java.io.IOException ignored) {}
         }
+    }
+
+    /** 一個 zip 最多幾多個檔（request line 上限 8192 字元，names 以 "/" 相連）。 */
+    private static final int ALBUM_ZIP_MAX = 100;
+
+    /**
+     * 相簿批量下載（多選）：把 {@code names}（以 "/" 分隔，檔名本身不可能含 "/"）打成一個 zip 即時串流。
+     * jpg／mp4 已壓縮，所以用 NO_COMPRESSION（唔食 CPU、唔會暫存成個檔，串流到邊寫到邊）。
+     * 同其他相簿入口一樣：先列一次資料夾再逐個比對檔名，唔會把 name 拼進路徑（防路徑穿越）；
+     * 揀唔到嘅名（例如剛好被刪）靜靜跳過，全部揀唔到先回 404。無 Content-Length（串流中），
+     * 靠 Connection: close 收尾。由 MainActivity.handleStream 的 /stream/album_zip 路由呼叫（已過 PanelAuth）。
+     */
+    public void handleAlbumZip(java.net.Socket socket, Map<String, String> query) throws java.io.IOException {
+        java.io.OutputStream out = socket.getOutputStream();
+        String names = query != null ? query.get("names") : null;
+        if (names == null || names.isEmpty()) {
+            writeAlbumStreamError(out, 400, "Bad Request", "missing names");
+            return;
+        }
+        String[] parts = names.split("/");
+        if (parts.length > ALBUM_ZIP_MAX) {
+            writeAlbumStreamError(out, 400, "Bad Request", "too many names (max " + ALBUM_ZIP_MAX + ")");
+            return;
+        }
+        java.util.Map<String, java.io.File> byName = new java.util.HashMap<String, java.io.File>();
+        for (java.io.File f : listAlbumFiles()) byName.put(f.getName(), f);
+        java.util.List<java.io.File> picked = new java.util.ArrayList<java.io.File>();
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        for (String p : parts) {
+            String n = p.trim();
+            if (n.isEmpty()) continue;
+            java.io.File f = byName.get(n);
+            if (f != null && seen.add(n)) picked.add(f);
+        }
+        if (picked.isEmpty()) {
+            writeAlbumStreamError(out, 404, "Not Found", "file not found");
+            return;
+        }
+        String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+                .format(new java.util.Date());
+        StringBuilder head = new StringBuilder();
+        head.append("HTTP/1.1 200 OK\r\n");
+        head.append("Content-Type: application/zip\r\n");
+        head.append("Content-Disposition: attachment; filename=\"alpha2-album-").append(stamp).append(".zip\"\r\n");
+        head.append("Access-Control-Allow-Origin: *\r\n");
+        head.append("Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\n");
+        head.append("Connection: close\r\n\r\n");
+        out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
+        java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(
+                new java.io.BufferedOutputStream(out, 64 * 1024));
+        zos.setLevel(java.util.zip.Deflater.NO_COMPRESSION);
+        byte[] buf = new byte[64 * 1024];
+        for (java.io.File f : picked) {
+            java.io.FileInputStream in;
+            try {
+                in = new java.io.FileInputStream(f);
+            } catch (java.io.FileNotFoundException gone) {
+                continue; // 串流期間被刪：跳過
+            }
+            try {
+                java.util.zip.ZipEntry e = new java.util.zip.ZipEntry(f.getName());
+                e.setTime(f.lastModified());
+                zos.putNextEntry(e);
+                int n;
+                while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
+                zos.closeEntry();
+            } finally {
+                try { in.close(); } catch (java.io.IOException ignored) {}
+            }
+        }
+        zos.finish();
+        zos.flush();
     }
 
     private static void writeAlbumStreamError(java.io.OutputStream out, int status, String statusText,

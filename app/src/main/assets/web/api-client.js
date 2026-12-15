@@ -289,18 +289,20 @@ const Alpha2Api = (function() {
   }
 
   function cameraPhoto(params) {
-    // 讀取相簿內一張相片 (base64 JPEG，可要縮圖)
+    // 讀取相簿內一張相片／影片縮圖 (base64 JPEG，可要縮圖)
     return api('camera/photo', params);
   }
 
   function cameraPhotoDelete(params) {
-    // 刪除相簿內一張相片
+    // 刪除相簿內一張相片或影片
     return api('camera/photo_delete', params);
   }
 
   function cameraPhotos(params) {
     if (params && params.limit != null) assertRange(Number(params.limit), 1, 200, 'limit');
-    // 列出相簿相片 (/sdcard/DCIM/Alpha2)
+    if (params && params.kind != null) assertEnum(params.kind, ['all', 'photo', 'video'], 'kind');
+    if (params && params.sort != null) assertEnum(params.sort, ['newest', 'oldest', 'name', 'size'], 'sort');
+    // 列出相簿相片／影片 (/sdcard/DCIM/Alpha2)
     return api('camera/photos', params);
   }
 
