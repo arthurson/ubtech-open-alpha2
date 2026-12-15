@@ -1040,7 +1040,6 @@ const I18N = {
 
   // -- 事件日誌 --
   event_log_heading:     { zh: "WebSocket", en: "WebSocket" },
-  event_log_toggle_hint: { zh: "按一下放大／縮細", en: "Click to expand / collapse" },
   clear_log_btn:         { zh: "清空 Log",         en: "Clear Log" },
   copy_log_btn:          { zh: "複製 Log",         en: "Copy Log" },
   log_copied:            { zh: "已複製 ✓",         en: "Copied ✓" },

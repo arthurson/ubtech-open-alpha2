@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Open Alpha2</title>
-<link rel="stylesheet" href="style.css?v=20261215a">
+<link rel="stylesheet" href="style.css?v=20261215b">
 </head>
 <body class="has-log-dock">
 
@@ -51,7 +51,8 @@
 </nav>
 
 <main>
-<!-- .main-pane：全部 tab 內容；WebSocket 事件 Log 喺所有闊度都放最底（桌面版唔再分左右兩欄） -->
+<!-- .main-pane：全部 tab 內容，自己捲動；WebSocket 事件 Log 係下面獨立嘅貼底 dock，
+     喺所有闊度都固定喺畫面底部（唔用 sticky，舊 Android WebView 都顯示到）。 -->
 <div class="main-pane">
 
 <div id="pagesAlpha2" data-backend-pages="alpha2">
@@ -1697,12 +1698,12 @@
 
 </div><!-- /.main-pane -->
 
-  <!-- ============ EVENT LOG (常駐，貼住 main 可視區底部；按標題列放大／縮細，不屬於任何一個tab) ============ -->
+  <!-- ============ EVENT LOG (常駐貼底 dock；按標題列放大／縮細，不屬於任何一個tab) ============
+       .main-pane 係唯一捲動區，所以呢張卡唔會被內容推走，舊 WebView 都固定喺底部。 -->
   <section class="card event-log-card" id="eventLogDock">
     <div class="event-log-head" id="eventLogHead" role="button" tabindex="0" aria-expanded="false"
          onclick="toggleEventLog()" onkeydown="eventLogHeadKey(event)">
       <h2 data-i18n="event_log_heading">WebSocket</h2>
-      <span class="hint" data-i18n="event_log_toggle_hint">按一下放大／縮細</span>
       <span class="event-log-chevron" aria-hidden="true">▲</span>
     </div>
     <div class="event-log-body">

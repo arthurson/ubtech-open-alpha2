@@ -4400,8 +4400,8 @@ paths:
     get:
       tags:
       - camera
-      summary: 列出相簿相片 (/sdcard/DCIM/Alpha2)
-      description: 只列資料夾直接底下嘅 .jpg，按修改時間新→舊；用 limit／offset 分頁。縮圖同原圖要逐張用 /api/camera/photo 攞。
+      summary: 列出相簿相片／影片 (/sdcard/DCIM/Alpha2)
+      description: 列出資料夾直接底下嘅 .jpg／.mp4；kind 篩選同 sort 排序喺機端做，再用 limit／offset 分頁。縮圖同原圖要逐張用 /api/camera/photo 攞。
       parameters:
       - name: limit
         in: query
@@ -4418,6 +4418,20 @@ paths:
           minimum: 0
           default: 0
         description: 由第幾張開始 (0 起)
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [all, photo, video]
+          default: all
+        description: 篩選類型：all＝全部、photo＝只相片、video＝只影片
+      - name: sort
+        in: query
+        schema:
+          type: string
+          enum: [newest, oldest, name, size]
+          default: newest
+        description: 排序：newest／oldest 按修改時間、name 按檔名、size 由大至細
       - $ref: '#/components/parameters/PanelToken'
       responses:
         '401':
@@ -4437,7 +4451,24 @@ paths:
                   properties:
                     total:
                       type: integer
-                      description: 相簿總張數
+                      description: 符合目前 kind 篩選嘅總數（分頁用）
+                    totalAll:
+                      type: integer
+                      description: 全部檔案數（jpg＋mp4，唔受 kind 影響）
+                    photoCount:
+                      type: integer
+                      description: 相片總數（唔受 kind 影響）
+                    videoCount:
+                      type: integer
+                      description: 影片總數（唔受 kind 影響）
+                    kind:
+                      type: string
+                      enum: [all, photo, video]
+                      description: 目前篩選
+                    sort:
+                      type: string
+                      enum: [newest, oldest, name, size]
+                      description: 目前排序
                     offset:
                       type: integer
                     photos:
@@ -4447,6 +4478,10 @@ paths:
                         properties:
                           name:
                             type: string
+                          kind:
+                            type: string
+                            enum: [photo, video]
+                            description: 檔案類型
                           size:
                             type: integer
                             description: 位元組
@@ -4459,8 +4494,8 @@ paths:
     get:
       tags:
       - camera
-      summary: 讀取相簿內一張相片 (base64 JPEG，可要縮圖)
-      description: 檔名要完全相同（唔做模糊比對），只會讀相簿資料夾直接底下嘅 .jpg。thumb=true 時機端先縮細再回傳 (長邊約 240px)，適合列表預覽。
+      summary: 讀取相簿內一張相片或影片縮圖 (base64 JPEG)
+      description: 檔名要完全相同（唔做模糊比對），只會讀相簿資料夾直接底下嘅 .jpg／.mp4。jpg：thumb=true 時機端縮到長邊約 240px，false 回原圖。mp4：只支援 thumb=true，會抽一格畫面做縮圖並回傳 durationMs；原檔用 /stream/album 播放／下載。
       parameters:
       - name: name
         in: query
@@ -4473,7 +4508,7 @@ paths:
         schema:
           type: boolean
           default: false
-        description: true＝縮圖 (長邊約 240px)；false＝原圖
+        description: true＝縮圖 (長邊約 240px)；false＝原圖（只限 jpg）
       - $ref: '#/components/parameters/PanelToken'
       responses:
         '401':
@@ -4493,12 +4528,20 @@ paths:
                   properties:
                     name:
                       type: string
+                    kind:
+                      type: string
+                      enum: [photo, video]
+                      description: 影片縮圖時為 video；相片冇呢個欄位
                     size:
                       type: integer
                       description: 原檔位元組
                     mtime:
                       type: integer
                       format: int64
+                    durationMs:
+                      type: integer
+                      format: int64
+                      description: 影片片長（毫秒；0＝拎唔到；只限影片縮圖）
                     thumb:
                       type: boolean
                     jpegBase64:
@@ -4509,8 +4552,8 @@ paths:
     get:
       tags:
       - camera
-      summary: 刪除相簿內一張相片
-      description: 永久刪除（冇得復原）。檔名要完全相同（唔做模糊比對）；只會刪相簿資料夾直接底下嘅 .jpg。
+      summary: 刪除相簿內一張相片或影片
+      description: 永久刪除（冇得復原）。檔名要完全相同（唔做模糊比對）；只會刪相簿資料夾直接底下嘅 .jpg／.mp4。
       parameters:
       - name: name
         in: query

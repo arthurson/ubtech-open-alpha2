@@ -289,7 +289,7 @@ const Alpha2Api = (function() {
   }
 
   function cameraPhoto(params) {
-    // 讀取相簿內一張相片／影片縮圖 (base64 JPEG，可要縮圖)
+    // 讀取相簿內一張相片或影片縮圖 (base64 JPEG)
     return api('camera/photo', params);
   }
 
@@ -624,7 +624,7 @@ const Alpha2Api = (function() {
   function miscReboot(params) {
     if (params && params.target != null) assertEnum(params.target, ['head', 'chest'], 'target');
     if (params && params.cmd != null) assertRange(Number(params.cmd), 0, 255, 'cmd');
-    // 重開機 (頭板 cmd 0x21，跟原廠 startRebootSystem)
+    // 重開機 (頭板 cmd 0x21 ＋ sys.powerctl=reboot)
     return api('misc/reboot', params);
   }
 
