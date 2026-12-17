@@ -10,6 +10,8 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 手工實作的 RFC 6455 WebSocket 伺服器：握手（Sec-WebSocket-Accept 推導）
@@ -34,6 +36,14 @@ public class WebSocketServer {
     // readLoop() 收到會立刻 answer pong, 一樣算「有收到東西」, 不會被計入逾時)。
     private static final int IDLE_TIMEOUT_MS = 10000;
     private static final int MAX_CONSECUTIVE_TIMEOUTS = 2;
+
+    // 寫入端防卡：EventBus.publish() 係喺「發布事件嘅 thread」（串口 reader、ASR callback…）同步 call
+    // listener.onEvent → 以前 sendText() 直接 out.write()，一條半開／唔讀嘅 client 一旦塞滿 TCP send
+    // buffer，write() 就永遠 block，連發布者 thread 一齊死，而且 sendFrame 係 synchronized，
+    // readLoop 嘅 idle ping 都搶唔到 monitor，上面嘅「殭屍偵測」根本行唔到。
+    // 修法：每條連線一個有界送出 queue ＋ 專屬 writer thread；sendText() 只 offer（永不 block）；
+    // queue 滿＝client 太慢，直接斷線（finally 會 unsubscribe）。
+    private static final int OUT_QUEUE_MAX = 256;
 
     public static void handleUpgrade(Socket socket, InputStream rawIn, Map<String, String> headers) {
         try {
@@ -89,6 +99,7 @@ public class WebSocketServer {
                         + " (listeners now " + (EventBus.get().listenerCount() - 1) + ")");
             } finally {
                 EventBus.get().unsubscribe(listener);
+                conn.shutdown();
             }
         } catch (IOException e) {
             Log.i(TAG, "WebSocket connection closed: " + e.getMessage());
@@ -115,10 +126,46 @@ public class WebSocketServer {
         private final Socket socket;
         private final OutputStream out;
         private volatile boolean open = true;
+        private final LinkedBlockingQueue<byte[]> outQueue = new LinkedBlockingQueue<byte[]>(OUT_QUEUE_MAX);
 
         Connection(Socket socket, OutputStream out) {
             this.socket = socket;
             this.out = out;
+            Thread w = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    writeLoop();
+                }
+            }, "WsWriter");
+            w.setDaemon(true);
+            w.start();
+        }
+
+        /** 唯一寫 socket 嘅 thread（所以 frame 之間唔會交錯，亦唔再需要 synchronized）。 */
+        private void writeLoop() {
+            try {
+                while (open) {
+                    byte[] frame = outQueue.poll(1, TimeUnit.SECONDS);
+                    if (frame == null) continue;
+                    out.write(frame);
+                    out.flush();
+                }
+            } catch (IOException e) {
+                // client 斷咗／socket 被 shutdown() 關閉：正常結束
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                open = false;
+            }
+        }
+
+        /** 結束連線：停 writer、關 socket（令 block 緊嘅 read／write 即刻拋 IOException）。可重複呼叫。 */
+        void shutdown() {
+            open = false;
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+            }
         }
 
         /** 讀取用戶端幀直到關閉／EOF。面板從不送回有意義的資料幀，但我們仍必須解
@@ -236,31 +283,41 @@ public class WebSocketServer {
 
         void sendText(String text) {
             if (!open) return;
-            try {
-                byte[] payload = text.getBytes(StandardCharsets.UTF_8);
-                sendFrame((byte) 0x81, payload); // FIN＋文字 opcode，未遮罩（伺服器 -> 用戶端）
-            } catch (IOException e) {
-                open = false;
+            enqueue(buildFrame((byte) 0x81, text.getBytes(StandardCharsets.UTF_8))); // FIN＋文字 opcode，未遮罩（伺服器 -> 用戶端）
+        }
+
+        /** 只 offer，永不 block 呼叫者。queue 滿＝client 讀得太慢／已死：斷線，唔好拖慢事件發布者。 */
+        private void enqueue(byte[] frame) {
+            if (!open) return;
+            if (!outQueue.offer(frame)) {
+                Log.w(TAG, "WebSocket client too slow (" + OUT_QUEUE_MAX + " frames queued) - dropping connection");
+                shutdown();
             }
         }
 
-        private synchronized void sendFrame(byte firstByte, byte[] payload) throws IOException {
+        private void sendFrame(byte firstByte, byte[] payload) throws IOException {
+            if (!open) throw new IOException("websocket closed");
+            enqueue(buildFrame(firstByte, payload));
+        }
+
+        private static byte[] buildFrame(byte firstByte, byte[] payload) {
             int len = payload.length;
-            out.write(firstByte);
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(len + 10);
+            bo.write(firstByte);
             if (len < 126) {
-                out.write(len);
+                bo.write(len);
             } else if (len <= 0xFFFF) {
-                out.write(126);
-                out.write((len >> 8) & 0xFF);
-                out.write(len & 0xFF);
+                bo.write(126);
+                bo.write((len >> 8) & 0xFF);
+                bo.write(len & 0xFF);
             } else {
-                out.write(127);
+                bo.write(127);
                 for (int i = 7; i >= 0; i--) {
-                    out.write((len >> (8 * i)) & 0xFF);
+                    bo.write((int) (((long) len >> (8 * i)) & 0xFF)); // long：int 移位距離 mod 32，i>=4 會寫錯
                 }
             }
-            out.write(payload);
-            out.flush();
+            bo.write(payload, 0, len);
+            return bo.toByteArray();
         }
     }
 }

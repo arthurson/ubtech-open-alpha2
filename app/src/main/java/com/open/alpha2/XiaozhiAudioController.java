@@ -124,6 +124,13 @@ public class XiaozhiAudioController {
 
     // ================= 擷取（麥克風 -> Opus -> 接收端）=================
 
+    // 兩個並發 startCapture()／startPlayback() 會令 startXxxThreadIfNeeded() 嘅 check-then-act 互踩：B 見到 thread 已 assign
+    // 但 handler 要等 getLooper() 返回先 assign → handler.post() NPE；就算冇 NPE，第二個 Runnable 排喺第一個
+    // 嘅迴圈（成個 session）後面 → timeout。同 AudioController.start() 一樣做法：持鎖到第一個 start 完成。
+    // capture 同 playback 各一把鎖（互不相干，唔好互相等）。
+    private final Object captureLock = new Object();
+    private final Object playbackLock = new Object();
+
     private void startCaptureThreadIfNeeded() {
         if (captureThread == null) {
             captureThread = new HandlerThread("XiaozhiAudioCaptureThread");
@@ -137,6 +144,12 @@ public class XiaozhiAudioController {
      * 會阻塞呼叫執行緒（不得為主執行緒），直到擷取已開始或失敗——對應
      * AudioController 的 start(long) 契約。 */
     public StartResult startCapture(EncodedFrameSink sink, long timeoutMs) {
+        synchronized (captureLock) {
+            return startCaptureLocked(sink, timeoutMs);
+        }
+    }
+
+    private StartResult startCaptureLocked(EncodedFrameSink sink, long timeoutMs) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         if (audioRecord != null) {
             return StartResult.ok();
@@ -345,6 +358,12 @@ public class XiaozhiAudioController {
      * 叫——若已在播放則為空操作。會阻塞呼叫執行緒（不得為主執行緒），直到播放
      * 已開始或失敗。 */
     public StartResult startPlayback(long timeoutMs) {
+        synchronized (playbackLock) {
+            return startPlaybackLocked(timeoutMs);
+        }
+    }
+
+    private StartResult startPlaybackLocked(long timeoutMs) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         if (audioTrack != null) {
             return StartResult.ok();

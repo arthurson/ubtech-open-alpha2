@@ -164,6 +164,8 @@ public final class DeviceStatus implements SensorEventListener {
     private boolean lowBattPowerSaveSent = false;
     /** 5% 關機已觸發（只觸發一次，直至充電回復）。 */
     private boolean lowBattPowerOffTriggered = false;
+    /** 關機要連續多次讀數 ≤5% 先確認（單次讀數可能係負載下電壓下陷），見 LowBattDebounce。 */
+    private final LowBattDebounce lowBattPowerOffDebounce = new LowBattDebounce();
     /** 保護動作（停動作、串口命令）串行跑，唔阻塞胸板串口 reader 線程，亦唔會「離開」撞「進入」。 */
     private final java.util.concurrent.ExecutorService lowBattExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -370,10 +372,12 @@ public final class DeviceStatus implements SensorEventListener {
     /** 低電量保護狀態機；每次胸板上報都行。充電優先：充電中一律回復正常。 */
     private synchronized void maybeLowBatteryProtect(int pct, boolean charging) {
         if (charging) {
+            lowBattPowerOffDebounce.reset();
             if (lowBattProtectEngaged || lowBattPowerOffTriggered) {
                 lowBattProtectEngaged = false;
                 lowBattPowerSaveSent = false;
                 lowBattPowerOffTriggered = false;
+                lowBattPowerOffDebounce.reset();
                 Log.i(TAG, "low-battery protection released: charging (pct=" + pct + ")");
                 lowBattExecutor.execute(new Runnable() {
                     @Override public void run() {
@@ -385,7 +389,10 @@ public final class DeviceStatus implements SensorEventListener {
             }
             return;
         }
-        if (pct < 0 || pct > LOW_BATT_POWER_SAVE_PCT) return;
+        if (pct < 0 || pct > LOW_BATT_POWER_SAVE_PCT) {
+            lowBattPowerOffDebounce.reset();
+            return;
+        }
 
         // ≤10%：進入省電（失敗就每次上報重試直至成功）
         if (!lowBattProtectEngaged) {
@@ -409,7 +416,8 @@ public final class DeviceStatus implements SensorEventListener {
         }
 
         // ≤5%：關機（只觸發一次）
-        if (pct <= LOW_BATT_POWER_OFF_PCT && !lowBattPowerOffTriggered) {
+        boolean powerOffConfirmed = lowBattPowerOffDebounce.onReading(pct, false, LOW_BATT_POWER_OFF_PCT);
+        if (powerOffConfirmed && !lowBattPowerOffTriggered) {
             lowBattPowerOffTriggered = true;
             Log.w(TAG, "low-battery power off (pct=" + pct + ")");
             lowBattExecutor.execute(new Runnable() {

@@ -358,6 +358,7 @@ const I18N = {
   vosk_state_idle:         { zh: "閒置", en: "Idle" },
   vosk_state_loading:      { zh: "載入中", en: "Loading" },
   vosk_state_ready:        { zh: "就緒", en: "Ready" },
+ vosk_state_starting:     { zh: "啟動中", en: "Starting" },
   vosk_state_listening:    { zh: "聆聽中", en: "Listening" },
   vosk_state_error:        { zh: "錯誤", en: "Error" },
   vosk_dl_supported_heading: { zh: "✓ 已支持（可對答）", en: "✓ Supported (dialogue-ready)" },

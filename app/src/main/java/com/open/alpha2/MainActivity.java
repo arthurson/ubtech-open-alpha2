@@ -787,6 +787,20 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
             try {
                 Log.e(TAG, "Uncaught exception - scheduling restart", throwable);
+                // 啟動即 crash 會變成每 1.5 秒一次重啟循環：60 秒內第 3 次 crash 起唔再自動重啟（見 CrashLoopGuard）。
+                boolean allowRestart = true;
+                try {
+                    android.content.SharedPreferences sp = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                    String csv = CrashLoopGuard.record(sp.getString("crash_times", ""), System.currentTimeMillis());
+                    sp.edit().putString("crash_times", csv).commit();
+                    allowRestart = CrashLoopGuard.restartAllowed(csv);
+                } catch (Throwable ignore) {
+                }
+                if (!allowRestart) {
+                    Log.e(TAG, "Crash loop detected (" + CrashLoopGuard.MAX_CRASHES + " crashes in "
+                            + CrashLoopGuard.WINDOW_MS / 1000 + "s) - NOT restarting automatically");
+                    return;
+                }
                 Intent restartIntent = new Intent(appContext, MainActivity.class);
                 restartIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 PendingIntent pendingIntent = PendingIntent.getActivity(

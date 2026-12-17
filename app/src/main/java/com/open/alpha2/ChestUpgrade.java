@@ -422,7 +422,13 @@ public final class ChestUpgrade {
     }
 
     /** 胸板固件上載 - 只接收 1..114688 bytes（4 byte 對齊）app 小鏡像，寫入 /sdcard/AlphaII_CHEST_kernel.bin；256KB 全鏡像（含 bootloader）會被拒。 */
-    public HttpServer.ApiResponse handleChestUpload(Map<String, String> query, byte[] body) {
+    // synchronized（同 startChestUpgradeFrom 同一把鎖）：升級中唔可以覆蓋韌體檔——FileOutputStream 一開就截斷成 0 byte，
+    // 升級 thread 之後讀到新舊混合內容；MD5 係按實際送出嘅 bytes 計，混合但尾部 tag 有效嘅鏡像有機會被 MCU 接受。
+    // 同鎖亦避免「check 完未升級 → 升級啟動 → 才開始寫」嘅交錯。
+    public synchronized HttpServer.ApiResponse handleChestUpload(Map<String, String> query, byte[] body) {
+        if (chestUpgradeInProgress) {
+            return HttpServer.ApiResponse.badRequest("chest upgrade in progress; upload refused (would corrupt the image being flashed)");
+        }
         if (body == null || body.length == 0) {
             return HttpServer.ApiResponse.badRequest("empty file body");
         }
@@ -436,8 +442,25 @@ public final class ChestUpgrade {
         }
         try {
             java.io.File dest = new java.io.File(FIRMWARE_PATH);
-            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(dest)) {
+            // 先寫暫存檔再 rename：寫到一半失敗（磁碟滿／斷電）唔會留低一個殘缺嘅「韌體」。
+            java.io.File tmp = new java.io.File(FIRMWARE_PATH + ".part");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp)) {
                 fos.write(body);
+                fos.getFD().sync();
+            } catch (java.io.IOException | RuntimeException writeErr) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+                throw writeErr;
+            }
+            if (!tmp.renameTo(dest)) {
+                // 部分 Android 外置儲存（FUSE／vfat）renameTo 覆蓋既有檔會失敗：刪舊再試（持鎖、無升級進行，安全）。
+                //noinspection ResultOfMethodCallIgnored
+                dest.delete();
+                if (!tmp.renameTo(dest)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                    throw new java.io.IOException("rename failed: " + tmp + " -> " + dest);
+                }
             }
             return HttpServer.ApiResponse.ok("{\"ok\":true,\"path\":\"" + dest.getAbsolutePath() + "\",\"sizeBytes\":" + body.length + "}");
         } catch (Exception e) {

@@ -360,10 +360,14 @@ public class CameraController {
 
         try {
             if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                // 逾時唔代表 open 取消：排咗隊嘅 Runnable 之後仍會開相機＋起預覽，呼叫方已經當失敗唔會再 stop。
+                // stopIfIdle() 排喺佢後面（同一條 handler，FIFO），冇 listener 就 release。
+                stopIfIdle();
                 return StartResult.fail("Timed out opening camera");
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            stopIfIdle();
             return StartResult.fail("Interrupted while opening camera");
         }
         String err = error.get();
@@ -946,6 +950,21 @@ public class CameraController {
         }
         // 3.5) 鎖 AE/AWB 避免過曝
         lockAeAwbSync(700);
+        PhotoResult res = null;
+        try {
+            res = takePhotoAfterLock(overallDeadline);
+            return res;
+        } finally {
+            // 成功路徑由 onPictureTaken 解鎖；其餘（超時／中斷／takePicture 報錯）以前冇人解鎖，
+            // 之後串流嘅曝光／白平衡會一直凍結喺鎖定值。unlock 冪等，遲到嘅 callback 再解一次冇影響。
+            if (res == null || res.error != null) {
+                try { unlockAeAwbAsync(); } catch (Throwable ignore) { }
+            }
+        }
+    }
+
+    /** takePhoto() 鎖 AE/AWB 之後嘅部分（原樣搬出，令呼叫方可以用 finally 保證失敗時解鎖）。 */
+    private PhotoResult takePhotoAfterLock(long overallDeadline) {
         if (!sleepQuietly(180)) return PhotoResult.fail("Interrupted before shutter");
 
         // 4) 真正 shutter

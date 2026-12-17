@@ -1567,17 +1567,27 @@ public final class GamepadCenter {
                         // takePicture 前後幾秒等（AE 收斂＋AF），main thread 經映射按鍵會
                         // ANR 死（與 vosk switch 一例，見 traces）：放背景做，回 true＝已接受。
                         // 成品落 DCIM，失敗 Log＋不炸調用方。
-                        new Thread(new Runnable() {
-                            @Override public void run() {
-                                try {
-                                    java.util.Map<String, String> q =
-                                            new java.util.HashMap<String, String>();
-                                    cameraApi.takePhotoSave(q);
-                                } catch (Throwable t) {
-                                    Log.w(TAG, "async camera_photo failed", t);
+                        // 連按唔疊 thread：上一張未完成就忽略新按（以前每按一次開一條，並發搶相機）。
+                        if (!photoBusy.compareAndSet(false, true)) return true;
+                        try {
+                            new Thread(new Runnable() {
+                                @Override public void run() {
+                                    try {
+                                        java.util.Map<String, String> q =
+                                                new java.util.HashMap<String, String>();
+                                        cameraApi.takePhotoSave(q);
+                                    } catch (Throwable t) {
+                                        Log.w(TAG, "async camera_photo failed", t);
+                                    } finally {
+                                        photoBusy.set(false);
+                                    }
                                 }
-                            }
-                        }, "GamepadPhoto").start();
+                            }, "GamepadPhoto").start();
+                        } catch (Throwable t) {
+                            photoBusy.set(false);
+                            Log.w(TAG, "camera_photo thread start failed", t);
+                            return false;
+                        }
                         return true;
                     } else if ("face_toggle".equals(a) || "face_start".equals(a)) {
                         resp = cameraApi.isFaceTrackRunning()
@@ -1799,6 +1809,8 @@ public final class GamepadCenter {
     // -- 舵機長按連走（按住動、放手停；0-255 clamp，不會超）--------------------
     // 按下首步由 executeAction 即行，這裡排之後每 120ms 一步；放手 cancel。
     // key＝side:key，兩邊同名鍵各行各（各停各）。
+    /** camera_photo 背景拍攝進行中（防連按疊 thread）。 */
+    private final java.util.concurrent.atomic.AtomicBoolean photoBusy = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final java.util.concurrent.ScheduledExecutorService servoRepeatPool =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
     private final Map<String, java.util.concurrent.ScheduledFuture<?>> servoRepeaters =
@@ -1883,18 +1895,25 @@ public final class GamepadCenter {
             java.util.concurrent.ScheduledFuture<?> f = servoRepeatPool.scheduleAtFixedRate(
                     new Runnable() {
                         @Override public void run() {
-                            if (++ticks[0] > SERVO_REPEAT_MAX_TICKS) {
-                                stopServoRepeatTag(tag);
-                                return;
-                            }
-                            // 偏轉跟速：步長按當刻偏轉量縮放（半推慢行，推盡全速 8°）。
-                            int step = Math.max(1, Math.round(SERVO_JOG_STEP * repeatDeflOfTag(tag)));
-                            int delta = baseDelta > 0 ? step : -step;
-                            // 到頂／送不出連續 3 次即自己停（不再頂住限位叫）。
-                            if (jogServo(id, delta)) {
-                                stillFails[0] = 0;
-                            } else if (++stillFails[0] >= 3) {
-                                Log.i(TAG, "servo repeat auto-stop at limit: " + tag);
+                            // scheduleAtFixedRate 一拋 exception 就靜靜取消整條 task（與 walk beat 同一個坑）：
+                            // 吞掉並自停該 tag，唔好留低一條死 future 喺 map 度。
+                            try {
+                                if (++ticks[0] > SERVO_REPEAT_MAX_TICKS) {
+                                    stopServoRepeatTag(tag);
+                                    return;
+                                }
+                                // 偏轉跟速：步長按當刻偏轉量縮放（半推慢行，推盡全速 8°）。
+                                int step = Math.max(1, Math.round(SERVO_JOG_STEP * repeatDeflOfTag(tag)));
+                                int delta = baseDelta > 0 ? step : -step;
+                                // 到頂／送不出連續 3 次即自己停（不再頂住限位叫）。
+                                if (jogServo(id, delta)) {
+                                    stillFails[0] = 0;
+                                } else if (++stillFails[0] >= 3) {
+                                    Log.i(TAG, "servo repeat auto-stop at limit: " + tag);
+                                    stopServoRepeatTag(tag);
+                                }
+                            } catch (Throwable t) {
+                                Log.w(TAG, "servo repeat tick failed, stopping: " + tag, t);
                                 stopServoRepeatTag(tag);
                             }
                         }
@@ -2354,15 +2373,20 @@ public final class GamepadCenter {
             java.util.concurrent.ScheduledFuture<?> f = servoRepeatPool.scheduleAtFixedRate(
                     new Runnable() {
                         @Override public void run() {
-                            if (++ticks[0] > SERVO_REPEAT_MAX_TICKS) {
-                                stopIkRepeatTag(tag);
-                                return;
-                            }
-                            int step = Math.max(1, Math.round(IK_STEP_PCT * repeatDeflOfTag(tag)));
-                            if (executeIkStep(kind, sign, step)) {
-                                stillFails[0] = 0;
-                            } else if (++stillFails[0] >= 3) {
-                                Log.i(TAG, "IK repeat auto-stop at limit: " + tag);
+                            try {
+                                if (++ticks[0] > SERVO_REPEAT_MAX_TICKS) {
+                                    stopIkRepeatTag(tag);
+                                    return;
+                                }
+                                int step = Math.max(1, Math.round(IK_STEP_PCT * repeatDeflOfTag(tag)));
+                                if (executeIkStep(kind, sign, step)) {
+                                    stillFails[0] = 0;
+                                } else if (++stillFails[0] >= 3) {
+                                    Log.i(TAG, "IK repeat auto-stop at limit: " + tag);
+                                    stopIkRepeatTag(tag);
+                                }
+                            } catch (Throwable t) {
+                                Log.w(TAG, "IK repeat tick failed, stopping: " + tag, t);
                                 stopIkRepeatTag(tag);
                             }
                         }

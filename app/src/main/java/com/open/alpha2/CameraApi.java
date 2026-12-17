@@ -1039,13 +1039,6 @@ public final class CameraApi {
             return;
         }
 
-        out.write(("HTTP/1.1 200 OK\r\n"
-                + "Content-Type: multipart/x-mixed-replace; boundary=" + MJPEG_BOUNDARY + "\r\n"
-                + "Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\n"
-                + "Access-Control-Allow-Origin: *\r\n"
-                + "Connection: close\r\n"
-                + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
-        out.flush();
 
         // 使用 BlockingQueue，而非直接從 onFrame() 寫出：onFrame() 在
         // CameraController 自己的相機執行緒上執行，必須立即返回（它同時也要把同
@@ -1067,6 +1060,15 @@ public final class CameraApi {
                 + (videoCenter != null && videoCenter.isRecording()));
         int framesWritten = 0;
         try {
+            // header 要喺 try 內寫：寫失敗（瀏覽器快速切換／中止連線）都要行 finally 的 cleanup，
+            // 否則相機／麥克風（＋綠燈、喚醒詞被停）會一直開住。
+            out.write(("HTTP/1.1 200 OK\r\n"
+                    + "Content-Type: multipart/x-mixed-replace; boundary=" + MJPEG_BOUNDARY + "\r\n"
+                    + "Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\n"
+                    + "Access-Control-Allow-Origin: *\r\n"
+                    + "Connection: close\r\n"
+                    + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            out.flush();
             while (true) {
                 CameraController.Frame frame;
                 try {

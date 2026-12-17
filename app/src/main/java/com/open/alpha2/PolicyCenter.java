@@ -652,6 +652,8 @@ public final class PolicyCenter {
                 synchronized (this) {
                     l = loadFrom(staging, name);            // 驗證（結構／算子／ref／sha）過先覆蓋舊目錄
                     bankCheck(l);                           // 預載組超限就不要動舊目錄
+                    // 解壓＋驗證要數秒：開頭嗰次 inUse() 檢查之後，用戶可能已經 start／switch 去同名 policy，覆蓋前鎖內重驗。
+                    if (inUse(name)) return HttpServer.ApiResponse.badRequest("policy '" + name + "' started being used while uploading; stop or switch away and upload again");
                     File dst = new File(root, name);
                     if (dst.exists()) deleteRecursive(dst);
                     if (!staging.renameTo(dst)) return HttpServer.ApiResponse.error("cannot move policy into place");

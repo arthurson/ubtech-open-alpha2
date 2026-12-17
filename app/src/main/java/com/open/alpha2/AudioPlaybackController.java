@@ -109,7 +109,8 @@ public class AudioPlaybackController {
         latch.countDown();
     }
 
-    private void startThreadIfNeeded() {
+    // synchronized：check-then-act 並發時 B 見到 playbackThread 已 assign 但 playbackHandler 仍 null（見 AudioController.start 註解）。
+    private synchronized void startThreadIfNeeded() {
         if (playbackThread == null) {
             playbackThread = new HandlerThread("AudioPlaybackControllerThread");
             playbackThread.start();
@@ -120,7 +121,9 @@ public class AudioPlaybackController {
     /** 開啟 AudioTrack（若尚未開啟）並啟動其寫入迴圈。可安全重複呼叫——若已在
      * 播放則為空操作。會阻塞呼叫執行緒（不得為主執行緒），直到播放已開始或失
      * 敗。 */
-    public StartResult start(long timeoutMs) {
+    // synchronized：瀏覽器每 ~240ms 一個 /upload/audio POST，session 開頭幾個並發 start()，第二個唔可以排喺
+    // 第一個 writeLoop()（成個播放 session）後面；持鎖到第一個 start 完成（latch 喺 writeLoop 之前 countDown）。
+    public synchronized StartResult start(long timeoutMs) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         if (audioTrack != null) {
             return StartResult.ok();

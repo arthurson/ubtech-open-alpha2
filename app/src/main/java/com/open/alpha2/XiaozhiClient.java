@@ -954,7 +954,17 @@ public class XiaozhiClient {
      * 位元金鑰遮罩。 */
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private synchronized void sendFrame(OutputStream o, byte opcodeByte, byte[] payload) throws IOException {
+    /** 只保護 frame 寫入（唔可以用 this：connect() 持 this 等 hello 最多 10 秒，讀取線程回 pong／close
+     *  要同一把鎖就會被擋住，hello 前收到 ping／close 時連線失敗要等滿 10 秒先報，而且報錯原因係 timeout）。 */
+    private final Object writeLock = new Object();
+
+    private void sendFrame(OutputStream o, byte opcodeByte, byte[] payload) throws IOException {
+        synchronized (writeLock) {
+            sendFrameLocked(o, opcodeByte, payload);
+        }
+    }
+
+    private void sendFrameLocked(OutputStream o, byte opcodeByte, byte[] payload) throws IOException {
         if (o == null) throw new IOException("not connected");
         byte firstByte = (byte) (0x80 | opcodeByte); // FIN＋opcode
         int len = payload.length;

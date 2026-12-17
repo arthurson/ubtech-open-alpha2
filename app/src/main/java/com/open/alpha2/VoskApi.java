@@ -91,6 +91,7 @@ public final class VoskApi {
                 + ",\"model\":" + (mid == null ? "null" : "\"" + MainActivity.jsonSafe(mid) + "\"")
                 + ",\"lang\":\"" + vosk.getDialogueLang() + "\""
                 + ",\"listening\":" + vosk.isListening()
+                + ",\"starting\":" + vosk.isStarting()
                 + (msg == null ? "" : ",\"message\":\"" + MainActivity.jsonSafe(msg) + "\"")
                 + "}");
     }

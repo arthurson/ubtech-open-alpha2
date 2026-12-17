@@ -2,7 +2,7 @@
 
 > Language: English (this file) | [繁體中文](README_zh-Hant.md)
 
-`com.open.alpha2` (`versionName "beta 8.8"`, `versionCode 9`) is an Android app for the UBTECH Alpha2 robot. It starts an HTTP + WebSocket server on port `8888`; open `http://<robot-ip>:8888/` for the control panel, `/blockly.html` for Blockly, `/docs` for Swagger UI.
+`com.open.alpha2` (`versionName "beta 8.9"`, `versionCode 9`) is an Android app for the UBTECH Alpha2 robot. It starts an HTTP + WebSocket server on port `8888`; open `http://<robot-ip>:8888/` for the control panel, `/blockly.html` for Blockly, `/docs` for Swagger UI.
 
 ## Features
 
@@ -37,7 +37,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.open.alpha2/.MainActivity
 ```
 
-Signed with `app/debug.keystore` (password `android`); uninstall first on a signature mismatch. Auto-starts on boot. Run `clean assembleDebug` before shipping. CI uploads `open-alpha2-beta8.8.apk`.
+Signed with `app/debug.keystore` (password `android`); uninstall first on a signature mismatch. Auto-starts on boot. Run `clean assembleDebug` before shipping. CI uploads `open-alpha2-beta8.9.apk`.
 
 ## Security
 

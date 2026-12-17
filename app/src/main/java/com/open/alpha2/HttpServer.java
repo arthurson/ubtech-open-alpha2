@@ -45,6 +45,44 @@ public class HttpServer implements Runnable {
     public static final int PORT = 8888;
     /** 客戶端讀取逾時：閒置 keep-alive／卡住的連線不再無限佔住 pool thread（WebSocket 升級後由 WebSocketServer 自己覆寫）。 */
     private static final int CLIENT_READ_TIMEOUT_MS = 60_000;
+    /** 由收到 request 第一個 byte 起，request line＋全部 header 必須喺呢段時間內讀完（防 slowloris：
+     *  SO_TIMEOUT 只係每次 read 計，每 59 秒送 1 byte 就可以永遠佔住 128 個連線 slot 之一）。 */
+    static final int HEADER_DEADLINE_MS = 15_000;
+
+    /**
+     * Header 階段專用 InputStream：第一個 byte 到達後開始計 HEADER_DEADLINE_MS，每次 read 前把 SO_TIMEOUT
+     * 收窄到剩餘時間；超時拋 SocketTimeoutException（handleClient 當閒置逾時靜靜關線）。
+     * 不做任何 buffering，所以 WebSocket 升級仍然見到標頭結束後「確切」嘅第一個 byte。
+     */
+    static final class HeaderDeadlineStream extends InputStream {
+        private final InputStream in;
+        private final Socket socket;
+        private long deadlineAtMs = 0; // 0＝未開始（等第一個 byte，用一般 idle timeout）
+
+        HeaderDeadlineStream(InputStream in, Socket socket) {
+            this.in = in;
+            this.socket = socket;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (deadlineAtMs != 0) {
+                long left = deadlineAtMs - System.currentTimeMillis();
+                if (left <= 0) throw new java.net.SocketTimeoutException("header deadline exceeded");
+                socket.setSoTimeout((int) Math.min(left, CLIENT_READ_TIMEOUT_MS));
+            }
+            int b = in.read();
+            if (b != -1 && deadlineAtMs == 0) {
+                deadlineAtMs = System.currentTimeMillis() + HEADER_DEADLINE_MS;
+            }
+            return b;
+        }
+
+        /** header 讀完：還原一般 read timeout（body／WebSocket／stream 各自處理）。 */
+        void done() throws IOException {
+            socket.setSoTimeout(CLIENT_READ_TIMEOUT_MS);
+        }
+    }
 
     /**
      * 用於需要原始 POST 本體位元組、而非 UTF-8 解碼後字串的端點——目前只有對
@@ -274,7 +312,21 @@ public class HttpServer implements Runnable {
             Log.i(TAG, "Listening on port " + PORT + " (plain HTTP)");
             bindLatch.countDown();
             while (running) {
-                final Socket client = serverSocket.accept();
+                final Socket client;
+                try {
+                    client = serverSocket.accept();
+                } catch (IOException acceptErr) {
+                    // 單次 accept 失敗（EMFILE／ECONNABORTED 等）唔可以令整個 server 死：只有 stop() 先退出。
+                    if (!running || serverSocket.isClosed()) break;
+                    Log.w(TAG, "accept failed, retrying: " + acceptErr);
+                    try {
+                        Thread.sleep(100);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                    continue;
+                }
                 final String remoteAddr = String.valueOf(client.getRemoteSocketAddress());
                 if (activeClients.incrementAndGet() > MAX_CONCURRENT_CLIENTS) {
                     activeClients.decrementAndGet();
@@ -356,8 +408,11 @@ public class HttpServer implements Runnable {
         // 束處「確切」的串流位置，因此改為直接從原始 socket 串流一次讀一個位元組
         // 來讀取標頭。
         InputStream rawIn = socket.getInputStream();
+        HeaderDeadlineStream hin = new HeaderDeadlineStream(rawIn, socket);
+        // keep-alive 迴圈入面上一個 request 可能收窄過 timeout：先還原，等第一個 byte 用一般 idle timeout。
+        hin.done();
 
-        String requestLine = readHttpLine(rawIn);
+        String requestLine = readHttpLine(hin);
         if (requestLine == null || requestLine.isEmpty()) {
             return false; // 請求之間的乾淨 EOF，或空行——關閉。
         }
@@ -367,12 +422,14 @@ public class HttpServer implements Runnable {
         }
         String method = parts[0];
         String fullPath = parts[1];
+        // HTTP/1.0 冇 "Connection: keep-alive" 即係要關線（以前只認 Connection: close，1.0 client 會等到 60 秒 timeout）。
+        boolean http10 = parts.length >= 3 && "HTTP/1.0".equalsIgnoreCase(parts[2].trim());
 
         Map<String, String> headers = new HashMap<>();
         String line;
         // header 上限 100 行。
         int headerLines = 0;
-        while ((line = readHttpLine(rawIn, 8192)) != null && !line.isEmpty()) {
+        while ((line = readHttpLine(hin, 8192)) != null && !line.isEmpty()) {
             if (++headerLines > 100) return false;
             int idx = line.indexOf(':');
             if (idx > 0) {
@@ -381,13 +438,16 @@ public class HttpServer implements Runnable {
             }
         }
 
+        hin.done(); // header 完整讀完，還原一般 read timeout
+
         // 認證節流（AuthThrottle）用：來源 IP 一律以 socket 為準，覆寫客戶端自己帶來的同名 header（防偽造）。
         headers.put(HDR_REMOTE_ADDR, remoteIp(socket));
 
         // 用戶端可以明確要求在這次回應後關閉這條連線（仍是完全有效的 HTTP/1.1）；
         // 遵從該要求，而不是一律繼續迴圈。
         String connectionHeader = headers.get("connection");
-        boolean clientWantsClose = connectionHeader != null && connectionHeader.equalsIgnoreCase("close");
+        boolean clientWantsClose = (connectionHeader != null && connectionHeader.equalsIgnoreCase("close"))
+                || (http10 && !"keep-alive".equalsIgnoreCase(connectionHeader == null ? "" : connectionHeader.trim()));
 
         String path = fullPath;
         String queryString = "";
@@ -438,6 +498,30 @@ public class HttpServer implements Runnable {
                 Log.d(TAG, "Stream connection closed: " + e.getMessage());
             }
             return false; // 從此處起，socket 生命週期由 streamHandler 接管。
+        }
+
+        // /upload/* 可達 32MB：token 要喺讀 body 之前驗，否則匿名連線只宣告 Content-Length 就佔滿 body budget。
+        // OPTIONS preflight 唔帶 Authorization，豁免。
+        if (path.startsWith("/upload/") && !"OPTIONS".equalsIgnoreCase(method) && wsAuthGate != null) {
+            ApiResponse g;
+            try {
+                g = wsAuthGate.check(path, query, headers);
+            } catch (Exception e) {
+                Log.e(TAG, "upload auth gate threw", e);
+                g = ApiResponse.error(String.valueOf(e.getMessage()));
+            }
+            if (g != null) {
+                writeResponse(socket.getOutputStream(), g, false);
+                return false;
+            }
+        }
+
+        // 唔支援 chunked request body：以前當成冇 body，chunk 資料殘留喺 stream 被當成下一個 request。
+        String te = headers.get("transfer-encoding");
+        if (te != null && !te.trim().equalsIgnoreCase("identity")) {
+            writeResponse(socket.getOutputStream(), new ApiResponse(501, "application/json; charset=utf-8",
+                    JsonUtil.okFalse("Transfer-Encoding not supported; send Content-Length")), false);
+            return false;
         }
 
         byte[] rawBody = readBody(socket, rawIn, headers, path);
@@ -504,19 +588,27 @@ public class HttpServer implements Runnable {
             }
             writeResponse(out, resp, !clientWantsClose);
         } else {
-            serveStatic(out, path, !clientWantsClose);
+            boolean isHead = "HEAD".equalsIgnoreCase(method);
+            if (!isHead && !"GET".equalsIgnoreCase(method)) {
+                Map<String, String> h = new HashMap<String, String>();
+                h.put("Allow", "GET, HEAD, OPTIONS");
+                writeResponse(out, new ApiResponse(405, "application/json; charset=utf-8",
+                        JsonUtil.okFalse("method not allowed: " + method), h), !clientWantsClose);
+                return !clientWantsClose;
+            }
+            serveStatic(out, path, !clientWantsClose, isHead);
         }
         return !clientWantsClose;
     }
 
-    private void serveStatic(OutputStream out, String path, boolean keepAlive) throws IOException {
+    private void serveStatic(OutputStream out, String path, boolean keepAlive, boolean headOnly) throws IOException {
         if (path.equals("/") || path.isEmpty()) {
             path = "/index.html";
         }
         // 擋 ..（AssetManager 是否會 normalize 未驗證，不冒險）。
         if (path.contains("..")) {
             byte[] msg = "Not found".getBytes(StandardCharsets.UTF_8);
-            writeResponse(out, 404, "text/plain; charset=utf-8", msg, keepAlive, true);
+            writeResponse(out, 404, "text/plain; charset=utf-8", msg, keepAlive, true, headOnly);
             return;
         }
         // 1+2：處理 /docs 與 /.well-known 別名的目錄索引（aapt 會移除以點開頭的檔案，因此退而使用不含點的 well-known）
@@ -530,7 +622,7 @@ public class HttpServer implements Runnable {
                 byte[] wellKnown = readAsset(fallback);
                 if (wellKnown == null) wellKnown = readAsset("web" + path);
                 if (wellKnown != null) {
-                    writeResponse(out, 200, mimeType(path), wellKnown, keepAlive, true);
+                    writeResponse(out, 200, mimeType(path), wellKnown, keepAlive, true, headOnly);
                     return;
                 }
             } catch (IOException ignored) {}
@@ -548,10 +640,10 @@ public class HttpServer implements Runnable {
             // 這個控制面板一律由裝置自己的 assets/ 即時提供（從不經 CDN，也從不打算
             // 離線快取），因此快取它沒有任何好處，卻有實際的壞處（每次更新後悄悄出現
             // 過期的 UI 邏輯）——明確禁止對每個靜態回應進行快取。
-            writeResponse(out, 200, mimeType(path), body, keepAlive, true);
+            writeResponse(out, 200, mimeType(path), body, keepAlive, true, headOnly);
         } catch (IOException notFound) {
             byte[] msg = ("Not found: " + path).getBytes(StandardCharsets.UTF_8);
-            writeResponse(out, 404, "text/plain; charset=utf-8", msg, keepAlive, true);
+            writeResponse(out, 404, "text/plain; charset=utf-8", msg, keepAlive, true, headOnly);
         }
     }
 
@@ -601,6 +693,13 @@ public class HttpServer implements Runnable {
             return null;
         }
         bodyReserved.set((long) len);
+        // curl 等 client 對大 body 會先送 Expect: 100-continue 然後等 1 秒；長度同預算都通過先回 100。
+        String expect = headers.get("expect");
+        if (expect != null && expect.trim().equalsIgnoreCase("100-continue")) {
+            OutputStream o = socket.getOutputStream();
+            o.write("HTTP/1.1 100 Continue\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+            o.flush();
+        }
         return IOUtil.readExactly(rawIn, len);
     }
 
@@ -627,6 +726,7 @@ public class HttpServer implements Runnable {
         STATUS_TEXT.put(429, "Too Many Requests");
         STATUS_TEXT.put(404, "Not Found");
         STATUS_TEXT.put(500, "Internal Server Error");
+        STATUS_TEXT.put(501, "Not Implemented");
         STATUS_TEXT.put(503, "Service Unavailable");
     }
 
@@ -679,6 +779,12 @@ public class HttpServer implements Runnable {
 
     private static void writeResponse(OutputStream out, int status, String contentType, byte[] body, boolean keepAlive, boolean noCache)
             throws IOException {
+        writeResponse(out, status, contentType, body, keepAlive, noCache, false);
+    }
+
+    /** headOnly＝回應 HEAD：標頭（含正確 Content-Length）照送，唔送 body。 */
+    private static void writeResponse(OutputStream out, int status, String contentType, byte[] body, boolean keepAlive,
+            boolean noCache, boolean headOnly) throws IOException {
         String statusText = STATUS_TEXT.get(status);
         if (statusText == null) statusText = "Error";
         StringBuilder header = new StringBuilder();
@@ -695,7 +801,7 @@ public class HttpServer implements Runnable {
         header.append("Connection: ").append(keepAlive ? "keep-alive" : "close").append("\r\n");
         header.append("\r\n");
         out.write(header.toString().getBytes(StandardCharsets.ISO_8859_1));
-        out.write(body);
+        if (!headOnly) out.write(body);
         out.flush();
     }
 

@@ -145,23 +145,19 @@ public final class MicCenter {
         java.io.OutputStream out = socket.getOutputStream();
         if (started.error != null) {
             byte[] msg = ("Mic unavailable: " + started.error).getBytes(StandardCharsets.UTF_8);
-            out.write(("HTTP/1.1 503 Service Unavailable\r\nContent-Length: " + msg.length
-                    + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
-            out.write(msg);
-            out.flush();
-            // 早退不經下面 finally——這裡補關剛才著的綠燈，不是會長亮不關。
-            DirectLedController.stopHead5Mic();
-            DirectLedController.stopEye5Mic();
+            try {
+                out.write(("HTTP/1.1 503 Service Unavailable\r\nContent-Length: " + msg.length
+                        + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                out.write(msg);
+                out.flush();
+            } finally {
+                // 早退不經下面 finally——這裡補關剛才著的綠燈，不是會長亮不關（寫失敗拋例外都要關）。
+                DirectLedController.stopHead5Mic();
+                DirectLedController.stopEye5Mic();
+            }
             return;
         }
 
-        out.write(("HTTP/1.1 200 OK\r\n"
-                + "Content-Type: multipart/mixed; boundary=" + MIC_BOUNDARY + "\r\n"
-                + "Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\n"
-                + "Access-Control-Allow-Origin: *\r\n"
-                + "Connection: close\r\n"
-                + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
-        out.flush();
 
         // 容量為 2，而不是相機的 1：音訊區塊必須全部依序送達（丟掉一個會產生可聞
         // 的空隙／雜音，不像被跳過的視訊幀幾乎察覺不到），因此這個佇列吸收一點抖
@@ -182,6 +178,15 @@ public final class MicCenter {
         };
         audioController.subscribe(listener);
         try {
+            // header 要喺 try 內寫：寫失敗（瀏覽器快速切換／中止連線）都要行 finally 的 cleanup，
+            // 否則相機／麥克風（＋綠燈、喚醒詞被停）會一直開住。
+            out.write(("HTTP/1.1 200 OK\r\n"
+                    + "Content-Type: multipart/mixed; boundary=" + MIC_BOUNDARY + "\r\n"
+                    + "Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\n"
+                    + "Access-Control-Allow-Origin: *\r\n"
+                    + "Connection: close\r\n"
+                    + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            out.flush();
             while (true) {
                 AudioController.Chunk chunk;
                 try {

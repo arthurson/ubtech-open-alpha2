@@ -101,8 +101,11 @@ function voskSyncModelBtns() {
   const locked = !!voskPendingModel;
   const listening = !!(voskLastStatus && (voskLastStatus.state === "listening"
       || !!voskLastStatus.listening));
+  // 開咪中（AudioRecord construction 未返）都當 active：再按即取消，唔好等幾十秒。
+  const starting = !!(voskLastStatus && voskLastStatus.starting
+      && voskLastStatus.state === "ready");
   const activeId = voskPendingModel
-      || (listening ? voskLastStatus.model : null);
+      || (listening || starting ? voskLastStatus.model : null);
   const btns = box.querySelectorAll("button");
   for (let i = 0; i < btns.length && i < voskCachedModels.length; i++) {
     btns[i].disabled = locked;
@@ -368,8 +371,9 @@ function voskUseModel(id) {
   if (!id || voskPendingModel === id) return Promise.resolve();
   const st = voskLastStatus;
   const sameModel = !!(st && st.model === id);
-  const active = !!(st && (st.state === "listening" || !!st.listening));
-  if (sameModel && active) return voskStop(); // 藍色那顆再按＝停，變回灰
+  const starting = !!(st && st.starting && st.state === "ready");
+  const active = !!(st && (st.state === "listening" || !!st.listening || starting));
+  if (sameModel && active) return voskStop(); // 藍色那顆再按＝停（開咪中都係取消），變回灰
   if (sameModel && st.state === "ready") return voskStart(); // 就緒，直接開聽不重載
   if (sameModel && st.state === "loading") {
     // 後端正在載入這個（例如轉頁 reload 撞正）：跟進，ready 即開聽。
@@ -469,10 +473,12 @@ function voskRenderStatus(res) {
   const out = document.getElementById("voskStatusOut");
   if (out) {
     const st = (res.state || "idle").toLowerCase();
-    const key = "vosk_state_" + st;
+    // mic 開緊（state 仍然 ready）顯示「啟動中」，好過扮就緒但撳極都未著。
+    const showStarting = !!res.starting && st === "ready";
+    const key = "vosk_state_" + (showStarting ? "starting" : st);
     // t() 不懂的 key 會回 raw key：未知 state 照出原文，不洗版。
     let stateName = t(key);
-    if (stateName === key) stateName = res.state || "-";
+    if (stateName === key) stateName = showStarting ? "starting" : (res.state || "-");
     let modelName = "";
     if (res.model) {
       let found = null;

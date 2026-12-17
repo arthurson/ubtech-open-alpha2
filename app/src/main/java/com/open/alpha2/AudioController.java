@@ -98,7 +98,12 @@ public class AudioController {
      * 開啟麥克風（若尚未開啟）並開始持續錄音。可安全重複呼叫——若已在錄音則為
      * 空操作。會阻塞呼叫執行緒（不得為主執行緒），直到錄音已開始或失敗。
      */
-    public StartResult start(long timeoutMs) {
+    // synchronized：兩個並發 start()（例如兩個分頁／auto-reconnect 撞期）會令 startAudioThreadIfNeeded() 嘅
+    // check-then-act 互相踩——B 見到 audioThread 已非 null 就跳過建立，但 audioHandler 要等 getLooper() 返回先 assign，
+    // B 於是 audioHandler.post() NPE；就算冇 NPE，兩個 Runnable 都排上同一條 HandlerThread 時，第二個要排喺
+    // 第一個嘅 readLoop()（成個錄音 session）後面，5 秒 timeout 失敗。持鎖到第一個 start 完成（latch 於 readLoop 之前
+    // countDown），第二個就會走 fast-path 直接成功。start() 內唔會 call 返回持有同一把鎖嘅路徑，唔會死鎖。
+    public synchronized StartResult start(long timeoutMs) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return StartResult.fail("low battery power lock"); // 低電量鎖
         // recording 已經 false、但 audioRecord 還未 null 的窗口（release 要等
         // readLoop() blocking read 完成）：若只見 audioRecord != null 就當成功，

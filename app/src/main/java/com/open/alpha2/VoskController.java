@@ -4,7 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -14,8 +17,6 @@ import org.vosk.LibVosk;
 import org.vosk.LogLevel;
 import org.vosk.Model;
 import org.vosk.Recognizer;
-import org.vosk.android.RecognitionListener;
-import org.vosk.android.SpeechService;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -32,20 +33,27 @@ import java.util.Set;
  * 頂層目錄，有 {@code am/final.mdl} 就算一個可用 model（id＝目錄名）。
  *
  * <p>流程：{@link #scanModels()} 列出 → {@link #loadModel(String)}（背景 thread，
- * 幾秒＋~200MB RAM，一次只駐留一個）→ {@link #startListening()}（SpeechService
- * 自己開 AudioRecord，16kHz）→ partial 經 {@code asr_partial} event 即時顯示，
- * final 經沿用的 {@code asr_result} event（前端與打字模擬同一條：user 氣泡＋
- * 語意配對＋Android TTS）。
+ * 幾秒＋~200MB RAM，一次只駐留一個）→ {@link #startListening()}（自管
+ * capture／decode thread＋AudioRecord 1 秒 buffer＋10 秒 ring，16kHz）→ partial
+ * 經 {@code asr_partial} event 即時顯示，final 經沿用的 {@code asr_result} event
+ * （前端與打字模擬同一條：user 氣泡＋語意配對＋Android TTS）。
  *
  * <p>開放式辨識（open vocab）：不起限定文法，直接無約束 Recognizer。
  *  幻聽只靠三樣硬編碼：conf 閘定值 0.01／TTS 時停 decode／前端單字不出氣泡。
  *
- * <p>所有 public 方法 thread-safe；heavy 工（load）自己開 thread，callback
- * 經 listener 返回（SpeechService 那些在 main thread，要輕手）。
+ * <p>所有 public 方法 thread-safe；heavy 工（load／teardown）自己開 thread，
+ * callback post 返 main thread 先發 EventBus（要輕手）。
  */
 public final class VoskController {
     private static final String TAG = "VoskController";
     public static final float SAMPLE_RATE = 16000.0f;
+    /** 自管 capture／decode pipeline 嘅參數（見 VoskSession javadoc）。
+     *  AudioFlinger 個 "RecordThread: buffer overflow" 就係因為舊 SpeechService
+     *  只用 0.2 秒 buffer 又喺同一條 thread 做 decode；依家 capture thread 細讀
+     *  40ms 入 10 秒 ring，decode 慢都唔會掉音。 */
+    private static final int CAPTURE_FRAME_SAMPLES = 640;        // 40ms @16k
+    private static final int DECODE_CHUNK_SAMPLES = 3200;        // 200ms（同舊 SpeechService 餵法）
+    private static final int RING_CAPACITY_SAMPLES = 16000 * 10; // 10 秒
     private static final String PREFS_NAME = "robotpanel";
     private static final String PREF_MODEL_ID = "vosk_model_id";
     /** 對話語言（zh/en/es/fr/ja/de/it/pt/ko/ru）：loadModel 成功時記下，開機還原＋status 顯示用。 */
@@ -124,9 +132,11 @@ public final class VoskController {
     private volatile boolean dlCancel = false;
     private Thread dlThread;
     private Model model;
-    private Recognizer recognizer;
-    private SpeechService speechService;
+    private VoskSession session;
     private String grammarJson; // 恆 null（開放式辨識，保留欄位免改 start 流程）
+    /** SpeechService 以前喺 main thread 派 callback；依家 decode thread post 返 main，
+     *  保持 EventBus／前端行為一致，亦唔會俾慢 WebSocket 拖住 decode。 */
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     /** final 平均 word conf 低過這個就當底噪幻聽掉了它 (不發佈、
      *  不入配對；logcat 照留 "low-conf final dropped")。
@@ -324,16 +334,24 @@ public final class VoskController {
         return state == State.LISTENING;
     }
 
+    /** mic／native construction 仍然進行中（stop 之後可能仍 true，等 in-flight start 落定）。 */
+    public synchronized boolean isStarting() {
+        return starting;
+    }
+
     private void setState(State s, String model, String err) {
+        boolean opening;
         synchronized (this) {
             state = s;
             if (model != null) modelId = model;
             lastError = err;
+            opening = starting;
         }
         EventBus.get().publish("vosk_state",
                 "{\"state\":\"" + s.name().toLowerCase(java.util.Locale.US) + "\""
                         + ",\"model\":" + (modelId == null ? "null"
                                 : "\"" + modelId.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
+                        + ",\"starting\":" + opening
                         + (err == null ? "" : ",\"message\":\""
                                 + err.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
                         + "}");
@@ -349,8 +367,8 @@ public final class VoskController {
         }
         // OOM 熔斷：RK3288 得 1GB RAM，大包（如韓文 252MB）載入的時候給 LMK 靜殺，
         // logcat 什麼都無（不是 Java crash）。載入前驗夠不夠位，不夠即回清晰錯誤，
-        // 好過整個 App 突然死亡。舊 model 已先放（下面 stopLocked＋closeModelLocked），
-        // 這裡計 model 本體＋150MB 工作 headroom。
+        // 好過整個 App 突然死亡。舊 model 喺下面 background thread 先 close，所以
+        // 這裡嘅 availMem 會偏保守（寧願拒載都好過 LMK 靜殺）。
         long needBytes = 150L * 1024 * 1024;
         try {
             for (VoskModelInfo m : scanModels()) {
@@ -376,10 +394,19 @@ public final class VoskController {
         } catch (Throwable t) {
             Log.w(TAG, "loadModel memory check failed", t);
         }
+        final VoskSession oldSession;
+        final Model oldModel;
         synchronized (this) {
             if (state == State.LOADING) return "already loading";
-            stopLocked();
-            closeModelLocked();
+            // 舊 session／model 而家由呢條 load thread 擁有。世代一 bump，in-flight
+            // start 落定會自我收拾；佢仲揸住 audioInitLock 嘅話，下面排隊等佢完
+            // 先 close model（唔會 use-after-free）。
+            listenGen++;
+            oldSession = session;
+            session = null;
+            oldModel = model;
+            model = null;
+            grammarJson = null;
             state = State.LOADING;
             loadingId = id;
             lastError = null;
@@ -389,42 +416,54 @@ public final class VoskController {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                // 開工前再驗一次：轉軚／unload 過就不要白白 mmap 幾百 MB
-                //（幾個大包一起載入，哪個贏哪個輸看彩數，見實測）。
-                synchronized (VoskController.this) {
-                    if (state != State.LOADING || !id.equals(loadingId)) return;
-                }
-                try {
-                    Model m = new Model(path);
-                    String grammar = buildGrammar(id);
+                synchronized (audioInitLock) {
+                    // 舊 session／model 一定要收，即使已經被 unload／新 load supersede：
+                    // 佢哋而家由這條 thread 擁有（上面已經喺 this 入面 detach 咗）。
+                    stopParts(oldSession);
+                    closeModel(oldModel);
+                    // 開工前再驗一次：轉軚／unload 過就不要白白 mmap 幾百 MB
+                    //（幾個大包一起載入，哪個贏哪個輸看彩數，見實測）。
                     synchronized (VoskController.this) {
-                        // 載入期間被 unload／load 過就丟掉這個（認埋 id：慢那個後完成不可以搶贏新包）。
-                        if (state != State.LOADING || !id.equals(loadingId)) {
-                            try {
-                                m.close();
-                            } catch (Throwable ignore) {
+                        if (state != State.LOADING || !id.equals(loadingId)) return;
+                    }
+                    try {
+                        Model m = new Model(path);
+                        String grammar = buildGrammar(id);
+                        synchronized (VoskController.this) {
+                            // 載入期間被 unload／load 過就丟掉這個（認埋 id：慢那個後完成不可以搶贏新包）。
+                            if (state != State.LOADING || !id.equals(loadingId)) {
+                                try {
+                                    m.close();
+                                } catch (Throwable ignore) {
+                                }
+                                return;
                             }
-                            return;
+                            model = m;
+                            grammarJson = grammar;
+                            loadingId = null;
                         }
-                        model = m;
-                        grammarJson = grammar;
+                        android.content.SharedPreferences.Editor ed = prefs().edit();
+                        ed.putString(PREF_MODEL_ID, id);
+                        String mappedLang = langOfModelId(id);
+                        if (mappedLang != null) {
+                            // model 即語言：換 model 一併記下對話語言，等 status／前端不用估。
+                            ed.putString(PREF_DIALOGUE_LANG, mappedLang);
+                        }
+                        ed.apply();
+                        Log.i(TAG, "model loaded: " + id
+                                + (grammar != null ? " (grammar constrained)" : " (open vocab)"));
+                        setState(State.READY, id, null);
+                    } catch (Throwable e) {
+                        Log.w(TAG, "loadModel failed: " + id, e);
+                        boolean current;
+                        synchronized (VoskController.this) {
+                            current = state == State.LOADING && id.equals(loadingId);
+                            if (current) loadingId = null;
+                        }
+                        if (current) {
+                            setState(State.ERROR, null, "load failed: " + e.getMessage());
+                        }
                     }
-                    android.content.SharedPreferences.Editor ed = prefs().edit();
-                    ed.putString(PREF_MODEL_ID, id);
-                    String mappedLang = langOfModelId(id);
-                    if (mappedLang != null) {
-                        // model 即語言：換 model 一併記下對話語言，等 status／前端不用估。
-                        ed.putString(PREF_DIALOGUE_LANG, mappedLang);
-                    }
-                    ed.apply();
-                    Log.i(TAG, "model loaded: " + id
-                            + (grammar != null ? " (grammar constrained)" : " (open vocab)"));
-                    setState(State.READY, id, null);
-                    loadingId = null;
-                } catch (Throwable e) {
-                    Log.w(TAG, "loadModel failed: " + id, e);
-                    setState(State.ERROR, null, "load failed: " + e.getMessage());
-                    loadingId = null;
                 }
             }
         }, "VoskLoad").start();
@@ -490,61 +529,99 @@ public final class VoskController {
     }
 
     /** 丟掉個 model（不清 prefs 記住的選擇）。 */
-    public synchronized void unload() {
-        stopLocked();
-        closeModelLocked();
-        state = State.IDLE;
-        modelId = null;
-        loadingId = null;
-        lastError = null;
+    public void unload() {
+        VoskSession s;
+        Model m;
+        synchronized (this) {
+            // 連 in-flight start 一齊作廢：佢落定見到世代唔同會自己收拾，唔會 assign。
+            listenGen++;
+            s = session;
+            session = null;
+            m = model;
+            model = null;
+            grammarJson = null;
+            state = State.IDLE;
+            modelId = null;
+            loadingId = null;
+            lastError = null;
+        }
         EventBus.get().publish("vosk_state", "{\"state\":\"idle\",\"model\":null}");
+        teardownAsync(s, m);
     }
 
-    private void closeModelLocked() {
-        if (recognizer != null) {
+    /** 背景收 native 資源（唔喺 main／HTTP 線程 join recognizer thread）。
+     *  同 loadModel 嘅 model close 都用 audioInitLock 互斥，避免 recognizer 仲用緊
+     *  個 model 就俾人 close（use-after-free）。 */
+    private void teardownAsync(final VoskSession s, final Model m) {
+        if (s == null && m == null) return;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                synchronized (audioInitLock) {
+                    stopParts(s);
+                    closeModel(m);
+                }
+            }
+        }, "VoskTeardown");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** 停止＋釋放一個 session（停 recorder、join capture／decode thread、release
+     *  AudioRecord、close Recognizer）。可以喺鎖外慢慢做；要同 model close 互斥
+     *  （caller 拎 audioInitLock）。 */
+    private void stopParts(VoskSession s) {
+        if (s != null) s.stopAndRelease();
+    }
+
+    private static void closeModel(Model m) {
+        if (m != null) {
             try {
-                recognizer.close();
+                m.close();
             } catch (Throwable ignore) {
             }
-            recognizer = null;
         }
-        if (model != null) {
-            try {
-                model.close();
-            } catch (Throwable ignore) {
-            }
-            model = null;
-        }
-        grammarJson = null;
     }
 
     // -- 聆聽 -----------------------------------------------------------------
 
-    /** start 進行中旗（construction 放鎖外的時候防 double-start；與 state 分開，
-     *  status API 形狀不動；stopLocked 會清，讀寫一律經鎖）。 */
+    /** start 進行中旗（native construction 未完；stop 唔會清，等佢自然落定）。
+     *  與 state 分開：stop 之後 status 可以係 READY 但 starting=true，start 見旗即回
+     *  "starting, try later"，唔會再排一條 thread 等 audioInitLock（logcat 見過第二條
+     *  start 等 42 秒）。讀寫一律經鎖。 */
     private boolean starting = false;
 
+    /** 每次 start／stop／load／unload 遞增（經鎖）。start 落定時世代唔同即知中途
+     *  有人停過／轉過包，會收拾自己唔 assign，避免舊 start 蓋新 session；亦保證
+     *  loadModel close 舊 model 之前，in-flight start 已經放手。 */
+    private long listenGen = 0;
+
     /** native 重活互斥（Recognizer／Service construction＋Model.close 不要一起做；
-     *  與主 monitor 分開，不握住它等幾十秒。拿鎖次序只做 main→audio 單向，不死鎖。） */
+     *  與主 monitor 分開，不握住它等幾十秒。拿鎖次序：audio→main（audio 入面可以
+     *  短暫取 main 驗世代／assign；任何地方都唔可以反過來揸住 main 等 audio，
+     *  否則 construction 卡住時又會拖死停機／status）。 */
     private final Object audioInitLock = new Object();
 
     /**
      * 開始聆聽。return null＝已開始，否則是錯誤字串（model 未載入／已在聽／mic 開不到）。
-     * 結果經 asr_partial（即時）／asr_result（成句，沿用舊管線：氣泡＋語意配對＋TTS）。
+     *  <b>唔 synchronized</b>：慢 construction（AudioRecord.native_setup 實測 51 秒）
+     *  只揸 audioInitLock，唔好握住主 monitor，否則 stop／status／load／start 全部排隊
+     *  （見 logcat 08:06:40 stop 等 51.161s、08:06:49 start 等 42.189s）。
+     *  結果經 asr_partial（即時）／asr_result（成句，沿用舊管線：氣泡＋語意配對＋TTS）。
      */
-    public synchronized String startListening() {
+    public String startListening() {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
-        if (state == State.LISTENING) return null;
         return startListeningLocked();
     }
 
     /** 開始聆聽內部實作（完整問法文法）。慢 construction（mic check＋Recognizer
      *  native＋Service＋AudioRecord open，忙麥克風的時候幾十秒）放鎖外，只用 audioInitLock
-     *  互斥，不握主 monitor（見 logcat AudioRecord.native_setup 60s＋waiters 堆積）；
-     *  落定先取鎖驗旗＋assign。start 中的時候再按回 "starting, try later"。 */
+     *  互斥，不握主 monitor；落定先取鎖驗世代＋assign。start 中的時候再按回
+     *  "starting, try later"。 */
     private String startListeningLocked() {
         final Model snapModel;
         final String snapGrammar;
+        final long gen;
         synchronized (this) {
             if (state == State.LISTENING) return null;
             if (state != State.READY || model == null) {
@@ -552,6 +629,7 @@ public final class VoskController {
             }
             if (starting) return "starting, try later";
             starting = true;
+            gen = ++listenGen;
             snapModel = model;
             snapGrammar = grammarJson;
         }
@@ -562,104 +640,143 @@ public final class VoskController {
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT);
             if (minBuf <= 0) {
-                endStarting();
+                finishStarting();
                 return "mic does not support 16kHz mono PCM (minBuf=" + minBuf + ")";
             }
             Log.i(TAG, "mic 16kHz check ok, minBuf=" + minBuf);
         } catch (Throwable e) {
             Log.w(TAG, "mic check failed", e);
-            endStarting();
+            finishStarting();
             return "mic check failed: " + e.getMessage();
         }
-        Recognizer rec = null;
-        SpeechService service = null;
+        VoskSession created = null;
+        boolean assigned = false;
         try {
             synchronized (audioInitLock) {
-                if (snapGrammar != null) {
-                    Recognizer g;
-                    try {
-                        g = new Recognizer(snapModel, SAMPLE_RATE, snapGrammar);
-                    } catch (Throwable e) {
-                        Log.w(TAG, "grammar recognizer failed, fallback open vocab", e);
-                        g = new Recognizer(snapModel, SAMPLE_RATE);
-                    }
-                    rec = g;
-                } else {
-                    rec = new Recognizer(snapModel, SAMPLE_RATE);
-                }
-                // word 置信度：final JSON 先有 result/conf 陣列，先做到噪音閘
-                // (見 onVoskFinal；底噪幻聽通常低分，真人說話高分)。舊版 lib 無
-                // 這個 method 就當無事 (fail-open，下面 avgWordConf 回 -1 照放行)。
+                Recognizer rec = null;
+                AudioRecord ar = null;
                 try {
-                    rec.setWords(true);
-                } catch (Throwable ignore) {
-                }
-                // endpointer 調校已移除：Recognizer 一律用 library 預設（之前跟 persist 偏好）。
-                service = new SpeechService(rec, SAMPLE_RATE);
-                service.startListening(new RecognitionListener() {
-                @Override
-                public void onPartialResult(String hypothesis) {
-                    String text = transcript(hypothesis, "partial");
-                    if (text != null && !text.isEmpty()) {
-                        EventBus.get().publish("asr_partial",
-                                "{\"text\":\"" + escape(text) + "\"}");
+                    if (snapGrammar != null) {
+                        Recognizer g;
+                        try {
+                            g = new Recognizer(snapModel, SAMPLE_RATE, snapGrammar);
+                        } catch (Throwable e) {
+                            Log.w(TAG, "grammar recognizer failed, fallback open vocab", e);
+                            g = new Recognizer(snapModel, SAMPLE_RATE);
+                        }
+                        rec = g;
+                    } else {
+                        rec = new Recognizer(snapModel, SAMPLE_RATE);
                     }
-                }
-
-                @Override
-                public void onResult(String hypothesis) {
-                    onVoskFinal(hypothesis);
-                }
-
-                @Override
-                public void onFinalResult(String hypothesis) {
-                    onVoskFinal(hypothesis);
-                }
-
-                @Override
-                public void onError(Exception e) {
-                    Log.w(TAG, "vosk error", e);
-                    synchronized (VoskController.this) {
-                        if (state == State.LISTENING) {
-                            state = State.READY;
+                    // word 置信度：final JSON 先有 result/conf 陣列，先做到噪音閘
+                    // (見 onVoskFinal；底噪幻聽通常低分，真人說話高分)。舊版 lib 無
+                    // 這個 method 就當無事 (fail-open，下面 avgWordConf 回 -1 照放行)。
+                    try {
+                        rec.setWords(true);
+                    } catch (Throwable ignore) {
+                    }
+                    // endpointer 調校已移除：Recognizer 一律用 library 預設（之前跟 persist 偏好）。
+                    // AudioRecord：source/MONO/PCM16/16k 同舊 SpeechService 一樣，但 buffer
+                    // 放大到 1 秒（舊版硬編碼 0.2 秒），再交比 capture thread 細讀落 ring。
+                    int minBuf2 = AudioRecord.getMinBufferSize(16000,
+                            AudioFormat.CHANNEL_IN_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT);
+                    int bufBytes = Math.max(minBuf2 > 0 ? minBuf2 * 4 : 0, 16000 * 2);
+                    ar = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                            16000, AudioFormat.CHANNEL_IN_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT, bufBytes);
+                    if (ar.getState() != AudioRecord.STATE_INITIALIZED) {
+                        throw new java.io.IOException("Failed to initialize recorder (state="
+                                + ar.getState() + ")");
+                    }
+                    ar.startRecording();
+                    if (ar.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                        throw new java.io.IOException("Failed to start recording");
+                    }
+                    created = new VoskSession(rec, ar, gen);
+                    created.start();
+                } catch (Throwable e) {
+                    if (created != null) {
+                        stopParts(created);
+                    } else {
+                        if (ar != null) {
+                            try {
+                                ar.release();
+                            } catch (Throwable ignore) {
+                            }
+                        }
+                        if (rec != null) {
+                            try {
+                                rec.close();
+                            } catch (Throwable ignore) {
+                            }
                         }
                     }
-                    setState(getState(), null,
-                            e == null ? "unknown mic error" : String.valueOf(e.getMessage()));
+                    throw e;
                 }
-
-                @Override
-                public void onTimeout() {
-                    stopListening();
-                }
-            });
-            }
-            // 落定：取鎖驗旗＋assign（中途有人停過／轉過態即收拾自己，不 assign 殭屍）。
-            synchronized (this) {
-                if (!starting || state != State.READY) {
+                // 落定：喺 audioInitLock 入面驗世代＋assign／收拾。loadModel close
+                // model 都要排 audioInitLock，所以呢度未放手之前佢唔會 close 走個 model。
+                synchronized (this) {
+                    if (gen == listenGen && state == State.READY) {
+                        session = created;
+                        state = State.LISTENING;
+                        lastError = null;
+                        assigned = true;
+                    }
                     starting = false;
-                    closeStartParts(service, rec);
+                }
+                if (!assigned) {
+                    // 被 stop／load／unload 中途取消：喺 audioInitLock 入面收，
+                    // 唔會同 model close 撞。收完推一次 state，等前端清走「啟動中」。
+                    stopParts(created);
+                    publishState();
                     return "stopped";
                 }
-                recognizer = rec;
-                speechService = service;
-                state = State.LISTENING;
-                starting = false;
-                lastError = null;
             }
         } catch (Throwable e) {
             Log.w(TAG, "startListening failed", e);
-            closeStartParts(service, rec);
-            endStarting();
+            finishStarting();
             return "mic start failed: " + e.getMessage();
         }
         EventBus.get().publish("vosk_state",
-                "{\"state\":\"listening\",\"model\":\"" + escape(modelId == null ? "" : modelId) + "\"}");
+                "{\"state\":\"listening\",\"model\":\"" + escape(modelId == null ? "" : modelId)
+                        + "\",\"starting\":false}");
         return null;
     }
 
+    /** 起步失敗／預檢失敗：清 starting（construction 已經完，唔會有新 start 排喺後面），
+     *  推 event 等前端唔好停留喺「啟動中」。 */
+    private void finishStarting() {
+        synchronized (this) {
+            starting = false;
+        }
+        publishState();
+    }
+
+    /** 呢個 callback 係咪仍然屬於目前 session（舊 service 收尾時彈返嚟嘅 result／error 要掉）。 */
+    private boolean isCurrentSession(long gen) {
+        synchronized (this) {
+            return gen == listenGen && state == State.LISTENING;
+        }
+    }
+
+    /** capture／decode thread 出錯：作廢呢個 session 並背景收 resources（唔好喺
+     *  call 呢個 method 嘅 thread 上 join 自己）。 */
+    private void abortSession(long gen, String msg) {
+        VoskSession s;
+        synchronized (this) {
+            if (gen != listenGen) return;
+            listenGen++;
+            s = session;
+            session = null;
+            if (state == State.LISTENING) state = State.READY;
+        }
+        teardownAsync(s, null);
+        setState(State.READY, null, msg);
+    }
+
     /** 整句結果：沿用舊管線（氣泡＋語意配對＋TTS）。
-     *  跑在 SpeechService listener thread（main）。絕不 throw。
+     *  跑喺 main thread（decode thread post 返嚟）。絕不 throw。
      *  認可度閘定值 0.01 - 平均 word conf 低過即當底噪掉了
      *  (不發佈不配對；未知 conf 回 -1 照放行)。 */
     private void onVoskFinal(String hypothesis) {
@@ -705,95 +822,363 @@ public final class VoskController {
         }
     }
 
-    /** TTS 播音時 pause 回來（不放 mic，只是不 decode），播完 resume。
+    /** TTS 播音時 pause 回來（不放 mic、capture 照讀走，只是唔餵 Vosk），播完 resume。
      *  不在聽就 no-op。 */
-    public synchronized void setPaused(boolean paused) {
-        if (speechService != null && state == State.LISTENING) {
-            try {
-                speechService.setPause(paused);
-            } catch (Throwable ignore) {
-            }
+    public void setPaused(boolean paused) {
+        VoskSession s;
+        synchronized (this) {
+            if (session == null || state != State.LISTENING) return;
+            s = session;
         }
+        s.setPaused(paused);
     }
 
     /** TTS 開始播：即 pause decode (與 setPaused(true)）。 */
-    public synchronized void onTtsStarted() {
+    public void onTtsStarted() {
         setPaused(true);
     }
 
     /** TTS 播完：即 resume decode。 */
     public void onTtsFinished() {
-        synchronized (VoskController.this) {
-            setPaused(false);
-        }
+        setPaused(false);
     }
 
-    public synchronized String stopListening() {
-        stopLocked();
-        if (state == State.LISTENING || model != null) {
-            state = model != null ? State.READY : State.IDLE;
-        }
-        // server 側停 (如讓 mic 給小智) 都要推 event，前端才會關燈。
-        EventBus.get().publish("vosk_state",
-                "{\"state\":\"" + state.name().toLowerCase(java.util.Locale.US) + "\""
-                        + ",\"model\":" + (modelId == null ? "null" : "\"" + escape(modelId) + "\"")
-                        + "}");
+    public String stopListening() {
+        stopSession(0);
         return null;
     }
 
-    private void stopLocked() {
-        starting = false;
-        if (speechService != null) {
-            try {
-                speechService.stop();
-            } catch (Throwable ignore) {
+    /** gen=0＝無條件停目前 session；否則只停指定世代。拆主 monitor 做：capture 完
+     *  即放主 monitor，停 thread／join 喺主 monitor 外（但仍包 audioInitLock，確保
+     *  Recognizer.close 唔會同 Model.close 撞）。starting 故意唔清——in-flight start
+     *  仍然揸住支咪開緊，清咗就會有第二條 thread 再排入 audioInitLock。 */
+    private void stopSession(long onlyGen) {
+        VoskSession s;
+        synchronized (this) {
+            if (onlyGen != 0 && onlyGen != listenGen) return;
+            listenGen++;
+            s = session;
+            session = null;
+            if (state == State.LISTENING || model != null) {
+                state = model != null ? State.READY : State.IDLE;
             }
-            try {
-                speechService.shutdown();
-            } catch (Throwable ignore) {
-            }
-            speechService = null;
         }
-        if (recognizer != null) {
+        if (s != null) {
+            synchronized (audioInitLock) {
+                stopParts(s);
+            }
+        }
+        // server 側停 (如讓 mic 給小智) 都要推 event，前端才會關燈。
+        publishState();
+    }
+
+    /**
+     * 一次聆聽 session：自己開 AudioRecord（1 秒大 buffer）＋兩條 thread（capture／decode），
+     * 中間用 10 秒環形 buffer 解耦。
+     *
+     * <p>點解唔用 Vosk 個 SpeechService：佢個 AudioRecord buffer 硬編碼做
+     * round(sampleRate * 0.2) = 3200 samples（6.4KB／200ms），而且 decode 同 read
+     * 喺同一條 thread。Logcat（2026121615）喺 Vosk 開咪時不停見
+     * 「AudioFlinger RecordThread: buffer overflow」（AOSP 呢句每 5 秒 throttle
+     * 一次，即係成段時間都追唔切、持續掉音）：RK3288 一講嘢 decode 慢過實時，
+     * 200ms buffer 一滿就被 AudioFlinger 掉資料，句子講到一半被 drop，認出嚟就
+     * 係「吗」、「你 今天 了」、「放」呢類碎片。依家 capture thread 只做 read
+     * （AudioRecord 自己 1 秒 buffer＋40ms 細讀），永遠唔會俾 decode 卡住；
+     * decode 慢嗰陣由 10 秒 ring 頂住，靜音時再追返落後進度，唔會再掉音。
+     * 每 10 秒 log 一次 decode 速度／backlog／mic 電平方便下次 log 斷症。
+     */
+    private final class VoskSession {
+        private final Recognizer rec;
+        private final AudioRecord recorder;
+        private final long gen;
+
+        private final short[] ring = new short[RING_CAPACITY_SAMPLES];
+        private int ringHead, ringTail, ringCount; // guarded by ringLock
+        private final Object ringLock = new Object();
+
+        private final short[] decodeBuf = new short[DECODE_CHUNK_SAMPLES];
+        private volatile boolean stop;
+        private volatile boolean paused;
+        private Thread captureThread;
+        private Thread decodeThread;
+
+        // 統計（ringLock 保護）：log 用，睇 decode 追唔追得上、mic 幾大聲。
+        private long capturedSamples;
+        private long decodedSamples;
+        private long droppedSamples;
+        private long decodeNanos;
+        private long energySumSq;
+        private long energySamples;
+
+        VoskSession(Recognizer rec, AudioRecord recorder, long gen) {
+            this.rec = rec;
+            this.recorder = recorder;
+            this.gen = gen;
+        }
+
+        void start() {
+            captureThread = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    captureLoop();
+                }
+            }, "VoskCapture");
+            decodeThread = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    decodeLoop();
+                }
+            }, "VoskDecode");
+            captureThread.start();
+            decodeThread.start();
+        }
+
+        void setPaused(boolean p) {
+            if (paused == p) return;
+            paused = p;
+            synchronized (ringLock) {
+                if (p) {
+                    // TTS 期間嘅音唔餵 Vosk；pause 前已排隊嘅都丟，避免 resume 解返舊聲。
+                    ringHead = ringTail = ringCount = 0;
+                }
+                ringLock.notifyAll();
+            }
+        }
+
+        private void captureLoop() {
             try {
-                recognizer.close();
+                try {
+                    android.os.Process.setThreadPriority(
+                            android.os.Process.THREAD_PRIORITY_AUDIO);
+                } catch (Throwable ignore) {
+                }
+                final short[] buf = new short[CAPTURE_FRAME_SAMPLES];
+                while (!stop) {
+                    int n = recorder.read(buf, 0, buf.length);
+                    if (n < 0) {
+                        if (!stop) abortSession(gen, "mic read failed: " + n);
+                        return;
+                    }
+                    if (n == 0 || stop || paused) continue;
+                    long sumSq = 0;
+                    for (int i = 0; i < n; i++) {
+                        int v = buf[i];
+                        sumSq += (long) v * v;
+                    }
+                    synchronized (ringLock) {
+                        capturedSamples += n;
+                        energySumSq += sumSq;
+                        energySamples += n;
+                        // 寫入 ring；唔夠位就丟最舊（正常 10 秒 buffer 唔會滿）。
+                        if (ringCount + n > ring.length) {
+                            int drop = ringCount + n - ring.length;
+                            ringHead = (ringHead + drop) % ring.length;
+                            ringCount -= drop;
+                            droppedSamples += drop;
+                        }
+                        int tail = ringTail;
+                        int first = Math.min(n, ring.length - tail);
+                        System.arraycopy(buf, 0, ring, tail, first);
+                        if (first < n) {
+                            System.arraycopy(buf, first, ring, 0, n - first);
+                        }
+                        ringTail = (tail + n) % ring.length;
+                        ringCount += n;
+                        ringLock.notifyAll();
+                    }
+                }
+            } catch (Throwable t) {
+                if (!stop) {
+                    Log.w(TAG, "capture failed", t);
+                    abortSession(gen, "mic capture failed: " + t.getMessage());
+                }
+            }
+        }
+
+        private void decodeLoop() {
+            long lastStatsMs = SystemClock.elapsedRealtime();
+            long lastStatsDecodeNanos = 0;
+            long lastStatsDecoded = 0;
+            try {
+                while (!stop) {
+                    final int n = DECODE_CHUNK_SAMPLES;
+                    synchronized (ringLock) {
+                        while (!stop && (paused || ringCount < n)) {
+                            ringLock.wait(100);
+                        }
+                        if (stop) return;
+                        int head = ringHead;
+                        int first = Math.min(n, ring.length - head);
+                        System.arraycopy(ring, head, decodeBuf, 0, first);
+                        if (first < n) {
+                            System.arraycopy(ring, 0, decodeBuf, first, n - first);
+                        }
+                        ringHead = (head + n) % ring.length;
+                        ringCount -= n;
+                    }
+                    if (paused) continue; // pause 啱啱落：唔餵呢 chunk 好過餵 TTS 聲
+                    long t0 = System.nanoTime();
+                    boolean end = rec.acceptWaveForm(decodeBuf, n);
+                    long dt = System.nanoTime() - t0;
+                    synchronized (ringLock) {
+                        decodedSamples += n;
+                        decodeNanos += dt;
+                    }
+                    if (end) {
+                        final String json = rec.getResult();
+                        if (json != null && isCurrentSession(gen)) {
+                            mainHandler.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (isCurrentSession(gen)) onVoskFinal(json);
+                                }
+                            });
+                        }
+                    } else {
+                        String text = transcript(rec.getPartialResult(), "partial");
+                        if (text != null && !text.isEmpty() && isCurrentSession(gen)) {
+                            final String payload = "{\"text\":\"" + escape(text) + "\"}";
+                            mainHandler.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (isCurrentSession(gen)) {
+                                        EventBus.get().publish("asr_partial", payload);
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    long now = SystemClock.elapsedRealtime();
+                    if (now - lastStatsMs >= 10000) {
+                        synchronized (ringLock) {
+                            logStatsLocked(now, lastStatsMs,
+                                    lastStatsDecodeNanos, lastStatsDecoded);
+                            lastStatsDecodeNanos = decodeNanos;
+                            lastStatsDecoded = decodedSamples;
+                        }
+                        lastStatsMs = now;
+                    }
+                }
+            } catch (InterruptedException ie) {
+                // stopAndRelease interrupt：正常收工
+            } catch (Throwable t) {
+                if (!stop) {
+                    Log.w(TAG, "decode failed", t);
+                    abortSession(gen, "decode failed: " + t.getMessage());
+                }
+            }
+        }
+
+        private void logStatsLocked(long nowMs, long prevMs,
+                long prevDecodeNanos, long prevDecoded) {
+            long dtMs = Math.max(1L, nowMs - prevMs);
+            long decoded = Math.max(0L, decodedSamples - prevDecoded);
+            long busyMs = Math.max(0L, (decodeNanos - prevDecodeNanos) / 1000000L);
+            long audioMs = decoded * 1000L / 16000L;
+            long backlogMs = ringCount * 1000L / 16000L;
+            double db = -120.0;
+            if (energySamples > 0) {
+                double rms = Math.sqrt((double) energySumSq / (double) energySamples)
+                        / 32768.0;
+                db = rms > 0.0 ? 20.0 * Math.log10(rms) : -120.0;
+            }
+            Log.i(TAG, "asr stats: audio=" + audioMs + "ms/" + dtMs + "ms"
+                    + " decodeBusy=" + busyMs + "ms"
+                    + " backlog=" + backlogMs + "ms"
+                    + " dropped=" + droppedSamples + "samples"
+                    + " mic=" + String.format(java.util.Locale.US, "%.1f", db) + "dBFS");
+            energySumSq = 0;
+            energySamples = 0;
+        }
+
+        void stopAndRelease() {
+            stop = true;
+            paused = false;
+            synchronized (ringLock) {
+                ringLock.notifyAll();
+            }
+            try {
+                recorder.stop();
             } catch (Throwable ignore) {
             }
-            recognizer = null;
+            if (captureThread != null) {
+                captureThread.interrupt();
+                joinQuietly(captureThread, 5000);
+            }
+            if (decodeThread != null) {
+                decodeThread.interrupt();
+                joinQuietly(decodeThread, 5000);
+            }
+            boolean captureDead = captureThread == null || !captureThread.isAlive();
+            boolean decodeDead = decodeThread == null || !decodeThread.isAlive();
+            if (captureDead) {
+                try {
+                    recorder.release();
+                } catch (Throwable ignore) {
+                }
+            } else {
+                Log.w(TAG, "capture thread still alive; skip AudioRecord.release");
+            }
+            if (decodeDead) {
+                try {
+                    rec.close();
+                } catch (Throwable ignore) {
+                }
+            } else {
+                Log.w(TAG, "decode thread still alive; skip Recognizer.close");
+            }
+            long captured, decoded, dropped;
+            synchronized (ringLock) {
+                captured = capturedSamples;
+                decoded = decodedSamples;
+                dropped = droppedSamples;
+            }
+            Log.i(TAG, "session ended: captured=" + (captured * 1000L / 16000L) + "ms"
+                    + " decoded=" + (decoded * 1000L / 16000L) + "ms"
+                    + " dropped=" + dropped + "samples");
+        }
+
+        private void joinQuietly(Thread t, long maxMs) {
+            try {
+                t.join(maxMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
-    public synchronized void shutdown() {
+    /** 目前 state＋model 推 vosk_state（前端關燈／轉字用）。 */
+    private void publishState() {
+        State s;
+        String mid;
+        boolean opening;
+        synchronized (this) {
+            s = state;
+            mid = modelId;
+            opening = starting;
+        }
+        EventBus.get().publish("vosk_state",
+                "{\"state\":\"" + s.name().toLowerCase(java.util.Locale.US) + "\""
+                        + ",\"model\":" + (mid == null ? "null" : "\"" + escape(mid) + "\"")
+                        + ",\"starting\":" + opening
+                        + "}");
+    }
+
+    public void shutdown() {
         if ("downloading".equals(dlState) || "unzipping".equals(dlState)) dlCancel = true;
-        stopLocked();
-        closeModelLocked();
-        state = State.IDLE;
-        loadingId = null;
-    }
-
-    /** 起步失敗／中途被停的時候清 starting 旗（經鎖；stopLocked 那邊都會清）。 */
-    private void endStarting() {
-        try {
-            synchronized (this) {
-                starting = false;
-            }
-        } catch (Throwable ignored) {
+        VoskSession s;
+        Model m;
+        synchronized (this) {
+            listenGen++;
+            s = session;
+            session = null;
+            m = model;
+            model = null;
+            grammarJson = null;
+            state = State.IDLE;
+            loadingId = null;
         }
-    }
-
-    /** 收拾起步半成品（service 優先停，否則關 recognizer；與舊 catch 同一路）。 */
-    private static void closeStartParts(SpeechService service, Recognizer rec) {
-        if (service != null) {
-            try {
-                service.shutdown();
-            } catch (Throwable ignored) {
-            }
-        } else if (rec != null) {
-            try {
-                rec.close();
-            } catch (Throwable ignored) {
-            }
-        }
+        teardownAsync(s, m);
     }
 
     /** optText＋trim。空即回 null 不發佈。partial 與 final 共用。 */
@@ -1052,6 +1437,12 @@ public final class VoskController {
                         lastPub = now;
                         publishDl();
                     }
+                }
+                // 中途斷線讀到 EOF 唔一定拋例外。ZipInputStream 唔需要 central directory，zip 剛好喺 entry
+                // 邊界被截斷會靜靜解出一部分檔案，而 am/final.mdl 在內就會通過下面嘅驗收，得到載入時先壞嘅殘缺模型。
+                // 長度已知（<2GB 時 getContentLength 有值）就必須吻合。
+                if (total > 0 && got != total) {
+                    throw new java.io.IOException("incomplete download (" + got + "/" + total + " bytes)");
                 }
                 try {
                     out.flush();

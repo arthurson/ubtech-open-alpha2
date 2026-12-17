@@ -28,8 +28,8 @@ public final class ApkDownloadController {
             "https://github.com/arthurson/ubtech-open-alpha2/releases/download/beta/com.google.android.tts_24.9.361717975-210316629.apk";
 
     /**
-     * APK_URL 指向檔案的 SHA-256（小寫 hex）。下載走 trust-all TLS（舊機 CA 過時），
-     * 靠這個寫死的 hash 擋中間人換檔——換 APK_URL 的時候必須一起改：
+     * APK_URL 指向檔案的 SHA-256（小寫 hex）。下載走嚴格 TLS（SecureDownload＋內建 Mozilla CA），
+     * 這個寫死的 hash 係第二道防線（擋來源被換檔）——換 APK_URL 的時候必須一起改：
      * {@code sha256sum com.google.android.tts_*.apk}。
      */
     static final String APK_SHA256 =
@@ -183,8 +183,17 @@ public final class ApkDownloadController {
             synchronized (this) {
                 if (apkCancel) throw new java.io.IOException("cancelled");
             }
+            // sdcard 係 world-writable（API 19–22）：下載後到安裝器讀檔之間可能被別個 app 換掉，
+            // 開安裝器前最後一刻重驗 hash（縮窄 TOCTOU 窗口；不符即刪除並當失敗）。
+            File apkFile = new File(root, apkFileName());
+            try {
+                DownloadVerify.requireSha256(apkFile, APK_SHA256);
+            } catch (java.io.IOException verifyFail) {
+                try { apkFile.delete(); } catch (Throwable ignore) { }
+                throw verifyFail;
+            }
             // 落完即開系統安裝器等人手確認（開不到不當失敗，檔已落好）。
-            openSystemInstaller(new File(root, apkFileName()));
+            openSystemInstaller(apkFile);
             setApk("done", 100, null);
             DownloadGate.release("apk");
             Log.i(TAG, "apk downloaded: /sdcard/" + apkFileName());

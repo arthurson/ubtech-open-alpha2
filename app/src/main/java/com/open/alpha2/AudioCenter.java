@@ -780,9 +780,9 @@ public final class AudioCenter {
 
     private void setupMusicVisualizerLocked(android.media.MediaPlayer mp) {
         releaseMusicVisualizerLocked();
+        android.media.audiofx.Visualizer v = null;
         try {
-            android.media.audiofx.Visualizer v =
-                    new android.media.audiofx.Visualizer(mp.getAudioSessionId());
+            v = new android.media.audiofx.Visualizer(mp.getAudioSessionId());
             int[] range = android.media.audiofx.Visualizer.getCaptureSizeRange();
             v.setCaptureSize(range != null ? range[1] : 1024);
             v.setDataCaptureListener(
@@ -811,17 +811,14 @@ public final class AudioCenter {
             // Visualizer 這個 effect 一樣不保證每台機器都有 - 沒有就沒有 spectrum 顯示,
             // 不要因此拖累整首歌播不了。
             Log.w(TAG, "Visualizer unavailable on this device", t);
+            releaseEffectQuietly(v); // 建立咗但 setCaptureSize／setEnabled 失敗：唔 release 會佔住 effect slot
             musicVisualizer = null;
         }
     }
 
     private void releaseMusicVisualizerLocked() {
         if (musicVisualizer != null) {
-            try {
-                musicVisualizer.setEnabled(false);
-                musicVisualizer.release();
-            } catch (Exception ignored) {
-            }
+            releaseEffectQuietly(musicVisualizer);
             musicVisualizer = null;
         }
         java.util.Arrays.fill(musicSpectrumBands, 0);
@@ -840,6 +837,22 @@ public final class AudioCenter {
     private volatile android.media.audiofx.Equalizer musicEqualizer;
     /** latch：setup 證實過部機無 EQ 就以後都報 unsupported，不必每首歌試一次。 */
     private volatile boolean eqUnsupported = false;
+    /** 連續 setup 失敗次數：達 3 次先 latch eqUnsupported（單次 transient 失敗唔可以永久停用 EQ）。 */
+    private int eqSetupFailures = 0;
+
+    /** Equalizer（AudioEffect 子類）：setEnabled 拋咗都要 release，否則 native effect 洩漏。 */
+    private static void releaseEffectQuietly(android.media.audiofx.AudioEffect e) {
+        if (e == null) return;
+        try { e.setEnabled(false); } catch (Exception ignored) { }
+        try { e.release(); } catch (Exception ignored) { }
+    }
+
+    /** Visualizer 喺 Android SDK 唔係 AudioEffect 子類（冇繼承關係），要獨立 overload。 */
+    private static void releaseEffectQuietly(android.media.audiofx.Visualizer v) {
+        if (v == null) return;
+        try { v.setEnabled(false); } catch (Exception ignored) { }
+        try { v.release(); } catch (Exception ignored) { }
+    }
 
     // -- Global EQ（影響整部機所有聲音，不止音樂播放器）-----------
     // Equalizer(0, 0)＝session 0＝global output mix，TTS／鈴聲／動作音效／
@@ -894,13 +907,7 @@ public final class AudioCenter {
     private void releaseGlobalEqualizerLocked() {
         android.media.audiofx.Equalizer g = globalEqualizer;
         globalEqualizer = null;
-        if (g != null) {
-            try {
-                g.setEnabled(false);
-                g.release();
-            } catch (Exception ignored) {
-            }
-        }
+        releaseEffectQuietly(g);
         // 音樂嗰條 per-player 仍在就照用它的曲線；兩條都冇才清空。
         refreshSpectrumEqCurveLocked();
     }
@@ -969,29 +976,33 @@ public final class AudioCenter {
         // 開 global 之後音樂完全無 EQ。所以下面照掛 per-player。
         if (isEqGlobal()) syncGlobalEqualizerLocked();
         if (eqUnsupported || mp == null) return;
+        int session;
         try {
-            android.media.audiofx.Equalizer eq =
-                    new android.media.audiofx.Equalizer(0, mp.getAudioSessionId());
+            session = mp.getAudioSessionId();
+        } catch (IllegalStateException released) {
+            return; // player 已 release：唔係「機唔支援 EQ」，唔好 latch
+        }
+        android.media.audiofx.Equalizer eq = null;
+        try {
+            eq = new android.media.audiofx.Equalizer(0, session);
             applyEqSettingsLocked(eq);
             eq.setEnabled(isEqEnabled());
             musicEqualizer = eq;
+            eqSetupFailures = 0;
             refreshSpectrumEqCurveLocked();
         } catch (Throwable t) {
             // 與 Visualizer 一樣：effect 不保證每台機都有，無就無 EQ，不要拖累播歌。
-            Log.w(TAG, "Equalizer unavailable on this device", t);
+            Log.w(TAG, "Equalizer unavailable on this device (failure " + (eqSetupFailures + 1) + ")", t);
+            releaseEffectQuietly(eq);
             musicEqualizer = null;
-            eqUnsupported = true;
+            if (++eqSetupFailures >= 3) eqUnsupported = true;
             refreshSpectrumEqCurveLocked();
         }
     }
 
     private void releaseMusicEqualizerLocked() {
         if (musicEqualizer != null) {
-            try {
-                musicEqualizer.setEnabled(false);
-                musicEqualizer.release();
-            } catch (Exception ignored) {
-            }
+            releaseEffectQuietly(musicEqualizer);
             musicEqualizer = null;
         }
         // global 仍在就轉用它的曲線（音樂停了但 global 照影響其它聲音）。
@@ -1932,10 +1943,31 @@ public final class AudioCenter {
             if (!LOCAL_MUSIC_DIR.exists() && !LOCAL_MUSIC_DIR.mkdirs()) {
                 return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"failed to create music folder\"}");
             }
-            java.io.File dest = new java.io.File(LOCAL_MUSIC_DIR, safeName);
+            java.io.File dest;
             // 避免撞名覆蓋另一首已經存在的歌 - 自動加 " (2)"/" (3)" 這類尾綴,
             // 和瀏覽器下載檔案撞名那種做法一致, 用戶預期不會「悄悄蓋掉舊檔」。
-            dest = uniqueFileFor(dest);
+            // 兩個同名上載並發時，兩邊都見到「未存在」會揀同一個 dest（同一個 .part 互相踩）：
+            // 揀名同「登記為進行中」要喺同一把鎖內完成，完成／失敗後先釋放。
+            synchronized (UPLOAD_IN_FLIGHT) {
+                dest = uniqueFileFor(new java.io.File(LOCAL_MUSIC_DIR, safeName), UPLOAD_IN_FLIGHT);
+                UPLOAD_IN_FLIGHT.add(dest.getName());
+            }
+            try {
+                return finishMusicUpload(dest, body);
+            } finally {
+                synchronized (UPLOAD_IN_FLIGHT) { UPLOAD_IN_FLIGHT.remove(dest.getName()); }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Music upload failed for " + safeName, e);
+            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"" + MainActivity.jsonSafe(String.valueOf(e.getMessage())) + "\"}");
+        }
+    }
+
+    /** 正在寫入嘅上載目標檔名（要持自己嘅鎖讀寫）。 */
+    private static final java.util.Set<String> UPLOAD_IN_FLIGHT = new java.util.HashSet<String>();
+
+    private HttpServer.ApiResponse finishMusicUpload(java.io.File dest, byte[] body) throws java.io.IOException {
+        {
             // 先寫 .part（不在 LOCAL_MUSIC_EXTENSIONS，不會出現在歌單），成功先 rename：
             // 寫到一半失敗（磁碟滿／斷線）不會留下一首殘缺的「歌」。
             java.io.File tmp = new java.io.File(LOCAL_MUSIC_DIR, dest.getName() + ".part");
@@ -1951,10 +1983,6 @@ public final class AudioCenter {
             }
             return HttpServer.ApiResponse.ok("{\"ok\":true,\"name\":\""
                     + MainActivity.jsonSafe(dest.getName()) + "\",\"sizeBytes\":" + body.length + "}");
-        } catch (Exception e) {
-            Log.w(TAG, "Music upload failed for " + safeName, e);
-            return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\""
-                    + MainActivity.jsonSafe(String.valueOf(e.getMessage())) + "\"}");
         }
     }
 
@@ -1972,7 +2000,12 @@ public final class AudioCenter {
     /** 如果 candidate 已經存在, 在副檔名前面加 " (2)"、" (3)"... 直到找到一個
      *  未用過的檔名為止, 保證上傳永遠不會覆蓋一首已經存在的歌。*/
     static java.io.File uniqueFileFor(java.io.File candidate) {
-        if (!candidate.exists()) return candidate;
+        return uniqueFileFor(candidate, java.util.Collections.<String>emptySet());
+    }
+
+    /** 同上，但亦避開 reserved（其他並發上載已揀咗、仍未寫完嘅檔名）。 */
+    static java.io.File uniqueFileFor(java.io.File candidate, java.util.Set<String> reserved) {
+        if (!candidate.exists() && !reserved.contains(candidate.getName())) return candidate;
         String name = candidate.getName();
         int dot = name.lastIndexOf('.');
         String base = dot >= 0 ? name.substring(0, dot) : name;
@@ -1983,7 +2016,7 @@ public final class AudioCenter {
         do {
             next = new java.io.File(parent, base + " (" + n + ")" + ext);
             n++;
-        } while (next.exists());
+        } while (next.exists() || reserved.contains(next.getName()));
         return next;
     }
 

@@ -282,7 +282,8 @@ public final class PanelAuth {
         try {
             stored = prefs(ctx).getString(PREF_PANEL_TOKEN, "");
         } catch (Exception e) {
-            stored = "";
+            // fail-closed（同 requireAuth 一致）：讀唔到狀態唔可以當「未啟用」而容許無證明覆寫 token。
+            return HttpServer.ApiResponse.unauthorized("panel auth state unavailable");
         }
         if (stored != null && !stored.isEmpty()) {
             HttpServer.ApiResponse locked = lockedResponse(headers);

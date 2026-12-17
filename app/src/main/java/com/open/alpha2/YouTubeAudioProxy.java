@@ -425,7 +425,11 @@ final class YouTubeAudioProxy {
             try {
                 client = socket.accept();
             } catch (IOException e) {
-                if (!socket.isClosed()) Log.w(TAG, "accept failed", e);
+                if (!socket.isClosed()) {
+                    // 關咗先令 ensureStarted() 認得要重開（佢只睇 isClosed()）。
+                    Log.w(TAG, "accept failed, closing so ensureStarted() rebinds", e);
+                    try { socket.close(); } catch (IOException ignored) { }
+                }
                 break;
             }
             try {

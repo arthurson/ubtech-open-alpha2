@@ -3085,6 +3085,11 @@ public final class YouTubeMusicController {
                     closeQuietly(fos);
                     closeQuietly(in);
                 }
+                // 連線中途斷（googlevideo URL 過期／網絡閃）時讀到 EOF 唔一定拋例外：長度對唔上就當失敗，
+                // 否則殘缺檔會被 rename 入曲庫並標成 done（播到一半就斷）。total<=0（長度未知）時照舊。
+                if (total > 0 && job.bytes != total) {
+                    throw new IOException("incomplete download (" + job.bytes + "/" + total + " bytes)");
+                }
 
                 if (!tmp.renameTo(dest)) {
                     throw new IOException("failed to finalize downloaded file");
