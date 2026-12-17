@@ -86,7 +86,7 @@ const I18N = {
   action_name_placeholder:{ zh: "動作名稱 e.g. ACT0", en: "Action name e.g. ACT0" },
   action_play_btn:       { zh: "播放",            en: "Play" },
   action_speed_label:    { zh: "變速",            en: "Speed" },        
-  action_stop_btn:       { zh: "停止",            en: "Stop" },
+  action_stop_btn:       { zh: "⏹ 停止",          en: "⏹ Stop" },
 
   // -- gamepad tab (BT 手柄／鍵盤，兩端共用) --
   gamepad_manage_heading:  { zh: "🎮 藍牙＋已接設備", en: "🎮 Bluetooth + Devices" },
@@ -228,7 +228,7 @@ const I18N = {
                            en: "Reads one or all live servo angles (0x17 read-only, no write-back) into their rows; unreadable joints show -. All takes ~1s; keep the robot secured." },
   servo_reading_hint:    { zh: "讀取中…",             en: "Reading…" },
   servo_enable_heading:  { zh: "🔌 舵機開關",          en: "🔌 Servo switches" },
-  servo_enable_disabled_hint: { zh: "開啟後才會顯示舵機開關", en: "Turn on to show the servo switches" },
+  servo_enable_disabled_hint: { zh: "展開後才會顯示舵機開關", en: "Expand to show the servo switches" },
   servo_enable_hint:     { zh: "預設 1–20 為開啟、21–22 為關閉。關閉時會即時發送 cmd6 使該舵機脫力，其後任何指令（包括 .ubx、IK、手柄）都不會再發送至該舵機，舵機分頁的滑桿亦會隱藏；開啟時會讀取目前位置，並以 cmd05 寫回同一位置以恢復上力。狀態會被記錄，重啟後仍然保持。⚠ 腿部或手部舵機關閉後會失去支撐，請先托住機身或將機械人放平。",
                            en: "Default: 1–20 on, 21–22 off. Turning a servo off sends cmd6 immediately to release it; afterwards nothing (.ubx, IK, gamepad included) is sent to it, and its slider on the Servo tab is hidden. Turning it on reads the current position and writes it back with cmd05 to restore torque. The state is saved and persists across restarts. ⚠ A limb loses support when its servos are off - hold the robot or lay it flat first." },
   servo_enable_legend_on: { zh: "🔵 開啟",             en: "🔵 On" },
@@ -287,11 +287,11 @@ const I18N = {
   servo_tuner_heading:   { zh: "🔧 舵機角度調整", en: "🔧 Servo Angle Tuner" },
   servo_tuner_hint:      { zh: "獨立於舵機分頁的進階微調器 — 開啟即自動掃描 22 顆 offset；±1° 精調角度。校准依官方 1.0.0.4 流程：一次過寫 offset → 等 EEPROM → 全部回標準姿勢 → 重掃驗證。與原廠相同佈局（1-20 對應肩/肘/髖/膝/踝/手/頭，21-22 為擴展）。長按 ±1 連發時已禁用系統複製選單。", en: "Standalone tuner — auto-scans all 22 offsets on open; ±1° fine-tune. Calibrate follows factory 1.0.0.4: write offsets in one batch → wait for EEPROM → return all to home → rescan verify. Same layout as factory (1-20: shoulder/elbow/hip/knee/ankle/hand/head, 21-22 extra). Long-press ±1 repeats, copy menu disabled." },
   servo_tuner_standby:   { zh: "復位+掃描",         en: "reset+scan" },
-  servo_tuner_calibrate: { zh: "校准",               en: "Calibrate" },
+  servo_tuner_calibrate: { zh: "校準",               en: "Calibrate" },
   servo_tuner_angle:     { zh: "角度",               en: "Angle" },
   servo_tuner_offset:    { zh: "偏移",               en: "Offset" },
   servo_tuner_range:     { zh: "範圍",               en: "Range" },
-  servo_tuner_disabled_hint: { zh: "開啟後才顯示 22ch 微調器（長按 ±1 連發，offset 即時計算，已禁用長按選單）", en: "Turn on to show 22ch tuner (long-press ±1 repeats, offset live, copy menu disabled)" },
+  servo_tuner_disabled_hint: { zh: "展開後才顯示 22ch 微調器（長按 ±1 連發，offset 即時計算，已禁用長按選單）", en: "Expand to show 22ch tuner (long-press ±1 repeats, offset live, copy menu disabled)" },
   servo_tuner_backup:        { zh: "備份 offset",       en: "Backup offsets" },
   servo_tuner_restore:       { zh: "還原 offset",       en: "Restore offsets" },
   servo_tuner_backup_done:   { zh: "已備份 offset",       en: "Backed up offsets" },
@@ -385,7 +385,7 @@ const I18N = {
   actions_pack_cancelled: { zh: "已取消下載", en: "Download cancelled" },
   // -- 實驗 tab 資源下載卡（二合一：Vosk＋動作包，見 DownloadGate 單通道） --
   res_dl_heading: { zh: "📦 資源下載", en: "📦 Resource Download" },
-  res_dl_disabled_hint: { zh: "開啟後才會顯示可下載資源", en: "Turn on to show downloadable resources" },
+  res_dl_disabled_hint: { zh: "展開後才會顯示可下載資源", en: "Expand to show downloadable resources" },
   res_dl_hint: { zh: "一次只可下載一樣（Vosk 模型、動作包、Google TTS 共用通道）。Vosk 落完自動載入，語音頁即多一個按鍵；動作包落完去動作頁重新載入列表；Google TTS 落完自動開系統安裝器。",
                   en: "One download at a time (Vosk models, the actions pack and Google TTS share one slot). Vosk auto-loads when done, a new button appears in the Speech tab; reload the list in the Actions tab for the pack; Google TTS opens the system installer when done." },
   res_dl_show_unsupported: { zh: "顯示未支持模型 ▸", en: "Show unsupported models ▸" },
@@ -398,7 +398,7 @@ const I18N = {
   apk_dl_done: { zh: "✅ 已下載，已開系統安裝器（經 scrcpy 撳確認）", en: "✅ Downloaded, installer opened (confirm via scrcpy)" },
   apk_dl_fail_prefix: { zh: "❌ 失敗：", en: "❌ Failed: " },
   pol_heading: { zh: "🧠 ONNX Policy", en: "🧠 ONNX Policy" },
-  pol_disabled_hint: { zh: "開啟後才會顯示 ONNX policy 設定", en: "Turn on to show the ONNX policy settings" },
+  pol_disabled_hint: { zh: "展開後才會顯示 ONNX policy 設定", en: "Expand to show the ONNX policy settings" },
   pol_hint: { zh: "實驗功能，未經實機驗證。上載 policy 後預設只排練（dry-run，唔郁舵機）；真機運行前請固定／吊住機身。50Hz policy 要用 fast 模式。", en: "Experimental, not verified on hardware. After upload the default is rehearsal only (dry-run, servos untouched); hold or harness the robot before a real run. 50 Hz policies need fast mode." },
   pol_upload_heading: { zh: "⬆ 上載", en: "⬆ Upload" },
   pol_upload_hint: { zh: "揀一個 .zip（policy.onnx＋ref.json，可含 manifest.json／selftest.json，其他檔會忽略），或者直接揀 .onnx（walk policy 同時揀 ref.json）。", en: "Pick one .zip (policy.onnx + ref.json, optionally manifest.json / selftest.json; other files are ignored) or a .onnx directly (for a walk policy also pick ref.json)." },
@@ -453,7 +453,7 @@ const I18N = {
   pol_fast: { zh: "fast（period < 200ms，實驗）", en: "fast (period < 200 ms, experimental)" },
   pol_speed: { zh: "速度上限 °/s（留空＝policy 設定）", en: "Speed cap °/s (blank = policy setting)" },
   pol_start_btn: { zh: "▶ 開始", en: "▶ Start" },
-  pol_stop_btn: { zh: "■ 停止", en: "■ Stop" },
+  pol_stop_btn: { zh: "⏹ 停止", en: "⏹ Stop" },
   pol_start_fail: { zh: "❌ 開始失敗：", en: "❌ Start failed: " },
   pol_running: { zh: "運行中", en: "Running" },
   pol_idle: { zh: "已停", en: "Stopped" },
@@ -483,7 +483,7 @@ const I18N = {
   pol_period_fail: { zh: "❌ 改週期失敗：", en: "❌ Period change failed: " },
   pol_period_next: { zh: "未運行：已記低，下次「開始」時套用", en: "Not running: saved, used by the next Start" },
   pol_cmd_label: { zh: "速度指令", en: "Velocity command" },
-  pol_cmd_stop: { zh: "停", en: "Stop" },
+  pol_cmd_stop: { zh: "⏹ 停", en: "⏹ Stop" },
   pol_cmd_hint: { zh: "統一格式 walk policy 嘅速度指令（vx 向前、vy 向左、wz 逆時針）；範圍係該 policy 訓練時嘅上限。要持續更新——面板會每 0.6 秒重送，離線或超過 1.5 秒冇更新就自動歸零。", en: "Velocity command for unified walk policies (vx forward, vy left, wz counter-clockwise); ranges are the policy's training limits. It must keep being refreshed — the panel resends every 0.6 s, and it decays to zero after 1.5 s without an update or when offline." },
   pol_cmd_fail: { zh: "❌ 指令失敗：", en: "❌ Command failed: " },
   pol_roles_label: { zh: "角色快速切換：", en: "Switch by role: " },
@@ -502,7 +502,7 @@ const I18N = {
   tts_heading:           { zh: "語音 / TTS",       en: "Speech / TTS" },
   tts_text_placeholder:  { zh: "要說的文字",       en: "Text to speak" },
   tts_speak_btn:         { zh: "說話 (TTS)",       en: "Speak (TTS)" },
-  tts_stop_btn:          { zh: "停止 TTS",         en: "Stop TTS" },
+  tts_stop_btn:          { zh: "⏹ 停止 TTS",       en: "⏹ Stop TTS" },
   volume_hint:           { zh: "控制機械人喇叭的媒體音量 (STREAM_MUSIC)，和實體 +/- 按鈕共用同一個音量。",
                             en: "Controls the robot speaker's media volume (STREAM_MUSIC) — shares the same level as the physical +/- buttons." },
 
@@ -730,7 +730,7 @@ const I18N = {
   xiaozhi_session_toggle_label: { zh: "🤖 小智（開＝連線並隨時語音對話，關＝斷開）", en: "🤖 XiaoZhi (on = connect & voice chat anytime, off = disconnect)" },
   // -- 開機語音模式三選一（實驗 tab 卡，後端 boot_voice/get|set） --
   boot_voice_heading:        { zh: "🔌 開機語音模式", en: "🔌 Voice mode on boot" },
-  boot_voice_disabled_hint:  { zh: "開啟後才會顯示開機語音設定", en: "Turn on to show the boot voice settings" },
+  boot_voice_disabled_hint:  { zh: "展開後才會顯示開機語音設定", en: "Expand to show the boot voice settings" },
   boot_voice_hint:           { zh: "請選擇其中一個：會在下次開啟 App 時自動執行。現在選擇只會儲存設定，不會立刻連線或立刻開始聆聽。",
                                en: "Pick one: runs automatically next time the app starts. Saving only — won't connect or listen right now." },
   boot_voice_opt_off:        { zh: "💤 全部手動", en: "💤 Start nothing automatically" },
@@ -752,8 +752,8 @@ const I18N = {
   xiaozhi_mic_held:           { zh: "🎤 麥克風：已取得（語音對話中）", en: "🎤 Mic: acquired (voice chat active)" },
   xiaozhi_mic_released:       { zh: "🎤 麥克風：已釋放",            en: "🎤 Mic: released" },
   xiaozhi_ota_custom_heading: { zh: "⚙️ 自訂小智 server",     en: "⚙️ Custom XiaoZhi server" },
-  xiaozhi_ota_custom_label:   { zh: "開＝自架 server，關＝官方 xiaozhi.me",
-                                 en: "On = self-hosted server, off = official xiaozhi.me" },
+  xiaozhi_ota_custom_label:   { zh: "使用自架 server（開＝自架，關＝官方 xiaozhi.me）",
+                                 en: "Use self-hosted server (on = self-hosted, off = official xiaozhi.me)" },
   xiaozhi_ota_custom_hint:    { zh: "只有 OTA 位址是必填；其餘留空會自動取回來，連接期間不可以更改。",
                                  en: "Only the OTA URL is required; leave the rest blank to fetch automatically. Cannot be changed while connected." },
   xiaozhi_ota_field_ota:      { zh: "OTA 位址",             en: "OTA URL" },
@@ -957,12 +957,12 @@ const I18N = {
   // -- 進階分頁 --
   nav_advanced:              { zh: "🧪 實驗",              en: "🧪 Experimental" },
   advanced_uuid_heading:     { zh: "🤖 機械人 ID 變更器",   en: "🤖 Robot ID Changer" },
-  uuid_card_disabled_hint:   { zh: "開啟先會顯示機械人 ID 變更功能", en: "Turn on to show the robot ID changer" },
+  uuid_card_disabled_hint:   { zh: "展開先會顯示機械人 ID 變更功能", en: "Expand to show the robot ID changer" },
   uuid_preview_hint_short:   { zh: "預覽新 QR（未寫入 EEPROM）",
                                 en: "Previewing new QR (not yet written to EEPROM)" },
   uuid_preview_invalid:      { zh: "❌ 格式不正確（1-31 字元，英數/-/_）", en: "❌ Invalid format (1-31 chars, alnum/-/_)" },
   servo_id_heading:         { zh: "🔢 更改舵機 ID", en: "🔢 Change Servo ID" },
-  servo_id_disabled_hint:  { zh: "啟用後才會顯示更改舵機 ID 功能", en: "Turn on to show the servo ID changer" },
+  servo_id_disabled_hint:  { zh: "展開後才會顯示更改舵機 ID 功能", en: "Expand to show the servo ID changer" },
   servo_id_hint:            { zh: "透過胸板命令 10 [舊 ID][新 ID]，經舵機碼 205 寫入舵機 EEPROM，掉電保持。同一總線不可有兩顆相同 ID；完成後請至舵機頁面試動新 ID 驗證。",
                                en: "Chest cmd 10 [old ID][new ID], written to servo EEPROM via servo code 205, persists across power cycles. No two servos on the same bus may share an ID; verify by moving the new ID in the Servo tab afterwards." },
   servo_id_bus_hint:      { zh: "⚠️ 胸板左右兩個舵機接口不可混插：1,2,3,7,8,9,10,11,17,19,20,21 僅可連接右側接口；4,5,6,12,13,14,15,16,18,22 僅可連接左側接口——接錯一側將無法識別。若新 ID 與舊 ID 分屬不同側，更改後須先拔線改插，否則將立即失去連接！只能在斷電情況下接駁舵機，通電後不可插拔，否則會燒板！",
@@ -982,7 +982,7 @@ const I18N = {
   servo_id_done:            { zh: "✅ 已將 #{id} 改為 #{newId}，請至舵機頁面試動新 ID 驗證", en: "✅ Changed #{id} to #{newId} — verify by moving the new ID in the Servo tab" },
   servo_id_fail_prefix:     { zh: "❌ 更改失敗：", en: "❌ Change failed: " },
   servo_fw_heading:         { zh: "🔌 舵機固件", en: "🔌 Servo Firmware" },
-  servo_fw_disabled_hint:  { zh: "啟用後才會顯示舵機固件功能", en: "Turn on to show servo firmware" },
+  servo_fw_disabled_hint:  { zh: "展開後才會顯示舵機固件功能", en: "Expand to show servo firmware" },
   servo_fw_hint:            { zh: "透過胸板命令 14 逐顆讀取韌體版本，只讀取、不寫入。版本格式尚未完全驗證，僅供參考。全部約需十幾秒。",
                                en: "Reads each servo firmware version via chest command 14, read-only. The version format is not fully verified \u2014 for reference only. Reading all takes ~10+ seconds." },
   servo_fw_read_all_btn:    { zh: "📖 一鍵讀取全部 1–22", en: "📖 Read all 1–22" },
@@ -1014,7 +1014,7 @@ const I18N = {
 
   // -- 胸板韌體 --
   chest_title:           { zh: "胸板固件",         en: "Chest Firmware" },
-  chest_hint_disabled:   { zh: "開啟後顯示胸板固件版本與升級", en: "Enable to show chest firmware version and upgrade" },
+  chest_hint_disabled:   { zh: "展開後顯示胸板固件版本與升級", en: "Expand to show chest firmware version and upgrade" },
   chest_current_version: { zh: "當前版本：",       en: "Current version:" },
   chest_hint_upload:     { zh: "選擇 ≤112KB 的 app 小鏡像（4 字節對齊；256KB 完整鏡像包含 bootloader，不適用），選擇後將自動上傳至 /sdcard/AlphaII_CHEST_kernel.bin，再按「開始升級」：", en: "Select an app-only small image (≤112KB, 4-byte aligned; a 256KB full image contains the bootloader and is not supported). It will be uploaded automatically to /sdcard/AlphaII_CHEST_kernel.bin, then press Start Upgrade:" },
   chest_btn_upgrade:     { zh: "開始升級",         en: "Start Upgrade" },
@@ -1031,7 +1031,7 @@ const I18N = {
   // -- 實驗 tab 面板 token 認證（見 PanelAuth.java，後端 system/auth/*） --
   // 按鈕語意：未啟用＝「啟用」，已啟用＝「解鎖」，關閉認證＝「停用」。
   panel_auth_heading:    { zh: "🔐 面板認證",      en: "🔐 Panel Token" },
-  panel_auth_card_disabled_hint: { zh: "開啟只會展開設定，不代表啟用／停用", en: "Turn on to show settings only — it does not enable auth" },
+  panel_auth_card_disabled_hint: { zh: "展開後才會顯示設定，唔代表啟用／停用", en: "Expand to show settings only — it does not enable auth" },
   panel_auth_hint:       { zh: "預設已啟用：首次啟動時機械人會自動產生 token 並顯示在機身畫面。啟用後，整個面板（全部 API＋上載，含其他分頁）都要帶 token。未啟用時輸入新 token 按「啟用」；已啟用時輸入目前 token 按「解鎖」；按「停用」即關閉認證（未解鎖就先輸入目前 token）。要換 token：先停用，再用新 token 啟用。Token 記在瀏覽器，同一個面板地址跨 tab 共用。",
                            en: "Enabled by default: on first launch the robot generates a token and shows it on its own screen. When enabled, the whole panel (all APIs + uploads, incl. other tabs) needs the token. While disabled, type a new token and press Enable. While enabled, type the current token and press Unlock. Press Disable to turn auth off (if still locked, type the current token first). To change the token, disable first, then enable with the new one. Stored in this browser, shared across tabs of the same panel URL." },
   panel_auth_token_placeholder: { zh: "新 token（8–64 字元英數/-/_）", en: "New token (8–64 chars A-Za-z0-9/-/_)" },
@@ -1053,7 +1053,7 @@ const I18N = {
 
   // -- 群控鏡像（實驗 tab 新卡，見 app-group.js；開總開關先展開，Mirror 按鈕在內） --
   group_heading:         { zh: "👯 群控鏡像",      en: "👯 Group Mirror" },
-  group_card_disabled_hint: { zh: "開啟後才會顯示群控鏡像設定", en: "Turn on to show group mirror settings" },
+  group_card_disabled_hint: { zh: "展開後才會顯示群控鏡像設定", en: "Expand to show group mirror settings" },
   group_mirror_label:    { zh: "開＝自動搜尋＋跟隨，關＝停止", en: "On = auto-find + follow, Off = stop" },
   group_hint:            { zh: "開啟後會自動搜尋同一網段內的機械人，完成後在本機執行的操作，其他機械人將同步執行（動作／舵機／LED／語音／音樂等）；查詢、韌體升級、下載、ID 寫入、拍照及錄影不會跟隨。關閉即停止。",
                              en: "When enabled, robots on the same subnet are discovered automatically; operations performed on this robot are then mirrored to the followers (actions / servos / LEDs / speech / music, etc.). Queries, firmware upgrades, downloads, ID writes, photo and video capture are never mirrored. Turning it off stops mirroring." },
@@ -1131,6 +1131,19 @@ const I18N = {
   xz_ph_ws_url:          { zh: "ws://your-server:8000/xiaozhi/v1/（留空自動）", en: "ws://your-server:8000/xiaozhi/v1/ (leave empty for auto)" },
   xz_ph_device_id:       { zh: "aa:bb:cc:dd:ee:ff（留空自動）", en: "aa:bb:cc:dd:ee:ff (leave empty for auto)" },
   xz_ph_token:           { zh: "Access Token（留空自動）", en: "Access Token (leave empty for auto)" },
+
+  // -- P0 UI：無障礙 label／badge／開關標籤 --
+  nav_lang_label:        { zh: "介面語言",           en: "Interface language" },
+  sonar_switch_label:    { zh: "聲納開關",           en: "Sonar switch" },
+  accel_switch_label:    { zh: "加速度計開關",       en: "Accelerometer switch" },
+  badge_high_risk:       { zh: "高危",               en: "High risk" },
+  cam_live_start_title:  { zh: "開始相機直播",       en: "Start camera live view" },
+  cam_live_stop_title:   { zh: "停止相機直播",       en: "Stop camera live view" },
+  cam_photo_btn_title:   { zh: "拍照存檔",           en: "Capture photo" },
+  cam_record_btn_title:  { zh: "開始／停止瀏覽器錄影", en: "Start/stop browser recording" },
+  mic_listen_btn_title:  { zh: "監聽麥克風",         en: "Listen to microphone" },
+  pol_refresh_title:     { zh: "重新整理",           en: "Refresh" },
+  music_play_pause_label:{ zh: "播放／暫停",         en: "Play/Pause" },
 };
 
 /** 查詢目前 uiLang 的翻譯字串，若缺少鍵或語言則退回 zh。用於不屬於靜態
@@ -1262,8 +1275,8 @@ function setUiLanguage(lang) {
   try { if (typeof panelAuthRefreshStatus === "function") panelAuthRefreshStatus(); } catch (e) {}
   // 進階 Tuner 同步重建以更新每格中英對照（範圍/角度/偏移）
   try {
-    const advEnabled = document.getElementById("advTunerEnabled");
-    if (advEnabled && advEnabled.checked && typeof buildAdvTuner === "function") {
+    const advBody = document.getElementById("advTunerBody");
+    if (advBody && !advBody.hidden && typeof buildAdvTuner === "function") {
       const scrollPos = document.getElementById("advServoTunerGrid").scrollTop;
       buildAdvTuner();
       // 保留捲動位置
@@ -1598,15 +1611,37 @@ function withPanelToken(params) {
   return out;
 }
 
-// ---------------- 認證卡開關（與 UUID 卡 uuidCardToggle 一致寫法） ----------------
+// ---------------- Disclosure 通用 helper（P0） ----------------
+// 展開／收起一律用 button[aria-expanded]＋body[hidden]；有 hintId 就展開時收起提示。
+// 回傳切換後是否展開，方便呼叫者做 lazy load。
+function toggleDisclosure(btn, bodyId, hintId) {
+  const body = typeof bodyId === "string" ? document.getElementById(bodyId) : bodyId;
+  const open = btn ? btn.getAttribute("aria-expanded") !== "true" : !!(body && body.hidden);
+  if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (body) body.hidden = !open;
+  if (hintId) {
+    const hint = typeof hintId === "string" ? document.getElementById(hintId) : hintId;
+    if (hint) hint.hidden = open;
+  }
+  return open;
+}
+function setDisclosure(btn, bodyId, hintId, open) {
+  if (!btn) return open;
+  const isOpen = btn.getAttribute("aria-expanded") === "true";
+  if (isOpen !== !!open) return toggleDisclosure(btn, bodyId, hintId);
+  const body = typeof bodyId === "string" ? document.getElementById(bodyId) : bodyId;
+  if (body) body.hidden = !open;
+  if (hintId) {
+    const hint = typeof hintId === "string" ? document.getElementById(hintId) : hintId;
+    if (hint) hint.hidden = !!open;
+  }
+  return !!open;
+}
+
+// ---------------- 認證卡開關（disclosure，與 UUID 卡一致做法） ----------------
 // 預設收起詳情，用戶揭開先看到／用到；不記狀態，每次入頁預設關。
-function panelAuthCardToggle() {
-  const enabled = document.getElementById("panelAuthCardEnabled");
-  const body = document.getElementById("panelAuthCardBody");
-  const hint = document.getElementById("panelAuthDisabledHint");
-  const on = !!(enabled && enabled.checked);
-  if (body) body.style.display = on ? "block" : "none";
-  if (hint) hint.style.display = on ? "none" : "block";
+function panelAuthCardToggle(btn) {
+  return toggleDisclosure(btn, "panelAuthCardBody", "panelAuthDisabledHint");
 }
 
 // 最近一次 auth/status 結果：決定動作按鈕是「啟用」定「解鎖」。
@@ -1719,6 +1754,7 @@ function togglePwVisibility(inputId, btn) {
   if (btn) {
     btn.textContent = show ? "🙈" : "👁️";
     btn.title = tBoth(show ? "panel_pw_hide" : "panel_pw_show");
+    btn.setAttribute("aria-label", btn.title);
   }
 }
 
@@ -1863,9 +1899,7 @@ function panelLockUnlock() {
 })();
 
 // ---------------- 按鍵震動卡（進階 tab）：開關＝展開／收起 ----------------
-function vibCardToggle() {
-  var cb = document.getElementById("vibCardEnabled");
-  var body = document.getElementById("vibCardBody");
-  if (body) body.style.display = (cb && cb.checked) ? "" : "none";
+function vibCardToggle(btn) {
+  toggleDisclosure(btn, "vibCardBody");
   if (typeof hapticRefreshUi === "function") hapticRefreshUi();
 }

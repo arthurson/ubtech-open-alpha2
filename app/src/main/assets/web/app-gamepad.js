@@ -1176,8 +1176,7 @@ function gamepadMappingShown(side) {
 }
 
 function gamepadMappingToggle(side) {
-  var el = document.getElementById(side === "kb" ? "gamepadMappingKbToggle" : "gamepadMappingPadToggle");
-  var on = !el || !!el.checked;
+  var on = !gamepadMappingShown(side);
   try {
     localStorage.setItem(side === "kb" ? "gamepad_mapping_kb" : "gamepad_mapping_pad", on ? "1" : "0");
   } catch (e) { /* 忽略 */ }
@@ -1190,15 +1189,17 @@ function gamepadMappingToggle(side) {
 function gamepadApplyMappingVisibility() {
   var pw = document.getElementById("gamepadMappingPadWrap");
   var kw = document.getElementById("gamepadMappingKbWrap");
-  if (pw) pw.style.display = gamepadMappingShown("pad") ? "block" : "none";
-  if (kw) kw.style.display = gamepadMappingShown("kb") ? "block" : "none";
+  var padShown = gamepadMappingShown("pad");
+  var kbShown = gamepadMappingShown("kb");
+  if (pw) pw.style.display = padShown ? "block" : "none";
+  if (kw) kw.style.display = kbShown ? "block" : "none";
+  var pb = document.getElementById("gamepadMappingPadBtn");
+  if (pb) pb.setAttribute("aria-expanded", padShown ? "true" : "false");
+  var kb = document.getElementById("gamepadMappingKbBtn");
+  if (kb) kb.setAttribute("aria-expanded", kbShown ? "true" : "false");
 }
 
 function gamepadSyncMappingToggles() {
-  var p = document.getElementById("gamepadMappingPadToggle");
-  if (p) p.checked = gamepadMappingShown("pad");
-  var k = document.getElementById("gamepadMappingKbToggle");
-  if (k) k.checked = gamepadMappingShown("kb");
   gamepadApplyMappingVisibility();
 }
 

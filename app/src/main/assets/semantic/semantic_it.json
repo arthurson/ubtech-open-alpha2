@@ -1731,15 +1731,34 @@
       ]
     },
     {
+      "id": "func.powersave",
+      "type": "FUNCTION",
+      "op": "powersave",
+      "a": [
+        "Va bene, entro in modalità risparmio energetico.",
+        "Ricevuto, la modalità risparmio energetico è attiva.",
+        "Certo, passo alla modalità risparmio energetico.",
+        "La modalità risparmio energetico è attiva.",
+        "A posto, entro in modalità risparmio energetico."
+      ],
+      "qs": [
+        "Modalità risparmio energetico",
+        "Risparmio energetico",
+        "Attiva il risparmio energetico",
+        "Entra in modalità risparmio energetico",
+        "Metti il risparmio energetico"
+      ]
+    },
+    {
       "id": "func.poweroff",
       "type": "FUNCTION",
       "op": "poweroff",
       "a": [
-        "Va bene, tieni premuto il pulsante di accensione per spegnere. Non posso spegnermi da solo.",
-        "Ricevuto. Per spegnere, tieni premuto il pulsante di accensione. Non posso farlo automaticamente.",
-        "Okay, per favore spegni manualmente. Non ho il permesso di spegnimento automatico.",
-        "Premi il pulsante di accensione per spegnere. Non posso eseguire uno spegnimento automatico.",
-        "Lo spegnimento richiede una pressione manuale. Non ho questo permesso."
+        "Va bene, spegnimento in corso.",
+        "Ricevuto, spengo subito.",
+        "Certo, taglio l'alimentazione.",
+        "Comando di spegnimento inviato.",
+        "Va bene, preparo lo spegnimento."
       ],
       "qs": [
         "Spegni",
@@ -1893,11 +1912,11 @@
       "type": "FUNCTION",
       "op": "reboot",
       "a": [
-        "Va bene, tieni premuto il pulsante di accensione per riavviare. Non posso riavviarmi da solo.",
-        "Ricevuto. Per riavviare, tieni premuto il pulsante di accensione. Non posso farlo automaticamente.",
-        "Okay, per favore riavvia manualmente. Non ho il permesso di riavvio automatico.",
-        "Riavvia la macchina a mano. Non posso eseguire un riavvio automatico.",
-        "Il riavvio richiede una pressione manuale. Non ho questo permesso."
+        "Va bene, riavvio in corso.",
+        "Ricevuto, riavvio subito.",
+        "Certo, riavvio del sistema.",
+        "Comando di riavvio inviato.",
+        "Va bene, preparo il riavvio."
       ],
       "qs": [
         "Riavvia",

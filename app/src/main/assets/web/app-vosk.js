@@ -116,13 +116,8 @@ function voskSyncModelBtns() {
 
 // 實驗 tab 資源下載卡開關（與 panelAuthCardToggle 一致寫法）：預設收起，不記狀態。
 // 開的時候三哪一起 refresh（Vosk catalog＋動作包 status＋APK status；轉頁撞正正在動會跟進度）。
-function resDlCardToggle() {
-  const enabled = document.getElementById("resDlCardEnabled");
-  const body = document.getElementById("resDlCardBody");
-  const hint = document.getElementById("resDlCardDisabledHint");
-  const on = !!(enabled && enabled.checked);
-  if (body) body.style.display = on ? "block" : "none";
-  if (hint) hint.style.display = on ? "none" : "block";
+function resDlCardToggle(btn) {
+  const on = toggleDisclosure(btn, "resDlCardBody", "resDlCardDisabledHint");
   if (on) {
     voskRefreshCatalog();
     if (typeof actionsPackRefreshStatus === "function") actionsPackRefreshStatus();

@@ -489,6 +489,7 @@ function togglePwVisibility(inputId, btn) {
   if (btn) {
     btn.textContent = show ? '🙈' : '👁️';
     btn.title = show ? '隱藏輸入 / Hide input' : '顯示輸入 / Show input';
+    btn.setAttribute('aria-label', btn.title);
   }
 }
 

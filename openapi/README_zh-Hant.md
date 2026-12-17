@@ -45,11 +45,12 @@ python scripts/generate-api-client.py
 
 ## 2+ MCP 對齊（全部自動生成）
 
-`openapi/mcp-openapi-sync.yml`（v2）係 MCP 聲明源：29 個 tool（`self.robot.*` /
+`openapi/mcp-openapi-sync.yml`（v2）係 MCP 聲明源：32 個 tool（`self.robot.*` /
 `self.sensors.*` / `self.camera.*` / `self.media.*`）嘅 `description`、alias
 （`time_ms→time`、`enabled→on`、`distance_cm→distance`、`speed_ms→speed`）、
 MCP 版 `required`、MCP 獨有參數（`take_photo.question`、`image_to_text.uuid`）、
-刻意唔暴露嘅 spec 參數（`exclude`：servo `trim`、speech `engine/voice/lang`）。
+刻意唔暴露嘅 spec 參數（`exclude`：servo `trim`、speech `engine/voice/lang`、
+power off/reboot 單幀試驗 `target/cmd/param`）。
 參數約束（`type/enum/minimum/maximum/default`）一律繼承
 `open-alpha2-openapi.yml` 對應 path，與 `ApiValidator` 同一套規則。
 

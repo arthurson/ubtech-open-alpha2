@@ -238,13 +238,8 @@ function requestUuid() {
 // 沒有用 localStorage 記住狀態 — 每次進入這個 tab / 重新整頁都預設關閉, 避免
 // 手快快留了開著沒有為意。
 
-function uuidCardToggle() {
-  const enabled = document.getElementById("uuidCardEnabled");
-  const body = document.getElementById("uuidCardBody");
-  const hint = document.getElementById("uuidCardDisabledHint");
-  const on = !!(enabled && enabled.checked);
-  if (body) body.style.display = on ? "block" : "none";
-  if (hint) hint.style.display = on ? "none" : "block";
+function uuidCardToggle(btn) {
+  return toggleDisclosure(btn, "uuidCardBody", "uuidCardDisabledHint");
 }
 
 // ---------------- UUID card -----------------------

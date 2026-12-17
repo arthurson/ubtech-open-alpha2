@@ -1877,6 +1877,19 @@ public final class XiaozhiBridge {
                             break;
                         }
 
+                        // -- Power control: 薄包裝, 邏輯全部委托給 PowerControl mcp*()
+                        // (跟 misc/power_save、misc/power_off、misc/reboot 共用同一套
+                        // 硬件 handshake), 不在這裡重複實現。
+                        case "self.robot.power_save":
+                            r = PowerControl.mcpPowerSave(appContext, arguments);
+                            break;
+                        case "self.robot.power_off":
+                            r = PowerControl.mcpPowerOff(appContext);
+                            break;
+                        case "self.robot.reboot":
+                            r = PowerControl.mcpReboot(appContext);
+                            break;
+
                         // -- Local music/FM radio: 薄包裝, 邏輯全部委托給 AudioCenter
                         // mcp*() (跟 audio/local_music/*、audio/radio/* 那幾個 HTTP
                         // endpoint 共用同一批底層 method), 不在這裡重複實現。

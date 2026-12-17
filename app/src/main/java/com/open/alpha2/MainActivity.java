@@ -434,6 +434,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         semanticCenter.setDeviceStatus(deviceStatus);
         semanticCenter.setCameraApi(cameraApi);
         semanticCenter.setSpeechStopHost(this);
+        semanticCenter.setAppContext(this);
         semanticCenter.setPrefs(getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE));
         // (sonarCenter 已在上面 xiaozhiBridge 之前建好；
         // dispatcher 放最尾。)

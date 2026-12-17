@@ -148,12 +148,14 @@ public final class VoskApi {
 
     private boolean toggleListeningSync() {
         try {
-            boolean listening = false;
+            boolean active = false;
             try {
-                listening = vosk.isListening();
+                // starting 都當「開緊」：開咪途中再按制＝取消，唔好再叫 startListening
+                // 撞返 "starting, try later" 變咗冇反應（同 web UI 藍色制再按＝停一致）。
+                active = vosk.isListening() || vosk.isStarting();
             } catch (Throwable ignored) {
             }
-            if (listening) {
+            if (active) {
                 try {
                     vosk.stopListening();
                 } catch (Throwable t) {
@@ -204,16 +206,16 @@ public final class VoskApi {
     private boolean switchModelSync(String tid) {
         try {
             String cur = null;
-            boolean listening = false;
+            boolean active = false;
             try {
                 cur = vosk.getModelId();
             } catch (Throwable ignored) {
             }
             try {
-                listening = vosk.isListening();
+                active = vosk.isListening() || vosk.isStarting();
             } catch (Throwable ignored) {
             }
-            if (listening && tid.equals(cur)) {
+            if (active && tid.equals(cur)) {
                 try {
                     vosk.stopListening();
                 } catch (Throwable t) {

@@ -523,13 +523,8 @@ function polRefreshAll() {
 }
 
 // 卡片總開關（與其他實驗卡一致：預設收起，每次入頁預設關閉）。
-function polCardToggle() {
-  const enabled = polEl("polCardEnabled");
-  const body = polEl("polCardBody");
-  const hint = polEl("polCardDisabledHint");
-  const on = !!(enabled && enabled.checked);
-  if (body) body.style.display = on ? "block" : "none";
-  if (hint) hint.style.display = on ? "none" : "block";
+function polCardToggle(btn) {
+  const on = toggleDisclosure(btn, "polCardBody", "polCardDisabledHint");
   if (on) polRefreshAll();
   else polEnsurePolling(false);
 }

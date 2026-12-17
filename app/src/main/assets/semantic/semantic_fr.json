@@ -1729,15 +1729,34 @@
       "type": "ACTION"
     },
     {
+      "id": "func.powersave",
+      "type": "FUNCTION",
+      "op": "powersave",
+      "a": [
+        "D'accord, passage en mode économie d'énergie.",
+        "Reçu, le mode économie d'énergie est activé.",
+        "Bien, je passe en mode économie d'énergie.",
+        "Le mode économie d'énergie est activé.",
+        "C'est parti, passage en mode économie d'énergie."
+      ],
+      "qs": [
+        "Mode économie d'énergie",
+        "Économie d'énergie",
+        "Active le mode économie d'énergie",
+        "Passe en mode économie d'énergie",
+        "Mets-toi en économie d'énergie"
+      ]
+    },
+    {
       "id": "func.poweroff",
       "type": "FUNCTION",
       "op": "poweroff",
       "a": [
-        "D'accord, reste appuyé sur le bouton d'alimentation pour éteindre. Je ne peux pas m'éteindre tout seul.",
-        "Reçu. Pour éteindre, reste appuyé sur le bouton d'alimentation. Je ne peux pas le faire automatiquement.",
-        "Très bien, merci d'éteindre manuellement. Je n'ai pas la permission d'arrêt automatique.",
-        "Appuie sur le bouton d'alimentation pour éteindre. Je ne peux pas lancer un arrêt automatique.",
-        "L'arrêt demande un appui manuel. Je n'ai pas cette permission."
+        "D'accord, extinction en cours.",
+        "Reçu, je m'éteins maintenant.",
+        "Bien, coupure de l'alimentation.",
+        "Commande d'extinction envoyée.",
+        "D'accord, préparation de l'extinction."
       ],
       "qs": [
         "Éteins-toi",
@@ -1891,11 +1910,11 @@
       "type": "FUNCTION",
       "op": "reboot",
       "a": [
-        "D'accord, reste appuyé sur le bouton d'alimentation pour redémarrer. Je ne peux pas redémarrer tout seul.",
-        "Reçu. Pour redémarrer, reste appuyé sur le bouton d'alimentation. Je ne peux pas le faire automatiquement.",
-        "Très bien, merci de redémarrer manuellement. Je n'ai pas la permission de redémarrage automatique.",
-        "Redémarre la machine à la main. Je ne peux pas lancer un redémarrage automatique.",
-        "Le redémarrage demande un appui manuel. Je n'ai pas cette permission."
+        "D'accord, redémarrage en cours.",
+        "Reçu, je redémarre maintenant.",
+        "Bien, redémarrage du système.",
+        "Commande de redémarrage envoyée.",
+        "D'accord, préparation du redémarrage."
       ],
       "qs": [
         "Redémarre",

@@ -20,7 +20,7 @@
       <input id="panelLockInput" type="password" autocomplete="off" style="flex:1"
              placeholder="Token（8–64 字元英數/-/_）/ Token (8–64 chars A-Za-z0-9/-/_)"
              onkeydown="if(event.key==='Enter')panelLockUnlock()">
-      <button class="secondary" onclick="togglePwVisibility('panelLockInput', this)" title="顯示輸入 / Show input">👁️</button>
+      <button class="secondary" onclick="togglePwVisibility('panelLockInput', this)" title="顯示輸入 / Show input" aria-label="顯示輸入 / Show input">👁️</button>
       <button onclick="panelLockUnlock()">解鎖 / Unlock</button>
     </div>
     <p id="panelLockMsg" class="hint"></p>

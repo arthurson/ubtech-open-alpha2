@@ -1731,15 +1731,34 @@
       ]
     },
     {
+      "id": "func.powersave",
+      "type": "FUNCTION",
+      "op": "powersave",
+      "a": [
+        "Verstanden, ich wechsle in den Energiesparmodus.",
+        "Alles klar, der Energiesparmodus ist aktiviert.",
+        "Okay, ich schalte in den Energiesparmodus.",
+        "Der Energiesparmodus ist jetzt an.",
+        "In Ordnung, Energiesparmodus wird eingeschaltet."
+      ],
+      "qs": [
+        "Energiesparmodus",
+        "Energiesparmodus einschalten",
+        "Geh in den Energiesparmodus",
+        "Schalte in den Energiesparmodus",
+        "Aktiviere den Energiesparmodus"
+      ]
+    },
+    {
       "id": "func.poweroff",
       "type": "FUNCTION",
       "op": "poweroff",
       "a": [
-        "Verstanden, halte bitte die Einschalttaste gedrückt, um auszuschalten. Ich kann mich nicht automatisch ausschalten.",
-        "Alles klar. Zum Ausschalten halte bitte die Einschalttaste gedrückt. Automatisch geht das nicht.",
-        "Okay, bitte schalte manuell aus. Ich habe keine Berechtigung zum automatischen Ausschalten.",
-        "Drück bitte die Einschalttaste zum Ausschalten. Ein automatisches Herunterfahren geht nicht.",
-        "Ausschalten braucht einen manuellen Tastendruck. Diese Berechtigung habe ich nicht."
+        "Verstanden, ich schalte jetzt aus.",
+        "Alles klar, ich fahre herunter.",
+        "Okay, die Stromversorgung wird getrennt.",
+        "Ausschaltbefehl gesendet.",
+        "Verstanden, Ausschalten wird vorbereitet."
       ],
       "qs": [
         "Schalte dich aus",
@@ -1893,11 +1912,11 @@
       "type": "FUNCTION",
       "op": "reboot",
       "a": [
-        "Verstanden, halte bitte die Einschalttaste gedrückt, um neu zu starten. Ich kann nicht automatisch neu starten.",
-        "Alles klar. Zum Neustart halte bitte die Einschalttaste gedrückt. Automatisch geht das nicht.",
-        "Okay, bitte starte manuell neu. Ich habe keine Berechtigung zum automatischen Neustart.",
-        "Starte die Maschine bitte von Hand neu. Ein automatischer Neustart geht nicht.",
-        "Neustarten braucht einen manuellen Tastendruck. Diese Berechtigung habe ich nicht."
+        "Verstanden, ich starte jetzt neu.",
+        "Alles klar, Neustart läuft.",
+        "Okay, das System wird neu gestartet.",
+        "Neustartbefehl gesendet.",
+        "Verstanden, Neustart wird vorbereitet."
       ],
       "qs": [
         "Starte neu",

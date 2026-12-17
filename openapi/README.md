@@ -55,8 +55,9 @@ python scripts/generate-api-client.py
 aliases (`time_ms→time`, `enabled→on`, `distance_cm→distance`, `speed_ms→speed`),
 MCP-side `required`, MCP-only parameters (`take_photo.question`, `image_to_text.uuid`)
 and deliberately unexposed spec parameters (`exclude`: servo `trim`, speech
-`engine/voice/lang`) for all 29 tools (`self.robot.*` / `self.sensors.*` /
-`self.camera.*` / `self.media.*`). Parameter constraints
+`engine/voice/lang`, power off/reboot experimental `target/cmd/param`) for all
+32 tools (`self.robot.*` / `self.sensors.*` / `self.camera.*` / `self.media.*`).
+Parameter constraints
 (`type/enum/minimum/maximum/default`) are always inherited from the matching path in
 `open-alpha2-openapi.yml` — the same rules as `ApiValidator`.
 

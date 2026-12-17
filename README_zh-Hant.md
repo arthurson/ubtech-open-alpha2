@@ -50,7 +50,7 @@ adb shell am start -n com.open.alpha2/.MainActivity
 
 唯一來源：`openapi/open-alpha2-openapi.yml`。機械人提供 `/docs`、`/openapi.yml`、`/asyncapi.yml`、`/.well-known/openapi.json`、`/apis.yml`、`/llms.txt`。
 
-`assets/web/api-client.js`（typed wrapper）同 `McpToolsGenerated.java`（29 個 MCP 工具）係生成檔，唔好手改：
+`assets/web/api-client.js`（typed wrapper）同 `McpToolsGenerated.java`（32 個 MCP 工具）係生成檔，唔好手改：
 
 ```bash
 python scripts/generate-api-client.py   # 加 --check 驗漂移
@@ -62,11 +62,11 @@ python scripts/check-spec-copies.py --fix
 
 ## 語音
 
-Vosk 離線識別（API 21+，模型放 sdcard 或喺「實驗」下載）＋ Android TTS。10 種語言本地意圖（zh/en/es/fr/ja/de/it/pt/ko/ru）：每種 86 個動作、13 個功能、200 個閒聊意圖。冇匹配就用備用句，可選隨機動作。頭頂鍵：＋/－音量；兩粒一齊＝全部停止。冇咪都可測：`speech/semantic_simulate`。
+Vosk 離線識別（API 21+，模型放 sdcard 或喺「實驗」下載）＋ Android TTS。10 種語言本地意圖（zh/en/es/fr/ja/de/it/pt/ko/ru）：每種 86 個動作、14 個功能、200 個閒聊意圖（包括省電模式、關機、重開機語音指令）。冇匹配就用備用句，可選隨機動作。頭頂鍵：＋/－音量；兩粒一齊＝全部停止。冇咪都可測：`speech/semantic_simulate`。
 
 ## 小智＋MCP
 
-接駁小智後端做開放式語音對話。29 個 MCP 工具：`self.robot.*`（動作、舵機、LED、說話）、`self.sensors.*`（PIR／聲納）、`self.camera.*`（拍照、看圖問答）、`self.media.*`（本地音樂、電台、YouTube Music）。
+接駁小智後端做開放式語音對話。32 個 MCP 工具：`self.robot.*`（動作、舵機、LED、說話、省電／關機／重開機）、`self.sensors.*`（PIR／聲納）、`self.camera.*`（拍照、看圖問答）、`self.media.*`（本地音樂、電台、YouTube Music）。
 
 ## 測試／腳本
 

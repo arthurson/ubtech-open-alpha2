@@ -23,7 +23,7 @@ import org.json.JSONObject;
 public final class McpToolsGenerated {
     private McpToolsGenerated() {}
 
-    public static final int TOOL_COUNT = 29;
+    public static final int TOOL_COUNT = 32;
 
     public static JSONArray buildTools() throws JSONException {
         JSONArray tools = new JSONArray();
@@ -636,6 +636,52 @@ public final class McpToolsGenerated {
             }
             s.put("properties", props);
             s.put("required", new org.json.JSONArray().put("type").put("id"));
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 30. self.robot.power_save (/api/misc/power_save GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.robot.power_save");
+            t.put("description", "Enter or leave power save mode. Entering stops actions/TTS/playback, turns off the head LED and makes the robot squat down. Leaving makes the robot stand back up after a short delay.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "boolean");
+                p.put("description", "true=enter power save mode, false=leave.");
+                props.put("on", p);
+            }
+            s.put("properties", props);
+            s.put("required", new org.json.JSONArray().put("on"));
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 31. self.robot.power_off (/api/misc/power_off GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.robot.power_off");
+            t.put("description", "Power off the robot using the hardware shutdown handshake (chest 0x02 + head 0x16). The robot squats down, releases its servos and cuts power, so make sure it is supported or lying down. The connection will be lost.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            s.put("properties", props);
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 32. self.robot.reboot (/api/misc/reboot GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.robot.reboot");
+            t.put("description", "Reboot the robot. Sends the head board reboot command and schedules an Android reboot; the connection drops and the robot should come back after restarting.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            s.put("properties", props);
             t.put("inputSchema", s);
             tools.put(t);
         }

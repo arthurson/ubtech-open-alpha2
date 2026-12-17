@@ -374,6 +374,58 @@ final class PowerControl {
         }
     }
 
+    // -- MCP tools (XiaozhiBridge callTool switch 轉調)：同 HTTP 共用上面同一套 handshake --
+
+    /** self.robot.power_save 本體：on=true 入省電，false 離開。 */
+    static SonarCenter.McpResult mcpPowerSave(Context ctx, org.json.JSONObject arguments) {
+        if (!arguments.has("on")) {
+            return SonarCenter.McpResult.missingArg("on");
+        }
+        Object raw = arguments.opt("on");
+        boolean on;
+        if (raw instanceof Boolean) {
+            on = ((Boolean) raw).booleanValue();
+        } else if (raw instanceof String
+                && ("true".equalsIgnoreCase((String) raw)
+                        || "false".equalsIgnoreCase((String) raw))) {
+            on = Boolean.parseBoolean((String) raw);
+        } else {
+            return SonarCenter.McpResult.err("on must be true or false");
+        }
+        Map<String, String> query = new java.util.HashMap<String, String>();
+        query.put("on", on ? "true" : "false");
+        return mcpFromApiResponse(powerSaveResponse(ctx, query));
+    }
+
+    /** self.robot.power_off 本體：預設原廠關機 handshake（唔接受試驗參數 override）。 */
+    static SonarCenter.McpResult mcpPowerOff(Context ctx) {
+        return mcpFromApiResponse(powerOffResponse(
+                ctx, java.util.Collections.<String, String>emptyMap()));
+    }
+
+    /** self.robot.reboot 本體：預設頭板 0x21＋Android reboot（唔接受試驗參數 override）。 */
+    static SonarCenter.McpResult mcpReboot(Context ctx) {
+        return mcpFromApiResponse(rebootResponse(
+                ctx, java.util.Collections.<String, String>emptyMap()));
+    }
+
+    /** 將 PowerControl HTTP 回應轉成 MCP 結果：body 原樣做 resultText，ok=false 或非 200 即 isError。 */
+    private static SonarCenter.McpResult mcpFromApiResponse(HttpServer.ApiResponse response) {
+        if (response == null) {
+            return SonarCenter.McpResult.err("no response");
+        }
+        if (response.status >= 400) {
+            return SonarCenter.McpResult.err(response.body);
+        }
+        boolean ok;
+        try {
+            ok = new org.json.JSONObject(response.body).optBoolean("ok", false);
+        } catch (org.json.JSONException e) {
+            return SonarCenter.McpResult.err("invalid response: " + response.body);
+        }
+        return new SonarCenter.McpResult(!ok, response.body);
+    }
+
     private static HttpServer.ApiResponse experimentalSend(Context ctx, Map<String, String> query,
                                                            String what, int defaultCmd) {
         String target = ApiValidator.optionalEnum(query, "target", new String[]{"head", "chest"}, "head");

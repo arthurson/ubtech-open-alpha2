@@ -182,13 +182,8 @@ function servoEnablePreset(kind) {
 
 /** 實驗分頁舵機開關卡的總開關（與 panelAuthCardToggle 寫法一致）：預設收起，不記錄狀態。
  *  開啟時同時與後端同步一次，確保顯示最新的開啟／關閉狀態。 */
-function servoEnableCardToggle() {
-  const enabled = document.getElementById("servoEnableCardEnabled");
-  const body = document.getElementById("servoEnableCardBody");
-  const hint = document.getElementById("servoEnableCardDisabledHint");
-  const on = !!(enabled && enabled.checked);
-  if (body) body.style.display = on ? "block" : "none";
-  if (hint) hint.style.display = on ? "none" : "block";
+function servoEnableCardToggle(btn) {
+  const on = toggleDisclosure(btn, "servoEnableCardBody", "servoEnableCardDisabledHint");
   if (on) syncServoEnable();
 }
 
@@ -689,10 +684,8 @@ let advPrevAngle = {};
 // 不會用新頁計出來的數覆蓋出廠 trim（官方工具連線即讀，永遠有 baseline）。
 let advTrimScanned = {};
 let advScanInProgress = false;
-function advTunerToggle(){
-  const en = document.getElementById("advTunerEnabled").checked;
-  document.getElementById("advTunerBody").style.display = en ? "block" : "none";
-  document.getElementById("advTunerDisabledHint").style.display = en ? "none" : "block";
+function advTunerToggle(btn){
+  const en = toggleDisclosure(btn, "advTunerBody", "advTunerDisabledHint");
   if (en) {
     buildAdvTuner();
     // 官方工具一連線就讀全部 trim 做 baseline。這裡開 tuner 即自動掃，
@@ -969,13 +962,8 @@ function advImport(input) {
 // 胸板 cmd 10 MODIFY_ID [舊][新]（舵機代碼 205），舵機 EEPROM 持久保存。
 // 與 uuidCardToggle／chestToggle 相同的可摺疊模式：預設摺疊，
 // 不使用 localStorage，每次頁面載入都重新以摺疊狀態開啟。
-function servoIdCardToggle() {
-  const enabled = document.getElementById("servoIdCardEnabled");
-  const body = document.getElementById("servoIdCardBody");
-  const hint = document.getElementById("servoIdCardDisabledHint");
-  const on = !!(enabled && enabled.checked);
-  if (body) body.style.display = on ? "block" : "none";
-  if (hint) hint.style.display = on ? "none" : "block";
+function servoIdCardToggle(btn) {
+  const on = toggleDisclosure(btn, "servoIdCardBody", "servoIdCardDisabledHint");
   if (on) servoIdBusUpdate();
 }
 
@@ -1041,13 +1029,8 @@ function servoModifyId() {
 // 胸板 cmd 14 READ_MOTOR_VERSION，純讀取。回覆格式尚未驗證：
 // 各列顯示解析後的版本（可能缺少）加上原始十六進位（以此為準）。
 // 與 servoIdCardToggle 相同的可摺疊模式：預設摺疊。
-function servoFwCardToggle() {
-  const enabled = document.getElementById("servoFwCardEnabled");
-  const body = document.getElementById("servoFwCardBody");
-  const hint = document.getElementById("servoFwCardDisabledHint");
-  const on = !!(enabled && enabled.checked);
-  if (body) body.style.display = on ? "block" : "none";
-  if (hint) hint.style.display = on ? "none" : "block";
+function servoFwCardToggle(btn) {
+  const on = toggleDisclosure(btn, "servoFwCardBody", "servoFwCardDisabledHint");
   if (on) { servoFwBuildGrid(); servoUpFileInfo(); }
 }
 

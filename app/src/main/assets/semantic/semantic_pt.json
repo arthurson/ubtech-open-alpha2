@@ -1731,15 +1731,34 @@
       ]
     },
     {
+      "id": "func.powersave",
+      "type": "FUNCTION",
+      "op": "powersave",
+      "a": [
+        "Está bem, entrando em modo de economia de energia.",
+        "Entendido, o modo de economia de energia está ativado.",
+        "Certo, vou entrar em modo de economia de energia.",
+        "O modo de economia de energia está ativado.",
+        "Combinado, entrando em modo de economia de energia."
+      ],
+      "qs": [
+        "Modo de economia de energia",
+        "Economia de energia",
+        "Ativar economia de energia",
+        "Entrar em modo de economia",
+        "Ative o modo de economia"
+      ]
+    },
+    {
       "id": "func.poweroff",
       "type": "FUNCTION",
       "op": "poweroff",
       "a": [
-        "Está bem, mantenha o botão de energia pressionado para desligar. Não consigo desligar sozinho.",
-        "Entendido. Para desligar, mantenha o botão de energia pressionado. Não posso fazer isso automaticamente.",
-        "Certo, por favor desligue manualmente. Não tenho permissão para desligamento automático.",
-        "Pressione o botão de energia para desligar. Não consigo executar um desligamento automático.",
-        "Desligar exige um toque manual no botão. Não tenho essa permissão."
+        "Está bem, desligando agora.",
+        "Entendido, desligando o sistema.",
+        "Certo, cortando a energia.",
+        "Comando de desligamento enviado.",
+        "Está bem, preparando para desligar."
       ],
       "qs": [
         "Desligue",
@@ -1893,11 +1912,11 @@
       "type": "FUNCTION",
       "op": "reboot",
       "a": [
-        "Está bem, mantenha o botão de energia pressionado para reiniciar. Não consigo reiniciar sozinho.",
-        "Entendido. Para reiniciar, mantenha o botão de energia pressionado. Não posso fazer isso automaticamente.",
-        "Certo, por favor reinicie manualmente. Não tenho permissão para reinício automático.",
-        "Reinicie a máquina manualmente. Não consigo executar um reinício automático.",
-        "Reiniciar exige um toque manual no botão. Não tenho essa permissão."
+        "Está bem, reiniciando agora.",
+        "Entendido, reiniciando o sistema.",
+        "Certo, reiniciando a máquina.",
+        "Comando de reinício enviado.",
+        "Está bem, preparando para reiniciar."
       ],
       "qs": [
         "Reinicie",

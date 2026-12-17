@@ -2,13 +2,8 @@
 // 這個檔案負責胸板固件升級 (Chest 17/18) 的前端邏輯，對應 index.html 裡面的「胸板固件升級」card。
 // 全部檔案共用 window/global scope (沒有使用 ES module)，載入順序由 index.html 的 <script src> 順序決定。
 
-function chestToggle() {
-  const enabled = document.getElementById("chestCardEnabled");
-  const body = document.getElementById("chestCardBody");
-  const hint = document.getElementById("chestCardDisabledHint");
-  const on = !!(enabled && enabled.checked);
-  if (body) body.style.display = on ? "block" : "none";
-  if (hint) hint.style.display = on ? "none" : "block";
+function chestToggle(btn) {
+  const on = toggleDisclosure(btn, "chestCardBody", "chestCardDisabledHint");
   // 開啟卡片即顯示版本與設備固件文件狀態，一眼即可確認是否可以升級。
   if (on) { chestCheck(); chestFileInfo(); }
 }

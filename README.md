@@ -50,7 +50,7 @@ Signed with `app/debug.keystore` (password `android`); uninstall first on a sign
 
 Single source of truth: `openapi/open-alpha2-openapi.yml`. Served on the robot: `/docs`, `/openapi.yml`, `/asyncapi.yml`, `/.well-known/openapi.json`, `/apis.yml`, `/llms.txt`.
 
-`assets/web/api-client.js` (typed wrappers) and `McpToolsGenerated.java` (29 MCP tools) are generated — don't hand-edit:
+`assets/web/api-client.js` (typed wrappers) and `McpToolsGenerated.java` (32 MCP tools) are generated — don't hand-edit:
 
 ```bash
 python scripts/generate-api-client.py   # add --check for drift
@@ -62,11 +62,11 @@ python scripts/check-spec-copies.py --fix
 
 ## Voice
 
-Vosk offline recognition (API 21+, models on the sdcard or via Experiment) and Android TTS. Local intents in zh/en/es/fr/ja/de/it/pt/ko/ru: 86 action, 13 function and 200 chat intents per language. Unmatched input gets a fallback reply with optional random motion. Head pads: +/- volume; both = stop everything. Test without a mic: `speech/semantic_simulate`.
+Vosk offline recognition (API 21+, models on the sdcard or via Experiment) and Android TTS. Local intents in zh/en/es/fr/ja/de/it/pt/ko/ru: 86 action, 14 function and 200 chat intents per language (including voice commands for power saving, power off and reboot). Unmatched input gets a fallback reply with optional random motion. Head pads: +/- volume; both = stop everything. Test without a mic: `speech/semantic_simulate`.
 
 ## Xiaozhi + MCP
 
-Connects the robot to a Xiaozhi backend for open-ended voice chat. 29 MCP tools: `self.robot.*` (actions, servos, LEDs, speech), `self.sensors.*` (PIR/sonar), `self.camera.*` (photo, image Q&A) and `self.media.*` (local music, radio, YouTube Music).
+Connects the robot to a Xiaozhi backend for open-ended voice chat. 32 MCP tools: `self.robot.*` (actions, servos, LEDs, speech, power save/power off/reboot), `self.sensors.*` (PIR/sonar), `self.camera.*` (photo, image Q&A) and `self.media.*` (local music, radio, YouTube Music).
 
 ## Tests / scripts
 

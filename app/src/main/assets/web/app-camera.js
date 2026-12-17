@@ -141,7 +141,11 @@ async function startCameraLive() {
   try { await Alpha2Api.cameraResolution( { w: w, h: h }); } catch(e) { if (hint) hint.textContent = t("cam_set_res_fail", { msg: e.message }); return; }
 
   cameraLiveRunning = true;
-  if (btn) btn.textContent = "⏸";
+  if (btn) {
+    btn.textContent = "⏸";
+    btn.setAttribute("aria-label", t("cam_live_stop_title"));
+    btn.setAttribute("title", t("cam_live_stop_title"));
+  }
   if (badge) badge.classList.add("on");
   if (placeholder) placeholder.style.display = "none";
   if (hint) hint.textContent = t("cam_connecting");
@@ -164,7 +168,11 @@ function stopCameraLive() {
     img.src = ""; // 讓瀏覽器放開仍開著的 multipart 連線
     img.remove();
   }
-  if (btn) btn.textContent = "▶";
+  if (btn) {
+    btn.textContent = "▶";
+    btn.setAttribute("aria-label", t("cam_live_start_title"));
+    btn.setAttribute("title", t("cam_live_start_title"));
+  }
   if (badge) badge.classList.remove("on");
   if (placeholder) {
     placeholder.style.display = "";

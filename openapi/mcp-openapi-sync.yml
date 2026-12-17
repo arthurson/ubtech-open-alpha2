@@ -429,3 +429,41 @@ mappings:
         desc: Artist name (optional).
     exclude: [album, subtitle, thumbnail, duration, durationSeconds, panel_token]
     note: favorite 缺席時 callTool 側補 "true"（冪等加入；HTTP 側缺席＝toggle，唔適合 LLM 重試）
+
+  # -- Power control (PowerControl.java)：省電／關機／重開機
+  # target/cmd/param 係單幀硬件試驗參數（misc/power_off、misc/reboot 先有），刻意唔暴露。
+  - mcp: self.robot.power_save
+    openapi: /api/misc/power_save
+    method: GET
+    description: >-
+      Enter or leave power save mode. Entering stops actions/TTS/playback, turns
+      off the head LED and makes the robot squat down. Leaving makes the robot
+      stand back up after a short delay.
+    params:
+      - mcp: "on"
+        openapi: "on"
+        required: true
+        desc: true=enter power save mode, false=leave.
+    exclude: [panel_token]
+
+  - mcp: self.robot.power_off
+    openapi: /api/misc/power_off
+    method: GET
+    description: >-
+      Power off the robot using the hardware shutdown handshake (chest 0x02 +
+      head 0x16). The robot squats down, releases its servos and cuts power, so
+      make sure it is supported or lying down. The connection will be lost.
+    params: []
+    exclude: [panel_token, target, cmd, param]
+    note: target／cmd／param 屬單幀硬件試驗路徑，MCP 只行預設原廠 handshake
+
+  - mcp: self.robot.reboot
+    openapi: /api/misc/reboot
+    method: GET
+    description: >-
+      Reboot the robot. Sends the head board reboot command and schedules an
+      Android reboot; the connection drops and the robot should come back after
+      restarting.
+    params: []
+    exclude: [panel_token, target, cmd, param]
+    note: target／cmd／param 屬單幀硬件試驗路徑，MCP 只行預設重開機流程

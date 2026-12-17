@@ -108,7 +108,7 @@ function applyHardwareUi(is2Mic) {
   if (chest) chest.style.display = is2Mic ? "none" : "";
   if (is2Mic) {
     const body = document.getElementById("chestCardBody");
-    if (body) body.style.display = "none";
+    if (body) body.hidden = true;
     // Gamepad mapping 的 sensor 下拉：移除 PIR 選項（可能已經 build 了）。
     if (typeof GAMEPAD_SENSOR_FNS !== "undefined") {
       const pi = GAMEPAD_SENSOR_FNS.indexOf("pir_toggle");

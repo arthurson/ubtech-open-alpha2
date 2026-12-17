@@ -54,6 +54,11 @@ public final class VoskController {
     private static final int CAPTURE_FRAME_SAMPLES = 640;        // 40ms @16k
     private static final int DECODE_CHUNK_SAMPLES = 3200;        // 200ms（同舊 SpeechService 餵法）
     private static final int RING_CAPACITY_SAMPLES = 16000 * 10; // 10 秒
+    /** partial 結果最多 150ms 先算一次（正常 200ms chunk 照舊每次都出；decode
+     *  追落後、chunk 一個接一個時就唔會每個 chunk 都浪費 CPU 做 partial）。 */
+    private static final long PARTIAL_MIN_INTERVAL_MS = 150;
+    /** backlog 超過 0.5 秒就暫時唔算 partial，專心 decode 追返落後進度。 */
+    private static final int PARTIAL_SKIP_BACKLOG_SAMPLES = 8000;
     private static final String PREFS_NAME = "robotpanel";
     private static final String PREF_MODEL_ID = "vosk_model_id";
     /** 對話語言（zh/en/es/fr/ja/de/it/pt/ko/ru）：loadModel 成功時記下，開機還原＋status 顯示用。 */
@@ -899,6 +904,9 @@ public final class VoskController {
         private final short[] decodeBuf = new short[DECODE_CHUNK_SAMPLES];
         private volatile boolean stop;
         private volatile boolean paused;
+        /** ring 滿掉走舊音訊之後，decode 下一 chunk 前 reset Recognizer，唔好將
+         *  中間有缺口的兩段音當成連續一句解。 */
+        private volatile boolean resetNeeded;
         private Thread captureThread;
         private Thread decodeThread;
 
@@ -965,6 +973,7 @@ public final class VoskController {
                         int v = buf[i];
                         sumSq += (long) v * v;
                     }
+                    int droppedNow = 0;
                     synchronized (ringLock) {
                         capturedSamples += n;
                         energySumSq += sumSq;
@@ -975,6 +984,8 @@ public final class VoskController {
                             ringHead = (ringHead + drop) % ring.length;
                             ringCount -= drop;
                             droppedSamples += drop;
+                            droppedNow = drop;
+                            resetNeeded = true;
                         }
                         int tail = ringTail;
                         int first = Math.min(n, ring.length - tail);
@@ -985,6 +996,10 @@ public final class VoskController {
                         ringTail = (tail + n) % ring.length;
                         ringCount += n;
                         ringLock.notifyAll();
+                    }
+                    if (droppedNow > 0) {
+                        Log.w(TAG, "audio ring overflow: dropped " + droppedNow
+                                + " samples (decode too slow)");
                     }
                 }
             } catch (Throwable t) {
@@ -999,7 +1014,15 @@ public final class VoskController {
             long lastStatsMs = SystemClock.elapsedRealtime();
             long lastStatsDecodeNanos = 0;
             long lastStatsDecoded = 0;
+            long lastPartialMs = 0;
             try {
+                try {
+                    // decode 同 capture 一樣 audio priority：UI／HTTP／其他 app thread
+                    // 忙嘅時候都唔會搶走餵 Vosk 嘅 CPU（之前 decode 慢會積 backlog）。
+                    android.os.Process.setThreadPriority(
+                            android.os.Process.THREAD_PRIORITY_AUDIO);
+                } catch (Throwable ignore) {
+                }
                 while (!stop) {
                     final int n = DECODE_CHUNK_SAMPLES;
                     synchronized (ringLock) {
@@ -1017,13 +1040,15 @@ public final class VoskController {
                         ringCount -= n;
                     }
                     if (paused) continue; // pause 啱啱落：唔餵呢 chunk 好過餵 TTS 聲
+                    if (resetNeeded) {
+                        resetNeeded = false;
+                        try {
+                            rec.reset();
+                        } catch (Throwable ignore) {
+                        }
+                    }
                     long t0 = System.nanoTime();
                     boolean end = rec.acceptWaveForm(decodeBuf, n);
-                    long dt = System.nanoTime() - t0;
-                    synchronized (ringLock) {
-                        decodedSamples += n;
-                        decodeNanos += dt;
-                    }
                     if (end) {
                         final String json = rec.getResult();
                         if (json != null && isCurrentSession(gen)) {
@@ -1035,18 +1060,33 @@ public final class VoskController {
                             });
                         }
                     } else {
-                        String text = transcript(rec.getPartialResult(), "partial");
-                        if (text != null && !text.isEmpty() && isCurrentSession(gen)) {
-                            final String payload = "{\"text\":\"" + escape(text) + "\"}";
-                            mainHandler.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    if (isCurrentSession(gen)) {
-                                        EventBus.get().publish("asr_partial", payload);
-                                    }
-                                }
-                            });
+                        long nowMs = SystemClock.elapsedRealtime();
+                        boolean backlogged;
+                        synchronized (ringLock) {
+                            backlogged = ringCount > PARTIAL_SKIP_BACKLOG_SAMPLES;
                         }
+                        if (!backlogged && nowMs - lastPartialMs >= PARTIAL_MIN_INTERVAL_MS) {
+                            String text = transcript(rec.getPartialResult(), "partial");
+                            if (text != null && !text.isEmpty() && isCurrentSession(gen)) {
+                                final String payload = "{\"text\":\"" + escape(text) + "\"}";
+                                mainHandler.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (isCurrentSession(gen)) {
+                                            EventBus.get().publish("asr_partial", payload);
+                                        }
+                                    }
+                                });
+                            }
+                            lastPartialMs = nowMs;
+                        }
+                    }
+                    // decodeBusy 包埋 getResult／getPartialResult（之前只計 acceptWaveForm，
+                    // 睇落冇咁貼近 decode thread 實際佔用）。
+                    long dt = System.nanoTime() - t0;
+                    synchronized (ringLock) {
+                        decodedSamples += n;
+                        decodeNanos += dt;
                     }
                     long now = SystemClock.elapsedRealtime();
                     if (now - lastStatsMs >= 10000) {

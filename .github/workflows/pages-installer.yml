@@ -1,0 +1,122 @@
+name: Pages installer
+# 將 release 檔案、最新 CI APK、Vosk 模型鏡像去 GitHub Pages（Pages 有 CORS），
+# 令 installer/index.html 可以直接由 GitHub 讀檔。
+# 先去 Settings → Pages → Source 揀 "GitHub Actions"。
+on:
+  workflow_dispatch: {}
+  release:
+    types: [published, edited]
+  workflow_run:
+    workflows: ["Build APK"]
+    types: [completed]
+    branches: [main, master]
+  push:
+    branches: [main, master]
+    paths: ["installer/**", ".github/workflows/pages-installer.yml"]
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  # 要鏡像嘅 Vosk 模型（alphacephei 官方 small 包；每個約 30–80MB，按需要加減）
+  VOSK_MODELS: "vosk-model-small-cn-0.22 vosk-model-small-en-us-0.15 vosk-model-small-ja-0.22"
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect files and build manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p site/files
+          cp installer/index.html site/index.html
+          python3 - <<'PY'
+          import json, os, subprocess, re, datetime, urllib.request, shutil
+
+          repo = os.environ["REPO"]
+          site = "site"
+          man = {"app": [], "tts": [], "actions": [], "vosk": [],
+                 "generated": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")}
+
+          def sh(*a, check=True):
+              return subprocess.run(a, check=check, capture_output=True, text=True).stdout
+
+          def add(kind, label, relpath):
+              man[kind].append({"label": label, "file": relpath,
+                                "size": os.path.getsize(os.path.join(site, relpath))})
+
+          def classify(name):
+              n = name.lower()
+              if n.endswith(".apk") and "com.google.android.tts" in n: return "tts"
+              if n.endswith(".apk"): return "app"
+              if n.endswith(".zip") and n.startswith("actions"): return "actions"
+              return None
+
+          # 1) 全部 release 資產（新到舊）
+          tags = json.loads(sh("gh", "release", "list", "-R", repo, "--limit", "50",
+                               "--json", "tagName") or "[]")
+          for t in tags:
+              tag = t["tagName"]
+              d = f"{site}/files/{tag}"
+              os.makedirs(d, exist_ok=True)
+              sh("gh", "release", "download", tag, "-R", repo, "-D", d, "--clobber", check=False)
+              for name in sorted(os.listdir(d)):
+                  k = classify(name)
+                  if k: add(k, f"{tag} · {name}", f"files/{tag}/{name}")
+                  else: os.remove(os.path.join(d, name))
+
+          # 2) 最新成功嘅 CI build（artifact 只保留 7 日，冇就跳過）
+          try:
+              runs = json.loads(sh("gh", "run", "list", "-R", repo, "--workflow", "build-apk.yml",
+                                   "--status", "success", "--limit", "1", "--json", "databaseId"))
+              if runs:
+                  d = f"{site}/files/ci"
+                  os.makedirs(d, exist_ok=True)
+                  sh("gh", "run", "download", str(runs[0]["databaseId"]), "-R", repo, "-D", "tmp-ci")
+                  for root, _, fs in os.walk("tmp-ci"):
+                      for f in fs:
+                          if f.endswith(".apk"):
+                              shutil.copy(os.path.join(root, f), os.path.join(d, f))
+                              man["app"].insert(0, {"label": f"最新 CI build · {f}",
+                                  "file": f"files/ci/{f}",
+                                  "size": os.path.getsize(os.path.join(d, f))})
+          except Exception as e:
+              print("no CI artifact:", e)
+
+          # 3) Vosk 官方模型
+          os.makedirs(f"{site}/files/vosk", exist_ok=True)
+          for m in os.environ.get("VOSK_MODELS", "").split():
+              dst = f"{site}/files/vosk/{m}.zip"
+              try:
+                  urllib.request.urlretrieve(f"https://alphacephei.com/vosk/models/{m}.zip", dst)
+                  add("vosk", m, f"files/vosk/{m}.zip")
+              except Exception as e:
+                  print("vosk skip", m, e)
+
+          json.dump(man, open(f"{site}/manifest.json", "w"), ensure_ascii=False, indent=1)
+          print(json.dumps(man, ensure_ascii=False, indent=1))
+          PY
+          du -sh site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

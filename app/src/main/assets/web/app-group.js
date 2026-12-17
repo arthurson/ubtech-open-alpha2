@@ -164,13 +164,8 @@ function mirrorToggle() {
 
 // 進階卡總開關（與 panelAuthCardToggle 一致寫法）：預設收起，揭開先顯示內容；
 // 不記狀態，每次入頁預設關。裡面 Mirror 按鈕本身狀態獨立記在 localStorage。
-function groupCardToggle() {
-  const enabled = document.getElementById("groupCardEnabled");
-  const body = document.getElementById("groupCardBody");
-  const hint = document.getElementById("groupCardDisabledHint");
-  const on = !!(enabled && enabled.checked);
-  if (body) body.style.display = on ? "block" : "none";
-  if (hint) hint.style.display = on ? "none" : "block";
+function groupCardToggle(btn) {
+  return toggleDisclosure(btn, "groupCardBody", "groupCardDisabledHint");
 }
 
 // 語言切換重標（setUiLanguage 經這裡呼叫，與其他卡的 *ApplyUiLanguage 一致）。

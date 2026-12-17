@@ -177,7 +177,7 @@ These are **not two versions of the same project**. They solve the same problem 
 | Remote TTS | ✅ English / Spanish | ✅ engine/language/voice, optional Vosk follow | |
 | Offline ASR | ✅ Vosk | ✅ Vosk | Both |
 | Wake word | ✅ local wake word | 🟡 Vosk auto-listen; no dedicated wake word documented | |
-| Voice intents | ✅ 40+ English commands in PDF | ✅ 10 languages × 299 intent groups | |
+| Voice intents | ✅ 40+ English commands in PDF | ✅ 10 languages × 300 intent groups | |
 | Virtual input | ✅ inject fake voice commands | ✅ `speech/semantic_simulate` | |
 | Memory Manager | ✅ SQL learned phrases/responses | ❌ not found | Alpha Deus only |
 | Conversational AI | 🟡 original/offline TFLite | ✅ optional Xiaozhi AI + 22 MCP tools | |

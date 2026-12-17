@@ -177,7 +177,7 @@
 | 遠端 TTS | ✅ 英文／西班牙文 | ✅ engine／lang／voice，可跟 Vosk | |
 | 離線 ASR | ✅ Vosk | ✅ Vosk | 兩者都有 |
 | Wake word | ✅ 本地 wake word | 🟡 Vosk 自動監聽；未見專用 wake word | |
-| 語音意圖 | ✅ PDF 列出 40+ 英語指令 | ✅ 10 語言 × 299 組 intent | |
+| 語音意圖 | ✅ PDF 列出 40+ 英語指令 | ✅ 10 語言 × 300 組 intent | |
 | Virtual Input | ✅ 注入假語音指令 | ✅ `speech/semantic_simulate` | |
 | Memory Manager | ✅ SQL 學習語句／回覆 | ❌ 未見 | Alpha Deus 獨有 |
 | 對話 AI | 🟡 原廠／離線 TFLite | ✅ 可選小智 AI＋MCP 22 tools | |

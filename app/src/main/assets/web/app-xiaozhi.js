@@ -605,14 +605,12 @@ function xiaozhiBackgroundStatusWatch() {
 function xiaozhiLoadOtaConfig() {
   Alpha2Api.xiaozhiOtaConfigGet({}).then(function (res) {
     if (!res.ok) return;
-    const toggle = document.getElementById("xiaozhiOtaCustomToggle");
-    const box = document.getElementById("xiaozhiOtaCustomBox");
+    const toggle = document.getElementById("xiaozhiOtaCustomSwitch");
     const urlInput = document.getElementById("xiaozhiOtaCustomUrl");
     const wsInput = document.getElementById("xiaozhiWsUrlOverride");
     const deviceIdInput = document.getElementById("xiaozhiDeviceIdOverride");
     const tokenInput = document.getElementById("xiaozhiTokenOverride");
     if (toggle) toggle.checked = !!res.customEnabled;
-    if (box) box.style.display = res.customEnabled ? "" : "none";
     if (urlInput && res.customUrl) urlInput.value = res.customUrl;
     if (wsInput && res.wsUrlOverride) wsInput.value = res.wsUrlOverride;
     if (deviceIdInput && res.deviceIdOverride) deviceIdInput.value = res.deviceIdOverride;
@@ -620,14 +618,16 @@ function xiaozhiLoadOtaConfig() {
   });
 }
 
-/** 開關切換 - 開就顯示輸入框等用戶填 URL (未立即儲存, 要按「儲存」才真正生效,
- *  見 xiaozhiSaveOtaCustom()); 關就立即儲存 (遵循官方 xiaozhi.me, 不用等用戶
- *  額外按東西) 並隱藏輸入框。 */
-function xiaozhiToggleOtaCustom() {
-  const toggle = document.getElementById("xiaozhiOtaCustomToggle");
-  const box = document.getElementById("xiaozhiOtaCustomBox");
+/** 卡片 disclosure：只控制展開／收起設定欄位，唔改 server 設定。 */
+function xiaozhiToggleOtaCustom(btn) {
+  return toggleDisclosure(btn, "xiaozhiOtaCustomBox");
+}
+
+/** 真正開關 - 開＝用自架 server（填好 URL 按「儲存」才生效，見
+ *  xiaozhiSaveOtaCustom()）；關＝立即切返官方 xiaozhi.me。 */
+function xiaozhiToggleOtaCustomSwitch() {
+  const toggle = document.getElementById("xiaozhiOtaCustomSwitch");
   const wantOn = !!(toggle && toggle.checked);
-  if (box) box.style.display = wantOn ? "" : "none";
   if (!wantOn) {
     Alpha2Api.xiaozhiOtaConfigSet({ enabled: "false" }).then(function (res) {
       if (!res.ok) {
@@ -635,7 +635,7 @@ function xiaozhiToggleOtaCustom() {
       }
     });
   }
-  // wantOn=true 當時僅顯示個輸入框, 不立即儲存 - 等用戶真正填了 url 按「儲存」
+  // wantOn=true 當時不立即儲存 - 等用戶真正填了 url 按「儲存」
   // 先送出去, 避免用戶僅按一下開關 (url 還是空) 就已經觸發 ota_config/set
   // 令下次連接沒有 url 可用。
 }
@@ -677,11 +677,8 @@ function xiaozhiSaveOtaCustom() {
  *  "mcp_config/set"/"mcp_tools/list" (mcp_tools/list 拿完整清單連逐項 enabled
  *  狀態, mcp_config/set 寫單一 tool 的 enabled 狀態)。首次展開先去拿清單, 之後
  *  收回就僅隱藏, 不會清除已載入的資料, 這樣再展開不用等重新載入。 */
-function xiaozhiToggleMcpExpandAll() {
-  const toggle = document.getElementById("xiaozhiMcpExpandToggle");
-  const box = document.getElementById("xiaozhiMcpToolsBox");
-  const wantOn = !!(toggle && toggle.checked);
-  if (box) box.style.display = wantOn ? "" : "none";
+function xiaozhiToggleMcpExpandAll(btn) {
+  const wantOn = toggleDisclosure(btn, "xiaozhiMcpToolsBox");
   if (wantOn) xiaozhiLoadMcpTools();
 }
 
@@ -789,13 +786,8 @@ function xiaozhiSetTtsEngine(engine) {
 
 /** 開機語音卡開關（實驗 tab）——僅揭開／收起內容，與 UUID 卡同一個做法，
  *  每次入頁預設收起，不記住。 */
-function bootVoiceCardToggle() {
-  const on = document.getElementById("bootVoiceCardEnabled");
-  const body = document.getElementById("bootVoiceCardBody");
-  const hint = document.getElementById("bootVoiceCardDisabledHint");
-  const show = !!(on && on.checked);
-  if (body) body.style.display = show ? "" : "none";
-  if (hint) hint.style.display = show ? "none" : "";
+function bootVoiceCardToggle(btn) {
+  const show = toggleDisclosure(btn, "bootVoiceCardBody", "bootVoiceCardDisabledHint");
   if (show) bootVoiceLoad();
 }
 

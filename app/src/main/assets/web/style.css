@@ -1,14 +1,31 @@
 :root {
   --bg: #f5f7fa;
   --card-bg: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-3: #eef2f7;
   --border: #e2e6ec;
+  --border-strong: #cbd5e1;
   --text: #1c2126;
-  --muted: #6b7280;
-  --accent: #3b7dff;
-  --accent-hover: #2563eb;
-  --ok: #16a34a;
+  --text-soft: #3b4654;
+  --muted: #5b6675;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-border: #bfdbfe;
+  --ok: #15803d;
+  --ok-soft: #f0fdf4;
+  --ok-border: #bbf7d0;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --warning-border: #fde68a;
+  --warning-fill: #f59e0b;
+  --warning-hover: #d97706;
   --err: #dc2626;
+  --err-hover: #b91c1c;
+  --err-soft: #fef2f2;
+  --err-border: #fecaca;
   --track: #e5e9f0;
+  --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.35);
 }
 
 * { box-sizing: border-box; }
@@ -82,12 +99,22 @@ body {
 
 .tab-bar {
   flex: 0 0 auto;
-  padding: 0 20px;
+  padding: 0;
   background: var(--card-bg);
   border-bottom: 1px solid var(--border);
   display: flex;
+  gap: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+/* 分頁按鈕自己捲動，語言切換固定在 bar 右側唔會捲走。 */
+.tab-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
   gap: 4px;
   flex-wrap: nowrap;
+  padding: 0 12px 0 20px;
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
@@ -174,6 +201,167 @@ main {
   font-weight: 600;
 }
 
+/* ---------------- Disclosure／摺疊卡（P0） ----------------
+   展開／收起用 button + aria-expanded + 箭嘴，唔再用 toggle-switch 扮開關。
+   高風險卡預設 hidden，箭嘴轉向＋整行可撳。 */
+.card .card-collapse-heading,
+.card h2.card-collapse-heading,
+.card h3.card-collapse-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.card-collapse-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 12px);
+  min-height: 44px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.card-collapse-btn:hover { background: var(--surface-2); }
+.card-collapse-btn:active { transform: none; }
+.card-collapse-title {
+  flex: 1 1 auto;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text);
+}
+.card-collapse-chevron {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+  transition: transform 0.18s ease;
+}
+.card-collapse-btn[aria-expanded="true"] .card-collapse-chevron {
+  transform: rotate(180deg);
+}
+.card-collapse-body { margin-top: 12px; }
+.card-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.card-badge-high {
+  background: var(--err-soft);
+  color: #991b1b;
+  border: 1px solid var(--err-border);
+}
+
+/* 小型 disclosure 按鈕（例如映射表）：一般 secondary 外觀＋可轉向箭嘴。 */
+.disclosure-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.disclosure-caret {
+  font-size: 10px;
+  line-height: 1;
+  transition: transform 0.18s ease;
+}
+.disclosure-toggle[aria-expanded="true"] .disclosure-caret {
+  transform: rotate(180deg);
+}
+
+/* ---------------- Callout（靜態提示 vs 狀態語意） ---------------- */
+.callout {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.callout-warning {
+  background: var(--warning-soft);
+  border-color: var(--warning-border);
+  color: #92400e;
+}
+.callout-danger {
+  background: var(--err-soft);
+  border-color: var(--err-border);
+  color: #991b1b;
+}
+.callout-info {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: #1e40af;
+}
+.callout-success {
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+  color: #166534;
+}
+
+/* 單選卡（開機語音模式等）：整行可撳、44px 高、選中用淡藍底＋主題字。 */
+.radio-group { display: flex; flex-direction: column; gap: 6px; }
+.radio-group .hint { margin: 0 0 4px 26px; }
+.radio-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.radio-card + .radio-card { margin-top: 4px; }
+.radio-card:hover { background: var(--surface-2); }
+.radio-card input[type="radio"] {
+  margin: 2px 0 0;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+.radio-card input[type="radio"]:disabled { cursor: not-allowed; }
+.radio-card:has(input[type="radio"]:checked) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+.radio-card input[type="radio"]:checked + span { color: var(--accent); }
+.radio-card:has(input[type="radio"]:focus-visible) { box-shadow: var(--focus-ring); }
+
+/* [hidden] 一律真正隱藏：避免作者 CSS 嘅 display 蓋過 hidden attribute。 */
+[hidden] { display: none !important; }
+
+/* 進度條：統一 track / bar 顏色，唔再喺 HTML 硬編碼。 */
+.progress-track {
+  background: var(--surface-3);
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.progress-bar {
+  height: 100%;
+  width: 0%;
+  transition: width 0.3s;
+}
+.progress-bar-danger { background: var(--err); }
+.progress-bar-success { background: var(--ok); }
+
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -185,35 +373,63 @@ main {
 button {
   background: var(--accent);
   color: white;
-  border: none;
+  border: 1px solid transparent;
   border-radius: 8px;
   padding: 8px 14px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
 }
 button:hover { background: var(--accent-hover); }
 button:active { transform: translateY(1px); }
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+  transform: none;
+}
 
+/* 統一 focus ring：鍵盤 / 無障礙使用者要睇得到 focus 喺邊。 */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[role="button"]:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* 次要動作：白底描邊，唔再同 disabled 嘅灰底混淆。 */
 button.secondary {
-  background: var(--track);
+  background: var(--card-bg);
   color: var(--text);
+  border-color: var(--border-strong);
 }
-button.secondary:hover { background: #dbe1ea; }
+button.secondary:hover { background: var(--surface-2); border-color: #94a3b8; }
 
-/* 危險/停止類操作專用 — 小智面板「全部停止」用，跟 .fab-btn.talking 同一紅色調，保持危險操作視覺一致。 */
+/* 不可逆破壞操作專用（刪除、寫 EEPROM、燒錄、關機）：紅色實心，全站只用呢一隻紅。 */
 button.danger-btn {
-  background: rgba(220, 38, 38, 0.85);
+  background: var(--err);
   color: white;
 }
-button.danger-btn:hover { background: rgba(220, 38, 38, 1); }
+button.danger-btn:hover { background: var(--err-hover); }
 
-/* 重開機用琥珀色，同關機嘅紅色分開，避免兩個都似「危險／停止」。 */
-button.reboot-btn {
-  background: #f59e0b;
-  color: white;
+/* 停止／清空／停用等可逆嘅停止類操作：紅框白底，同破壞性操作分開。 */
+button.danger-outline-btn {
+  background: var(--card-bg);
+  color: var(--err);
+  border-color: var(--err-border);
 }
-button.reboot-btn:hover { background: #d97706; }
+button.danger-outline-btn:hover { background: var(--err-soft); border-color: #fca5a5; }
+
+/* 重開機用琥珀色＋深色字（白字對比不足），同關機嘅紅色分開。 */
+button.reboot-btn {
+  background: var(--warning-fill);
+  color: #1c1917;
+}
+button.reboot-btn:hover { background: var(--warning-hover); }
 
 /* 關機掣用 inline SVG；機身 WebView 冇 ⏻ (U+23FB) 字形，用 emoji 又會走樣。 */
 button .btn-icon {
@@ -413,32 +629,52 @@ pre {
   font-weight: 500;
 }
 
+/* Segmented control（語言／語音輸出）：灰底軌道＋選中白底 pill＋主題字，
+   唔再用實心藍同 primary 動作爭視覺。 */
 .lang-toggle {
   display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-3);
   margin-left: 8px;
 }
 .lang-toggle button {
-  background: #ffffff;
+  background: transparent;
   border: none;
-  padding: 7px 14px;
+  border-radius: 8px;
+  padding: 6px 14px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   color: var(--muted);
 }
-.lang-toggle button + button {
-  border-left: 1px solid var(--border);
-}
+.lang-toggle button + button { border-left: none; }
 .lang-toggle button:hover {
   color: var(--text);
+  background: transparent;
 }
 .lang-toggle button.active {
-  background: var(--accent);
-  color: white;
+  background: var(--card-bg);
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.14);
 }
+
+/* 語言切換搬到全域 nav：mobile 貼右邊固定可見，桌面側欄放品牌下面。 */
+.tab-lang {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  flex: 0 0 auto;
+  order: 2;
+  padding: 0 10px 0 8px;
+  background: var(--card-bg);
+  border-left: 1px solid var(--border);
+}
+.tab-scroll { order: 1; }
+.tab-lang .lang-toggle { margin-left: 0; }
+.tab-lang .lang-toggle button { padding: 5px 10px; font-size: 12px; }
 
 .chip {
   background: var(--chip-color, #ffffff);
@@ -730,10 +966,11 @@ input[type="range"] {
   box-shadow: 0 0 0 2px var(--accent);
 }
 
-/* EQ preset 選擇按鈕：跟電台快搜同一隻方鍵（secondary），選中藍、無選中灰 */
+/* EQ preset 選擇按鈕：次要掣外觀，選中用淡底＋主題字（同 segmented 一致） */
 button.eq-preset-sq.selected {
-  background: #2563eb;
-  color: #fff;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
 }
 
 /* EQ curve 直拖：canvas touch-action 關捲動（指拖不會扯走整頁），cursor 提示可拖；
@@ -1018,6 +1255,8 @@ button.eq-preset-sq.selected {
   z-index: 7;
   pointer-events: auto;
 }
+/* 相機 overlay 位置細，呢個開關唔好撐到 44px 高 */
+.joystick-auto-return-wrap .switch-label { min-height: 0; }
 .camera-zoom-vertical {
   position: absolute;
   right: 10px;
@@ -1348,23 +1587,30 @@ button.eq-preset-sq.selected {
 .album-toolbar, .album-selbar { align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .album-seg {
   display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-3);
 }
 button.album-seg-btn {
   border: 0;
-  border-radius: 0;
+  border-radius: 8px;
   margin: 0;
   padding: 6px 10px;
   font-size: 13px;
-  color: inherit;
+  font-weight: 600;
+  color: var(--muted);
   background: transparent;
   cursor: pointer;
 }
-button.album-seg-btn + button.album-seg-btn { border-left: 1px solid var(--border); }
-button.album-seg-btn:hover { background: rgba(127, 127, 127, 0.15); }
-button.album-seg-btn.active { background: var(--accent); color: #fff; }
+button.album-seg-btn + button.album-seg-btn { border-left: none; }
+button.album-seg-btn:hover { background: rgba(255, 255, 255, 0.55); color: var(--text); }
+button.album-seg-btn.active {
+  background: var(--card-bg);
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.14);
+}
 .album-seg-n { opacity: 0.75; font-size: 11px; }
 .album-group-head {
   grid-column: 1 / -1;
@@ -1520,8 +1766,8 @@ button.album-seg-btn.active { background: var(--accent); color: #fff; }
 .toggle-switch {
   position: relative;
   display: inline-block;
-  width: 42px;
-  height: 24px;
+  width: 46px;
+  height: 26px;
   flex-shrink: 0;
 }
 .toggle-switch input {
@@ -1533,16 +1779,16 @@ button.album-seg-btn.active { background: var(--accent); color: #fff; }
   position: absolute;
   cursor: pointer;
   inset: 0;
-  background: var(--track);
-  border: 1px solid var(--border);
+  background: #cbd5e1;
+  border: 1px solid #b6c2d1;
   border-radius: 999px;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .toggle-switch .toggle-track::before {
   content: "";
   position: absolute;
-  height: 18px;
-  width: 18px;
+  height: 20px;
+  width: 20px;
   left: 2px;
   top: 2px;
   background: #ffffff;
@@ -1555,16 +1801,25 @@ button.album-seg-btn.active { background: var(--accent); color: #fff; }
   border-color: var(--accent);
 }
 .toggle-switch input:checked + .toggle-track::before {
-  transform: translateX(18px);
+  transform: translateX(20px);
+}
+.toggle-switch input:focus-visible + .toggle-track {
+  box-shadow: var(--focus-ring);
+}
+.toggle-switch input:disabled + .toggle-track {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .switch-label {
   display: flex;
   align-items: center;
+  min-height: 44px;
   font-size: 13px;
   color: var(--text);
   font-weight: 600;
   gap: 8px;
+  cursor: pointer;
 }
 
 /* Mic 擁有權指示燈 - 綠色 = 這個 app 拿到 mic 擁有權 (setWakeState(false) 已生效,
@@ -2749,14 +3004,33 @@ body.gp-fs-open { overflow: hidden; }
     overflow-x: hidden;
     overflow-y: auto;
   }
+  .tab-lang, .tab-scroll { order: 0; }
+  .tab-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0;
+    overflow: visible;
+  }
   .side-brand {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 4px 8px 16px 8px;
-    margin-bottom: 6px;
+    padding: 4px 8px 8px 8px;
+    margin-bottom: 2px;
+    border-bottom: none;
+  }
+  .tab-lang {
+    position: static;
+    width: 100%;
+    margin: 0 0 8px 0;
+    padding: 0 4px 12px 4px;
+    border-left: none;
     border-bottom: 1px solid var(--border);
   }
+  .tab-lang .lang-toggle { display: flex; width: 100%; }
+  .tab-lang .lang-toggle button { flex: 1 1 0; padding: 7px 8px; }
   .side-brand-logo {
     flex: 0 0 auto;
     width: 36px;
@@ -2855,23 +3129,27 @@ button.gb-btn {
   display: inline-block;
   padding: 7px 12px;
   border-radius: 8px;
-  background: #dbe2ec;
-  color: #4a5a70;
+  border: 1px solid transparent;
+  background: #e3e9f2;
+  color: #40506a;
   line-height: 1.2;
   white-space: nowrap;
-  transition: background 0.12s, color 0.12s;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 button.gb-btn { padding: 7px 12px; }
 .gb-btn:hover > span,
-button.gb-btn:hover { background: #cbd5e2; }
+button.gb-btn:hover { background: #d2dce9; }
+.gb-btn:active > span,
+button.gb-btn:active { transform: translateY(1px); }
 .gb-btn input:checked + span,
 button.gb-btn.selected {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
 }
 .gb-btn:hover input:checked + span,
-button.gb-btn.selected:hover { background: var(--accent-hover); }
-.gb-btn input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.gb-btn.selected:hover { background: #dbeafe; }
+.gb-btn input:focus-visible + span { outline: none; box-shadow: var(--focus-ring); }
 
 /* 撳掣即時反應：取消雙擊放大等候（舊瀏覽器 click 可延遲到 300ms）。 */
 button, a, label, select, summary, input[type=checkbox], input[type=radio], [onclick], [role=button] {

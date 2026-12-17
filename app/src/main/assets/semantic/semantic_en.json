@@ -1851,15 +1851,34 @@
       ]
     },
     {
+      "id": "func.powersave",
+      "type": "FUNCTION",
+      "op": "powersave",
+      "a": [
+        "Okay, entering power saving mode.",
+        "Got it, power saving mode is on.",
+        "Alright, switching to power saving mode.",
+        "Power saving mode is on for you now.",
+        "On it, entering power saving mode."
+      ],
+      "qs": [
+        "Power saving mode",
+        "Enter power saving",
+        "Enable power saving",
+        "Turn on power saving",
+        "Please enter power saving mode"
+      ]
+    },
+    {
       "id": "func.poweroff",
       "type": "FUNCTION",
       "op": "poweroff",
       "a": [
-        "Okay, please press and hold the power button to shut down. I can't power off by myself.",
-        "Got it. To shut down, please long-press the power button. I can't do it automatically.",
-        "Alright, please shut down manually. I don't have permission to power off automatically.",
-        "Please press the power button to shut down. I can't run an automatic shutdown.",
-        "Shutting down needs a manual button press. I don't have that permission."
+        "Okay, powering off now.",
+        "Got it, shutting down now.",
+        "Alright, turning off the power.",
+        "Shutdown command sent.",
+        "Okay, preparing to shut down."
       ],
       "qs": [
         "Power off",
@@ -1971,11 +1990,11 @@
       "type": "FUNCTION",
       "op": "reboot",
       "a": [
-        "Okay, please press and hold the power button to restart. I can't reboot by myself.",
-        "Got it. To restart, please long-press the power button. I can't do it automatically.",
-        "Alright, please restart manually. I don't have permission to reboot automatically.",
-        "Please restart the machine by hand. I can't run an automatic reboot.",
-        "Restarting needs a manual button press. I don't have that permission."
+        "Okay, restarting now.",
+        "Got it, rebooting now.",
+        "Alright, restarting the system.",
+        "Reboot command sent.",
+        "Okay, preparing to restart."
       ],
       "qs": [
         "Reboot",

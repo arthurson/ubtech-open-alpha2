@@ -13,7 +13,7 @@ import java.util.Map;
  * volumeup/down=行一格系統音量（經 AudioCenter，與 +/- pad）；
  * bton/btoff=開關藍牙（經 DeviceStatus）；
  * wifion/wifioff=開關無線網路（經 DeviceStatus）；
- * reboot/shutdown=無 REBOOT 權限，只 TTS 提示手動操作；
+ * powersave/poweroff/reboot=經 PowerControl 真執行（胸板 0x40／胸板 0x02＋頭板 0x16／頭板 0x21＋sys.powerctl reboot）；
  * takepicture=高清存檔（經 CameraApi，不報路徑）；
  * musicplay/next/prev=本地音樂首首/上首/下首（經 AudioCenter，檔名排序循環）。
  * 新增 collaborator 經 setter 後補（避開 MainActivity onCreate 建構順序 cycle）。
@@ -46,11 +46,17 @@ public final class SemanticCenter {
     private volatile DeviceStatus deviceStatus;
     private volatile CameraApi cameraApi;
     private volatile GestureCenter.Host speechStopHost;
+    /** 電源 FUNCTION（powersave／poweroff／reboot）經 PowerControl 要 Context；
+     *  同其他 collaborator 一樣 setter 後補，未補就回失敗提示、不 crash。 */
+    private volatile android.content.Context appContext;
 
     public void setAudioCenter(AudioCenter c) { audioCenter = c; }
     public void setDeviceStatus(DeviceStatus d) { deviceStatus = d; }
     public void setCameraApi(CameraApi c) { cameraApi = c; }
     public void setSpeechStopHost(GestureCenter.Host h) { speechStopHost = h; }
+    public void setAppContext(android.content.Context c) {
+        appContext = c != null ? c.getApplicationContext() : null;
+    }
 
     /** 離線對話「隨機動作」開關 prefs key（預設開＝與以前行為一致）。
      *  管邊樣：type=CHAT 的閒聊／聽不明亂答（問法庫裡面 actionId=__RANDOM__ 那批）
@@ -320,7 +326,7 @@ public final class SemanticCenter {
     /** FUNCTION op 副作用（背景線程調用）。回 null=用 JSON 靜態答案照 TTS；
      *  回非 null=改播這句（失敗提示/動態歌名，跟 lang 命中語言）。
      *  非 FUNCTION 或未知 op 一律回 null。
-     *  reboot/shutdown 刻意無副作用（無 REBOOT 權限，答案本身已是手動提示）。 */
+     *  powersave/poweroff/reboot 經 PowerControl（同面板／API 同一條硬體 handshake）。 */
     private String runFunctionSideEffect(SemanticMatcherBase.MatchResult r, String lang) {
         if (r == null || !"FUNCTION".equals(r.type) || r.operation == null) return null;
         String op = r.operation;
@@ -369,6 +375,9 @@ public final class SemanticCenter {
                 if (ok) return null;
                 return functionText(lang, wantOn ? "wifiOnFail" : "wifiOffFail", null);
             }
+            if ("powersave".equals(op) || "poweroff".equals(op) || "reboot".equals(op)) {
+                return runPowerFunction(op, lang);
+            }
             if ("takepicture".equals(op)) {
                 if (cameraApi == null) return functionText(lang, "camNotReady", null);
                 try {
@@ -400,6 +409,41 @@ public final class SemanticCenter {
         return null;
     }
 
+    /** 電源 FUNCTION：跟面板／API 一樣經 PowerControl（省電胸板 0x40；關機胸板 0x02＋頭板 0x16；
+     *  重開機頭板 0x21＋setprop sys.powerctl reboot）。成功回 null（照 JSON 靜態答案），
+     *  失敗回對應語言提示。背景線程調用，唔阻 HTTP／UI。 */
+    private String runPowerFunction(String op, String lang) {
+        final String failKey;
+        if ("powersave".equals(op)) {
+            failKey = "powerSaveFail";
+        } else if ("poweroff".equals(op)) {
+            failKey = "powerOffFail";
+        } else {
+            failKey = "rebootFail";
+        }
+        android.content.Context ctx = appContext;
+        if (ctx == null) return functionText(lang, failKey, null);
+        try {
+            HttpServer.ApiResponse resp;
+            if ("powersave".equals(op)) {
+                java.util.Map<String, String> q = new java.util.HashMap<String, String>();
+                q.put("on", "true");
+                resp = PowerControl.powerSaveResponse(ctx, q);
+            } else if ("poweroff".equals(op)) {
+                resp = PowerControl.powerOffResponse(
+                        ctx, java.util.Collections.<String, String>emptyMap());
+            } else {
+                resp = PowerControl.rebootResponse(
+                        ctx, java.util.Collections.<String, String>emptyMap());
+            }
+            String body = resp != null ? resp.body : null;
+            if (body != null && body.contains("\"ok\":true")) return null;
+        } catch (Exception e) {
+            Log.w(TAG, "power function " + op + " failed", e);
+        }
+        return functionText(lang, failKey, null);
+    }
+
     /** FUNCTION 失敗/動態提示多語言（key 見上；musicNow 的 name 是去副檔名歌名）。
      *  未知語言兜底英文。 */
     private static String functionText(String lang, String key, String name) {
@@ -410,6 +454,9 @@ public final class SemanticCenter {
             if ("wifiOffFail".equals(key)) return "Lo siento, no pude desactivar la red Wi-Fi.";
             if ("camNotReady".equals(key)) return "Lo siento, la cámara no está lista.";
             if ("camFail".equals(key)) return "Lo siento, no pude tomar la foto.";
+            if ("powerSaveFail".equals(key)) return "Lo siento, no pude entrar en modo de ahorro de energía.";
+            if ("powerOffFail".equals(key)) return "Lo siento, no pude apagar el robot.";
+            if ("rebootFail".equals(key)) return "Lo siento, no pude reiniciar el robot.";
             if ("musicNotReady".equals(key)) return "Lo siento, la música no está lista.";
             if ("musicEmpty".equals(key)) return "No hay canciones en la carpeta de música.";
             if ("musicNow".equals(key)) return "De acuerdo, reproduciendo " + name + ".";
@@ -420,6 +467,9 @@ public final class SemanticCenter {
             if ("wifiOffFail".equals(key)) return "Désolé, impossible de désactiver le Wi-Fi.";
             if ("camNotReady".equals(key)) return "Désolé, l'appareil photo n'est pas prêt.";
             if ("camFail".equals(key)) return "Désolé, la photo a échoué.";
+            if ("powerSaveFail".equals(key)) return "Désolé, impossible d'entrer en mode économie d'énergie.";
+            if ("powerOffFail".equals(key)) return "Désolé, impossible d'éteindre le robot.";
+            if ("rebootFail".equals(key)) return "Désolé, impossible de redémarrer le robot.";
             if ("musicNotReady".equals(key)) return "Désolé, la musique n'est pas prête.";
             if ("musicEmpty".equals(key)) return "Il n'y a aucune chanson dans le dossier de musique.";
             if ("musicNow".equals(key)) return "D'accord, je joue " + name + ".";
@@ -430,6 +480,9 @@ public final class SemanticCenter {
             if ("wifiOffFail".equals(key)) return "すみません、Wi-Fiをオフにできませんでした。";
             if ("camNotReady".equals(key)) return "すみません、カメラの準備ができていません。";
             if ("camFail".equals(key)) return "すみません、撮影に失敗しました。";
+            if ("powerSaveFail".equals(key)) return "すみません、省電力モードに入れませんでした。";
+            if ("powerOffFail".equals(key)) return "すみません、電源を切れませんでした。";
+            if ("rebootFail".equals(key)) return "すみません、再起動できませんでした。";
             if ("musicNotReady".equals(key)) return "すみません、音楽の準備ができていません。";
             if ("musicEmpty".equals(key)) return "音楽フォルダに曲がありません。";
             if ("musicNow".equals(key)) return "わかりました、「" + name + "」を再生します。";
@@ -440,6 +493,9 @@ public final class SemanticCenter {
             if ("wifiOffFail".equals(key)) return "Leider konnte ich WLAN nicht ausschalten.";
             if ("camNotReady".equals(key)) return "Leider ist die Kamera nicht bereit.";
             if ("camFail".equals(key)) return "Leider hat das Foto nicht geklappt.";
+            if ("powerSaveFail".equals(key)) return "Leider konnte ich den Energiesparmodus nicht aktivieren.";
+            if ("powerOffFail".equals(key)) return "Leider konnte ich nicht ausschalten.";
+            if ("rebootFail".equals(key)) return "Leider konnte ich nicht neu starten.";
             if ("musicNotReady".equals(key)) return "Leider ist die Musik nicht bereit.";
             if ("musicEmpty".equals(key)) return "Im Musikordner sind keine Lieder.";
             if ("musicNow".equals(key)) return "Verstanden, ich spiele jetzt " + name + ".";
@@ -450,6 +506,9 @@ public final class SemanticCenter {
             if ("wifiOffFail".equals(key)) return "Mi dispiace, non riesco a disattivare il Wi-Fi.";
             if ("camNotReady".equals(key)) return "Mi dispiace, la fotocamera non è pronta.";
             if ("camFail".equals(key)) return "Mi dispiace, la foto non è riuscita.";
+            if ("powerSaveFail".equals(key)) return "Mi dispiace, non sono riuscito ad attivare il risparmio energetico.";
+            if ("powerOffFail".equals(key)) return "Mi dispiace, non sono riuscito a spegnere il robot.";
+            if ("rebootFail".equals(key)) return "Mi dispiace, non sono riuscito a riavviare il robot.";
             if ("musicNotReady".equals(key)) return "Mi dispiace, la musica non è pronta.";
             if ("musicEmpty".equals(key)) return "Non ci sono canzoni nella cartella della musica.";
             if ("musicNow".equals(key)) return "Va bene, riproduco " + name + ".";
@@ -460,6 +519,9 @@ public final class SemanticCenter {
             if ("wifiOffFail".equals(key)) return "Desculpe, não consegui desativar o Wi-Fi.";
             if ("camNotReady".equals(key)) return "Desculpe, a câmera não está pronta.";
             if ("camFail".equals(key)) return "Desculpe, não consegui tirar a foto.";
+            if ("powerSaveFail".equals(key)) return "Desculpe, não consegui entrar em modo de economia de energia.";
+            if ("powerOffFail".equals(key)) return "Desculpe, não consegui desligar o robô.";
+            if ("rebootFail".equals(key)) return "Desculpe, não consegui reiniciar o robô.";
             if ("musicNotReady".equals(key)) return "Desculpe, a música não está pronta.";
             if ("musicEmpty".equals(key)) return "Não há músicas na pasta de música.";
             if ("musicNow".equals(key)) return "Está bem, tocando " + name + ".";
@@ -470,6 +532,9 @@ public final class SemanticCenter {
             if ("wifiOffFail".equals(key)) return "죄송합니다, 와이파이를 끌 수 없습니다.";
             if ("camNotReady".equals(key)) return "죄송합니다, 카메라가 준비되지 않았습니다.";
             if ("camFail".equals(key)) return "죄송합니다, 사진 촬영에 실패했습니다.";
+            if ("powerSaveFail".equals(key)) return "죄송합니다, 절전 모드로 전환하지 못했습니다.";
+            if ("powerOffFail".equals(key)) return "죄송합니다, 전원을 끄지 못했습니다.";
+            if ("rebootFail".equals(key)) return "죄송합니다, 재부팅하지 못했습니다.";
             if ("musicNotReady".equals(key)) return "죄송합니다, 음악이 준비되지 않았습니다.";
             if ("musicEmpty".equals(key)) return "음악 폴더에 노래가 없습니다.";
             if ("musicNow".equals(key)) return "알겠습니다, " + name + " 재생합니다.";
@@ -480,6 +545,9 @@ public final class SemanticCenter {
             if ("wifiOffFail".equals(key)) return "Извините, не получается выключить Wi-Fi.";
             if ("camNotReady".equals(key)) return "Извините, камера не готова.";
             if ("camFail".equals(key)) return "Извините, не получилось сделать снимок.";
+            if ("powerSaveFail".equals(key)) return "Извините, не получилось включить режим энергосбережения.";
+            if ("powerOffFail".equals(key)) return "Извините, не получилось выключить питание.";
+            if ("rebootFail".equals(key)) return "Извините, не получилось перезагрузиться.";
             if ("musicNotReady".equals(key)) return "Извините, музыка не готова.";
             if ("musicEmpty".equals(key)) return "В папке с музыкой нет песен.";
             if ("musicNow".equals(key)) return "Хорошо, сейчас играет " + name + ".";
@@ -490,6 +558,9 @@ public final class SemanticCenter {
             if ("wifiOffFail".equals(key)) return "抱歉，無法關閉無線網路。";
             if ("camNotReady".equals(key)) return "抱歉，相機尚未準備就緒。";
             if ("camFail".equals(key)) return "抱歉，照片拍攝失敗。";
+            if ("powerSaveFail".equals(key)) return "抱歉，無法進入省電模式。";
+            if ("powerOffFail".equals(key)) return "抱歉，無法執行關機。";
+            if ("rebootFail".equals(key)) return "抱歉，無法執行重啟。";
             if ("musicNotReady".equals(key)) return "抱歉，音樂尚未準備就緒。";
             if ("musicEmpty".equals(key)) return "音樂資料夾中沒有歌曲。";
             if ("musicNow".equals(key)) return "好的，正在播放" + name + "。";
@@ -501,6 +572,9 @@ public final class SemanticCenter {
         if ("wifiOffFail".equals(key)) return "Sorry, I couldn't turn off Wi-Fi.";
         if ("camNotReady".equals(key)) return "Sorry, the camera isn't ready.";
         if ("camFail".equals(key)) return "Sorry, I couldn't take the picture.";
+        if ("powerSaveFail".equals(key)) return "Sorry, I couldn't enter power saving mode.";
+        if ("powerOffFail".equals(key)) return "Sorry, I couldn't power off.";
+        if ("rebootFail".equals(key)) return "Sorry, I couldn't reboot.";
         if ("musicNotReady".equals(key)) return "Sorry, the music player isn't ready.";
         if ("musicEmpty".equals(key)) return "There are no songs in the music folder.";
         if ("musicNow".equals(key)) return "Okay, now playing " + name + ".";

@@ -1782,15 +1782,34 @@
       ]
     },
     {
+      "id": "func.powersave",
+      "type": "FUNCTION",
+      "op": "powersave",
+      "a": [
+        "De acuerdo, entrando en modo de ahorro de energía.",
+        "Entendido, el modo de ahorro de energía está activado.",
+        "Bien, cambiando al modo de ahorro de energía.",
+        "El modo de ahorro de energía ya está activado.",
+        "En marcha, entrando en modo de ahorro de energía."
+      ],
+      "qs": [
+        "Modo de ahorro de energía",
+        "Ahorro de energía",
+        "Activa el ahorro de energía",
+        "Entra en modo de ahorro",
+        "Pon el modo de ahorro"
+      ]
+    },
+    {
       "id": "func.poweroff",
       "type": "FUNCTION",
       "op": "poweroff",
       "a": [
-        "De acuerdo, mantén pulsado el botón de encendido para apagar. No puedo apagarme automáticamente.",
-        "Entendido. Para apagar, mantén pulsado el botón de encendido. No puedo hacerlo automáticamente.",
-        "Vale, por favor apaga manualmente. No tengo permiso para el apagado automático.",
-        "Pulsa el botón de encendido para apagar. No puedo ejecutar un apagado automático.",
-        "Apagar requiere pulsar el botón manualmente. No tengo ese permiso."
+        "De acuerdo, apagando ahora.",
+        "Entendido, apagando el sistema.",
+        "Bien, cortando la alimentación.",
+        "Comando de apagado enviado.",
+        "De acuerdo, preparando el apagado."
       ],
       "qs": [
         "Apágate",
@@ -1944,11 +1963,11 @@
       "type": "FUNCTION",
       "op": "reboot",
       "a": [
-        "De acuerdo, mantén pulsado el botón de encendido para reiniciar. No puedo reiniciar automáticamente.",
-        "Entendido. Para reiniciar, mantén pulsado el botón de encendido. No puedo hacerlo automáticamente.",
-        "Vale, por favor reinicia manualmente. No tengo permiso para el reinicio automático.",
-        "Reinicia la máquina manualmente. No puedo ejecutar un reinicio automático.",
-        "Reiniciar requiere pulsar el botón manualmente. No tengo ese permiso."
+        "De acuerdo, reiniciando ahora.",
+        "Entendido, reiniciando el sistema.",
+        "Bien, reiniciando la máquina.",
+        "Comando de reinicio enviado.",
+        "De acuerdo, preparando el reinicio."
       ],
       "qs": [
         "Reinicia",

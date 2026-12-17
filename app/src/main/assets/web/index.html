@@ -19,7 +19,7 @@
       <input id="panelLockInput" type="password" autocomplete="off" style="flex:1"
              placeholder="Token（8–64 字元英數/-/_）/ Token (8–64 chars A-Za-z0-9/-/_)"
              onkeydown="if(event.key==='Enter')panelLockUnlock()">
-      <button class="secondary" onclick="togglePwVisibility('panelLockInput', this)" title="顯示輸入 / Show input">👁️</button>
+      <button class="secondary" onclick="togglePwVisibility('panelLockInput', this)" title="顯示輸入 / Show input" aria-label="顯示輸入 / Show input">👁️</button>
       <button onclick="panelLockUnlock()">解鎖 / Unlock</button>
     </div>
     <p id="panelLockMsg" class="hint"></p>
@@ -37,17 +37,25 @@
       <span class="side-brand-sub" id="sideBrandVersion">-</span>
     </span>
   </div>
-  <button class="tab-btn active" data-tab="tab-status" onclick="switchTab('tab-status')" data-i18n="nav_status">📊 狀態</button>
-  <button class="tab-btn" data-tab="tab-actions" onclick="switchTab('tab-actions')" data-i18n="nav_actions">🕺 動作</button>
-  <button class="tab-btn" data-tab="tab-servo" onclick="switchTab('tab-servo')" data-i18n="nav_servo">⚙️ 舵機</button>
-  <button class="tab-btn" data-tab="tab-gamepad" onclick="switchTab('tab-gamepad')" data-i18n="nav_gamepad">🎮 手柄</button>
-  <button class="tab-btn" data-tab="tab-speech" onclick="switchTab('tab-speech')" data-i18n="nav_speech">🗣️ 語音</button>
-  <button class="tab-btn" data-tab="tab-music" onclick="switchTab('tab-music')" data-i18n="nav_music">🎵 音樂</button>
-  <button class="tab-btn" data-tab="tab-led" onclick="switchTab('tab-led')" data-i18n="nav_led">💡 LED</button>
-  <button class="tab-btn" data-tab="tab-camera" onclick="switchTab('tab-camera')" data-i18n="nav_camera">📷 相機</button>
-  <button class="tab-btn" data-tab="tab-xiaozhi" onclick="switchTab('tab-xiaozhi')" data-i18n="nav_xiaozhi">🤖 小智</button>
-  <button class="tab-btn" data-tab="tab-advanced" onclick="switchTab('tab-advanced')" data-i18n="nav_advanced">🧪 實驗</button>
-  <a class="tab-btn tab-btn-link" href="blockly.html" target="_blank" rel="noopener" title="在新分頁開啟 Blockly 積木編程" data-i18n="nav_blockly_title" data-i18n-attr="title"><span data-i18n="nav_blockly">🧩 積木編程 ↗</span></a>
+  <div class="tab-lang" role="group" aria-label="介面語言" data-i18n="nav_lang_label" data-i18n-attr="aria-label">
+    <span class="lang-toggle">
+      <button type="button" data-ui-lang-btn="zh" onclick="setUiLanguage('zh')">中文</button>
+      <button type="button" data-ui-lang-btn="en" onclick="setUiLanguage('en')">English</button>
+    </span>
+  </div>
+  <div class="tab-scroll">
+    <button class="tab-btn active" data-tab="tab-status" onclick="switchTab('tab-status')" data-i18n="nav_status">📊 狀態</button>
+    <button class="tab-btn" data-tab="tab-actions" onclick="switchTab('tab-actions')" data-i18n="nav_actions">🕺 動作</button>
+    <button class="tab-btn" data-tab="tab-servo" onclick="switchTab('tab-servo')" data-i18n="nav_servo">⚙️ 舵機</button>
+    <button class="tab-btn" data-tab="tab-gamepad" onclick="switchTab('tab-gamepad')" data-i18n="nav_gamepad">🎮 手柄</button>
+    <button class="tab-btn" data-tab="tab-speech" onclick="switchTab('tab-speech')" data-i18n="nav_speech">🗣️ 語音</button>
+    <button class="tab-btn" data-tab="tab-music" onclick="switchTab('tab-music')" data-i18n="nav_music">🎵 音樂</button>
+    <button class="tab-btn" data-tab="tab-led" onclick="switchTab('tab-led')" data-i18n="nav_led">💡 LED</button>
+    <button class="tab-btn" data-tab="tab-camera" onclick="switchTab('tab-camera')" data-i18n="nav_camera">📷 相機</button>
+    <button class="tab-btn" data-tab="tab-xiaozhi" onclick="switchTab('tab-xiaozhi')" data-i18n="nav_xiaozhi">🤖 小智</button>
+    <button class="tab-btn" data-tab="tab-advanced" onclick="switchTab('tab-advanced')" data-i18n="nav_advanced">🧪 實驗</button>
+    <a class="tab-btn tab-btn-link" href="blockly.html" target="_blank" rel="noopener" title="在新分頁開啟 Blockly 積木編程" data-i18n="nav_blockly_title" data-i18n-attr="title"><span data-i18n="nav_blockly">🧩 積木編程 ↗</span></a>
+  </div>
 </nav>
 
 <main>
@@ -59,14 +67,7 @@
   <!-- ============ 分頁：狀態 ============ -->
   <div id="tab-status" class="tab-page active">
     <section class="card">
-      <div class="backend-switch-inline">
-        <span class="backend-switch-label" data-i18n="lang_switch_label">語言：</span>
-        <span class="lang-toggle">
-          <button type="button" data-ui-lang-btn="zh" onclick="setUiLanguage('zh')">中文</button>
-          <button type="button" data-ui-lang-btn="en" onclick="setUiLanguage('en')">English</button>
-        </span>
-      </div>
-      <div class="row volume-row">
+      <div class="row volume-row" style="margin-top:0">
         <span class="volume-icon">🔈</span>
         <input id="volumeSlider" type="range" min="0" max="15" value="0"
                oninput="onVolumeSliderInput(this.value)" onchange="setVolume(this.value)">
@@ -122,8 +123,9 @@
                oninput="onSonarSliderInput(this.value)" onchange="configureSonar(this.value)" style="flex:1">
         <span id="sonarDistVal" class="volume-val">30 cm</span>
         <label class="switch-label">
+          <span data-i18n="sonar_switch_label">聲納開關</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="sonarToggle" onchange="toggleSonar()">
+            <input type="checkbox" id="sonarToggle" role="switch" onchange="toggleSonar()">
             <span class="toggle-track"></span>
           </span>
         </label>
@@ -141,13 +143,13 @@
       <div class="row">
         <label class="switch-label"><span data-i18n="alpha2_pir_switch_label">感應器開關</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="alpha2Pir" onchange="alpha2SetPir()">
+            <input type="checkbox" id="alpha2Pir" role="switch" onchange="alpha2SetPir()">
             <span class="toggle-track"></span>
           </span>
         </label>
         <label class="switch-label"><span data-i18n="alpha2_pir_alert_label">警示反應 (LED+鈴聲)</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="alpha2PirAlertEnabled" onchange="alpha2SetPirAlertEnabled()">
+            <input type="checkbox" id="alpha2PirAlertEnabled" role="switch" onchange="alpha2SetPirAlertEnabled()">
             <span class="toggle-track"></span>
           </span>
         </label>
@@ -164,8 +166,9 @@
       <h2 data-i18n="accel_heading">加速度計</h2>
       <div class="row">
         <label class="switch-label">
+          <span data-i18n="accel_switch_label">加速度計開關</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="accelToggle" onchange="toggleAccelerometer()">
+            <input type="checkbox" id="accelToggle" role="switch" onchange="toggleAccelerometer()">
             <span class="toggle-track"></span>
           </span>
         </label>
@@ -182,12 +185,12 @@
            要先開上面「加速度計」開關才會收到讀數。 -->
       <div class="row" style="margin-top:8px;">
         <label class="switch-label">
+          <span data-i18n="tilt_led_toggle_label">4角度傾側著頭/眼LED</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="tiltLedToggle">
+            <input type="checkbox" id="tiltLedToggle" role="switch">
             <span class="toggle-track"></span>
           </span>
         </label>
-        <span data-i18n="tilt_led_toggle_label">4角度傾側著頭/眼LED</span>
       </div>
       <p class="hint" id="tiltLedHint"></p>
 
@@ -195,12 +198,12 @@
            開啟時會自動開啟加速度計。介面僅保留此開關，其餘參數透過 API 設定（fall/set|recover|reset|status）。 -->
       <div class="row" style="margin-top:8px;">
         <label class="switch-label">
+          <span data-i18n="fall_toggle_label">跌倒時放鬆頭同雙手（雙腳保持上力），並自動起身</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="fallEnabled" onchange="fallToggle()">
+            <input type="checkbox" id="fallEnabled" role="switch" onchange="fallToggle()">
             <span class="toggle-track"></span>
           </span>
         </label>
-        <span data-i18n="fall_toggle_label">跌倒時放鬆頭同雙手（雙腳保持上力），並自動起身</span>
       </div>
       <div class="row" style="margin-top:4px;">
         <span data-i18n="fall_axes_label">加速度軸映射</span>
@@ -221,7 +224,7 @@
     <section class="card" id="powerCard">
       <h2 data-i18n="power_heading">電源</h2>
       <div class="row">
-        <button id="powerSaveBtn" onclick="powerSaveToggle()" data-i18n="power_save_on_btn">🌙 進入省電</button>
+        <button id="powerSaveBtn" class="secondary" onclick="powerSaveToggle()" data-i18n="power_save_on_btn">🌙 進入省電</button>
         <button id="powerRebootBtn" class="reboot-btn" onclick="powerReboot()" data-i18n="power_reboot_btn">🔄 重開機</button>
         <button id="powerOffBtn" class="danger-btn" onclick="powerOff()">
           <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -230,7 +233,7 @@
           </svg><span data-i18n="power_off_btn">關機</span>
         </button>
       </div>
-      <p class="hint" data-i18n="power_hint">關機：胸板 0x02[00] → 頭板 0x16[00] → 嘗試 Android 關機（胸板會真正斷電）。省電：同一個掣切換，離開後自動站起。重開機：頭板 0x21[00] → sys.powerctl=reboot。⚠ 關機／重開機時舵機會鬆脫，請先扶穩。</p>
+      <p class="callout callout-warning" data-i18n="power_hint">關機：胸板 0x02[00] → 頭板 0x16[00] → 嘗試 Android 關機（胸板會真正斷電）。省電：同一個掣切換，離開後自動站起。重開機：頭板 0x21[00] → sys.powerctl=reboot。⚠ 關機／重開機時舵機會鬆脫，請先扶穩。</p>
       <p class="hint" id="powerStatusHint"></p>
     </section>
   </div>
@@ -248,7 +251,7 @@
       <div class="row">
         <input id="actionName" placeholder="動作名稱 e.g. ACT0" data-i18n="action_name_placeholder" data-i18n-attr="placeholder">
         <button onclick="playAction()" data-i18n="action_play_btn">播放</button>
-        <button onclick="stopAction()" data-i18n="action_stop_btn">停止</button>
+        <button class="danger-outline-btn" onclick="stopAction()" data-i18n="action_stop_btn">⏹ 停止</button>
         <label data-i18n="action_speed_label">變速</label>
         <input id="actionSpeed" type="range" min="0.5" max="2" step="0.1" value="1"
                style="width:140px"
@@ -296,7 +299,7 @@
         <label class="switch-label">
           <span data-i18n="ik_direct_label">直接轉移</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="ikDirectToggle" onchange="ikSetDirectMode(this.checked)">
+            <input type="checkbox" id="ikDirectToggle" role="switch" onchange="ikSetDirectMode(this.checked)">
             <span class="toggle-track"></span>
           </span>
         </label>
@@ -370,7 +373,7 @@
       <div class="row">
         <label class="switch-label"><span data-i18n="gamepad_bt_toggle">藍牙開關</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="gamepadBtToggle" onchange="gamepadBtToggle()">
+            <input type="checkbox" id="gamepadBtToggle" role="switch" onchange="gamepadBtToggle()">
             <span class="toggle-track"></span>
           </span>
         </label>
@@ -385,16 +388,16 @@
       <div class="row">
         <label class="switch-label"><span data-i18n="gamepad_input_pad_toggle">直連手柄</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="gamepadInputPadToggle" onchange="gamepadInputToggle('pad')" checked>
+            <input type="checkbox" id="gamepadInputPadToggle" role="switch" onchange="gamepadInputToggle('pad')" checked>
             <span class="toggle-track"></span>
           </span>
         </label>
-        <label class="switch-label"><span data-i18n="gamepad_mapping_show_pad">映射表</span>
-          <span class="toggle-switch">
-            <input type="checkbox" id="gamepadMappingPadToggle" onchange="gamepadMappingToggle('pad')">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
+        <button type="button" class="secondary disclosure-toggle" id="gamepadMappingPadBtn"
+                aria-expanded="false" aria-controls="gamepadMappingPadWrap"
+                onclick="gamepadMappingToggle('pad')">
+          <span data-i18n="gamepad_mapping_show_pad">映射表</span>
+          <span class="disclosure-caret" aria-hidden="true">▼</span>
+        </button>
         <button class="secondary" id="gamepadPadFsBtn" onclick="gamepadToggleFullscreen('pad')" data-i18n="gamepad_fullscreen_btn">⛶ 全屏</button>
       </div>
       <!-- 手柄示意（hardwaretester 風即時亮燈：直連手柄按鍵經 WebSocket 亮；圖上按鈕可直接按，搖桿可拖，見 gamepadBindDiagrams） -->
@@ -449,16 +452,16 @@
       <div class="row">
         <label class="switch-label"><span data-i18n="gamepad_input_kb_toggle">直連鍵盤</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="gamepadInputKbToggle" onchange="gamepadInputToggle('kb')" checked>
+            <input type="checkbox" id="gamepadInputKbToggle" role="switch" onchange="gamepadInputToggle('kb')" checked>
             <span class="toggle-track"></span>
           </span>
         </label>
-        <label class="switch-label"><span data-i18n="gamepad_mapping_show_kb">映射表</span>
-          <span class="toggle-switch">
-            <input type="checkbox" id="gamepadMappingKbToggle" onchange="gamepadMappingToggle('kb')">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
+        <button type="button" class="secondary disclosure-toggle" id="gamepadMappingKbBtn"
+                aria-expanded="false" aria-controls="gamepadMappingKbWrap"
+                onclick="gamepadMappingToggle('kb')">
+          <span data-i18n="gamepad_mapping_show_kb">映射表</span>
+          <span class="disclosure-caret" aria-hidden="true">▼</span>
+        </button>
         <button class="secondary" id="gamepadKbFsBtn" onclick="gamepadToggleFullscreen('kb')" data-i18n="gamepad_fullscreen_btn">⛶ 全屏</button>
       </div>
       <!-- 全鍵盤示意（JS 生成，直連鍵盤按鍵即時亮燈＋圖上鍵可直接按，見 gamepadBuildKeyboardDiagram／gamepadBindDiagrams） -->
@@ -502,7 +505,7 @@
         <input id="speechChatTextInput" placeholder="打字模擬 ASR 辨識結果…" data-i18n="speech_chat_text_placeholder" data-i18n-attr="placeholder" autocomplete="off" style="flex:2" onkeydown="if(event.key==='Enter'){sendSpeechChatText();}">
         <button id="speechChatSendBtn" onclick="sendSpeechChatText()" data-i18n="speech_chat_send_btn">送出</button>
         <button class="secondary" onclick="clearSpeechChatLog()" data-i18n="speech_chat_clear_btn">清空</button>
-        <button class="danger-btn" onclick="xiaozhiStopAll()" data-i18n="xiaozhi_stop_all_btn">⏹ 全部停止</button>
+        <button class="danger-outline-btn" onclick="xiaozhiStopAll()" data-i18n="xiaozhi_stop_all_btn">⏹ 全部停止</button>
       </div>
       <!-- 離線對話隨機動作開關 (speech/semantic_random_move/get|set)：與小智 tab 那個一樣。
            關了閒聊／聽不明亂答只是說話不動；明講要做的動作（例如「跳舞」）照做。 -->
@@ -510,7 +513,7 @@
         <label class="switch-label" title="開啟的話，離線對話閒聊答完機械人會做一個隨機動作" data-i18n-title="tip_speech_random_move">
           <span data-i18n="speech_random_move_heading">💃 隨機動作</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="speechRandomMoveToggle" checked onchange="setSpeechRandomMove(this.checked)">
+            <input type="checkbox" id="speechRandomMoveToggle" role="switch" checked onchange="setSpeechRandomMove(this.checked)">
             <span class="toggle-track"></span>
           </span>
         </label>
@@ -542,7 +545,7 @@
       <div class="row" id="ttsFollowVoskRow">
         <label class="switch-label"><span data-i18n="tts_follow_vosk_label">✋ 手動選擇</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="ttsFollowVoskToggle" onchange="setTtsFollowVosk()">
+            <input type="checkbox" id="ttsFollowVoskToggle" role="switch" onchange="setTtsFollowVosk()">
             <span class="toggle-track"></span>
           </span>
         </label>
@@ -579,13 +582,13 @@
         <input id="ttsRateSlider" type="range" min="0.5" max="2" step="0.05" value="1"
                oninput="onTtsProsodyInput()" onchange="setTtsProsody()">
         <span id="ttsRateVal" class="volume-val">1.00</span>
-        <button onclick="resetTtsProsody()" data-i18n="tts_prosody_reset_btn">重設</button>
+        <button class="secondary" onclick="resetTtsProsody()" data-i18n="tts_prosody_reset_btn">重設</button>
       </div>
       <p class="hint" data-i18n="tts_prosody_hint">1.0＝正常。設定會保存，之後「說話」同對話語音都跟呢個值。</p>
       <div class="row">
         <input id="ttsText" placeholder="要說的文字" data-i18n="tts_text_placeholder" data-i18n-attr="placeholder" style="flex:1">
         <button onclick="speakTts()" data-i18n="tts_speak_btn">說話 (TTS)</button>
-        <button onclick="stopTts()" data-i18n="tts_stop_btn">停止 TTS</button>
+        <button class="danger-outline-btn" onclick="stopTts()" data-i18n="tts_stop_btn">⏹ 停止 TTS</button>
       </div>
     </section>
 
@@ -629,12 +632,12 @@
                  oninput="document.getElementById('headSpeedVal').textContent=this.value; headLedApply()">
         </div>
         <div class="row">
-          <button onclick="headLedPreset('long')" data-i18n="led_preset_long">💡 長開</button>
-          <button onclick="headLedPreset('flash')" data-i18n="led_preset_flash">⚡ 閃燈</button>
-          <button onclick="headLedPreset('breathe')" data-i18n="led_preset_breathe">🫧 呼吸燈</button>
-          <button onclick="headLedPreset('chase')" data-i18n="led_preset_chase">🏃 跑馬燈</button>
-          <button onclick="headLedPreset('dual')" data-i18n="led_preset_dual">🎨 雙色燈</button>
-          <button onclick="headLedPreset('stop')" data-i18n="led_preset_stop">⏹ 停止</button>
+          <button class="secondary" onclick="headLedPreset('long')" data-i18n="led_preset_long">💡 長開</button>
+          <button class="secondary" onclick="headLedPreset('flash')" data-i18n="led_preset_flash">⚡ 閃燈</button>
+          <button class="secondary" onclick="headLedPreset('breathe')" data-i18n="led_preset_breathe">🫧 呼吸燈</button>
+          <button class="secondary" onclick="headLedPreset('chase')" data-i18n="led_preset_chase">🏃 跑馬燈</button>
+          <button class="secondary" onclick="headLedPreset('dual')" data-i18n="led_preset_dual">🎨 雙色燈</button>
+          <button class="danger-outline-btn" onclick="headLedPreset('stop')" data-i18n="led_preset_stop">⏹ 停止</button>
         </div>
       </div>
 
@@ -667,12 +670,12 @@
                  oninput="eyeSpeedInput(this.value)" onchange="eyeSpeedCommit()">
         </div>
         <div class="row">
-          <button onclick="eyeLedPreset('long')" data-i18n="led_preset_long">💡 長開</button>
-          <button onclick="eyeLedPreset('flash')" data-i18n="led_preset_flash">⚡ 閃燈</button>
-          <button onclick="eyeLedPreset('chase')" data-i18n="led_preset_chase">🏃 跑馬燈</button>
-          <button onclick="eyeLedPreset('dual')" data-i18n="led_preset_dual">🎨 雙色燈</button>
-          <button onclick="eyeCountdown3s()" data-i18n="led_eye_countdown">⏳ 3秒倒數</button>
-          <button onclick="eyeLedPreset('stop')" data-i18n="led_preset_stop">⏹ 停止</button>
+          <button class="secondary" onclick="eyeLedPreset('long')" data-i18n="led_preset_long">💡 長開</button>
+          <button class="secondary" onclick="eyeLedPreset('flash')" data-i18n="led_preset_flash">⚡ 閃燈</button>
+          <button class="secondary" onclick="eyeLedPreset('chase')" data-i18n="led_preset_chase">🏃 跑馬燈</button>
+          <button class="secondary" onclick="eyeLedPreset('dual')" data-i18n="led_preset_dual">🎨 雙色燈</button>
+          <button class="secondary" onclick="eyeCountdown3s()" data-i18n="led_eye_countdown">⏳ 3秒倒數</button>
+          <button class="danger-outline-btn" onclick="eyeLedPreset('stop')" data-i18n="led_preset_stop">⏹ 停止</button>
         </div>
       </div>
 
@@ -709,34 +712,34 @@
   <section class="card">
     <h2 data-i18n="camera_heading">相機</h2>
     <div class="row">
-      <button id="cameraToggleBtn" onclick="toggleCameraLive()">▶</button>
+      <button id="cameraToggleBtn" onclick="toggleCameraLive()" aria-label="開始相機直播" title="開始相機直播" data-i18n="cam_live_start_title" data-i18n-attr="aria-label" data-i18n-title="cam_live_start_title">▶</button>
       <label class="switch-label"><span data-i18n="camera_feature_key">功能鍵</span>
         <span class="toggle-switch">
-          <input type="checkbox" id="featureEnabled" checked onchange="cameraFeatureToggle()">
+          <input type="checkbox" id="featureEnabled" role="switch" checked onchange="cameraFeatureToggle()">
           <span class="toggle-track"></span>
         </span>
       </label>
       <label class="switch-label"><span data-i18n="camera_pad_label">手柄</span>
         <span class="toggle-switch">
-          <input type="checkbox" id="cameraPadToggle" onchange="cameraPadToggleView()">
+          <input type="checkbox" id="cameraPadToggle" role="switch" onchange="cameraPadToggleView()">
           <span class="toggle-track"></span>
         </span>
       </label>
       <label class="switch-label"><span data-i18n="face_track_label">人臉追蹤</span>
         <span class="toggle-switch">
-          <input type="checkbox" id="faceTrackToggle" onchange="faceTrackToggleChanged()">
+          <input type="checkbox" id="faceTrackToggle" role="switch" onchange="faceTrackToggleChanged()">
           <span class="toggle-track"></span>
         </span>
       </label>
       <label class="switch-label"><span data-i18n="color_track_label">顏色追蹤</span>
         <span class="toggle-switch">
-          <input type="checkbox" id="colorTrackToggle" onchange="colorTrackToggleChanged()">
+          <input type="checkbox" id="colorTrackToggle" role="switch" onchange="colorTrackToggleChanged()">
           <span class="toggle-track"></span>
         </span>
       </label>
       <label class="switch-label"><span data-i18n="object_track_label">物件追蹤</span>
         <span class="toggle-switch">
-          <input type="checkbox" id="objectTrackToggle" onchange="objectTrackToggleChanged()">
+          <input type="checkbox" id="objectTrackToggle" role="switch" onchange="objectTrackToggleChanged()">
           <span class="toggle-track"></span>
         </span>
       </label>
@@ -756,7 +759,7 @@
       <label class="switch-label" id="walkFollowWrap" style="margin-left:auto"
              title="機械人會轉向、橫移、前進後退，行去跟住目標（頭追蹤照舊）" data-i18n-title="walk_follow_tip"><span data-i18n="walk_follow_label">行走跟隨</span>
         <span class="toggle-switch">
-          <input type="checkbox" id="walkFollowToggle" onchange="trackWalkFollowChanged()">
+          <input type="checkbox" id="walkFollowToggle" role="switch" onchange="trackWalkFollowChanged()">
           <span class="toggle-track"></span>
         </span>
       </label>
@@ -783,7 +786,7 @@
       <div id="joystickAutoReturnWrap" class="joystick-auto-return-wrap" ondblclick="event.stopPropagation()" title="自動回中" data-i18n-title="tip_joystick_auto_return">
         <label class="switch-label" style="gap:0">
           <span class="toggle-switch">
-            <input type="checkbox" id="joystickAutoReturn" checked onchange="joystickAutoReturnToggle()" onclick="event.stopPropagation()">
+            <input type="checkbox" id="joystickAutoReturn" role="switch" checked aria-label="自動回中" data-i18n="tip_joystick_auto_return" data-i18n-attr="aria-label" onchange="joystickAutoReturnToggle()" onclick="event.stopPropagation()">
             <span class="toggle-track"></span>
           </span>
         </label>
@@ -795,10 +798,10 @@
         <span id="cameraZoomVal" class="volume-val">x1.0</span>
       </div>
       <div id="fabRow" class="fab-row">
-        <button id="photoFab" class="fab-btn" onclick="capturePhotoAtResolution(4208,3120, this, true)">📷</button>
-        <button id="recordFab" class="fab-btn" onclick="toggleRecording()">⏺</button>
-        <button id="robotVideoFab" class="fab-btn" onclick="robotVideoToggle()" title="機端錄影 mp4" data-i18n-title="tip_robot_video">🎥</button>
-        <button id="micListenFab" class="fab-btn" onclick="toggleMicListen()">🎧</button>
+        <button id="photoFab" class="fab-btn" onclick="capturePhotoAtResolution(4208,3120, this, true)" aria-label="拍照存檔" title="拍照存檔" data-i18n="cam_photo_btn_title" data-i18n-attr="aria-label" data-i18n-title="cam_photo_btn_title">📷</button>
+        <button id="recordFab" class="fab-btn" onclick="toggleRecording()" aria-label="開始／停止瀏覽器錄影" title="開始／停止瀏覽器錄影" data-i18n="cam_record_btn_title" data-i18n-attr="aria-label" data-i18n-title="cam_record_btn_title">⏺</button>
+        <button id="robotVideoFab" class="fab-btn" onclick="robotVideoToggle()" aria-label="機端錄影 mp4" title="機端錄影 mp4" data-i18n="tip_robot_video" data-i18n-attr="aria-label" data-i18n-title="tip_robot_video">🎥</button>
+        <button id="micListenFab" class="fab-btn" onclick="toggleMicListen()" aria-label="監聽麥克風" title="監聽麥克風" data-i18n="mic_listen_btn_title" data-i18n-attr="aria-label" data-i18n-title="mic_listen_btn_title">🎧</button>
       </div>
       <!-- 人臉追蹤框：後端 face/track/status 回 fx/fy/fw/fh（歸一化），前端按 viewport 比例畫綠框 -->
       <div id="faceTrackBox" class="face-track-box"></div>
@@ -844,7 +847,13 @@
           <option value="size" data-i18n="album_sort_size">檔案大 → 細</option>
         </select>
       </label>
-      <label class="switch-label"><input type="checkbox" id="albumGroupDate" checked onchange="albumSetGroup(this.checked)"><span data-i18n="album_group_date">按日期分組</span></label>
+      <label class="switch-label">
+        <span data-i18n="album_group_date">按日期分組</span>
+        <span class="toggle-switch">
+          <input type="checkbox" id="albumGroupDate" role="switch" checked onchange="albumSetGroup(this.checked)">
+          <span class="toggle-track"></span>
+        </span>
+      </label>
       <button type="button" id="albumSelectBtn" class="secondary" onclick="albumSelectToggle()" data-i18n="album_select">☑ 選擇</button>
     </div>
     <div class="row album-selbar" id="albumSelBar" style="display:none">
@@ -905,7 +914,7 @@
       <label class="switch-label">
         <span data-i18n="xiaozhi_session_toggle_label">🤖 小智（開＝連線並隨時語音對話，關＝斷開）</span>
         <span class="toggle-switch">
-          <input type="checkbox" id="xiaozhiSessionToggle" onchange="xiaozhiToggleSession()">
+          <input type="checkbox" id="xiaozhiSessionToggle" role="switch" onchange="xiaozhiToggleSession()">
           <span class="toggle-track"></span>
         </span>
       </label>
@@ -925,7 +934,7 @@
       <input id="xiaozhiTextInput" placeholder="打字與小智聊天…" data-i18n="xiaozhi_text_placeholder" data-i18n-attr="placeholder" autocomplete="off" style="flex:2" onkeydown="if(event.key==='Enter'&&!event.repeat){xiaozhiSendText();}">
       <button id="xiaozhiSendTextBtn" onclick="xiaozhiSendText()" disabled data-i18n="xiaozhi_send_text">送出</button>
       <button class="secondary" onclick="clearXiaozhiChatLog()" data-i18n="xiaozhi_clear_btn">清空</button>
-      <button id="xiaozhiStopAllBtn" class="danger-btn" onclick="xiaozhiStopAll()" data-i18n="xiaozhi_stop_all_btn">⏹ 全部停止</button>
+      <button id="xiaozhiStopAllBtn" class="danger-outline-btn" onclick="xiaozhiStopAll()" data-i18n="xiaozhi_stop_all_btn">⏹ 全部停止</button>
     </div>
 
     <!-- TTS 輸出引擎選擇：「小智」＝ server 送 opus 聲（XiaozhiAudioController 解碼播放）；
@@ -943,7 +952,7 @@
       <label class="switch-label" title="開啟的話，小智每次開口講嘢機械人會做一個隨機動作" data-i18n-title="tip_xiaozhi_random_action">
         <span data-i18n="xiaozhi_filler_heading">💃 隨機動作</span>
         <span class="toggle-switch">
-          <input type="checkbox" id="xiaozhiFillerToggle" checked onchange="xiaozhiSetFillerAction(this.checked)">
+          <input type="checkbox" id="xiaozhiFillerToggle" role="switch" checked onchange="xiaozhiSetFillerAction(this.checked)">
           <span class="toggle-track"></span>
         </span>
       </label>
@@ -954,17 +963,24 @@
        其餘三個（WebSocket 位址／MAC／Token）留空即自動由 OTA response 取得，
        可選 override 應付要手動配置的情況（見 MainActivity "ota_config/set"）。 -->
   <section class="card">
-    <h3 data-i18n="xiaozhi_ota_custom_heading">⚙️ 自訂小智 server</h3>
-    <div class="row">
-      <label class="switch-label">
-        <span data-i18n="xiaozhi_ota_custom_label">開＝自架 server，關＝官方 xiaozhi.me</span>
-        <span class="toggle-switch">
-          <input type="checkbox" id="xiaozhiOtaCustomToggle" onchange="xiaozhiToggleOtaCustom()">
-          <span class="toggle-track"></span>
-        </span>
-      </label>
-    </div>
-    <div id="xiaozhiOtaCustomBox" style="display:none">
+    <h3 class="card-collapse-heading">
+      <button type="button" class="card-collapse-btn" id="xiaozhiOtaCustomBtn"
+              aria-expanded="false" aria-controls="xiaozhiOtaCustomBox"
+              onclick="xiaozhiToggleOtaCustom(this)">
+        <span class="card-collapse-title" data-i18n="xiaozhi_ota_custom_heading">⚙️ 自訂小智 server</span>
+        <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+      </button>
+    </h3>
+    <div id="xiaozhiOtaCustomBox" class="card-collapse-body" hidden>
+      <div class="row">
+        <label class="switch-label">
+          <span data-i18n="xiaozhi_ota_custom_label">使用自架 server（開＝自架，關＝官方 xiaozhi.me）</span>
+          <span class="toggle-switch">
+            <input type="checkbox" id="xiaozhiOtaCustomSwitch" role="switch" onchange="xiaozhiToggleOtaCustomSwitch()">
+            <span class="toggle-track"></span>
+          </span>
+        </label>
+      </div>
       <p class="hint" data-i18n="xiaozhi_ota_custom_hint">
         只有 OTA 位址是必填；其餘留空會自動取回來，連接期間不可以更改。
       </p>
@@ -996,22 +1012,20 @@
        WebSocket "initialize"/"tools/list" 自動交換，無手動配置。頂部開關純粹是「展開」
        （跟自訂 server card 樣式）：開＝展開清單＋逐項 enable/disable，關＝收起。 -->
   <section class="card">
-    <h3 data-i18n="xiaozhi_mcp_tools_heading">🔧 內置MCP功能列表</h3>
+    <h3 class="card-collapse-heading">
+      <button type="button" class="card-collapse-btn" id="xiaozhiMcpExpandBtn"
+              aria-expanded="false" aria-controls="xiaozhiMcpToolsBox"
+              onclick="xiaozhiToggleMcpExpandAll(this)">
+        <span class="card-collapse-title" data-i18n="xiaozhi_mcp_tools_heading">🔧 內置MCP功能列表</span>
+        <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+      </button>
+    </h3>
     <p class="hint" data-i18n="xiaozhi_mcp_tools_hint">
       控制這台機器向小智暴露哪些工具。和 xiaozhi.me console 的「MCP接入點」是兩回事。
     </p>
-    <div class="row">
-      <label class="switch-label">
-        <span data-i18n="xiaozhi_mcp_tools_expand_label">展開</span>
-        <span class="toggle-switch">
-          <input type="checkbox" id="xiaozhiMcpExpandToggle" onchange="xiaozhiToggleMcpExpandAll()">
-          <span class="toggle-track"></span>
-        </span>
-      </label>
-    </div>
-    <div id="xiaozhiMcpToolsBox" style="display:none">
+    <div id="xiaozhiMcpToolsBox" class="card-collapse-body" hidden>
       <div class="row">
-        <button onclick="xiaozhiLoadMcpTools()" data-i18n="xiaozhi_mcp_tools_refresh">重新整理</button>
+        <button class="secondary" onclick="xiaozhiLoadMcpTools()" data-i18n="xiaozhi_mcp_tools_refresh">重新整理</button>
       </div>
       <div id="xiaozhiMcpToolsList" class="hint" data-i18n="xiaozhi_mcp_tools_loading">載入中…</div>
     </div>
@@ -1153,11 +1167,11 @@
       <!-- 隨機動作／Disco LED／全局音質：同一行灰藍鍵（開＝深灰藍，關＝淺灰藍）。
            checkbox 保留（視覺隱藏），JS／手柄同步照寫 .checked，樣式靠 input:checked + span。 -->
       <label class="gb-btn" title="開啟的話，播歌/播電台期間機械人會不定時自己動，停止才停" data-i18n-title="tip_music_filler">
-        <input type="checkbox" id="musicFillerToggle" onchange="musicSetFillerActionEnabled(this.checked)">
+        <input type="checkbox" id="musicFillerToggle" role="switch" onchange="musicSetFillerActionEnabled(this.checked)">
         <span data-i18n="music_filler_heading">💃 隨機動作</span>
       </label>
       <label class="gb-btn" title="開啟的話，播歌期間頭做水位錶、眼跟人聲轉色、嘴跟大細聲呼吸" data-i18n-title="tip_music_disco">
-        <input type="checkbox" id="musicDiscoToggle" onchange="musicSetDiscoEnabled(this.checked)">
+        <input type="checkbox" id="musicDiscoToggle" role="switch" onchange="musicSetDiscoEnabled(this.checked)">
         <span data-i18n="music_disco_heading">🪩 Disco LED</span>
       </label>
       <button type="button" id="musicEqGlobalBtn" class="gb-btn" style="display:none" data-i18n="music_eq_global" data-i18n-title="music_eq_global_title" onclick="musicToggleEqGlobal()">🌐 全局音質</button>
@@ -1182,12 +1196,12 @@
       <span id="musicDurationLabel">0:00</span>
     </div>
     <div class="row" id="sharedTransportRow">
-      <button onclick="musicPlayPrev()" title="上一首" data-i18n-title="tip_music_prev">⏮</button>
-      <button id="musicPlayPauseBtn" onclick="musicTogglePlayPause()">▶</button>
-      <button onclick="musicPlayNext()" title="下一首" data-i18n-title="tip_music_next">⏭</button>
+      <button onclick="musicPlayPrev()" title="上一首" aria-label="上一首" data-i18n-title="tip_music_prev" data-i18n="tip_music_prev" data-i18n-attr="aria-label">⏮</button>
+      <button id="musicPlayPauseBtn" onclick="musicTogglePlayPause()" title="播放／暫停" aria-label="播放／暫停" data-i18n="music_play_pause_label" data-i18n-attr="aria-label" data-i18n-title="music_play_pause_label">▶</button>
+      <button onclick="musicPlayNext()" title="下一首" aria-label="下一首" data-i18n-title="tip_music_next" data-i18n="tip_music_next" data-i18n-attr="aria-label">⏭</button>
       <button onclick="musicPlayRandom()" title="隨機連播（播完自動再隨機）" data-i18n-title="tip_music_random" data-i18n="music_random_btn">🔀</button>
       <button onclick="musicPlayAll()" data-i18n="music_playall_btn">▶ 全部</button>
-      <button class="danger-btn" onclick="musicStopAll()" data-i18n="music_stop_btn">⏹ 全部停止</button>
+      <button class="danger-outline-btn" onclick="musicStopAll()" data-i18n="music_stop_btn">⏹ 全部停止</button>
     </div>
     <!-- 共用音量（SYSTEM MUSIC）：板尾 -->
     <div class="row volume-row" id="sharedVolumeRow">
@@ -1220,17 +1234,15 @@
          withPanelToken（blockly-page.js 獨立一份）。這張卡預設收起，用開關
          展開後顯示詳情（與 UUID 卡一致，每次入頁預設關閉，不記狀態）。 -->
     <section class="card">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="panel_auth_heading">🔐 面板認證</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="panelAuthCardEnabled" onchange="panelAuthCardToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="panelAuthDisabledHint" class="hint" data-i18n="panel_auth_card_disabled_hint">開啟只會展開設定，不代表啟用／停用</p>
-      <div id="panelAuthCardBody" style="display:none">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="panelAuthCardBody"
+                onclick="panelAuthCardToggle(this)">
+          <span class="card-collapse-title" data-i18n="panel_auth_heading">🔐 面板認證</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="panelAuthDisabledHint" class="hint" data-i18n="panel_auth_card_disabled_hint">展開後才會顯示設定，唔代表啟用／停用</p>
+      <div id="panelAuthCardBody" class="card-collapse-body" hidden>
       <p class="hint" data-i18n="panel_auth_hint">預設已啟用：首次啟動時機械人會自動產生 token 並顯示在機身畫面。啟用後，整個面板（全部 API＋上載，含其他分頁）都要帶 token。未啟用時輸入新 token 按「啟用」；已啟用時輸入目前 token 按「解鎖」；按「停用」即關閉認證（未解鎖就先輸入目前 token）。要換 token：先停用，再用新 token 啟用。Token 記在瀏覽器，同一個面板地址跨 tab 共用。</p>
       <div class="row">
         <span id="panelAuthStatus" class="hint">-</span>
@@ -1240,7 +1252,7 @@
                placeholder="新 token（8–64 字元英數/-/_）" data-i18n="panel_auth_token_placeholder" data-i18n-attr="placeholder">
         <button class="secondary" onclick="togglePwVisibility('panelAuthInput', this)" title="顯示輸入" data-i18n="panel_pw_show" data-i18n-attr="title">👁️</button>
         <button id="panelAuthAction" onclick="panelAuthSet()" data-i18n="panel_auth_enable_btn">啟用</button>
-        <button class="danger-btn" onclick="panelAuthClear()" data-i18n="panel_auth_clear_btn">停用</button>
+        <button class="danger-outline-btn" onclick="panelAuthClear()" data-i18n="panel_auth_clear_btn">停用</button>
       </div>
       <p id="panelAuthMsg" class="hint"></p>
       </div>
@@ -1248,16 +1260,14 @@
     <!-- 按鍵震動：同「面板認證」卡一致——開關只係展開／收起（預設收起，唔記狀態），
          入面關／中／強 三揀一，設定記喺手機瀏覽器 localStorage（hapticMs）。 -->
     <section class="card">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="vib_card_heading">📳 按鍵震動</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="vibCardEnabled" onchange="vibCardToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <div id="vibCardBody" style="display:none;margin-top:10px">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="vibCardBody"
+                onclick="vibCardToggle(this)">
+          <span class="card-collapse-title" data-i18n="vib_card_heading">📳 按鍵震動</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <div id="vibCardBody" class="card-collapse-body" hidden>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <button type="button" class="gb-btn" data-haptic-ms="0" data-i18n="vib_strength_off" onclick="hapticSet(0)">關</button>
           <button type="button" class="gb-btn" data-haptic-ms="40" data-i18n="vib_strength_mid" onclick="hapticSet(40)">中</button>
@@ -1270,39 +1280,33 @@
          選擇即儲存、下次開 App 生效，不會立刻連線／立刻開始聆聽。後端見
          XiaozhiConfig boot_voice/get|set＋XiaozhiBridge.maybeBootVoice()。 -->
     <section class="card">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="boot_voice_heading">🔌 開機語音模式</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="bootVoiceCardEnabled" onchange="bootVoiceCardToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="bootVoiceCardDisabledHint" class="hint" data-i18n="boot_voice_disabled_hint">開啟後才會顯示開機語音設定</p>
-      <div id="bootVoiceCardBody" style="display:none">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="bootVoiceCardBody"
+                onclick="bootVoiceCardToggle(this)">
+          <span class="card-collapse-title" data-i18n="boot_voice_heading">🔌 開機語音模式</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="bootVoiceCardDisabledHint" class="hint" data-i18n="boot_voice_disabled_hint">展開後才會顯示開機語音設定</p>
+      <div id="bootVoiceCardBody" class="card-collapse-body" hidden>
         <p class="hint" data-i18n="boot_voice_hint">請選擇其中一個：會在下次開啟 App 時自動執行。現在選擇只會儲存設定，不會立刻連線或立刻開始聆聽。</p>
-        <div class="row">
-          <label class="switch-label">
+        <div class="radio-group">
+          <label class="radio-card">
             <input type="radio" name="bootVoiceMode" value="off" onchange="bootVoiceSet('off')">
             <span data-i18n="boot_voice_opt_off">💤 全部手動</span>
           </label>
-        </div>
-        <p class="hint" style="margin-left:24px" data-i18n="boot_voice_opt_off_desc">開啟 App 後不自動執行任何項目，需要時再手動開啟。</p>
-        <div class="row">
-          <label class="switch-label">
+          <p class="hint" data-i18n="boot_voice_opt_off_desc">開啟 App 後不自動執行任何項目，需要時再手動開啟。</p>
+          <label class="radio-card">
             <input type="radio" name="bootVoiceMode" value="xiaozhi" onchange="bootVoiceSet('xiaozhi')">
             <span data-i18n="boot_voice_opt_xiaozhi">🤖 開機自動連接小智</span>
           </label>
-        </div>
-        <p class="hint" style="margin-left:24px" data-i18n="boot_voice_opt_xiaozhi_desc">開啟 App 約 15 秒後自動連接小智，可直接對話（需要網路連線，且已完成配對）。</p>
-        <div class="row">
-          <label class="switch-label">
+          <p class="hint" data-i18n="boot_voice_opt_xiaozhi_desc">開啟 App 約 15 秒後自動連接小智，可直接對話（需要網路連線，且已完成配對）。</p>
+          <label class="radio-card">
             <input type="radio" name="bootVoiceMode" value="vosk" onchange="bootVoiceSet('vosk')">
             <span data-i18n="boot_voice_opt_vosk">🗣️ 開機自動啟用 Vosk</span>
           </label>
+          <p class="hint" data-i18n="boot_voice_opt_vosk_desc">開啟 App 並載入模型後，自動開始離線聆聽，不需要網路（須先在語音頁面載入模型）。</p>
         </div>
-        <p class="hint" style="margin-left:24px" data-i18n="boot_voice_opt_vosk_desc">開啟 App 並載入模型後，自動開始離線聆聽，不需要網路（須先在語音頁面載入模型）。</p>
         <p id="bootVoiceStatus" class="hint"></p>
       </div>
     </section>
@@ -1314,17 +1318,15 @@
          ActionsPackController＋action/pack/download|status|cancel；
          互斥見 DownloadGate。 -->
     <section class="card">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="res_dl_heading">📦 資源下載</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="resDlCardEnabled" onchange="resDlCardToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="resDlCardDisabledHint" class="hint" data-i18n="res_dl_disabled_hint">開啟後才會顯示可下載資源</p>
-      <div id="resDlCardBody" style="display:none">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="resDlCardBody"
+                onclick="resDlCardToggle(this)">
+          <span class="card-collapse-title" data-i18n="res_dl_heading">📦 資源下載</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="resDlCardDisabledHint" class="hint" data-i18n="res_dl_disabled_hint">展開後才會顯示可下載資源</p>
+      <div id="resDlCardBody" class="card-collapse-body" hidden>
         <p class="hint" data-i18n="res_dl_hint">一次只可下載一樣（Vosk 模型同動作包共用通道）。Vosk 落完自動載入，語音頁即多一個按鍵；動作包落完去動作頁重新載入列表。</p>
         <h4 data-i18n="vosk_dl_supported_heading" style="margin:8px 0 4px">✓ 有對話（有 matcher）</h4>
         <div id="voskCatalogSupported" style="display:flex; gap:6px; flex-wrap:wrap"></div>
@@ -1361,17 +1363,16 @@
          後端 PolicyCenter＋/upload/policy＋policy/*；契約與限制見 docs/onnx-policy.md。
          預設 dry-run（不動舵機）；真機要取消 dry；period<300ms（例如 50Hz）要 fast。 -->
     <section class="card">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="pol_heading">🧠 ONNX Policy</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="polCardEnabled" onchange="polCardToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="polCardDisabledHint" class="hint" data-i18n="pol_disabled_hint">開啟後才會顯示 ONNX policy 設定</p>
-      <div id="polCardBody" style="display:none">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="polCardBody"
+                onclick="polCardToggle(this)">
+          <span class="card-collapse-title" data-i18n="pol_heading">🧠 ONNX Policy</span>
+          <span class="card-badge card-badge-high" data-i18n="badge_high_risk">高危</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="polCardDisabledHint" class="hint" data-i18n="pol_disabled_hint">展開後才會顯示 ONNX policy 設定</p>
+      <div id="polCardBody" class="card-collapse-body" hidden>
         <p class="hint" data-i18n="pol_hint">實驗功能，未經實機驗證。上載 policy 後預設只排練（dry-run，唔郁舵機）；真機運行前請固定／吊住機身。50Hz policy 要用 fast 模式。</p>
 
         <h4 data-i18n="pol_upload_heading" style="margin:8px 0 4px">⬆ 上載</h4>
@@ -1405,7 +1406,7 @@
           <select id="polSelect" style="flex:1"></select>
           <button class="secondary" onclick="polLoad()" data-i18n="pol_load_btn">載入</button>
           <button class="danger-btn" onclick="polDelete()" data-i18n="pol_delete_btn">刪除</button>
-          <button class="secondary" onclick="polRefreshAll()" data-i18n="pol_refresh_btn">↻</button>
+          <button class="secondary" onclick="polRefreshAll()" aria-label="重新整理" title="重新整理" data-i18n="pol_refresh_title" data-i18n-attr="aria-label" data-i18n-title="pol_refresh_title">↻</button>
         </div>
         <p class="hint" style="margin-top:4px;word-break:break-all" id="polDirOut"></p>
         <p class="hint" style="white-space:pre-wrap" id="polInfo">—</p>
@@ -1418,16 +1419,34 @@
             <label>vx <input id="polVx" type="range" step="0.005" value="0" oninput="polCmdInput()"> <span id="polVxV">0</span> m/s</label>
             <label>vy <input id="polVy" type="range" step="0.005" value="0" oninput="polCmdInput()"> <span id="polVyV">0</span> m/s</label>
             <label>wz <input id="polWz" type="range" step="0.01" value="0" oninput="polCmdInput()"> <span id="polWzV">0</span> rad/s</label>
-            <button class="danger-btn" onclick="polCmdStop()" data-i18n="pol_cmd_stop">停</button>
+            <button class="danger-outline-btn" onclick="polCmdStop()" data-i18n="pol_cmd_stop">⏹ 停</button>
           </div>
           <p class="hint" style="margin:2px 0" data-i18n="pol_cmd_hint">統一格式 walk policy 嘅速度指令（vx 向前、vy 向左、wz 逆時針）；範圍係該 policy 訓練時嘅上限。要持續更新——面板會每 0.6 秒重送，離線或超過 1.5 秒冇更新就自動歸零。</p>
         </div>
 
         <h4 data-i18n="pol_run_heading" style="margin:8px 0 4px">▶ 運行</h4>
         <div class="row" style="flex-wrap:wrap">
-          <label class="switch-label"><input type="checkbox" id="polDry" checked> <span data-i18n="pol_dry">排練 dry-run（唔郁舵機）</span></label>
-          <label class="switch-label"><input type="checkbox" id="polFast"> <span data-i18n="pol_fast">fast（period &lt; 200ms，實驗）</span></label>
-          <label class="switch-label"><input type="checkbox" id="polAutoRecover"> <span data-i18n="pol_auto_recover">跌倒自動起身（需預載 getup policy；實驗）</span></label>
+          <label class="switch-label">
+            <span data-i18n="pol_dry">排練 dry-run（唔郁舵機）</span>
+            <span class="toggle-switch">
+              <input type="checkbox" id="polDry" role="switch" checked>
+              <span class="toggle-track"></span>
+            </span>
+          </label>
+          <label class="switch-label">
+            <span data-i18n="pol_fast">fast（period &lt; 200ms，實驗）</span>
+            <span class="toggle-switch">
+              <input type="checkbox" id="polFast" role="switch">
+              <span class="toggle-track"></span>
+            </span>
+          </label>
+          <label class="switch-label">
+            <span data-i18n="pol_auto_recover">跌倒自動起身（需預載 getup policy；實驗）</span>
+            <span class="toggle-switch">
+              <input type="checkbox" id="polAutoRecover" role="switch">
+              <span class="toggle-track"></span>
+            </span>
+          </label>
           <label><span data-i18n="pol_speed">速度上限 °/s（留空＝policy 設定）</span>
             <input id="polSpeed" type="number" min="10" max="300" step="any" style="width:5em"></label>
           <label><span data-i18n="pol_tilt_limit">傾角上限 °（留空＝40）</span>
@@ -1442,7 +1461,7 @@
         <p class="hint" style="margin:2px 0" data-i18n="pol_period_hint">運行中按「套用」或預設值即時改（下一格生效，動作軌跡連續）；未運行時用於下次「開始」。慢過訓練頻率屬分佈外——逐級加大，睇 tilt／診斷嘅穩定性。</p>
         <div class="row" style="margin-top:6px">
           <button id="polStartBtn" onclick="polStart()" data-i18n="pol_start_btn" disabled>▶ 開始</button>
-          <button class="danger-btn" onclick="polStop()" data-i18n="pol_stop_btn">■ 停止</button>
+          <button class="danger-outline-btn" onclick="polStop()" data-i18n="pol_stop_btn">⏹ 停止</button>
         </div>
         <p class="hint" style="margin-top:6px;white-space:pre-wrap" id="polLive"></p>
         <pre id="polTrace" class="hint" style="display:none;overflow-x:auto;font-size:11px;margin:4px 0"></pre>
@@ -1458,17 +1477,15 @@
          後端見 UbxApi.servoEnableSetResponse。與其他進階卡一致：預設收起，
          總開關（servoEnableCardEnabled）開啟後才顯示內容，不記錄狀態。 -->
     <section class="card" id="servoEnableCard">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="servo_enable_heading">🔌 舵機開關</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="servoEnableCardEnabled" onchange="servoEnableCardToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="servoEnableCardDisabledHint" class="hint" data-i18n="servo_enable_disabled_hint">開啟後才會顯示舵機開關</p>
-      <div id="servoEnableCardBody" style="display:none">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="servoEnableCardBody"
+                onclick="servoEnableCardToggle(this)">
+          <span class="card-collapse-title" data-i18n="servo_enable_heading">🔌 舵機開關</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="servoEnableCardDisabledHint" class="hint" data-i18n="servo_enable_disabled_hint">展開後才會顯示舵機開關</p>
+      <div id="servoEnableCardBody" class="card-collapse-body" hidden>
         <p class="hint" data-i18n="servo_enable_hint">x</p>
         <div class="row" style="gap:12px">
           <span class="hint" data-i18n="servo_enable_legend_on">🔵 開啟</span>
@@ -1493,21 +1510,19 @@
          app-group.js 照樣載入，mirrorFanout 照樣掛在 api()/sysApi()/directApi()，
          localStorage（mirror_on、group_ips）與自動搜機全部照舊。 -->
     <section class="card">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="group_heading">👯 群控鏡像</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="groupCardEnabled" onchange="groupCardToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="groupCardDisabledHint" class="hint" data-i18n="group_card_disabled_hint">開啟後才會顯示群控鏡像設定</p>
-      <div id="groupCardBody" style="display:none">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="groupCardBody"
+                onclick="groupCardToggle(this)">
+          <span class="card-collapse-title" data-i18n="group_heading">👯 群控鏡像</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="groupCardDisabledHint" class="hint" data-i18n="group_card_disabled_hint">展開後才會顯示群控鏡像設定</p>
+      <div id="groupCardBody" class="card-collapse-body" hidden>
       <div class="row">
         <label class="switch-label"><span data-i18n="group_mirror_label">開＝自動搜尋＋跟隨，關＝停止</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="mirrorToggle" onchange="mirrorToggle()">
+            <input type="checkbox" id="mirrorToggle" role="switch" onchange="mirrorToggle()">
             <span class="toggle-track"></span>
           </span>
         </label>
@@ -1528,21 +1543,20 @@
     </section>
 
     <section class="card" oncontextmenu="return false" style="-webkit-touch-callout:none;-webkit-user-select:none;user-select:none">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="servo_tuner_heading">🔧 Servo Angle Tuner (22ch)</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="advTunerEnabled" onchange="advTunerToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="advTunerDisabledHint" class="hint" data-i18n="servo_tuner_disabled_hint">開啟後才顯示 22ch 微調器（長按 ±1 連發，offset 即時計算，已禁用長按選單）</p>
-      <div id="advTunerBody" style="display:none" oncontextmenu="return false">
-        <p class="hint" data-i18n="servo_tuner_hint">獨立於舵機分頁的進階微調器 — 開啟即自動掃描 22 顆 offset；±1° 精調角度。校准依官方 1.0.0.4 流程：一次過寫 offset → 等 EEPROM → 全部回標準姿勢 → 重掃驗證。與原廠相同佈局（1-20 對應肩/肘/髖/膝/踝/手/頭，21-22 為擴展）。長按 ±1 連發時已禁用系統複製選單。</p>
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="advTunerBody"
+                onclick="advTunerToggle(this)">
+          <span class="card-collapse-title" data-i18n="servo_tuner_heading">🔧 Servo Angle Tuner (22ch)</span>
+          <span class="card-badge card-badge-high" data-i18n="badge_high_risk">高危</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="advTunerDisabledHint" class="hint" data-i18n="servo_tuner_disabled_hint">展開後才顯示 22ch 微調器（長按 ±1 連發，offset 即時計算，已禁用長按選單）</p>
+      <div id="advTunerBody" class="card-collapse-body" hidden oncontextmenu="return false">
+        <p class="hint" data-i18n="servo_tuner_hint">獨立於舵機分頁的進階微調器 — 開啟即自動掃描 22 顆 offset；±1° 精調角度。校準依官方 1.0.0.4 流程：一次過寫 offset → 等 EEPROM → 全部回標準姿勢 → 重掃驗證。與原廠相同佈局（1-20 對應肩/肘/髖/膝/踝/手/頭，21-22 為擴展）。長按 ±1 連發時已禁用系統複製選單。</p>
         <div class="row">
           <button onclick="advTunerReset()" class="secondary" data-i18n="servo_tuner_standby">復位+掃描</button>
-          <button onclick="advCalibrateAll()" class="danger-btn" style="background:#dc2626;color:white" data-i18n="servo_tuner_calibrate">校准</button>
+          <button onclick="advCalibrateAll()" class="danger-btn" data-i18n="servo_tuner_calibrate">校準</button>
         </div>
         <div class="row">
           <button onclick="advBackup()" class="secondary" data-i18n="servo_tuner_backup">備份 offset</button>
@@ -1555,20 +1569,19 @@
     </section>
 
     <section class="card">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="servo_id_heading">🔢 更改舵機 ID</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="servoIdCardEnabled" onchange="servoIdCardToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="servoIdCardDisabledHint" class="hint" data-i18n="servo_id_disabled_hint">啟用後才會顯示更改舵機 ID 功能</p>
-      <div id="servoIdCardBody" style="display:none">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="servoIdCardBody"
+                onclick="servoIdCardToggle(this)">
+          <span class="card-collapse-title" data-i18n="servo_id_heading">🔢 更改舵機 ID</span>
+          <span class="card-badge card-badge-high" data-i18n="badge_high_risk">高危</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="servoIdCardDisabledHint" class="hint" data-i18n="servo_id_disabled_hint">展開後才會顯示更改舵機 ID 功能</p>
+      <div id="servoIdCardBody" class="card-collapse-body" hidden>
         <p class="hint" data-i18n="servo_id_hint">透過胸板命令 10 [舊 ID][新 ID]，經舵機碼 205 寫入舵機 EEPROM，掉電保持。同一總線不可有兩顆相同 ID；完成後請至舵機頁面試動新 ID 驗證。</p>
         <div class="row">
-          <label data-i18n="servo_id_old_label">舊 ID：</label>
+          <label for="servoIdOld" data-i18n="servo_id_old_label">舊 ID：</label>
           <select id="servoIdOld" style="width:70px" onchange="servoIdBusUpdate()" oninput="servoIdBusUpdate()">
             <option value="1" selected>1</option>
             <option value="2">2</option>
@@ -1593,7 +1606,7 @@
             <option value="21">21</option>
             <option value="22">22</option>
           </select>
-          <label data-i18n="servo_id_new_label" style="margin-left:8px">新 ID：</label>
+          <label for="servoIdNew" data-i18n="servo_id_new_label" style="margin-left:8px">新 ID：</label>
           <select id="servoIdNew" style="width:70px" onchange="servoIdBusUpdate()" oninput="servoIdBusUpdate()">
             <option value="1" selected>1</option>
             <option value="2">2</option>
@@ -1618,8 +1631,10 @@
             <option value="21">21</option>
             <option value="22">22</option>
           </select>
-        <p class="hint" data-i18n="servo_id_bus_hint">⚠️ 胸板左右兩個舵機接口不可混插：1,2,3,7,8,9,10,11,17,19,20,21 僅可連接右側接口；4,5,6,12,13,14,15,16,18,22 僅可連接左側接口——接錯一側將無法識別。若新 ID 與舊 ID 分屬不同側，更改後須先拔線改插，否則將立即失去連接！只能在斷電情況下接駁舵機，通電後不可插拔，否則會燒板！</p>
+        </div>
+        <p class="callout callout-warning" data-i18n="servo_id_bus_hint">⚠️ 胸板左右兩個舵機接口不可混插：1,2,3,7,8,9,10,11,17,19,20,21 僅可連接右側接口；4,5,6,12,13,14,15,16,18,22 僅可連接左側接口——接錯一側將無法識別。若新 ID 與舊 ID 分屬不同側，更改後須先拔線改插，否則將立即失去連接！只能在斷電情況下接駁舵機，通電後不可插拔，否則會燒板！</p>
         <p id="servoIdBusInfo" class="hint"></p>
+        <div class="row">
           <button class="danger-btn" onclick="servoModifyId()" data-i18n="servo_id_change_btn">✏️ 更改 ID</button>
         </div>
         <p id="servoIdStatus" class="hint"></p>
@@ -1627,17 +1642,16 @@
     </section>
 
     <section class="card">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="servo_fw_heading">🔌 舵機固件</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="servoFwCardEnabled" onchange="servoFwCardToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="servoFwCardDisabledHint" class="hint" data-i18n="servo_fw_disabled_hint">啟用後才會顯示舵機固件功能</p>
-      <div id="servoFwCardBody" style="display:none">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="servoFwCardBody"
+                onclick="servoFwCardToggle(this)">
+          <span class="card-collapse-title" data-i18n="servo_fw_heading">🔌 舵機固件</span>
+          <span class="card-badge card-badge-high" data-i18n="badge_high_risk">高危</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="servoFwCardDisabledHint" class="hint" data-i18n="servo_fw_disabled_hint">展開後才會顯示舵機固件功能</p>
+      <div id="servoFwCardBody" class="card-collapse-body" hidden>
         <p class="hint" data-i18n="servo_fw_hint">透過胸板命令 14 逐顆讀取韌體版本，只讀取、不寫入。版本格式尚未完全驗證，僅供參考。全部約需十幾秒。</p>
         <div class="row" style="gap:12px">
           <span class="hint" data-i18n="servo_fw_legend_8kg">🔵 8kg（2,3,5,6,17,18,19,20）</span>
@@ -1651,7 +1665,7 @@
         <div id="servoFwGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px"></div>
         <hr style="margin:14px 0">
         <h3 style="margin:0" data-i18n="servo_up_heading">🔥 舵機固件升級</h3>
-        <p class="hint" data-i18n="servo_up_hint">高危操作，可能變磚。流程：上載恰好 7168 bytes 無 bootloader 固件 → 雙重確認 → 經胸板命令 16/17 逐頁燒錄（112 頁）→ 等上行 134 結果。燒錄期間請勿斷電、請勿觸碰機械人。</p>
+        <p class="callout callout-danger" data-i18n="servo_up_hint">高危操作，可能變磚。流程：上載恰好 7168 bytes 無 bootloader 固件 → 雙重確認 → 經胸板命令 16/17 逐頁燒錄（112 頁）→ 等上行 134 結果。燒錄期間請勿斷電、請勿觸碰機械人。</p>
         <div class="row">
           <label data-i18n="servo_up_id_label">舵機 ID：</label>
           <input id="servoUpId" type="number" min="1" max="22" value="1" style="width:70px">
@@ -1664,8 +1678,8 @@
           <button class="secondary" onclick="servoUpAbort()" data-i18n="servo_up_abort_btn">中止</button>
         </div>
         <div id="servoUpProgressWrap" style="display:none; margin-top:6px">
-          <div style="background:#eee;height:12px;border-radius:6px;overflow:hidden">
-            <div id="servoUpProgressBar" style="height:100%;width:0%;background:#dc2626;transition:width 0.3s"></div>
+          <div class="progress-track">
+            <div id="servoUpProgressBar" class="progress-bar progress-bar-danger"></div>
           </div>
           <span id="servoUpProgressText" class="hint"></span>
         </div>
@@ -1674,17 +1688,16 @@
     </section>
 
     <section class="card">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 data-i18n="advanced_uuid_heading" style="margin:0">🤖 機械人 ID 變更器</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="uuidCardEnabled" onchange="uuidCardToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="uuidCardDisabledHint" class="hint" data-i18n="uuid_card_disabled_hint">開啟先會顯示機械人 ID 變更功能</p>
-      <div id="uuidCardBody" style="display:none">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="uuidCardBody"
+                onclick="uuidCardToggle(this)">
+          <span class="card-collapse-title" data-i18n="advanced_uuid_heading">🤖 機械人 ID 變更器</span>
+          <span class="card-badge card-badge-high" data-i18n="badge_high_risk">高危</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="uuidCardDisabledHint" class="hint" data-i18n="uuid_card_disabled_hint">展開先會顯示機械人 ID 變更功能</p>
+      <div id="uuidCardBody" class="card-collapse-body" hidden>
         <div id="uuidCardValue" class="device-value" style="font-size:20px;letter-spacing:1px">-</div>
         <canvas id="uuidQrCanvas" class="uuid-qr" width="240" height="240"></canvas>
         <p id="uuidQrHint" class="hint" data-i18n="uuid_qr_hint">Scan the QR code to bind equipment</p>
@@ -1700,34 +1713,33 @@
           <button class="danger-btn" onclick="uuidWriteNew()" data-i18n="uuid_write_btn">寫入 EEPROM</button>
         </div>
         <p id="uuidWriteStatus" class="hint"></p>
-        <p class="hint" data-i18n="uuid_manual_reboot_hint">寫入後請用電源卡嘅「重開機」掣（sys.powerctl）重開，新 ID 先會生效。</p>
+        <p class="callout callout-warning" data-i18n="uuid_manual_reboot_hint">寫入後請用電源卡嘅「重開機」掣（sys.powerctl）重開，新 ID 先會生效。</p>
       </div>
     </section>
 
     <section class="card" id="chestCard">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <h2 style="margin:0" data-i18n="chest_title">胸板固件</h2>
-        <label class="switch-label">
-          <span class="toggle-switch">
-            <input type="checkbox" id="chestCardEnabled" onchange="chestToggle()">
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p id="chestCardDisabledHint" class="hint" data-i18n="chest_hint_disabled">開啟後顯示胸板固件版本與升級</p>
-      <div id="chestCardBody" style="display:none">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="chestCardBody"
+                onclick="chestToggle(this)">
+          <span class="card-collapse-title" data-i18n="chest_title">胸板固件</span>
+          <span class="card-badge card-badge-high" data-i18n="badge_high_risk">高危</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="chestCardDisabledHint" class="hint" data-i18n="chest_hint_disabled">展開後顯示胸板固件版本與升級</p>
+      <div id="chestCardBody" class="card-collapse-body" hidden>
         <div class="row" style="align-items:center">
           <span class="hint" data-i18n="chest_current_version">當前版本：</span><span id="chestVersionText" class="hint" style="font-weight:bold"></span>
         </div>
         <p class="hint" style="margin-top:10px" data-i18n="chest_hint_upload">選擇 ≤112KB 的 app 小鏡像（4 字節對齊；256KB 完整鏡像包含 bootloader，不適用），選擇後將自動上傳至 /sdcard/AlphaII_CHEST_kernel.bin，再按「開始升級」：</p>
         <div class="row" style="align-items:center">
           <input type="file" id="chestBinFile" data-file-picker accept=".bin" onchange="chestUpload()">
-          <button class="secondary" onclick="chestUpgrade()" style="margin-left:8px" data-i18n="chest_btn_upgrade">開始升級</button>
+          <button class="danger-btn" onclick="chestUpgrade()" style="margin-left:8px" data-i18n="chest_btn_upgrade">開始升級</button>
         </div>
         <p id="chestUploadStatus" class="hint"></p>
         <div id="chestProgressWrap" style="display:none; margin-top:6px">
-          <div style="background:#eee;height:12px;border-radius:6px;overflow:hidden">
-            <div id="chestProgressBar" style="height:100%;width:0%;background:#4caf50;transition:width 0.3s"></div>
+          <div class="progress-track">
+            <div id="chestProgressBar" class="progress-bar progress-bar-success"></div>
           </div>
           <span id="chestProgressText" class="hint"></span>
         </div>
@@ -1754,17 +1766,17 @@
     </div>
     <div class="event-log-body">
     <div class="row">
-      <button onclick="clearLog()" data-i18n="clear_log_btn">清空 Log</button>
+      <button class="secondary" onclick="clearLog()" data-i18n="clear_log_btn">清空 Log</button>
       <button class="secondary" id="copyLogBtn" onclick="copyLog()" data-i18n="copy_log_btn">複製 Log</button>
       <label class="switch-label"><span data-i18n="auto_scroll_label">自動捲動</span>
         <span class="toggle-switch">
-          <input type="checkbox" id="autoScroll" checked>
+          <input type="checkbox" id="autoScroll" role="switch" checked>
           <span class="toggle-track"></span>
         </span>
       </label>
       <label class="switch-label"><span data-i18n="chest_rcv_toggle_label">胸板原始回報 (chest_rcv)</span>
         <span class="toggle-switch">
-          <input type="checkbox" id="chestRcvToggle" onchange="setChestRcvToggle(this.checked)">
+          <input type="checkbox" id="chestRcvToggle" role="switch" onchange="setChestRcvToggle(this.checked)">
           <span class="toggle-track"></span>
         </span>
       </label>
