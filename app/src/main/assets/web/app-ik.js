@@ -663,15 +663,21 @@ function ikComboKindFor(id, v) {
 function ikName(kind) {
   return t("ik_name_" + ikNormalizeKind(kind));
 }
+function ikStatusKind(key) {
+  if (key === "ik_status_fail") return "err";
+  if (key === "ik_status_link_lost") return "warn";
+  if (key === "ik_status_sent" || key === "ik_status_base") return "ok";
+  return "info";
+}
 function ikSetStatus(key, params) {
   ikLastStatus = { key: key, params: params || {} };
   var el = document.getElementById("ikStatus");
-  if (el) el.textContent = t(key, params || {});
+  if (el) setStatusMessage(el, t(key, params || {}), ikStatusKind(key));
 }
 function ikApplyUiLanguage() {
   if (ikLastStatus) {
     var el = document.getElementById("ikStatus");
-    if (el) el.textContent = t(ikLastStatus.key, ikLastStatus.params);
+    if (el) setStatusMessage(el, t(ikLastStatus.key, ikLastStatus.params), ikStatusKind(ikLastStatus.key));
   }
 }
 

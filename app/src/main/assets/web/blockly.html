@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title data-i18n="page_title">Open Alpha2 — Blockly 積木編程</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="blockly.css?v=20261028a">
+<link rel="stylesheet" href="style.css?v=20261218d">
+<link rel="stylesheet" href="blockly.css?v=20261218d">
 </head>
 <body class="blockly-body">
 
@@ -17,13 +17,13 @@
     <h2>🔐 面板已鎖定 / Panel Locked</h2>
     <p class="hint">認證已啟用，輸入 Token 解鎖先會顯示面板。<br>Auth is enabled — enter the token to show the panel.</p>
     <div class="row">
-      <input id="panelLockInput" type="password" autocomplete="off" style="flex:1"
+      <input id="panelLockInput" type="password" autocomplete="off" class="grow"
              placeholder="Token（8–64 字元英數/-/_）/ Token (8–64 chars A-Za-z0-9/-/_)"
              onkeydown="if(event.key==='Enter')panelLockUnlock()">
       <button class="secondary" onclick="togglePwVisibility('panelLockInput', this)" title="顯示輸入 / Show input" aria-label="顯示輸入 / Show input">👁️</button>
       <button onclick="panelLockUnlock()">解鎖 / Unlock</button>
     </div>
-    <p id="panelLockMsg" class="hint"></p>
+    <p id="panelLockMsg" class="status"></p>
   </div>
 </div>
 
@@ -33,9 +33,9 @@
   <a href="index.html" class="bk-back" data-i18n="page_back_title" data-i18n-attr="title" title="返回控制面板">←</a>
   <h1 data-i18n="page_h1">🧩 Alpha2 積木編程</h1>
   <span id="blocklyVersionBadge" class="bk-version-badge" data-i18n="page_version_badge_title" data-i18n-attr="title" title="Blockly library 版本 (核心 blockly_compressed.js + 標準 blocks_compressed.js)"></span>
-  <span class="lang-toggle bk-lang-toggle">
-    <button type="button" data-ui-lang-btn="zh" onclick="setUiLanguage('zh')">中文</button>
-    <button type="button" data-ui-lang-btn="en" onclick="setUiLanguage('en')">English</button>
+  <span class="segmented bk-lang-toggle">
+    <button type="button" class="segmented-btn" data-ui-lang-btn="zh" onclick="setUiLanguage('zh')">中文</button>
+    <button type="button" class="segmented-btn" data-ui-lang-btn="en" onclick="setUiLanguage('en')">English</button>
   </span>
   <div class="bk-header-status">
     <span id="wsStatusDot" class="run-status-dot idle"></span>
@@ -46,27 +46,25 @@
 <div class="bk-toolbar-wrap" id="bkToolbarWrap">
 <div class="bk-toolbar" id="bkToolbar">
   <div class="bk-toolbar-group">
-    <button id="runBtn" class="bk-btn bk-btn-primary" onclick="AlphaBlockly.run()" data-i18n="page_run_btn">▶ 執行</button>
-    <button id="stopBtn" class="bk-btn bk-btn-danger" onclick="AlphaBlockly.stop()" disabled data-i18n="page_stop_btn">⏹ 停止</button>
+    <button id="runBtn" class="bk-btn" onclick="AlphaBlockly.run()" data-i18n="page_run_btn">▶ 執行</button>
+    <button id="stopBtn" class="bk-btn danger-btn" onclick="AlphaBlockly.stop()" disabled data-i18n="page_stop_btn">⏹ 停止</button>
     <span id="runStatusDot" class="run-status-dot idle"></span>
     <span id="runStatusText" data-i18n="page_run_status_idle">閒置</span>
   </div>
 
   <div class="bk-toolbar-group">
-    <input id="saveNameInput" class="bk-input" placeholder="程式名稱" data-i18n="page_save_name_placeholder" data-i18n-attr="placeholder" style="width:120px">
+    <input id="saveNameInput" class="bk-input w-120" placeholder="程式名稱" data-i18n="page_save_name_placeholder" data-i18n-attr="placeholder">
     <button class="bk-btn" onclick="doSaveNamed()" data-i18n="page_save_btn">💾 儲存</button>
     <select id="savedProgramSelect" class="bk-input"></select>
     <button class="bk-btn" onclick="doLoadNamed()" data-i18n="page_load_btn">📂 載入</button>
-    <button class="bk-btn bk-btn-danger-outline" onclick="doDeleteNamed()" data-i18n="page_delete_btn">🗑 刪除</button>
+    <button class="bk-btn danger-outline-btn" onclick="doDeleteNamed()" data-i18n="page_delete_btn">🗑 刪除</button>
   </div>
 
   <div class="bk-toolbar-group">
     <button class="bk-btn" onclick="AlphaBlockly.exportXmlFile()" data-i18n="page_export_btn">⬇ 匯出 .xml</button>
-    <label class="bk-btn bk-btn-file">
-      <span data-i18n="page_import_btn">⬆ 匯入 .xml</span>
-      <input type="file" id="importFileInput" accept=".xml" style="display:none" onchange="onImportFile(this)">
-    </label>
-    <button class="bk-btn bk-btn-danger-outline" onclick="onClearWorkspace()" data-i18n="page_clear_workspace_btn">🧹 清空畫布</button>
+    <button type="button" class="bk-btn secondary" onclick="document.getElementById('importFileInput').click()" data-i18n="page_import_btn">⬆ 匯入 .xml</button>
+    <input type="file" id="importFileInput" accept=".xml" hidden onchange="onImportFile(this)">
+    <button class="bk-btn danger-outline-btn" onclick="onClearWorkspace()" data-i18n="page_clear_workspace_btn">🧹 清空畫布</button>
   </div>
 </div>
 </div>
@@ -89,7 +87,13 @@
       <h2 data-i18n="page_run_log_title">執行紀錄</h2>
       <div class="row">
         <button class="bk-btn bk-btn-small" onclick="document.getElementById('runLog').innerHTML=''" data-i18n="page_clear_log_btn">清空</button>
-        <label class="bk-small-label"><input type="checkbox" id="runAutoScroll" checked> <span data-i18n="page_auto_scroll_label">自動捲動</span></label>
+        <label class="switch-label bk-small-label">
+          <span data-i18n="page_auto_scroll_label">自動捲動</span>
+          <span class="toggle-switch">
+            <input type="checkbox" id="runAutoScroll" role="switch" checked>
+            <span class="toggle-track"></span>
+          </span>
+        </label>
       </div>
     </div>
     <pre id="runLog" class="run-log"></pre>
@@ -111,7 +115,7 @@
 <script>
   window.__ALPHA_BLOCKLY_MSG_EN = Object.assign({}, Blockly.Msg);
 </script>
-<script src="blockly-i18n.js?v=20261028a"></script>
+<script src="blockly-i18n.js?v=20261217b"></script>
 <script src="blockly-blocks-i18n-data.js"></script>
 <script src="blockly-actions-data.js"></script>
 <script src="blockly-servo-data.js"></script>
@@ -119,12 +123,12 @@
 <script src="blockly-blocks.js"></script>
 <script src="blockly-toolbox.js?v=20261020a"></script>
 <script src="blockly-run.js?v=20261028a"></script>
-<script src="blockly-page.js?v=20261122a"></script>
+<script src="blockly-page.js?v=20261218c"></script>
 <!-- 型別化 API client (與 index.html 一樣, 一定要在提供 window.api 的 blockly-page.js 之後載入) -->
 <script src="api-client.js"></script>
 <!-- 群控鏡像 (與 index.html 一樣; blockly.html 沒有群控 tab，只載 mirrorFanout＋scan helper，
      等積木 Run 的時候寫入類 call 都會同步去跟隨名單；top-level 只 function＋listener，安全) -->
-<script src="app-group.js?v=20261001a"></script>
+<script src="app-group.js?v=20261217b"></script>
 <script>
 // alpha2_10002 沒有 PIR：讀 mic/version 後收起 toolbox 的 PIR block。
 (function () {

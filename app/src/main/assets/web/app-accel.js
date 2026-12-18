@@ -40,13 +40,13 @@ function onAlpha2PirState(data) {
 function toggleAccelerometer() {
   const on = document.getElementById("accelToggle").checked;
   const hint = document.getElementById("accelHint");
-  hint.textContent = on ? t("accel_turning_on_hint") : "";
+  setStatusMessage(hint, on ? t("accel_turning_on_hint") : "", on ? "info" : "");
   // 普通的 Android SensorManager，不由 AIDL 後端自己實作——不論機器人 SDK
   // 版本為何，都是同一個實體 IMU。
   return Alpha2Api.accelerometerSet( { on: String(on) }).then(function (json) {
     if (!json.ok) {
       document.getElementById("accelToggle").checked = false;
-      hint.textContent = json.error || t("accel_turn_on_failed_hint");
+      setStatusMessage(hint, json.error || t("accel_turn_on_failed_hint"), "err");
       return json;
     }
     // 成功即跟後端 echo 對一次（與 mapping toggle／別頁改過都不會不對）。
@@ -60,9 +60,9 @@ function toggleAccelerometer() {
       document.getElementById("accelXVal").textContent = "-";
       document.getElementById("accelYVal").textContent = "-";
       document.getElementById("accelZVal").textContent = "-";
-      hint.textContent = "";
+      setStatusMessage(hint, "", "");
     } else {
-      hint.textContent = t("accel_move_hint");
+      setStatusMessage(hint, t("accel_move_hint"), "info");
     }
     return json;
   });
@@ -135,7 +135,7 @@ function drawSonarChart() {
   ctx.stroke();
   ctx.restore();
   ctx.fillStyle = "#a855f7";
-  ctx.font = "11px sans-serif";
+  ctx.font = "11px " + uiFontFamily();
   ctx.fillText(t("sonar_threshold_label", { n: sonarThresholdCm }), 6, midY - 6);
 
   if (sonarHistory.length < 2) return;
@@ -258,7 +258,7 @@ function uuidUpdateCard(uuid) {
   const val = document.getElementById("uuidCardValue");
   if (val) val.textContent = uuid || "-";
   const status = document.getElementById("uuidWriteStatus");
-  if (status && uuid) status.textContent = t("uuid_write_done_prefix") + uuid;
+  if (status && uuid) setStatusMessage(status, t("uuid_write_done_prefix") + uuid, "info");
   // 輸入框有內容時代表用戶正正在打新 ID 做預覽 — 不要用查詢回來的舊值覆蓋個
   // 預覽 QR; 輸入框空白先顯示現有 UUID 個 QR。
   const input = document.getElementById("uuidNewInput");
@@ -321,18 +321,18 @@ function uuidWriteNew() {
   const status = document.getElementById("uuidWriteStatus");
   const v = input ? input.value.trim() : "";
   if (!/^[A-Za-z0-9\-_]{1,31}$/.test(v)) {
-    if (status) status.textContent = t("uuid_write_invalid");
+    setStatusMessage(status, t("uuid_write_invalid"), "err");
     return;
   }
   if (!confirm(t("uuid_write_confirm") + "\n\n" + v)) return;
-  if (status) status.textContent = t("uuid_write_writing");
+  setStatusMessage(status, t("uuid_write_writing"), "info");
   Alpha2Api.miscSetUuid( { value: v }).then(function (res) {
     if (!res.ok) {
-      if (status) status.textContent = t("uuid_write_failed") + ": " + (res.error || "?");
+      setStatusMessage(status, t("uuid_write_failed") + ": " + (res.error || "?"), "err");
       return;
     }
-    if (status) status.textContent = t("uuid_write_wrote") + v +
-        " — " + t("uuid_write_restart_hint");
+    setStatusMessage(status, t("uuid_write_wrote") + v +
+        " — " + t("uuid_write_restart_hint"), "ok");
     // 寫入成功立即將輸入框清空, 主顯示/QR 轉回做「已寫入的新值」— 等用戶看到
     // 個 flow 已經去到下一步 (reboot), 而不是還停在「正在預覽」的狀態。
     if (input) input.value = "";
@@ -353,9 +353,9 @@ function uuidCopyId() {
   if (!v) return;
   function done() {
     if (status) {
-      status.textContent = t("uuid_copied");
+      setStatusMessage(status, t("uuid_copied"), "ok");
       setTimeout(function () {
-        if (status) status.textContent = t("uuid_write_done_prefix") + uuidCardLast;
+        if (status) setStatusMessage(status, t("uuid_write_done_prefix") + uuidCardLast, "info");
       }, 1500);
     }
   }

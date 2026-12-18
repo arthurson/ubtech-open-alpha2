@@ -264,7 +264,7 @@ function gamepadRefresh() {
   return Alpha2Api.gamepadStatus().then(function (json) {
     var st0 = document.getElementById("gamepadScanState");
     if (!json || !json.ok) {
-      if (st0) st0.textContent = t("gamepad_read_failed");
+      setStatusMessage(st0, t("gamepad_read_failed"), "err");
       return json;
     }
     var bt = json.bt || {};
@@ -282,7 +282,7 @@ function gamepadRefresh() {
     return json;
   }).catch(function (err) {
     var st9 = document.getElementById("gamepadScanState");
-    if (st9) st9.textContent = t("gamepad_read_failed") + ": " + err.message;
+    setStatusMessage(st9, t("gamepad_read_failed") + ": " + err.message, "err");
   });
 }
 
@@ -416,28 +416,28 @@ function gamepadRenderFound(found, bonded) {
 
 function gamepadScan() {
   var st = document.getElementById("gamepadScanState");
-  if (st) st.textContent = t("gamepad_scanning");
+  setStatusMessage(st, t("gamepad_scanning"), "info");
   return Alpha2Api.gamepadScan().then(function (json) {
     if (json && json.ok) {
       gamepadRenderFound(json.found, json.bonded);
-      if (st) st.textContent = json.scanning ? t("gamepad_scanning") : t("gamepad_scan_done");
+      setStatusMessage(st, json.scanning ? t("gamepad_scanning") : t("gamepad_scan_done"), json.scanning ? "info" : "ok");
       // 正在掃（約 12 秒窗）：8 秒後自動補一次，免手按等漏了後到的設備。
       if (json.scanning) {
         setTimeout(function () {
           Alpha2Api.gamepadScan().then(function (j2) {
             if (j2 && j2.ok) {
               gamepadRenderFound(j2.found, j2.bonded);
-              if (st) st.textContent = j2.scanning ? t("gamepad_scanning") : t("gamepad_scan_done");
+              setStatusMessage(st, j2.scanning ? t("gamepad_scanning") : t("gamepad_scan_done"), j2.scanning ? "info" : "ok");
             }
           });
         }, 8000);
       }
     } else if (st) {
-      st.textContent = (json && json.error) || t("gamepad_read_failed");
+      setStatusMessage(st, (json && json.error) || t("gamepad_read_failed"), "err");
     }
     return json;
   }).catch(function (err) {
-    if (st) st.textContent = t("gamepad_read_failed") + ": " + err.message;
+    setStatusMessage(st, t("gamepad_read_failed") + ": " + err.message, "err");
   });
 }
 
@@ -446,14 +446,14 @@ function gamepadConnect(address) {
     var st = document.getElementById("gamepadScanState");
     var ok = !!(json && json.ok);
     if (st) {
-      st.textContent = ok ? t("gamepad_connecting") : t("gamepad_read_failed");
+      setStatusMessage(st, ok ? t("gamepad_connecting") : t("gamepad_read_failed"), ok ? "info" : "err");
     }
     if (ok) {
       // 連接提示不可以痴住不走：5 秒後重查，轉做結果字。
       setTimeout(function () {
         gamepadRefresh();
         var st2 = document.getElementById("gamepadScanState");
-        if (st2) st2.textContent = t("gamepad_connected");
+        setStatusMessage(st2, t("gamepad_connected"), "ok");
       }, 5000);
     }
     return json;
@@ -464,7 +464,7 @@ function gamepadUnpair(address) {
   return Alpha2Api.gamepadUnpair({ address: address }).then(function (json) {
     var st = document.getElementById("gamepadScanState");
     if (st) {
-      st.textContent = (json && json.ok) ? t("gamepad_unpaired") : t("gamepad_read_failed");
+      setStatusMessage(st, (json && json.ok) ? t("gamepad_unpaired") : t("gamepad_read_failed"), (json && json.ok) ? "ok" : "err");
     }
     return json;
   });
@@ -605,14 +605,10 @@ function gamepadApplyToggleState(d) {
     } else if (d.domain === "disco" && typeof d.enabled === "boolean") {
       var dt = document.getElementById("musicDiscoToggle");
       if (dt) dt.checked = d.enabled;
-      var dl = document.getElementById("musicDiscoStateLabel");
-      if (dl) dl.textContent = t(d.enabled ? "music_disco_on" : "music_disco_off");
       try { musicDiscoEnabled = d.enabled; } catch (e) {}
     } else if (d.domain === "filler" && typeof d.enabled === "boolean") {
       var ft = document.getElementById("musicFillerToggle");
       if (ft) ft.checked = d.enabled;
-      var fl = document.getElementById("musicFillerStateLabel");
-      if (fl) fl.textContent = t(d.enabled ? "music_filler_on" : "music_filler_off");
     } else if (d.domain === "facetrack" && typeof d.running === "boolean") {
       try { faceTrackRunning = d.running; } catch (e) {}
       var ftg = document.getElementById("faceTrackToggle");
@@ -648,8 +644,10 @@ function gamepadPair(address) {
   return Alpha2Api.gamepadPair({ address: address }).then(function (json) {
     var st = document.getElementById("gamepadScanState");
     if (st) {
-      st.textContent = (json && json.bonded) ? t("gamepad_bonded")
-        : ((json && json.ok) ? t("gamepad_pairing") : t("gamepad_read_failed"));
+      const bonded = !!(json && json.bonded);
+      const pairing = !!(json && json.ok);
+      setStatusMessage(st, bonded ? t("gamepad_bonded")
+        : (pairing ? t("gamepad_pairing") : t("gamepad_read_failed")), bonded ? "ok" : (pairing ? "info" : "err"));
     }
     return json;
   });
@@ -1191,8 +1189,8 @@ function gamepadApplyMappingVisibility() {
   var kw = document.getElementById("gamepadMappingKbWrap");
   var padShown = gamepadMappingShown("pad");
   var kbShown = gamepadMappingShown("kb");
-  if (pw) pw.style.display = padShown ? "block" : "none";
-  if (kw) kw.style.display = kbShown ? "block" : "none";
+  if (pw) pw.hidden = !padShown;
+  if (kw) kw.hidden = !kbShown;
   var pb = document.getElementById("gamepadMappingPadBtn");
   if (pb) pb.setAttribute("aria-expanded", padShown ? "true" : "false");
   var kb = document.getElementById("gamepadMappingKbBtn");
@@ -1954,10 +1952,10 @@ function gamepadSaveAll(side) {
   });
   var st = document.getElementById("gamepadScanState");
   if (!jobs.length) {
-    if (st) st.textContent = t("gamepad_nothing_changed");
+    setStatusMessage(st, t("gamepad_nothing_changed"), "info");
     return Promise.resolve();
   }
-  if (st) st.textContent = t("gamepad_saving");
+  setStatusMessage(st, t("gamepad_saving"), "info");
   var chain = Promise.resolve();
   jobs.forEach(function (j) {
     chain = chain.then(function () {
@@ -1965,7 +1963,7 @@ function gamepadSaveAll(side) {
     });
   });
   return chain.then(function () {
-    if (st) st.textContent = "";
+    setStatusMessage(st, "", "");
     return gamepadRefresh();
   }).then(function () {
     try {
@@ -2698,7 +2696,7 @@ function cameraFeatureToggle() {
     if (tg) tg.checked = false;
     cameraPadViewOn = false;
     var cv = document.getElementById("cameraPadCanvas");
-    if (cv) cv.style.display = "none";
+    if (cv) cv.hidden = true;
     try { cameraPadReleaseAll(); } catch (e) {}
     try { cameraModeStopTrackers(); } catch (e) {}
   }
@@ -2715,7 +2713,7 @@ function cameraPadToggleView() {
     try { cameraModeStopTrackers(); } catch (e) {}
   }
   var cv = document.getElementById("cameraPadCanvas");
-  if (cv) cv.style.display = cameraPadViewOn ? "block" : "none";
+  if (cv) cv.hidden = !cameraPadViewOn;
   try { updateCrosshairVisibility(); } catch (e) {}
   if (cameraPadViewOn) { cameraPadBind(); cameraPadRefresh(); }
   else {
@@ -3262,7 +3260,7 @@ function drawCampadCross(ctx, W, H, now) {
   var kfs = Math.max(10, Math.min(19, r * 0.62));
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  try { ctx.font = "700 " + Math.round(kfs) + "px sans-serif"; } catch (e) {}
+  try { ctx.font = "700 " + Math.round(kfs) + "px " + uiFontFamily(); } catch (e) {}
   for (var j = 0; j < labels.length; j++) {
     ctx.fillStyle = (mapped(labels[j][0]) || __cameraPadLit[labels[j][0]])
       ? "#ffffff" : "rgba(255,255,255,0.55)";
@@ -3296,7 +3294,7 @@ function drawCampadShape(ctx, sh, now) {
   ctx.fillStyle = (none && !lit) ? "rgba(255,255,255,0.55)" : "#ffffff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  try { ctx.font = "700 " + Math.round(kfs) + "px sans-serif"; } catch (e) {}
+  try { ctx.font = "700 " + Math.round(kfs) + "px " + uiFontFamily(); } catch (e) {}
   ctx.fillText(cameraPadKeyShort(sh.key), cx, cy);
 }
 
@@ -3326,7 +3324,7 @@ function drawCampadStick(ctx, def) {
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = "rgba(255,255,255,0.7)";
   ctx.stroke();
-  try { ctx.font = "700 11px sans-serif"; } catch (e) {}
+  try { ctx.font = "700 11px " + uiFontFamily(); } catch (e) {}
   ctx.fillStyle = "rgba(255,255,255,0.85)";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -3355,7 +3353,7 @@ function drawCampadReadout(ctx, W, H) {
   }
   if (!parts.length) return;
   var txt = parts.join("   ");
-  try { ctx.font = "11px sans-serif"; } catch (e) {}
+  try { ctx.font = "11px " + uiFontFamily(); } catch (e) {}
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   var tw = 0;
@@ -3620,7 +3618,7 @@ function walkSpeedValue() {
 
 function walkSetState(st) {
   var el = document.getElementById("walkState");
-  if (el) el.textContent = st ? t("walk_state_" + st) : "";
+  if (el) setStatusMessage(el, st ? t("walk_state_" + st) : "", st ? "info" : "");
 }
 
 function walkTick() {

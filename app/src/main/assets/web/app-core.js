@@ -9,6 +9,23 @@
 
 const API = "/api/";
 
+// ---------------- 全站字體（Canvas 用） ----------------
+// 同 style.css :root --font-sans 一樣嘅雙語字體 stack。Canvas 2D 嘅 ctx.font 唔支援
+// CSS var()，所以由 body 嘅 computed font-family 讀一次 cache 住，令圖表／手柄畫布
+// 上面嘅中文同英文都同 HTML 用同一款字體。
+let __uiFontFamilyCache = "";
+function uiFontFamily() {
+  if (__uiFontFamilyCache) return __uiFontFamilyCache;
+  try {
+    const ff = getComputedStyle(document.body).fontFamily;
+    if (ff && ff.indexOf("var(") === -1) {
+      __uiFontFamilyCache = ff;
+      return ff;
+    }
+  } catch (e) {}
+  return '"Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", "PingFang TC", "Hiragino Sans CNS", "Heiti TC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif';
+}
+
 // ---------------- App / project metadata ----------------
 // XIAOZHI_CONSOLE_URL 沒有在這個 web panel 度用 - 版本號/原始碼連結改了擺在
 // 機身/手機原生畫面 (MainActivity.java 個 onCreate() 起那個 TextView UI,
@@ -41,6 +58,9 @@ const I18N = {
 
   // -- 狀態分頁 --
   lang_switch_label:     { zh: "語言：", en: "Language:" },
+  volume_heading:        { zh: "🔊 機械人音量",    en: "🔊 Robot Volume" },
+  tilt_led_heading:      { zh: "💡 4角度傾側 LED", en: "💡 4-angle Tilt LED" },
+  fall_heading:          { zh: "🔄 跌倒自動起身",  en: "🔄 Fall Recovery" },
   device_info_heading:   { zh: "裝置資訊",        en: "Device Info" },
   device_battery:        { zh: "🔋 電池",         en: "🔋 Battery" },
   device_overheat:       { zh: "🌡️ 過熱警示",    en: "🌡️ Overheat" },
@@ -285,7 +305,7 @@ const I18N = {
   ik_status_manual:      { zh: "手動調整；下次 IK 均速過渡。", en: "Manual change; next IK blends smoothly." },
   ik_status_manual_move: { zh: "由現時 pose → {name} {pct}%…", en: "Current pose → {name} {pct}%…" },
   servo_tuner_heading:   { zh: "🔧 舵機角度調整", en: "🔧 Servo Angle Tuner" },
-  servo_tuner_hint:      { zh: "獨立於舵機分頁的進階微調器 — 開啟即自動掃描 22 顆 offset；±1° 精調角度。校准依官方 1.0.0.4 流程：一次過寫 offset → 等 EEPROM → 全部回標準姿勢 → 重掃驗證。與原廠相同佈局（1-20 對應肩/肘/髖/膝/踝/手/頭，21-22 為擴展）。長按 ±1 連發時已禁用系統複製選單。", en: "Standalone tuner — auto-scans all 22 offsets on open; ±1° fine-tune. Calibrate follows factory 1.0.0.4: write offsets in one batch → wait for EEPROM → return all to home → rescan verify. Same layout as factory (1-20: shoulder/elbow/hip/knee/ankle/hand/head, 21-22 extra). Long-press ±1 repeats, copy menu disabled." },
+  servo_tuner_hint:      { zh: "獨立於舵機分頁的進階微調器 — 開啟即自動掃描 22 顆 offset；±1° 精調角度。校準依官方 1.0.0.4 流程：一次過寫 offset → 等 EEPROM → 全部回標準姿勢 → 重掃驗證。與原廠相同佈局（1-20 對應肩/肘/髖/膝/踝/手/頭，21-22 為擴展）。長按 ±1 連發時已禁用系統複製選單。", en: "Standalone tuner — auto-scans all 22 offsets on open; ±1° fine-tune. Calibrate follows factory 1.0.0.4: write offsets in one batch → wait for EEPROM → return all to home → rescan verify. Same layout as factory (1-20: shoulder/elbow/hip/knee/ankle/hand/head, 21-22 extra). Long-press ±1 repeats, copy menu disabled." },
   servo_tuner_standby:   { zh: "復位+掃描",         en: "reset+scan" },
   servo_tuner_calibrate: { zh: "校準",               en: "Calibrate" },
   servo_tuner_angle:     { zh: "角度",               en: "Angle" },
@@ -305,29 +325,29 @@ const I18N = {
   servo_tuner_unscanned:     { zh: "（{n}/22 未讀）…",   en: "({n}/22 unread)…" },
 
   // adv tuner 動態狀態字。
-  servo_tuner_ready:         { zh: "tuner {v} 就緒（自動掃描中；加減/輸入只動角度，校准先成組寫 EEPROM）", en: "tuner {v} ready (auto-scanning; +/- and input move only, Calibrate writes EEPROM)" },
+  servo_tuner_ready:         { zh: "tuner {v} 就緒（自動掃描中；加減/輸入只動角度，校準先成組寫 EEPROM）", en: "tuner {v} ready (auto-scanning; +/- and input move only, Calibrate writes EEPROM)" },
   servo_tuner_read_all:      { zh: "一鍵實際讀取全部 trim 1-22（約幾秒）…", en: "Reading all 22 trims (a few seconds)…" },
   servo_tuner_read_done:     { zh: "實際讀取完成 {ok}/22",   en: "Read done {ok}/22" },
   servo_tuner_read_fails:    { zh: "，無回授：{ids}",   en: ", no feedback: {ids}" },
   servo_tuner_read_fail:     { zh: "#{id} 讀失敗",       en: "#{id} read failed" },
   servo_tuner_read_err:      { zh: "讀取錯誤：{e}",      en: "Read error: {e}" },
-  servo_tuner_nudge_ok:      { zh: "微調 #{id} → {v}（trim 未儲存，要儲存請按「校准」）", en: "Tuned #{id} → {v} (trim not saved — press Calibrate)" },
+  servo_tuner_nudge_ok:      { zh: "微調 #{id} → {v}（trim 未儲存，要儲存請按「校準」）", en: "Tuned #{id} → {v} (trim not saved — press Calibrate)" },
   servo_tuner_nudge_fail:    { zh: "微調 #{id} 失敗：{e}", en: "Tune #{id} failed: {e}" },
   servo_tuner_nudge_err:     { zh: "微調 #{id} 錯誤：{e}", en: "Tune #{id} error: {e}" },
-  servo_tuner_cal_none:      { zh: "校准：無有效 trim（先復位+掃描）", en: "Calibrate: no valid trims (reset+scan first)" },
-  servo_tuner_cal_progress:  { zh: "校准中 {i}/{n}（#{id} {v}）…", en: "Calibrating {i}/{n} (#{id} {v})…" },
-  servo_tuner_cal_done:      { zh: "校准完成 {ok}/{n}",  en: "Calibrated {ok}/{n}" },
+  servo_tuner_cal_none:      { zh: "校準：無有效 trim（先復位+掃描）", en: "Calibrate: no valid trims (reset+scan first)" },
+  servo_tuner_cal_progress:  { zh: "校準中 {i}/{n}（#{id} {v}）…", en: "Calibrating {i}/{n} (#{id} {v})…" },
+  servo_tuner_cal_done:      { zh: "校準完成 {ok}/{n}",  en: "Calibrated {ok}/{n}" },
   servo_tuner_cal_unknown:   { zh: "，未確認：{ids}（重新掃描驗證）", en: ", unconfirmed: {ids} (rescan to verify)" },
   servo_tuner_cal_failed:    { zh: "，失敗：{ids}",     en: ", failed: {ids}" },
   servo_tuner_cal_skipped:   { zh: "（跳過未掃描：{ids}）", en: "(skipped unscanned: {ids})" },
-  servo_tuner_cal_writing:   { zh: "校准中：官方流程（寫入 {n} 軸 offset → 等 EEPROM → 回標準姿勢）…", en: "Calibrating (factory flow: write {n} offsets → wait for EEPROM → return home)…" },
-  servo_tuner_cal_home_fail: { zh: "校准失敗（回標準姿勢）：{e}", en: "Calibration failed (home pose): {e}" },
+  servo_tuner_cal_writing:   { zh: "校準中：官方流程（寫入 {n} 軸 offset → 等 EEPROM → 回標準姿勢）…", en: "Calibrating (factory flow: write {n} offsets → wait for EEPROM → return home)…" },
+  servo_tuner_cal_home_fail: { zh: "校準失敗（回標準姿勢）：{e}", en: "Calibration failed (home pose): {e}" },
   servo_tuner_cal_verify:    { zh: "offset 已寫入，回標準姿勢中；3 秒後重掃驗證…", en: "Offsets written, returning home; rescanning to verify in 3s…" },
-  servo_tuner_cal_verify_done: { zh: "校准完成，重掃驗證 {ok}/{n} 一致", en: "Calibration done, rescan verified {ok}/{n}" },
+  servo_tuner_cal_verify_done: { zh: "校準完成，重掃驗證 {ok}/{n} 一致", en: "Calibration done, rescan verified {ok}/{n}" },
   servo_tuner_cal_verify_bad: { zh: "，未生效：{ids}", en: ", not applied: {ids}" },
   servo_tuner_cal_verify_unread: { zh: "，讀不到：{ids}", en: ", unreadable: {ids}" },
-  servo_tuner_cal_verify_fail: { zh: "校准完成，但重掃失敗（請手動再掃描）", en: "Calibrated, but rescan failed (scan manually)" },
-  servo_tuner_cal_send_fail: { zh: "校准請求失敗：{e}", en: "Calibrate request failed: {e}" },
+  servo_tuner_cal_verify_fail: { zh: "校準完成，但重掃失敗（請手動再掃描）", en: "Calibrated, but rescan failed (scan manually)" },
+  servo_tuner_cal_send_fail: { zh: "校準請求失敗：{e}", en: "Calibrate request failed: {e}" },
   servo_tuner_scanning_wait: { zh: "掃描中，請等完成再操作…", en: "Scanning, please wait…" },
   servo_tuner_reset_sending: { zh: "送復位姿勢中…",      en: "Sending reset pose…" },
   servo_tuner_reset_fail:    { zh: "復位失敗：{e}",      en: "Reset failed: {e}" },
@@ -459,7 +479,7 @@ const I18N = {
   pol_idle: { zh: "已停", en: "Stopped" },
   pol_steps: { zh: "步數", en: "steps" },
   pol_tilt: { zh: "傾角", en: "tilt" },
-  pol_period: { zh: "格長", en: "period" },
+  pol_stat_period: { zh: "格長", en: "period" },
   pol_infer: { zh: "推論", en: "infer" },
   pol_maxstep: { zh: "單格最長", en: "max step" },
   pol_maxsend: { zh: "送出最長", en: "max send" },
@@ -815,11 +835,7 @@ const I18N = {
   music_play_btn_title:         { zh: "播放",                  en: "Play" },
   music_pause_btn_title:        { zh: "暫停",                  en: "Pause" },
   music_filler_heading:         { zh: "💃 隨機動作",            en: "💃 Random Movement" },
-  music_filler_on:              { zh: "開",                    en: "On" },
-  music_filler_off:              { zh: "關",                    en: "Off" },
   music_disco_heading:          { zh: "🎵 節奏燈",           en: "🎵 Rhythm LED" },
-  music_disco_on:               { zh: "開",                    en: "On" },
-  music_disco_off:              { zh: "關",                    en: "Off" },
   vib_card_heading:             { zh: "📳 按鍵震動", en: "📳 Button vibration" },
   vib_strength_off:             { zh: "關", en: "Off" },
   vib_strength_mid:             { zh: "中", en: "Medium" },
@@ -1132,6 +1148,11 @@ const I18N = {
   xz_ph_device_id:       { zh: "aa:bb:cc:dd:ee:ff（留空自動）", en: "aa:bb:cc:dd:ee:ff (leave empty for auto)" },
   xz_ph_token:           { zh: "Access Token（留空自動）", en: "Access Token (leave empty for auto)" },
 
+  // -- P1 UI：進階分組標題 --
+  adv_group_general:      { zh: "一般設定",             en: "General" },
+  adv_group_servo:        { zh: "舵機維護",             en: "Servo maintenance" },
+  adv_group_experimental: { zh: "實驗與高危操作",       en: "Experimental & high-risk" },
+
   // -- P0 UI：無障礙 label／badge／開關標籤 --
   nav_lang_label:        { zh: "介面語言",           en: "Interface language" },
   sonar_switch_label:    { zh: "聲納開關",           en: "Sonar switch" },
@@ -1167,6 +1188,17 @@ function t(key, params) {
   return s;
 }
 
+/** 寫入動態狀態訊息（.status）並加上語意色 kind：info／ok／warn／err。
+ *  靜態說明用 .hint，唔好再混入狀態。text 傳 undefined 即只改色。 */
+function setStatusMessage(el, text, kind) {
+  if (typeof el === "string") el = document.getElementById(el);
+  if (!el) return;
+  el.classList.add("status");
+  el.classList.remove("status-info", "status-ok", "status-warn", "status-err");
+  if (kind) el.classList.add("status-" + kind);
+  if (text !== undefined && text !== null) el.textContent = text;
+}
+
 /** 將 uiLang 套用到目前 DOM 中每個標有 [data-i18n] 的元素。標有
  * data-i18n-attr="placeholder"（等）的元素，其翻譯會寫入該屬性而非
  * textContent——這是 <input placeholder="..."> 所需要的，因為文字不是子文
@@ -1196,7 +1228,9 @@ function applyUiLanguage() {
     if (entry) el.setAttribute("title", entry[uiLang] || entry.zh);
   });
   document.querySelectorAll("[data-ui-lang-btn]").forEach(function (btn) {
-    btn.classList.toggle("active", btn.dataset.uiLangBtn === uiLang);
+    const on = btn.dataset.uiLangBtn === uiLang;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
   });
   refreshFilePickers();
   // 動態清單（YouTube Music 分組／browse）不在 data-i18n 管轄，語言一轉要重畫。
@@ -1625,18 +1659,6 @@ function toggleDisclosure(btn, bodyId, hintId) {
   }
   return open;
 }
-function setDisclosure(btn, bodyId, hintId, open) {
-  if (!btn) return open;
-  const isOpen = btn.getAttribute("aria-expanded") === "true";
-  if (isOpen !== !!open) return toggleDisclosure(btn, bodyId, hintId);
-  const body = typeof bodyId === "string" ? document.getElementById(bodyId) : bodyId;
-  if (body) body.hidden = !open;
-  if (hintId) {
-    const hint = typeof hintId === "string" ? document.getElementById(hintId) : hintId;
-    if (hint) hint.hidden = !!open;
-  }
-  return !!open;
-}
 
 // ---------------- 認證卡開關（disclosure，與 UUID 卡一致做法） ----------------
 // 預設收起詳情，用戶揭開先看到／用到；不記狀態，每次入頁預設關。
@@ -1661,9 +1683,11 @@ function panelAuthActionKey(enabled) {
   return enabled ? "panel_auth_unlock_btn" : "panel_auth_enable_btn";
 }
 
-function panelAuthSay(key, extra) {
+function panelAuthSay(key, extra, kind) {
   const els = panelAuthElements();
-  if (els.msg) els.msg.textContent = t(key) + (extra ? " " + extra : "");
+  if (!els.msg) return;
+  const k = kind || (/_ok$/.test(key) ? "ok" : "err");
+  setStatusMessage(els.msg, t(key) + (extra ? " " + extra : ""), k);
 }
 
 /** Page load／操作後刷新狀態行（未啟用／已啟用未解鎖／已啟用已解鎖）。 */
@@ -1684,18 +1708,18 @@ function panelAuthRefreshStatus() {
       els.input.placeholder = t(phKey);
     }
     if (!panelAuthEnabledState) {
-      els.status.textContent = t("panel_auth_disabled");
+      setStatusMessage(els.status, t("panel_auth_disabled"), "info");
       return;
     }
     const has = panelTokenGet();
     if (!has) {
-      els.status.textContent = t("panel_auth_enabled_locked");
+      setStatusMessage(els.status, t("panel_auth_enabled_locked"), "warn");
       return;
     }
     // 有記住 token 都要 verify（可能在另一 tab 清了／改了）。
     Alpha2Api.systemAuthVerify({}).then(function (v) {
-      els.status.textContent = t(v && v.ok && v.valid
-        ? "panel_auth_enabled_unlocked" : "panel_auth_enabled_locked");
+      const ok = !!(v && v.ok && v.valid);
+      setStatusMessage(els.status, t(ok ? "panel_auth_enabled_unlocked" : "panel_auth_enabled_locked"), ok ? "ok" : "warn");
     });
   });
 }
@@ -1785,7 +1809,7 @@ function panelLockUnlock() {
   const input = document.getElementById("panelLockInput");
   const msg = document.getElementById("panelLockMsg");
   const say = function (key, extra) {
-    if (msg) msg.textContent = tBoth(key) + (extra ? " " + extra : "");
+    setStatusMessage(msg, tBoth(key) + (extra ? " " + extra : ""), "err");
   };
   const token = input ? (input.value || "").trim() : "";
   if (!token) { say("panel_auth_need_token"); return; }
@@ -1850,7 +1874,9 @@ function panelLockUnlock() {
   window.hapticRefreshUi = function () {
     var btns = document.querySelectorAll("[data-haptic-ms]");
     for (var i = 0; i < btns.length; i++) {
-      btns[i].classList.toggle("selected", parseInt(btns[i].getAttribute("data-haptic-ms"), 10) === window.hapticMs);
+      var on = parseInt(btns[i].getAttribute("data-haptic-ms"), 10) === window.hapticMs;
+      btns[i].classList.toggle("active", on);
+      btns[i].setAttribute("aria-pressed", on ? "true" : "false");
     }
   };
   document.addEventListener("DOMContentLoaded", function () { window.hapticRefreshUi(); });

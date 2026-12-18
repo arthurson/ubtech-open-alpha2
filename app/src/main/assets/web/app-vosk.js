@@ -72,9 +72,10 @@ function voskRenderModelBtns(models, activeId) {
   box.innerHTML = "";
   (models || []).forEach(function (m) {
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.textContent = "🎙️ " + voskLangName(m);
     btn.title = m.id;
-    btn.className = "vosk-model-btn" + (m.id === activeId ? " active" : "")
+    btn.className = "segmented-btn" + (m.id === activeId ? " active" : "")
         + (m.id === voskPendingModel ? " switching" : "");
     btn.onclick = (function (id) {
       return function () { voskUseModel(id); };
@@ -109,7 +110,9 @@ function voskSyncModelBtns() {
   const btns = box.querySelectorAll("button");
   for (let i = 0; i < btns.length && i < voskCachedModels.length; i++) {
     btns[i].disabled = locked;
-    btns[i].classList.toggle("active", voskCachedModels[i].id === activeId && !voskPendingModel);
+    const on = voskCachedModels[i].id === activeId && !voskPendingModel;
+    btns[i].classList.toggle("active", on);
+    btns[i].setAttribute("aria-pressed", on ? "true" : "false");
     btns[i].classList.toggle("switching", voskCachedModels[i].id === voskPendingModel);
   }
 }
@@ -129,7 +132,7 @@ function resDlCardToggle(btn) {
 function voskUnsupportedToggle() {
   const wrap = document.getElementById("voskUnsupportedWrap");
   if (!wrap) return;
-  wrap.style.display = (wrap.style.display === "none" || !wrap.style.display) ? "block" : "none";
+  wrap.hidden = !wrap.hidden;
   voskSyncUnsupportedBtn();
 }
 
@@ -137,8 +140,8 @@ function voskSyncUnsupportedBtn() {
   const btn = document.getElementById("voskUnsupportedToggleBtn");
   const wrap = document.getElementById("voskUnsupportedWrap");
   if (!btn) return;
-  // wrap 初值 style="display:none"：block 才算展開。
-  const isOpen = !!(wrap && wrap.style.display === "block");
+  // wrap 初值 hidden：未 hidden 才算展開。
+  const isOpen = !!(wrap && !wrap.hidden);
   btn.textContent = t(isOpen ? "res_dl_hide_unsupported" : "res_dl_show_unsupported");
 }
 
@@ -279,7 +282,7 @@ function voskCatalogDownload(id) {
   const out = document.getElementById("voskCatStatusOut");
   return Alpha2Api.voskDownload({ model: id }).then(function (res) {
     if (!res || !res.ok) {
-      if (out) out.textContent = t("vosk_download_fail_prefix") + (res && (res.message || res.error) ? (res.message || res.error) : "?");
+      setStatusMessage(out, t("vosk_download_fail_prefix") + (res && (res.message || res.error) ? (res.message || res.error) : "?"), "err");
       return res;
     }
     // 後端「already exists / already downloading」都回 ok＋現狀：前者是 idle
@@ -312,7 +315,7 @@ function voskPollDownloadOnce() {
     if (res.state === "done") {
       if (voskDlTimer) { clearInterval(voskDlTimer); voskDlTimer = null; }
       const out = document.getElementById("voskCatStatusOut");
-      if (out) out.textContent = t("vosk_download_done");
+      setStatusMessage(out, t("vosk_download_done"), "ok");
       // 後端已自動 load：下載卡剔除已落好那顆，語音頁即多一個鍵＋highlight。
       return voskRefreshCatalog().then(function () {
         return voskRefreshModels().then(function () { return voskStatus(); });
@@ -334,15 +337,15 @@ function voskRenderDownload(res) {
   const active = res.state === "downloading" || res.state === "unzipping";
   if (out && active) {
     if (res.state === "unzipping") {
-      out.textContent = t("vosk_unzipping_hint") + (res.model ? " (" + voskDownloadName(res.model) + ")" : "");
+      setStatusMessage(out, t("vosk_unzipping_hint") + (res.model ? " (" + voskDownloadName(res.model) + ")" : ""), "info");
     } else {
       const pct = (res.progress !== undefined && res.progress >= 0) ? " " + res.progress + "%" : "";
-      out.textContent = t("vosk_downloading_prefix") + pct + (res.model ? " (" + voskDownloadName(res.model) + ")" : "");
+      setStatusMessage(out, t("vosk_downloading_prefix") + pct + (res.model ? " (" + voskDownloadName(res.model) + ")" : ""), "info");
     }
   } else if (out && res.state === "error") {
-    out.textContent = t("vosk_download_fail_prefix") + (res.message || "?");
+    setStatusMessage(out, t("vosk_download_fail_prefix") + (res.message || "?"), "err");
   } else if (out && res.state === "cancelled") {
-    out.textContent = t("vosk_download_cancelled");
+    setStatusMessage(out, t("vosk_download_cancelled"), "warn");
   }
   // 正在下載僅鎖兩區下載按鈕（後端一次僅落一個）；語音頁模型鍵照用——
   // 下載不碰聽東西，解完 refresh 會加回新鍵。
@@ -354,7 +357,7 @@ function voskRenderDownload(res) {
     for (let i = 0; i < btns.length; i++) btns[i].disabled = !!active;
   });
   const cancelBtn = document.getElementById("voskCatCancelBtn");
-  if (cancelBtn) cancelBtn.style.display = active ? "" : "none";
+  if (cancelBtn) cancelBtn.hidden = !active;
   // 語音頁模型鍵同步鎖／解（voskSyncModelBtns 懂得看 voskLastDownload）。
   voskSyncModelBtns();
   syncResourceDownloadButtons();
@@ -382,7 +385,7 @@ function voskUseModel(id) {
   const switching = !!(voskLastStatus && voskLastStatus.model && voskLastStatus.model !== id
       && (voskLastStatus.state === "listening" || voskLastStatus.state === "ready"
         || !!voskLastStatus.listening));
-  if (out) out.textContent = t(switching ? "vosk_switching_hint" : "vosk_loading_hint");
+  setStatusMessage(out, t(switching ? "vosk_switching_hint" : "vosk_loading_hint"), "info");
   // 先停舊（閒置當時 stop 是無害 no-op），停完才 load，保證同一時間僅一個有效。
   return Alpha2Api.voskStop().then(function () {
     if (voskPendingModel !== id) return null; // 停當時用戶按了停止按鈕，收手
@@ -393,7 +396,7 @@ function voskUseModel(id) {
     if (!res) return voskStatus(); // 上面已收手
     if (!res.ok) {
       voskPendingModel = null;
-      if (out) out.textContent = t("vosk_load_fail_prefix") + (res.error ? res.error : "?");
+      setStatusMessage(out, t("vosk_load_fail_prefix") + (res.error ? res.error : "?"), "err");
       voskSyncModelBtns();
       return voskStatus();
     }
@@ -436,7 +439,7 @@ function voskStart() {
   const out = document.getElementById("voskStatusOut");
   return Alpha2Api.voskStart().then(function (res) {
     if (!res || !res.ok) {
-      if (out) out.textContent = t("vosk_start_fail_prefix") + (res && res.error ? res.error : "?");
+      setStatusMessage(out, t("vosk_start_fail_prefix") + (res && res.error ? res.error : "?"), "err");
     }
     return voskStatus();
   });
@@ -482,9 +485,13 @@ function voskRenderStatus(res) {
       }
       modelName = found ? voskLangName(found) : res.model;
     }
-    out.textContent = stateName
+    const eff = showStarting ? "starting" : st;
+    const kind = eff === "error" ? "err"
+      : (eff === "listening" || eff === "ready") ? "ok"
+      : "info";
+    setStatusMessage(out, stateName
         + (modelName ? " (" + modelName + ")" : "")
-        + (res.message ? " — " + res.message : "");
+        + (res.message ? " — " + res.message : ""), kind);
   }
   const listening = res.state === "listening" || !!res.listening;
   const dot = document.getElementById("voskStateDot");

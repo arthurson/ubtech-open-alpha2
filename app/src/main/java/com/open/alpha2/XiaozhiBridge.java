@@ -1621,9 +1621,17 @@ public final class XiaozhiBridge {
         java.net.HttpURLConnection conn =
                 (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
         try {
-            // 嚴格 TLS（系統 CA ∪ 內建 Mozilla CA）：這條連線帶 Bearer token 與相機相片，不可以 trust-all。
-            // 不是 HTTPS／驗證失敗即拋 → 上面 catch 會跌回 inline。不跟 redirect，免得 token 與相片被轉去第三方。
-            BundledCaSsl.apply(conn);
+            // 自架小智 server 嘅 vision endpoint 通常係區網純 HTTP（例如
+            // http://192.168.x.x:8003/mcp/vision/explain，官方 esp32_camera.cc
+            // 亦同時接受 http:// 同 https://）。BundledCaSsl.apply() 遇到
+            // 非 HTTPS 會直接拋 "refusing non-HTTPS connection"，令每次上傳都
+            // 失敗跌返 inline，server 永遠收唔到相。只對 HTTPS 套用嚴格 TLS
+            // （系統 CA ∪ 內建 Mozilla CA，帶 Bearer token 唔可以 trust-all）；
+            // HTTP 照原本連線。驗證失敗即拋 → 上面 catch 會跌回 inline。
+            // 不跟 redirect，免得 token 與相片被轉去第三方。
+            if (conn instanceof javax.net.ssl.HttpsURLConnection) {
+                BundledCaSsl.apply(conn);
+            }
             conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(15000);
@@ -1910,6 +1918,13 @@ public final class XiaozhiBridge {
                             break;
                         case "self.media.stop_radio":
                             r = audioCenter.mcpStopRadio();
+                            break;
+                        // 系統媒體音量 (STREAM_MUSIC)：同 audio/volume/* 同一套。
+                        case "self.media.get_volume":
+                            r = audioCenter.mcpGetVolume();
+                            break;
+                        case "self.media.set_volume":
+                            r = audioCenter.mcpSetVolume(arguments);
                             break;
 
                         // -- YouTube Music: 薄包裝, 邏輯全部委托給 YouTubeMusicController

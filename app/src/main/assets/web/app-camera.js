@@ -137,8 +137,8 @@ async function startCameraLive() {
   const placeholder = els.placeholder, badge = els.badge, btn = els.btn, hint = els.hint;
 
   const [w, h] = (els.resolution ? els.resolution.value : "800x600").split("x").map(Number);
-  if (hint) hint.textContent = t("cam_set_res");
-  try { await Alpha2Api.cameraResolution( { w: w, h: h }); } catch(e) { if (hint) hint.textContent = t("cam_set_res_fail", { msg: e.message }); return; }
+  setStatusMessage(hint, t("cam_set_res"), "info");
+  try { await Alpha2Api.cameraResolution( { w: w, h: h }); } catch(e) { setStatusMessage(hint, t("cam_set_res_fail", { msg: e.message }), "err"); return; }
 
   cameraLiveRunning = true;
   if (btn) {
@@ -148,7 +148,7 @@ async function startCameraLive() {
   }
   if (badge) badge.classList.add("on");
   if (placeholder) placeholder.style.display = "none";
-  if (hint) hint.textContent = t("cam_connecting");
+  setStatusMessage(hint, t("cam_connecting"), "info");
 
   connectCameraStream();
   setupCrosshairIfNeeded();
@@ -178,7 +178,7 @@ function stopCameraLive() {
     placeholder.style.display = "";
     placeholder.textContent = "";
   }
-  if (els.hint) els.hint.textContent = "";
+  if (els.hint) setStatusMessage(els.hint, "", "");
   updateCrosshairVisibility();
   stopFpsPolling();
 }
@@ -257,29 +257,20 @@ async function refreshSupportedSizes() {
 
 // ---------------- Camera: 影相並存入 Android (/sdcard/DCIM/Alpha2) ----------------
 // 影相後唔再喺相機卡下面 preview；相片統一喺相簿睇（albumRefresh 會即時更新）。
-async function buildCameraPhoto9Grid() {
-  // 已簡化為單一 4208x3120 按鈕，grid 隱藏，無需動態建
-  return;
-}
 async function capturePhotoAtResolution(w,h,btnEl,isPicture) {
-  const hint = document.getElementById("cameraPhoto9Hint");
   const origText = btnEl ? btnEl.innerHTML : "";
   if (btnEl) { btnEl.disabled = true; btnEl.textContent = t("cam_shooting"); }
-  const mode = isPicture ? t("cam_mode_picture") : t("cam_mode_snapshot");
-  if (hint) hint.textContent = t("cam_shoot_status", { w: w, h: h, mode: mode });
   try {
     // 唔再需要大圖 base64 做 preview，叫後端只存檔（省頻寬／記憶體）。
     const res = isPicture
       ? await Alpha2Api.cameraTakePhotoSave({w:w,h:h,base64:false})
       : await Alpha2Api.cameraSnapshotSave({w:w,h:h});
     if (!res.ok) throw new Error(res.error||"unknown");
-    if (hint) hint.textContent = t("cam_saved", { w: w, h: h, path: res.path, bytes: res.bytes || "?" });
     try { Alpha2Api.cameraShutterSound(); } catch(e){}
     try { flashCaptureLed(); } catch(e){}
     try { albumRefresh(); } catch(e){}
   } catch (e) {
     showError(t("cam_photo_ctx", { w: w, h: h }), e);
-    if (hint) hint.textContent = t("cam_shoot_fail", { w: w, h: h, msg: e.message });
   } finally {
     if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = origText; }
   }
@@ -377,16 +368,16 @@ function toggleRecording() {
 function startRecording() {
   const hint = document.getElementById("cameraStatusHint");
   if (!cameraLiveRunning) {
-    hint.textContent = t("cam_need_open");
+    setStatusMessage(hint, t("cam_need_open"), "warn");
     return;
   }
   if (!window.MediaRecorder) {
-    hint.textContent = t("cam_no_mediarecorder");
+    setStatusMessage(hint, t("cam_no_mediarecorder"), "err");
     return;
   }
   const img = cameraElements().viewport.querySelector("img");
   if (!img) {
-    hint.textContent = t("cam_no_frame");
+    setStatusMessage(hint, t("cam_no_frame"), "warn");
     return;
   }
 
@@ -430,11 +421,11 @@ function startRecording() {
     const url = URL.createObjectURL(blob);
     const filename = "alpha2-video-" + Date.now() + ".webm";
     addCaptureVideoItem(url, filename);
-    document.getElementById("cameraStatusHint").textContent = t("cam_rec_stopped");
+    setStatusMessage("cameraStatusHint", t("cam_rec_stopped"), "info");
   };
   mediaRecorder.start();
   document.getElementById("recordFab").classList.add("recording");
-  hint.textContent = t("cam_recording");
+  setStatusMessage(hint, t("cam_recording"), "info");
   setRecordingLed(true);
 }
 
@@ -488,22 +479,22 @@ async function robotVideoToggle() {
       if (json && json.ok) {
         robotVideoRecording = false;
         robotVideoSyncFab();
-        if (hint) hint.textContent = robotVideoHintDone(json);
+        setStatusMessage(hint, robotVideoHintDone(json), "ok");
       } else if (hint) {
-        hint.textContent = t("cam_rrec_stop_fail", { msg: (json && json.error) || t("err_unknown") });
+        setStatusMessage(hint, t("cam_rrec_stop_fail", { msg: (json && json.error) || t("err_unknown") }), "err");
       }
     } else {
       const json = await Alpha2Api.cameraVideoStart({});
       if (json && json.ok && json.recording) {
         robotVideoRecording = true;
         robotVideoSyncFab();
-        if (hint) hint.textContent = t("cam_rrec_on", { audio: json.hasAudio ? t("cam_audio_yes") : t("cam_audio_no") });
+        setStatusMessage(hint, t("cam_rrec_on", { audio: json.hasAudio ? t("cam_audio_yes") : t("cam_audio_no") }), "ok");
       } else if (hint) {
-        hint.textContent = t("cam_rrec_start_fail", { msg: (json && json.error) || t("err_unknown") });
+        setStatusMessage(hint, t("cam_rrec_start_fail", { msg: (json && json.error) || t("err_unknown") }), "err");
       }
     }
   } catch (e) {
-    if (hint) hint.textContent = t("cam_rrec_fail", { msg: e.message });
+    setStatusMessage(hint, t("cam_rrec_fail", { msg: e.message }), "err");
   } finally {
     robotVideoBusy = false;
   }
@@ -792,17 +783,17 @@ function connectCameraStream() {
       // 區塊註解）。
       Alpha2Api.cameraInfo( {}).then(function (resp) {
         if (resp && resp.previewWidth) {
-          hint.textContent = t("cam_actual_res", { w: resp.previewWidth, h: resp.previewHeight });
+          setStatusMessage(hint, t("cam_actual_res", { w: resp.previewWidth, h: resp.previewHeight }), "info");
         } else {
-          hint.textContent = "";
+          setStatusMessage(hint, "", "");
         }
       }).catch(function () {
-        hint.textContent = "";
+        setStatusMessage(hint, "", "");
       });
     };
     img.onerror = function () {
       if (!cameraLiveRunning) return;
-      hint.textContent = t("cam_stream_retry");
+      setStatusMessage(hint, t("cam_stream_retry"), "warn");
       setTimeout(function () {
         if (cameraLiveRunning) connectCameraStream();
       }, 3000);
@@ -996,8 +987,8 @@ function colorTrackUpdatePresetVisibility() {
   const wrap = document.getElementById("colorTrackPresets");
   if (!wrap) return;
   const show = colorTrackRunning;
-  if ((wrap.style.display !== "none") === show) return;
-  wrap.style.display = show ? "" : "none";
+  if (wrap.hidden === !show) return;
+  wrap.hidden = !show;
   if (show) { colorTrackBuildPresets(); colorTrackMarkSelected(); }
 }
 
@@ -1274,7 +1265,7 @@ function objectTrackSelectHide() {
 
 function objectTrackPadVisible() {
   const cv = document.getElementById("cameraPadCanvas");
-  return !!(cv && cv.style.display !== "none");
+  return !!(cv && !cv.hidden);
 }
 
 function objectTrackLocalPoint(e) {
@@ -1381,18 +1372,14 @@ function trackActiveMode() {
 function trackOptionsUpdate() {
   const mode = trackActiveMode();
   const row = document.getElementById("trackOptionsRow");
-  if (row) {
-    const show = !!mode;
-    if ((row.style.display !== "none") !== show) row.style.display = show ? "" : "none";
-  }
+  if (row) row.hidden = !mode;
   const hint = document.getElementById("trackHint");
   if (hint) {
     let msg = "";
     if (mode === "face") msg = t("face_track_hint");
     else if (mode === "object") msg = objectTrackHintText();
-    if (hint.textContent !== msg) hint.textContent = msg;
-    const want = msg ? "" : "none";
-    if (hint.style.display !== want) hint.style.display = want;
+    if (hint.textContent !== msg) setStatusMessage(hint, msg, msg ? "info" : "");
+    hint.hidden = !msg;
   }
   const tg = document.getElementById("walkFollowToggle");
   if (tg) {
@@ -1561,9 +1548,9 @@ function albumFmtDur(ms) {
   return (h > 0 ? h + ":" + albumPad2(m) : String(m)) + ":" + albumPad2(s % 60);
 }
 
-function albumSetHint(msg) {
+function albumSetHint(msg, kind) {
   const el = document.getElementById("albumHint");
-  if (el) el.textContent = msg || "";
+  if (el) setStatusMessage(el, msg || "", msg ? (kind || "info") : "");
 }
 
 // ---- 篩選／排序／分組偏好 ----
@@ -1617,9 +1604,11 @@ function albumMakeGroupHead(ms) {
 
 // ---- 工具列／計數 ----
 function albumRenderToolbar() {
-  const segs = document.querySelectorAll("#albumFilterRow .album-seg-btn");
+  const segs = document.querySelectorAll("#albumFilterRow .segmented-btn");
   for (let i = 0; i < segs.length; i++) {
-    segs[i].classList.toggle("active", segs[i].getAttribute("data-kind") === albumKind);
+    const on = segs[i].getAttribute("data-kind") === albumKind;
+    segs[i].classList.toggle("active", on);
+    segs[i].setAttribute("aria-pressed", on ? "true" : "false");
   }
   const nAll = document.getElementById("albumNAll");
   const nPhoto = document.getElementById("albumNPhoto");
@@ -1640,7 +1629,7 @@ function albumRenderCount() {
   const el = document.getElementById("albumCount");
   if (el) el.textContent = t("album_count", { n: albumTotal });
   const more = document.getElementById("albumMoreBtn");
-  if (more) more.style.display = albumItems.length < albumTotal ? "" : "none";
+  if (more) more.hidden = albumItems.length >= albumTotal;
   if (!albumLoading) {
     albumSetHint(albumTotal === 0 ? t(albumCounts.all === 0 ? "album_empty" : "album_empty_filtered") : "");
   }
@@ -1789,7 +1778,7 @@ async function albumLoadPage(reset) {
   const moreBtn = document.getElementById("albumMoreBtn");
   if (refreshBtn) refreshBtn.disabled = true;
   if (moreBtn) moreBtn.disabled = true;
-  albumSetHint(t("album_loading"));
+  albumSetHint(t("album_loading"), "info");
   try {
     if (reset) {
       albumGen++;
@@ -1824,7 +1813,7 @@ async function albumLoadPage(reset) {
     albumLoadedAt = Date.now();
   } catch (e) {
     showError(t("album_ctx"), e);
-    albumSetHint(t("album_load_fail", { msg: e.message }));
+    albumSetHint(t("album_load_fail", { msg: e.message }), "err");
   } finally {
     albumLoading = false;
     if (refreshBtn) refreshBtn.disabled = false;
@@ -1901,7 +1890,7 @@ function albumApplySelectUi() {
   const grid = document.getElementById("albumGrid");
   if (grid) grid.classList.toggle("select-mode", albumSelectMode);
   const bar = document.getElementById("albumSelBar");
-  if (bar) bar.style.display = albumSelectMode ? "" : "none";
+  if (bar) bar.hidden = !albumSelectMode;
   const btn = document.getElementById("albumSelectBtn");
   if (btn) {
     const key = albumSelectMode ? "album_select_done" : "album_select";
@@ -1939,7 +1928,7 @@ function albumSelectNone() {
 
 async function albumSelDownload() {
   const names = Array.from(albumSelected);
-  if (!names.length) { albumSetHint(t("album_sel_none_hint")); return; }
+  if (!names.length) { albumSetHint(t("album_sel_none_hint"), "warn"); return; }
   const sizeOf = {};
   for (let i = 0; i < albumItems.length; i++) sizeOf[albumItems[i].name] = albumItems[i].size;
   let bytes = 0;
@@ -1948,7 +1937,7 @@ async function albumSelDownload() {
       && !window.confirm(t("album_zip_big_confirm", { size: albumFmtSize(bytes) }))) return;
   const chunks = [];
   for (let i = 0; i < names.length; i += ALBUM_ZIP_CHUNK) chunks.push(names.slice(i, i + ALBUM_ZIP_CHUNK));
-  albumSetHint(t("album_zip_started", { n: names.length, k: chunks.length }));
+  albumSetHint(t("album_zip_started", { n: names.length, k: chunks.length }), "info");
   for (let i = 0; i < chunks.length; i++) {
     const a = document.createElement("a");
     a.href = albumZipUrl(chunks[i]);
@@ -1981,7 +1970,7 @@ function albumAfterDelete(name) {
 
 async function albumSelDelete() {
   const names = Array.from(albumSelected);
-  if (!names.length) { albumSetHint(t("album_sel_none_hint")); return; }
+  if (!names.length) { albumSetHint(t("album_sel_none_hint"), "warn"); return; }
   if (!window.confirm(t("album_confirm_delete_n", { n: names.length }))) return;
   const dl = document.getElementById("albumSelDlBtn");
   const del = document.getElementById("albumSelDelBtn");
@@ -1989,7 +1978,7 @@ async function albumSelDelete() {
   if (del) del.disabled = true;
   let ok = 0, fail = 0, lastErr = "";
   for (let i = 0; i < names.length; i++) {
-    albumSetHint(t("album_deleting_n", { i: i + 1, n: names.length }));
+    albumSetHint(t("album_deleting_n", { i: i + 1, n: names.length }), "info");
     try {
       const res = await Alpha2Api.cameraPhotoDelete({ name: names[i] });
       // 機端已經冇呢個檔（例如另一部瀏覽器刪咗）：當成功，同步移走
@@ -2005,7 +1994,7 @@ async function albumSelDelete() {
   albumRenderSelBar();
   albumSetHint(fail
     ? t("album_delete_partial", { ok: ok, fail: fail, msg: lastErr })
-    : t("album_deleted_n", { n: ok }));
+    : t("album_deleted_n", { n: ok }), fail ? "warn" : "ok");
 }
 
 function albumInit() {
@@ -2035,7 +2024,7 @@ function albumViewerRevoke() {
 
 function albumViewerIsVideoOpen() {
   const video = document.getElementById("albumViewerVideo");
-  return !!(video && video.style.display !== "none");
+  return !!(video && !video.hidden);
 }
 
 function albumViewerApplyZoom() {
@@ -2055,7 +2044,7 @@ function albumViewerApplyZoom() {
     stage.classList.toggle("dragging", !!albumDragLast);
   }
   const reset = document.getElementById("albumViewerReset");
-  if (reset) reset.style.display = albumZoom > 1.01 ? "" : "none";
+  if (reset) reset.hidden = !(albumZoom > 1.01);
   const hint = document.getElementById("albumViewerZoomHint");
   if (hint && !albumViewerIsVideoOpen()) {
     hint.textContent = albumZoom > 1.01
@@ -2113,11 +2102,11 @@ function albumViewerSetVideoMode(on) {
   const video = document.getElementById("albumViewerVideo");
   const hint = document.getElementById("albumViewerZoomHint");
   if (img) img.style.display = on ? "none" : "";
-  if (video) video.style.display = on ? "" : "none";
+  if (video) video.hidden = !on;
   if (hint) hint.style.display = on ? "none" : "";
   if (!on) {
     const reset = document.getElementById("albumViewerReset");
-    if (reset) reset.style.display = albumZoom > 1.01 ? "" : "none";
+    if (reset) reset.hidden = !(albumZoom > 1.01);
     if (hint) hint.textContent = albumZoom > 1.01
       ? t("album_zoom_level", { z: albumZoom.toFixed(1) })
       : t("album_zoom_hint");
@@ -2143,7 +2132,7 @@ async function albumViewerOpen(idx) {
   const meta = document.getElementById("albumViewerMeta");
   const dl = document.getElementById("albumViewerDl");
   if (!box) return;
-  box.style.display = "flex";
+  box.hidden = false;
   albumViewerRevoke();
   albumViewerStopVideo();
   albumViewerResetZoom();
@@ -2200,11 +2189,11 @@ function albumViewerClose() {
   albumViewerStopVideo();
   albumViewerResetZoom();
   const box = document.getElementById("albumViewer");
-  if (box) box.style.display = "none";
+  if (box) box.hidden = true;
   const img = document.getElementById("albumViewerImg");
   if (img) { img.removeAttribute("src"); img.style.display = ""; }
   const video = document.getElementById("albumViewerVideo");
-  if (video) video.style.display = "none";
+  if (video) video.hidden = true;
 }
 
 async function albumViewerDelete() {
@@ -2216,13 +2205,13 @@ async function albumViewerDelete() {
     if (!res.ok) throw new Error(res.error || "unknown");
   } catch (e) {
     showError(t("album_ctx"), e);
-    albumSetHint(t("album_delete_fail", { msg: e.message }));
+    albumSetHint(t("album_delete_fail", { msg: e.message }), "err");
     return;
   }
   const idx = albumViewerIdx;
   albumAfterDelete(it.name);   // 同批量刪除共用：改 albumItems／計數／選擇／縮圖 cache
   albumRenderGrid();
-  albumSetHint(t("album_deleted", { name: it.name }));
+  albumSetHint(t("album_deleted", { name: it.name }), "ok");
   if (!albumItems.length) { albumViewerClose(); return; }
   albumViewerOpen(Math.min(idx, albumItems.length - 1));   // 刪完跳去下一張（最後一張就上一張）
 }
@@ -2336,9 +2325,9 @@ if (document.readyState === "loading") {
 
 document.addEventListener("keydown", function (e) {
   const box = document.getElementById("albumViewer");
-  if (!box || box.style.display === "none") return;
+  if (!box || box.hidden) return;
   const video = document.getElementById("albumViewerVideo");
-  if (video && video.style.display !== "none" && document.activeElement === video) return;
+  if (video && !video.hidden && document.activeElement === video) return;
   if (e.key === "Escape") albumViewerClose();
   else if (e.key === "ArrowLeft") albumViewerStep(-1);
   else if (e.key === "ArrowRight") albumViewerStep(1);

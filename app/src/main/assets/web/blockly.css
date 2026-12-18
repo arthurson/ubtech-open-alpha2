@@ -36,11 +36,6 @@ html:has(body.blockly-body), body.blockly-body {
 }
 body.blockly-body { -webkit-tap-highlight-color: transparent; }
 
-.bk-header {
-  padding-left: 10px;
-  padding-right: 10px;
-}
-
 /* 工具列外層只是用來擺左右漸變提示 (見下面 ::before/::after) ——
    手機仍然用單行橫向捲動 (不佔用畫布高度), 平板會按下面媒體查詢換行。 */
 .bk-toolbar-wrap {
@@ -99,7 +94,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
    banner 顯示出來的是完全沒有樣式的純黑字, 沒有背景色沒有邊框, 達不到「警示」這個
    UX 目的。這裡補回: 預設用 display:none (與 showError()/clearError() 的
    assumption 一致), 出現錯誤當時用回這個 project 已有的 --err 紅色系, 與
-   .bk-btn-danger 保持一致的設計語言。 */
+   共用 button.danger-btn 保持一致的設計語言。 */
 .error-banner {
   display: none;
   flex: 0 0 auto;
@@ -118,8 +113,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-top: 10px;
-  padding-bottom: 10px;
+  padding: 10px;
   background: var(--card-bg);
   border-bottom: 1px solid var(--border);
 }
@@ -176,34 +170,6 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   flex: 0 0 auto;
 }
 
-.bk-backend-toggle {
-  flex: 0 0 auto;
-  display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-  margin-left: 8px;
-}
-.bk-backend-btn {
-  background: #ffffff;
-  border: none;
-  padding: 6px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  color: var(--muted);
-}
-.bk-backend-btn + .bk-backend-btn {
-  border-left: 1px solid var(--border);
-}
-.bk-backend-btn:hover {
-  color: var(--text);
-}
-.bk-backend-btn.active {
-  background: var(--accent);
-  color: white;
-}
-
 .bk-toolbar {
   flex: 0 0 auto;
   display: flex;
@@ -221,52 +187,31 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   gap: 6px;
 }
 
+/* 按鍵外觀（primary / secondary / danger / danger-outline、hover、active、
+   focus-visible、disabled）全部用 style.css 共用 button 規則；呢度只保留
+   Blockly 工具列較密嘅 padding 同 nowrap。 */
 .bk-btn {
-  background: var(--accent);
-  color: #fff;
-  border: none;
-  border-radius: 6px;
   padding: 7px 12px;
-  font-size: 13px;
-  cursor: pointer;
+  font-size: var(--fs-md);
   white-space: nowrap;
 }
-.bk-btn:hover { background: var(--accent-hover); }
-.bk-btn:disabled { background: var(--track); color: var(--muted); cursor: not-allowed; }
-
-.bk-btn-small { padding: 4px 8px; font-size: 12px; }
-
-.bk-btn-danger { background: var(--err); }
-.bk-btn-danger:hover { background: #b91c1c; }
-.bk-btn-danger:disabled { background: var(--track); color: var(--muted); }
-
-.bk-btn-danger-outline {
-  background: #fff;
-  color: var(--err);
-  border: 1px solid var(--err);
-}
-.bk-btn-danger-outline:hover { background: #fef2f2; }
-
-.bk-btn-file {
-  display: inline-flex;
-  align-items: center;
-}
+.bk-btn-small { padding: 4px 8px; font-size: var(--fs-sm); }
 
 .bk-input {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 6px 8px;
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text);
   background: #fff;
 }
 
 .bk-small-label {
-  font-size: 12px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
   color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  min-height: 0;
+  gap: 6px;
 }
 
 .run-status-dot {
@@ -499,7 +444,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   overflow-y: auto;
   margin: 0;
   padding: 10px 14px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-sans);
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -839,4 +784,19 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
     padding-right: 0;
   }
   .blocklyToolboxCategoryIcon { flex: 0 0 16px; }
+}
+
+/* Blockly 預設工具分類用 font: 16px sans-serif；
+   tooltip／選單／右鍵選單 CSS 亦硬寫 Arial／Helvetica／sans-serif。
+   全部統一跟全站 --font-sans，令 Blockly 頁中英文同主面板完全同一款字。 */
+.blocklyTreeRow .blocklyTreeLabel,
+.blocklyToolboxCategoryLabel,
+.blocklyTooltipDiv,
+body .blocklyWidgetDiv .blocklyMenu,
+body .blocklyDropDownDiv .blocklyMenu,
+body .blocklyWidgetDiv .blocklyMenuItem,
+body .blocklyDropDownDiv .blocklyMenuItem,
+body .blocklyWidgetDiv .blocklyMenuItemContent,
+body .blocklyDropDownDiv .blocklyMenuItemContent {
+  font-family: var(--font-sans);
 }

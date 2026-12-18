@@ -23,7 +23,7 @@ import org.json.JSONObject;
 public final class McpToolsGenerated {
     private McpToolsGenerated() {}
 
-    public static final int TOOL_COUNT = 32;
+    public static final int TOOL_COUNT = 34;
 
     public static JSONArray buildTools() throws JSONException {
         JSONArray tools = new JSONArray();
@@ -484,7 +484,41 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 23. self.media.search_youtube_music (/api/audio/youtube/search GET)
+        // 23. self.media.get_volume (/api/audio/volume/get GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.get_volume");
+            t.put("description", "Get the current media volume level and the maximum level. Controls the same STREAM_MUSIC volume used by music, TTS and the robot's physical +/- buttons.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            s.put("properties", props);
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 24. self.media.set_volume (/api/audio/volume/set GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.set_volume");
+            t.put("description", "Set the media volume to an absolute level (0 = mute; call self.media.get_volume for the current level and device maximum; values above the maximum are clamped). Controls the same STREAM_MUSIC volume used by music, TTS and the robot's physical +/- buttons.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "integer");
+                p.put("description", "Target volume level (integer >= 0; clamped to the device maximum, see self.media.get_volume).");
+                p.put("minimum", 0);
+                props.put("level", p);
+            }
+            s.put("properties", props);
+            s.put("required", new org.json.JSONArray().put("level"));
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 25. self.media.search_youtube_music (/api/audio/youtube/search GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.search_youtube_music");
@@ -504,7 +538,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 24. self.media.browse_youtube_music (/api/audio/youtube/browse GET)
+        // 26. self.media.browse_youtube_music (/api/audio/youtube/browse GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.browse_youtube_music");
@@ -524,7 +558,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 25. self.media.play_youtube_music (/api/audio/youtube/play GET)
+        // 27. self.media.play_youtube_music (/api/audio/youtube/play GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.play_youtube_music");
@@ -555,7 +589,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 26. self.media.stop_youtube_music (/api/audio/youtube/stop GET)
+        // 28. self.media.stop_youtube_music (/api/audio/youtube/stop GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.stop_youtube_music");
@@ -568,7 +602,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 27. self.media.get_youtube_status (/api/audio/youtube/status GET)
+        // 29. self.media.get_youtube_status (/api/audio/youtube/status GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.get_youtube_status");
@@ -581,7 +615,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 28. self.media.list_youtube_favorites (/api/audio/youtube/favorites GET)
+        // 30. self.media.list_youtube_favorites (/api/audio/youtube/favorites GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.list_youtube_favorites");
@@ -594,7 +628,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 29. self.media.set_youtube_favorite (/api/audio/youtube/favorites/toggle GET)
+        // 31. self.media.set_youtube_favorite (/api/audio/youtube/favorites/toggle GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.set_youtube_favorite");
@@ -640,7 +674,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 30. self.robot.power_save (/api/misc/power_save GET)
+        // 32. self.robot.power_save (/api/misc/power_save GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.robot.power_save");
@@ -660,7 +694,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 31. self.robot.power_off (/api/misc/power_off GET)
+        // 33. self.robot.power_off (/api/misc/power_off GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.robot.power_off");
@@ -673,7 +707,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 32. self.robot.reboot (/api/misc/reboot GET)
+        // 34. self.robot.reboot (/api/misc/reboot GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.robot.reboot");

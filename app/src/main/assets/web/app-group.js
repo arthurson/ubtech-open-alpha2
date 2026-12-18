@@ -181,7 +181,7 @@ function mirrorRefreshLabel() {
   if (st) {
     let n = 0;
     try { n = groupParseText(groupGetSavedText()).length; } catch (e) {}
-    st.textContent = on ? t("group_status_on", { n: n }) : t("group_status_off");
+    setStatusMessage(st, on ? t("group_status_on", { n: n }) : t("group_status_off"), on ? "ok" : "info");
   }
 }
 
@@ -228,8 +228,8 @@ function groupScanSubnet() {
   }
   if (input) input.value = prefix;
   const st = document.getElementById("groupScanStatus");
-  const say = function (t2) { if (st) st.textContent = t2; };
-  say(t("group_scanning", { subnet: prefix, done: 0, found: 0 }));
+  const say = function (t2, kind) { if (st) setStatusMessage(st, t2, kind || "info"); };
+  say(t("group_scanning", { subnet: prefix, done: 0, found: 0 }), "info");
   // 先問自己取 IP＋UUID，免將自己加入跟隨名單。
   Alpha2Api.systemDiscover().then(function (self) {
     let selfIp = "";
@@ -265,10 +265,10 @@ function groupScanSubnet() {
       if (!have[base]) { lines.push(f.ip); have[base] = true; }
     });
     groupSetSavedText(lines.join("\n"));
-    say(t("group_scan_found", { n: found.length }) + (found.length ? ((uiLang === "en" ? ": " : "：") + found.map(function (f) { return f.ip; }).join(uiLang === "en" ? ", " : "、")) : ""));
+    say(t("group_scan_found", { n: found.length }) + (found.length ? ((uiLang === "en" ? ": " : "：") + found.map(function (f) { return f.ip; }).join(uiLang === "en" ? ", " : "、")) : ""), found.length ? "ok" : "warn");
     groupCheckOnline();
   }).catch(function (err) {
-    say(t("group_scan_failed", { err: String((err && err.message) || err) }));
+    say(t("group_scan_failed", { err: String((err && err.message) || err) }), "err");
   });
 }
 

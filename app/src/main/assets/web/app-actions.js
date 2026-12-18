@@ -121,7 +121,10 @@ function buildActionSubTabs() {
   bar.innerHTML = "";
   ACTION_CATEGORIES.forEach(function (c) {
     const btn = document.createElement("button");
-    btn.className = "sub-tab-btn" + (c.key === activeActionCategory ? " active" : "");
+    btn.type = "button";
+    const on = c.key === activeActionCategory;
+    btn.className = "segmented-btn" + (on ? " active" : "");
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
     btn.style.setProperty("--sub-tab-color", c.color);
     const count = allActions.filter(function (a) { return categoryOf(a.type) === c.key; }).length;
     btn.textContent = (uiLang === "en" ? c.labelEn : c.label) + " (" + count + ")";
@@ -216,7 +219,10 @@ function buildActionSubSubTabsShared(barElId, actions, mainCategory, getActiveSu
   }
 
   const allBtn = document.createElement("button");
-  allBtn.className = "sub-tab-btn" + (getActiveSub() === null ? " active" : "");
+  allBtn.type = "button";
+  const allOn = getActiveSub() === null;
+  allBtn.className = "segmented-btn" + (allOn ? " active" : "");
+  allBtn.setAttribute("aria-pressed", allOn ? "true" : "false");
   allBtn.textContent = uiLang === "en" ? "All" : "全部";
   allBtn.onclick = function () {
     setActiveSub(null);
@@ -226,7 +232,10 @@ function buildActionSubSubTabsShared(barElId, actions, mainCategory, getActiveSu
 
   subsInOrder.forEach(function (sub, i) {
     const btn = document.createElement("button");
-    btn.className = "sub-tab-btn" + (sub === getActiveSub() ? " active" : "");
+    btn.type = "button";
+    const on = sub === getActiveSub();
+    btn.className = "segmented-btn" + (on ? " active" : "");
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
     const subColor = SUB_CATEGORY_COLORS[i % SUB_CATEGORY_COLORS.length];
     actionSubColors[actionSubColorKey(mainCategory, sub)] = subColor;
     btn.style.setProperty("--sub-tab-color", subColor);
@@ -277,7 +286,8 @@ function renderActionChips(listElId, filtered, nameFn, onPick, emptyText, colorF
   }
   listEl.innerHTML = "";
   filtered.forEach(function (a) {
-    const chip = document.createElement("div");
+    const chip = document.createElement("button");
+    chip.type = "button";
     chip.className = "chip";
     chip.textContent = nameFn(a);
     if (typeof colorFn === "function") {

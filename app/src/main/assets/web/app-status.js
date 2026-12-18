@@ -210,7 +210,7 @@ function powerShowResult(json) {
   const hint = document.getElementById("powerStatusHint");
   if (!hint) return;
   if (json && json.ok && json.androidRebootScheduled) {
-    hint.textContent = t("power_reboot_sent");
+    setStatusMessage(hint, t("power_reboot_sent"), "ok");
     return;
   }
   const both = !!(json && json.headCmd != null);
@@ -220,9 +220,9 @@ function powerShowResult(json) {
     param: json && json.param != null ? json.param : "",
     headCmd: both ? Number(json.headCmd).toString(16).toUpperCase() : ""
   };
-  hint.textContent = json && json.ok
+  setStatusMessage(hint, json && json.ok
     ? t(both ? "power_sent_both" : "power_sent", p)
-    : t("power_send_fail", p);
+    : t("power_send_fail", p), json && json.ok ? "ok" : "err");
 }
 
 async function powerSend(call) {
@@ -234,7 +234,7 @@ async function powerSend(call) {
   } catch (e) {
     showError(t("power_ctx"), e);
     const hint = document.getElementById("powerStatusHint");
-    if (hint) hint.textContent = e.message;
+    setStatusMessage(hint, e.message, "err");
     return null;
   } finally {
     powerSetBusy(false);

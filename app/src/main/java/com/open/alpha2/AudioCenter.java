@@ -2884,6 +2884,56 @@ public final class AudioCenter {
         stopRadioPlayback();
         return SonarCenter.McpResult.ok("ok");
     }
+
+    /** self.media.get_volume 本體 (XiaozhiBridge 轉調)。同 systemVolumeGet() 同一條
+     *  STREAM_MUSIC，同 +/- pad／播歌／TTS 共用。 */
+    public SonarCenter.McpResult mcpGetVolume() {
+        AudioManager audioManager =
+                (AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager == null) {
+            return SonarCenter.McpResult.err("AudioManager not available");
+        }
+        int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+        return SonarCenter.McpResult.ok("{\"volume\":" + cur + ",\"max\":" + max + "}");
+    }
+
+    /** self.media.set_volume 本體 (XiaozhiBridge 轉調)。與 systemVolumeSet() 同一套
+     *  STREAM_MUSIC＋clamp 到 0..max。 */
+    public SonarCenter.McpResult mcpSetVolume(org.json.JSONObject arguments) {
+        if (!arguments.has("level")) {
+            return SonarCenter.McpResult.missingArg("level");
+        }
+        AudioManager audioManager =
+                (AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager == null) {
+            return SonarCenter.McpResult.err("AudioManager not available");
+        }
+        int level;
+        try {
+            Object raw = arguments.get("level");
+            if (raw instanceof Number) {
+                double d = ((Number) raw).doubleValue();
+                if (d != Math.rint(d)) {
+                    return SonarCenter.McpResult.err(
+                            "level must be an integer, got: " + raw);
+                }
+                level = ((Number) raw).intValue();
+            } else {
+                level = Integer.parseInt(String.valueOf(raw).trim());
+            }
+        } catch (Exception e) {
+            return SonarCenter.McpResult.err("level must be an integer, got: "
+                    + String.valueOf(arguments.opt("level")));
+        }
+        if (level < 0) {
+            return SonarCenter.McpResult.err("level must be >= 0, got: " + level);
+        }
+        int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int vol = Math.max(0, Math.min(max, level));
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, vol, 0);
+        return SonarCenter.McpResult.ok("{\"volume\":" + vol + ",\"max\":" + max + "}");
+    }
 }
 
 

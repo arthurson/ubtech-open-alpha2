@@ -50,7 +50,7 @@ Signed with `app/debug.keystore` (password `android`); uninstall first on a sign
 
 Single source of truth: `openapi/open-alpha2-openapi.yml`. Served on the robot: `/docs`, `/openapi.yml`, `/asyncapi.yml`, `/.well-known/openapi.json`, `/apis.yml`, `/llms.txt`.
 
-`assets/web/api-client.js` (typed wrappers) and `McpToolsGenerated.java` (32 MCP tools) are generated — don't hand-edit:
+`assets/web/api-client.js` (typed wrappers) and `McpToolsGenerated.java` (34 MCP tools) are generated — don't hand-edit:
 
 ```bash
 python scripts/generate-api-client.py   # add --check for drift
@@ -66,7 +66,7 @@ Vosk offline recognition (API 21+, models on the sdcard or via Experiment) and A
 
 ## Xiaozhi + MCP
 
-Connects the robot to a Xiaozhi backend for open-ended voice chat. 32 MCP tools: `self.robot.*` (actions, servos, LEDs, speech, power save/power off/reboot), `self.sensors.*` (PIR/sonar), `self.camera.*` (photo, image Q&A) and `self.media.*` (local music, radio, YouTube Music).
+Connects the robot to a Xiaozhi backend for open-ended voice chat. 34 MCP tools: `self.robot.*` (actions, servos, LEDs, speech, power save/power off/reboot), `self.sensors.*` (PIR/sonar), `self.camera.*` (photo, image Q&A) and `self.media.*` (local music, radio, YouTube Music, volume).
 
 ## Tests / scripts
 

@@ -56,7 +56,7 @@ aliases (`time_ms→time`, `enabled→on`, `distance_cm→distance`, `speed_ms�
 MCP-side `required`, MCP-only parameters (`take_photo.question`, `image_to_text.uuid`)
 and deliberately unexposed spec parameters (`exclude`: servo `trim`, speech
 `engine/voice/lang`, power off/reboot experimental `target/cmd/param`) for all
-32 tools (`self.robot.*` / `self.sensors.*` / `self.camera.*` / `self.media.*`).
+34 tools (`self.robot.*` / `self.sensors.*` / `self.camera.*` / `self.media.*`).
 Parameter constraints
 (`type/enum/minimum/maximum/default`) are always inherited from the matching path in
 `open-alpha2-openapi.yml` — the same rules as `ApiValidator`.

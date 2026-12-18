@@ -128,16 +128,16 @@ function applyServoEnabledToUi() {
   });
 }
 
-function servoEnableSetStatus(text) {
+function servoEnableSetStatus(text, kind) {
   const el = document.getElementById("servoEnableStatus");
-  if (el) el.textContent = text || "";
+  if (el) setStatusMessage(el, text || "", text ? (kind || "info") : "");
 }
 
 /** 用後端回覆（{enabled:[ids]}）覆蓋本地狀態。 */
 function servoEnableAdopt(json) {
   if (!json || !json.ok || !Array.isArray(json.enabled)) return false;
   if (Array.isArray(json.failed) && json.failed.length) {
-    servoEnableSetStatus(t("servo_enable_partial") + json.failed.join(","));
+    servoEnableSetStatus(t("servo_enable_partial") + json.failed.join(","), "warn");
   }
   const on = {};
   json.enabled.forEach(function (i) { on[i] = true; });
@@ -158,12 +158,12 @@ function servoSetEnabled(ids, on) {
   servoEnableSetStatus("");
   return Alpha2Api.servoEnable({ ids: ids.join(","), on: on }).then(function (json) {
     if (!servoEnableAdopt(json)) {
-      servoEnableSetStatus(t("servo_enable_failed") + ((json && json.error) || "?"));
+      servoEnableSetStatus(t("servo_enable_failed") + ((json && json.error) || "?"), "err");
       applyServoEnabledToUi();
     }
     return json;
   }).catch(function (e) {
-    servoEnableSetStatus(t("servo_enable_failed") + e);
+    servoEnableSetStatus(t("servo_enable_failed") + e, "err");
     applyServoEnabledToUi();
   });
 }
@@ -402,11 +402,11 @@ function servoReadAllAngles() {
     const cell = document.getElementById("servoAngleVal_" + i);
     if (cell) cell.textContent = "…";
   }
-  if (status) status.textContent = t("servo_reading_hint");
+  setStatusMessage(status, t("servo_reading_hint"), "info");
   return Alpha2Api.servoBackAngleAll().then(function (res) {
     rows.forEach(function (b) { b.disabled = false; });
     if (!res || !res.ok || !res.angles) {
-      if (status) status.textContent = t("servo_read_failed_prefix") + (res && res.error ? res.error : "?");
+      setStatusMessage(status, t("servo_read_failed_prefix") + (res && res.error ? res.error : "?"), "err");
       return res;
     }
     const failed = (res.failed || []).filter(function (i) { return isServoEnabled(i); });
@@ -417,16 +417,17 @@ function servoReadAllAngles() {
       cell.textContent = (v === null || v === undefined) ? "-" : v;
     }
     if (status) {
-      status.textContent = failed.length
+      const text = failed.length
         ? t("servo_read_done") + (uiLang === "en"
             ? " (unreadable: " + failed.join(",") + ")"
             : "（讀不到：" + failed.join(",") + "）")
         : t("servo_read_done");
+      setStatusMessage(status, text, failed.length ? "warn" : "ok");
     }
     return res;
   }).catch(function (e) {
     rows.forEach(function (b) { b.disabled = false; });
-    if (status) status.textContent = t("servo_read_failed_prefix") + e;
+    setStatusMessage(status, t("servo_read_failed_prefix") + e, "err");
   });
 }
 
@@ -555,8 +556,6 @@ function buildAdvTuner() {
   const grid = document.getElementById("advServoTunerGrid");
   if (!grid) return;
   grid.innerHTML = "";
-  grid.style.display = "block";
-  grid.style.gridTemplateColumns = "none";
   const groups = (typeof SERVO_GROUPS !== 'undefined' && SERVO_GROUPS) ? SERVO_GROUPS : [
     {key:'head', label:'頭', labelEn:'Head', icon:'🧠', ids:[19,20]},
     {key:'right-arm', label:'右手', labelEn:'R Arm', icon:'💪', ids:[1,2,3,17]},
@@ -567,29 +566,28 @@ function buildAdvTuner() {
   ];
   groups.forEach(function(g){
     const groupEl = document.createElement("div");
-    groupEl.style.cssText = "margin:10px 0;border:1px solid var(--border);border-radius:10px;padding:8px;background:var(--card-bg)";
+    groupEl.className = "servo-tuner-group";
     const title = document.createElement("div");
-    title.style.cssText = "font-weight:700;margin-bottom:6px";
+    title.className = "servo-tuner-group-title";
     title.textContent = g.icon + " " + (typeof uiLang !== 'undefined' && uiLang === 'en' ? g.labelEn : g.label) + " (" + g.ids.join(",") + ")";
     groupEl.appendChild(title);
     const subGrid = document.createElement("div");
-    subGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px";
+    subGrid.className = "servo-tuner-subgrid";
     g.ids.forEach(function(id){
       const cal = SERVO_CALIBRATION[id];
       const name = servoNameOf(id);
       const cell = document.createElement("div");
       cell.className = "servo-tuner-cell";
       cell.setAttribute("data-servo-id", id);
-      cell.style.cssText = "border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--card-bg)";
-    cell.innerHTML =
-      '<div style="font-weight:600;font-size:12px">#' + id + ' ' + name + '</div>' +
-      '<div style="font-size:11px;color:var(--muted)">' + t('servo_tuner_range') + ' ' + cal.min + '-' + cal.max + ' home ' + cal.home + '</div>' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0;font-size:12px">' +
-        '<span>' + t('servo_tuner_angle') + ' <input type="number" id="advServoVal_' + id + '" value="' + cal.home + '" min="' + cal.min + '" max="' + cal.max + '" style="width:60px" onkeydown="if(event.key===\'Enter\'){advTunerSend(' + id + ');}"></span>' +
-        '<span>' + t('servo_tuner_offset') + ' <span id="advServoOff_' + id + '" style="font-weight:600">-</span></span>' +
-      '</div>' +
-        '<div style="margin:4px 0"><button onmousedown="advHoldStart(' + id + ',1)" onmouseup="advHoldStop()" onmouseleave="advHoldStop()" ontouchstart="advHoldStart(' + id + ',1)" ontouchend="advHoldStop()" onclick="advTunerInc(' + id + ')" style="width:100%;padding:6px;background:#16a34a;color:white;border:none;border-radius:6px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none">+1</button></div>' +
-        '<div style="margin:4px 0"><button onmousedown="advHoldStart(' + id + ',-1)" onmouseup="advHoldStop()" onmouseleave="advHoldStop()" ontouchstart="advHoldStart(' + id + ',-1)" ontouchend="advHoldStop()" onclick="advTunerDec(' + id + ')" style="width:100%;padding:6px;background:#2563eb;color:white;border:none;border-radius:6px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none">-1</button></div>';
+      cell.innerHTML =
+        '<div class="servo-tuner-title">#' + id + ' ' + name + '</div>' +
+        '<div class="servo-tuner-range">' + t('servo_tuner_range') + ' ' + cal.min + '-' + cal.max + ' home ' + cal.home + '</div>' +
+        '<div class="servo-tuner-adj">' +
+          '<span>' + t('servo_tuner_angle') + ' <input type="number" class="servo-tuner-num" id="advServoVal_' + id + '" value="' + cal.home + '" min="' + cal.min + '" max="' + cal.max + '" onkeydown="if(event.key===\'Enter\'){advTunerSend(' + id + ');}"></span>' +
+          '<span>' + t('servo_tuner_offset') + ' <span class="servo-tuner-off" id="advServoOff_' + id + '">-</span></span>' +
+        '</div>' +
+        '<div class="servo-tuner-step inc"><button onmousedown="advHoldStart(' + id + ',1)" onmouseup="advHoldStop()" onmouseleave="advHoldStop()" ontouchstart="advHoldStart(' + id + ',1)" ontouchend="advHoldStop()" onclick="advTunerInc(' + id + ')">+1</button></div>' +
+        '<div class="servo-tuner-step dec"><button onmousedown="advHoldStart(' + id + ',-1)" onmouseup="advHoldStop()" onmouseleave="advHoldStop()" ontouchstart="advHoldStart(' + id + ',-1)" ontouchend="advHoldStop()" onclick="advTunerDec(' + id + ')">-1</button></div>';
       advPrevAngle[id] = cal.home;
       subGrid.appendChild(cell);
     });
@@ -604,16 +602,16 @@ function buildAdvTuner() {
   advTrimScanned = {};
   // 版本標記：驗瀏覽器有無用舊 JS（見不到這行就是 正在cache舊版，做 Ctrl+F5）。
   const statusEl = document.getElementById("advTunerStatus");
-  if (statusEl) statusEl.textContent = t("servo_tuner_ready", { v: "1021b" });
+  setStatusMessage(statusEl, t("servo_tuner_ready", { v: "1021b" }), "info");
 }
-// 校准按鈕（官方 ServoCalibration 1.0.0.4 流程）：
+// 校準按鈕（官方 ServoCalibration 1.0.0.4 流程）：
 //   一次性送全部有效 cmd12 trim → 後端等 EEPROM（約 7 秒）→ cmd05 全部回 home。
 // 不可以逐粒 servoOne(angle,trim)：官方是 trim 先、home 後；用調校角度再送
 // 05 會令 offset 再加一次（double offset）。格內無數／未掃描 skip 並報告。
 function advCalibrateAll() {
   const statusEl = document.getElementById("advTunerStatus");
   if (advScanInProgress) {
-    if (statusEl) statusEl.textContent = t("servo_tuner_scanning_wait");
+    setStatusMessage(statusEl, t("servo_tuner_scanning_wait"), "warn");
     return Promise.resolve();
   }
   const trims = new Array(22).fill("");
@@ -629,15 +627,15 @@ function advCalibrateAll() {
     n++;
   }
   if (n === 0) {
-    if (statusEl) statusEl.textContent = t("servo_tuner_cal_none");
+    setStatusMessage(statusEl, t("servo_tuner_cal_none"), "warn");
     return Promise.resolve();
   }
-  if (statusEl) statusEl.textContent = t("servo_tuner_cal_writing", { n: n });
+  setStatusMessage(statusEl, t("servo_tuner_cal_writing", { n: n }), "info");
   return Alpha2Api.servoCalibrate({ trims: trims.join(","), time: 2000 }).then(function(json){
     if (!json || !json.ok) {
-      if (statusEl) statusEl.textContent = t("servo_tuner_cal_home_fail", {
+      setStatusMessage(statusEl, t("servo_tuner_cal_home_fail", {
         e: (json && (json.error || json.code)) || "?"
-      });
+      }), "err");
       return json;
     }
     // 官方流程完成後一定是 home 位；UI 同步回 home，等重掃不會用舊角度/舊 offset。
@@ -650,13 +648,13 @@ function advCalibrateAll() {
       if (cell) cell.textContent = "…";
       delete advTrimScanned[i];
     }
-    if (statusEl) statusEl.textContent = t("servo_tuner_cal_verify");
+    setStatusMessage(statusEl, t("servo_tuner_cal_verify"), "info");
     // 等 home 動作行完（time=2000）再重掃，確認 EEPROM 真是生效。
     return new Promise(function(resolve) { setTimeout(resolve, 3000); }).then(function() {
       return advTunerReadAll();
     }).then(function(res) {
       if (!res || !res.trims) {
-        if (statusEl) statusEl.textContent = t("servo_tuner_cal_verify_fail");
+        setStatusMessage(statusEl, t("servo_tuner_cal_verify_fail"), "err");
         return res;
       }
       let okCount = 0;
@@ -672,11 +670,11 @@ function advCalibrateAll() {
       if (bad.length) msg += t("servo_tuner_cal_verify_bad", { ids: "#" + bad.join(",#") });
       if (unread.length) msg += t("servo_tuner_cal_verify_unread", { ids: "#" + unread.join(",#") });
       if (skipped.length) msg += t("servo_tuner_cal_skipped", { ids: "#" + skipped.join(",#") });
-      if (statusEl) statusEl.textContent = msg;
+      setStatusMessage(statusEl, msg, (bad.length || unread.length) ? "warn" : "ok");
       return res;
     });
   }).catch(function(e) {
-    if (statusEl) statusEl.textContent = t("servo_tuner_cal_send_fail", { e: (e && e.message ? e.message : e) });
+    setStatusMessage(statusEl, t("servo_tuner_cal_send_fail", { e: (e && e.message ? e.message : e) }), "err");
   });
 }
 let advPrevAngle = {};
@@ -751,10 +749,10 @@ function advNudgeOff(id, deltaAngle) {
   el.textContent = advFmtOff(cur + deltaAngle * 3) + t("servo_tuner_live_suffix");
 }
 function advTunerSend(id, timeMs) {
-  // 加減/輸入格 Enter 一律僅送角度 cmd05（Enter 500ms，加減 100ms）。trim 只經「校准」按鈕整組寫入，這裡不碰 EEPROM。
+  // 加減/輸入格 Enter 一律僅送角度 cmd05（Enter 500ms，加減 100ms）。trim 只經「校準」按鈕整組寫入，這裡不碰 EEPROM。
   const statusEl0 = document.getElementById("advTunerStatus");
   if (advScanInProgress) {
-    if (statusEl0) statusEl0.textContent = t("servo_tuner_scanning_wait");
+    setStatusMessage(statusEl0, t("servo_tuner_scanning_wait"), "warn");
     return Promise.resolve();
   }
   if (timeMs === undefined || timeMs === null) timeMs = advServoTime();
@@ -767,11 +765,11 @@ function advTunerSend(id, timeMs) {
   inp.value = v;
   if (delta !== 0) advNudgeOff(id, delta);
   const statusEl = document.getElementById("advTunerStatus");
-  statusEl.textContent = t("servo_tuner_nudge_ok", { id: id, v: v });
+  setStatusMessage(statusEl, t("servo_tuner_nudge_ok", { id: id, v: v }), "info");
   return Alpha2Api.servoOne({ id: id, angle: v, time: timeMs }).then(function(json){
-    if (!json.ok) statusEl.textContent = t("servo_tuner_nudge_fail", { id: id, e: (json.error || JSON.stringify(json)) });
+    if (!json.ok) setStatusMessage(statusEl, t("servo_tuner_nudge_fail", { id: id, e: (json.error || JSON.stringify(json)) }), "err");
     return json;
-  }).catch(function(e){ statusEl.textContent = t("servo_tuner_nudge_err", { id: id, e: e.message }); });
+  }).catch(function(e){ setStatusMessage(statusEl, t("servo_tuner_nudge_err", { id: id, e: e.message }), "err"); });
 }
 function advTunerInc(id) {
   const inp = document.getElementById("advServoVal_" + id);
@@ -791,14 +789,14 @@ function advTunerReadAll() {
   const statusEl = document.getElementById("advTunerStatus");
   if (advScanInProgress) return Promise.resolve(null);
   advScanInProgress = true;
-  statusEl.textContent = t("servo_tuner_read_all");
+  setStatusMessage(statusEl, t("servo_tuner_read_all"), "info");
   function finish(res) {
     advScanInProgress = false;
     return res;
   }
   return Alpha2Api.servoReadAll().then(function(json){
     if (!json.ok || !json.live || !json.trims || json.trims.length !== 22) {
-      statusEl.textContent = t("servo_tuner_read_fail", { id: "1-22" }) + advErrSuffix(json.error);
+      setStatusMessage(statusEl, t("servo_tuner_read_fail", { id: "1-22" }) + advErrSuffix(json.error), "err");
       return finish(json);
     }
     let okCount = 0;
@@ -813,10 +811,10 @@ function advTunerReadAll() {
       }
     }
     const fails = (json.failed && json.failed.length) ? t("servo_tuner_read_fails", { ids: "#" + json.failed.join(",#") }) : "";
-    statusEl.textContent = t("servo_tuner_read_done", { ok: okCount }) + fails;
+    setStatusMessage(statusEl, t("servo_tuner_read_done", { ok: okCount }) + fails, fails ? "warn" : "ok");
     return finish(json);
   }).catch(function(e){
-    statusEl.textContent = t("servo_tuner_read_err", { e: e.message });
+    setStatusMessage(statusEl, t("servo_tuner_read_err", { e: e.message }), "err");
     return finish(null);
   });
 }
@@ -824,7 +822,7 @@ function advTunerReset() {
   // 復位 = 成組回home，動完自動重新掃描 trim（chest 存值不受動角度影響）。格設「…」等掃，不填計出來的數；兼清 scanned 旗 — 填 0 會寫入 EEPROM 覆蓋掉出廠 trim。
   if (advScanInProgress) {
     const st = document.getElementById("advTunerStatus");
-    if (st) st.textContent = t("servo_tuner_scanning_wait");
+    setStatusMessage(st, t("servo_tuner_scanning_wait"), "warn");
     return Promise.resolve();
   }
   const homes = [];
@@ -838,14 +836,14 @@ function advTunerReset() {
     if (cell) cell.textContent = "…";
     delete advTrimScanned[i];
   }
-  document.getElementById("advTunerStatus").textContent = t("servo_tuner_reset_sending");
+  setStatusMessage("advTunerStatus", t("servo_tuner_reset_sending"), "info");
   // 與官方 reset 一樣用 2000ms 行去標準姿勢；行完才重掃，避免讀到移動中舊值。
   return Alpha2Api.servoAll( { angles: homes.join(","), time: 2000 }).then(function(json){
     if (!json.ok) {
-      document.getElementById("advTunerStatus").textContent = t("servo_tuner_reset_fail", { e: (json.error || "") });
+      setStatusMessage("advTunerStatus", t("servo_tuner_reset_fail", { e: (json.error || "") }), "err");
       return json;
     }
-    document.getElementById("advTunerStatus").textContent = t("servo_tuner_reset_done");
+    setStatusMessage("advTunerStatus", t("servo_tuner_reset_done"), "ok");
     return new Promise(function(resolve) {
       setTimeout(function() { resolve(advTunerReadAll()); }, 3000);
     });
@@ -876,7 +874,7 @@ function _advPerformBackupNow() {
   a.click();
   URL.revokeObjectURL(url);
   const statusEl = document.getElementById("advTunerStatus");
-  if (statusEl) statusEl.textContent = t("servo_tuner_backup_done") + " (" + ts + ")";
+  setStatusMessage(statusEl, t("servo_tuner_backup_done") + " (" + ts + ")", "ok");
 }
 function advBackup() {
   const statusEl = document.getElementById("advTunerStatus");
@@ -891,13 +889,13 @@ function advBackup() {
     if (txt === "-" || txt === "" || txt === "…") { needScan = true; unscanned++; }
   }
   if (needScan) {
-    if (statusEl) statusEl.textContent = t("servo_tuner_backup_need_scan") + " " + t("servo_tuner_unscanned", { n: unscanned });
+    setStatusMessage(statusEl, t("servo_tuner_backup_need_scan") + " " + t("servo_tuner_unscanned", { n: unscanned }), "info");
     // 自動先掃一次，再備份
     return advTunerReadAll().then(function() {
       // advTunerReadAll 已將 status 設為讀取完成，緊接覆蓋為備份完成
       _advPerformBackupNow();
     }).catch(function(err){
-      if (statusEl) statusEl.textContent = t("servo_tuner_backup_fail") + advEx(err);
+      setStatusMessage(statusEl, t("servo_tuner_backup_fail") + advEx(err), "err");
     });
   } else {
     _advPerformBackupNow();
@@ -939,20 +937,20 @@ function advImport(input) {
       }
       if (statusEl) {
         if (countOff === 0) {
-          statusEl.textContent = t("servo_tuner_restore_fail") + t("servo_tuner_restore_empty");
+          setStatusMessage(statusEl, t("servo_tuner_restore_fail") + t("servo_tuner_restore_empty"), "err");
         } else {
-          statusEl.textContent = t("servo_tuner_restore_done") + t("servo_tuner_restore_detail", { off: countOff });
+          setStatusMessage(statusEl, t("servo_tuner_restore_done") + t("servo_tuner_restore_detail", { off: countOff }), "ok");
         }
       }
     } catch (err) {
-      if (statusEl) statusEl.textContent = t("servo_tuner_restore_fail") + advEx(err);
+      setStatusMessage(statusEl, t("servo_tuner_restore_fail") + advEx(err), "err");
     } finally {
       // 允許重新選擇同一個檔案
       try { input.value = ""; } catch(e) {}
     }
   };
   reader.onerror = function() {
-    if (statusEl) status.textContent = t("servo_tuner_restore_fail") + t("servo_tuner_restore_readerr");
+    setStatusMessage(statusEl, t("servo_tuner_restore_fail") + t("servo_tuner_restore_readerr"), "err");
     try { input.value = ""; } catch(e) {}
   };
   reader.readAsText(file);
@@ -988,10 +986,11 @@ function servoIdBusUpdate() {
   const id = parseInt((document.getElementById("servoIdOld") || {}).value, 10);
   const newId = parseInt((document.getElementById("servoIdNew") || {}).value, 10);
   const sOld = servoBusSideOf(id), sNew = servoBusSideOf(newId);
-  if (!sOld || !sNew) { info.textContent = ""; return; }
+  if (!sOld || !sNew) { setStatusMessage(info, "", ""); return; }
   let msg = t("servo_id_bus_info", { sideOld: servoBusSideName(sOld), sideNew: servoBusSideName(sNew) });
-  if (sOld !== sNew) msg += " \u2014 " + t("servo_id_bus_cross", { sideNew: servoBusSideName(sNew) });
-  info.textContent = msg;
+  const cross = sOld !== sNew;
+  if (cross) msg += " \u2014 " + t("servo_id_bus_cross", { sideNew: servoBusSideName(sNew) });
+  setStatusMessage(info, msg, cross ? "warn" : "info");
 }
 
 function servoModifyId() {
@@ -1001,27 +1000,27 @@ function servoModifyId() {
   const id = oldEl ? parseInt(oldEl.value, 10) : NaN;
   const newId = newEl ? parseInt(newEl.value, 10) : NaN;
   if (isNaN(id) || isNaN(newId) || id < 1 || id > 22 || newId < 1 || newId > 22) {
-    if (status) status.textContent = t("servo_id_range_error");
+    setStatusMessage(status, t("servo_id_range_error"), "err");
     return Promise.resolve();
   }
   if (id === newId) {
-    if (status) status.textContent = t("servo_id_same_error");
+    setStatusMessage(status, t("servo_id_same_error"), "err");
     return Promise.resolve();
   }
   const sOld = servoBusSideOf(id), sNew = servoBusSideOf(newId);
   let confirmMsg = t("servo_id_confirm", { id: id, newId: newId });
   if (sOld && sNew && sOld !== sNew) confirmMsg += "\n" + t("servo_id_bus_cross", { sideNew: servoBusSideName(sNew) });
   if (!confirm(confirmMsg)) return Promise.resolve();
-  if (status) status.textContent = t("servo_id_sending", { id: id, newId: newId });
+  setStatusMessage(status, t("servo_id_sending", { id: id, newId: newId }), "info");
   return Alpha2Api.servoModifyId({ id: id, newId: newId }).then(function (json) {
     if (json && json.ok) {
-      if (status) status.textContent = t("servo_id_done", { id: id, newId: newId });
+      setStatusMessage(status, t("servo_id_done", { id: id, newId: newId }), "ok");
     } else {
-      if (status) status.textContent = t("servo_id_fail_prefix") + ((json && (json.error || JSON.stringify(json))) || "?");
+      setStatusMessage(status, t("servo_id_fail_prefix") + ((json && (json.error || JSON.stringify(json))) || "?"), "err");
     }
     return json;
   }).catch(function (e) {
-    if (status) status.textContent = t("servo_id_fail_prefix") + (e && e.message ? e.message : e);
+    setStatusMessage(status, t("servo_id_fail_prefix") + (e && e.message ? e.message : e), "err");
   });
 }
 
@@ -1044,11 +1043,11 @@ function servoTorqueOf(id) {
   if (SERVO_TORQUE_20KG.indexOf(id) !== -1) return "20kg";
   return "";
 }
-function servoTorqueColor(id) {
+function servoTorqueClass(id) {
   const m = servoTorqueOf(id);
-  if (m === "8kg") return "#2563eb";
-  if (m === "20kg") return "#d97706";
-  return "#6b7280";
+  if (m === "8kg") return "kg-8kg";
+  if (m === "20kg") return "kg-20kg";
+  return "kg-unknown";
 }
 
 function servoFwBuildGrid() {
@@ -1058,8 +1057,8 @@ function servoFwBuildGrid() {
   grid.innerHTML = "";
   for (let i = 1; i <= 22; i++) {
     const cell = document.createElement("div");
-    cell.style.cssText = "border:1px solid " + servoTorqueColor(i) + ";border-radius:8px;padding:8px;background:" + servoTorqueColor(i) + ";color:#fff";
-    cell.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:600;font-size:13px;color:#fff"><span>#' + i + '</span><span id="servoFwVer_' + i + '"></span></div>';
+    cell.className = "servo-fw-cell " + servoTorqueClass(i);
+    cell.innerHTML = '<div class="servo-fw-cell-head"><span>#' + i + '</span><span id="servoFwVer_' + i + '"></span></div>';
     grid.appendChild(cell);
   }
 }
@@ -1076,10 +1075,10 @@ function servoFwReadAll() {
     const vEl = document.getElementById("servoFwVer_" + i);
     if (vEl) vEl.textContent = "…";
   }
-  if (status) status.textContent = t("servo_fw_reading");
+  setStatusMessage(status, t("servo_fw_reading"), "info");
   return Alpha2Api.servoVersionAll().then(function (res) {
     if (!res || !res.ok || !res.versions) {
-      if (status) status.textContent = t("servo_fw_fail_prefix") + (res && res.error ? res.error : "?");
+      setStatusMessage(status, t("servo_fw_fail_prefix") + (res && res.error ? res.error : "?"), "err");
       return res;
     }
     const failed = res.failed || [];
@@ -1087,15 +1086,16 @@ function servoFwReadAll() {
       servoFwSetRow(i, res.versions[i - 1]);
     }
     if (status) {
-      status.textContent = failed.length
+      const text = failed.length
         ? t("servo_fw_done") + (uiLang === "en"
             ? " (unreadable: " + failed.join(",") + ")"
             : "（無法讀取：" + failed.join(",") + "）")
         : t("servo_fw_done");
+      setStatusMessage(status, text, failed.length ? "warn" : "ok");
     }
     return res;
   }).catch(function (e) {
-    if (status) status.textContent = t("servo_fw_fail_prefix") + (e && e.message ? e.message : e);
+    setStatusMessage(status, t("servo_fw_fail_prefix") + (e && e.message ? e.message : e), "err");
   });
 }
 
@@ -1109,14 +1109,14 @@ function servoUpFileInfo() {
   return Alpha2Api.servoUpgradeStatus().then(function (s) {
     if (!s || s.ok === false) return false;
     if (!s.fileExists) {
-      if (status) status.textContent = t("servo_up_file_missing");
+      setStatusMessage(status, t("servo_up_file_missing"), "warn");
       return false;
     }
     if (Number(s.fileSizeBytes) !== 7168) {
-      if (status) status.textContent = t("servo_up_file_bad", { n: s.fileSizeBytes });
+      setStatusMessage(status, t("servo_up_file_bad", { n: s.fileSizeBytes }), "err");
       return false;
     }
-    if (status) status.textContent = t("servo_up_file_ok", { n: s.fileSizeBytes });
+    setStatusMessage(status, t("servo_up_file_ok", { n: s.fileSizeBytes }), "ok");
     return true;
   }).catch(function () { return false; });
 }
@@ -1125,15 +1125,15 @@ function servoUpUpload() {
   const input = document.getElementById("servoUpFile");
   const status = document.getElementById("servoUpFileStatus");
   if (!input || !input.files || input.files.length === 0) {
-    if (status) status.textContent = t("servo_up_no_file");
+    setStatusMessage(status, t("servo_up_no_file"), "err");
     return;
   }
   const file = input.files[0];
   if (file.size !== 7168) {
-    if (status) status.textContent = t("servo_up_bad_size", { n: file.size });
+    setStatusMessage(status, t("servo_up_bad_size", { n: file.size }), "err");
     return;
   }
-  if (status) status.textContent = t("servo_up_uploading");
+  setStatusMessage(status, t("servo_up_uploading"), "info");
   const reader = new FileReader();
   reader.onload = function (e) {
     const bytes = e.target.result;
@@ -1149,13 +1149,13 @@ function servoUpUpload() {
       if (json.ok) {
         servoUpFileInfo();
       } else {
-        if (status) status.textContent = t("servo_up_fail_prefix") + (json.error || JSON.stringify(json));
+        setStatusMessage(status, t("servo_up_fail_prefix") + (json.error || JSON.stringify(json)), "err");
       }
     }).catch(function (err) {
-      if (status) status.textContent = t("servo_up_fail_prefix") + err.message;
+      setStatusMessage(status, t("servo_up_fail_prefix") + err.message, "err");
     });
   };
-  reader.onerror = function () { if (status) status.textContent = t("servo_up_fail_prefix") + "read file"; };
+  reader.onerror = function () { setStatusMessage(status, t("servo_up_fail_prefix") + "read file", "err"); };
   reader.readAsArrayBuffer(file);
 }
 
@@ -1164,23 +1164,23 @@ function servoUpStart() {
   const idEl = document.getElementById("servoUpId");
   const id = idEl ? parseInt(idEl.value, 10) : NaN;
   if (isNaN(id) || id < 1 || id > 22) {
-    if (status) status.textContent = t("servo_id_range_error");
+    setStatusMessage(status, t("servo_id_range_error"), "err");
     return Promise.resolve();
   }
   servoUpFileInfo().then(function (ok) {
     if (!ok) return;
     if (!confirm(t("servo_up_confirm1", { id: id }))) return;
     if (!confirm(t("servo_up_confirm2", { id: id }))) return;
-    if (status) status.textContent = t("servo_up_started", { id: id });
+    setStatusMessage(status, t("servo_up_started", { id: id }), "info");
     const wrap = document.getElementById("servoUpProgressWrap");
     const bar = document.getElementById("servoUpProgressBar");
     const txt = document.getElementById("servoUpProgressText");
-    if (wrap) wrap.style.display = "block";
+    if (wrap) wrap.hidden = false;
     if (bar) bar.style.width = "0%";
     if (txt) txt.textContent = "0%";
     Alpha2Api.servoUpgrade({ id: id }).then(function (json) {
       if (!json.ok) {
-        if (status) status.textContent = t("servo_up_fail_prefix") + (json.error || "start failed");
+        setStatusMessage(status, t("servo_up_fail_prefix") + (json.error || "start failed"), "err");
         return;
       }
       const timer = setInterval(function () {
@@ -1191,15 +1191,15 @@ function servoUpStart() {
           if (!s.inProgress) {
             clearInterval(timer);
             if (s.status && s.status.indexOf("success") !== -1) {
-              if (status) status.textContent = t("servo_up_done_ok", { id: id });
+              setStatusMessage(status, t("servo_up_done_ok", { id: id }), "ok");
             } else {
-              if (status) status.textContent = t("servo_up_fail_prefix") + (s.status || "");
+              setStatusMessage(status, t("servo_up_fail_prefix") + (s.status || ""), "err");
             }
           }
         }).catch(function () {});
       }, 500);
     }).catch(function (err) {
-      if (status) status.textContent = t("servo_up_fail_prefix") + err.message;
+      setStatusMessage(status, t("servo_up_fail_prefix") + err.message, "err");
     });
   });
 }
@@ -1207,9 +1207,9 @@ function servoUpStart() {
 function servoUpAbort() {
   const status = document.getElementById("servoUpStatus");
   return Alpha2Api.servoUpgradeAbort().then(function (json) {
-    if (status) status.textContent = t("servo_up_abort_btn") + (json.ok ? " OK" : ": " + (json.error || ""));
+    setStatusMessage(status, t("servo_up_abort_btn") + (json.ok ? " OK" : ": " + (json.error || "")), json.ok ? "ok" : "err");
     return json;
   }).catch(function (err) {
-    if (status) status.textContent = t("servo_up_fail_prefix") + err.message;
+    setStatusMessage(status, t("servo_up_fail_prefix") + err.message, "err");
   });
 }

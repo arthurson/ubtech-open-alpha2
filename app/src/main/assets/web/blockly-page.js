@@ -299,8 +299,11 @@ window.toggleSidePanel = toggleSidePanel;
 function buildAlphaTheme() {
   // 用回 style.css 個淡藍/白色系 (--bg #f5f7fa / --accent #3b7dff),
   // 等整個頁面 (工具列/積木畫布) 看來是同一個產品,不是外掛一份第三方風格。
+  // 積木／下拉選單文字亦用 body 同一套 --font-sans（中英文同一字體）。
   try {
-    return Blockly.Theme.defineTheme('alphaTheme', {
+    let fontFamily = '';
+    try { fontFamily = getComputedStyle(document.body).fontFamily; } catch (e) {}
+    const config = {
       base: Blockly.Themes.Classic,
       componentStyles: {
         workspaceBackgroundColour: '#f5f7fa',
@@ -315,7 +318,9 @@ function buildAlphaTheme() {
         markerColour: '#3b7dff',
         cursorColour: '#3b7dff',
       },
-    });
+    };
+    if (fontFamily) config.fontStyle = { family: fontFamily };
+    return Blockly.Theme.defineTheme('alphaTheme', config);
   } catch (e) {
     console.warn('theme build failed, fallback to classic', e);
     return Blockly.Themes.Classic;
@@ -438,9 +443,12 @@ document.addEventListener('DOMContentLoaded', function () {
 // （#panelLockOverlay）蓋住整頁；解鎖即記住 token＋reload。HTML／JS 靜態檔本身擋不住下載，
 // 真正敏感數據靠後端全面板閘口（未解鎖 API 一律 401），浮層只是不 show 操作面。
 // 浮層字串雙語並列（不經 blockly-i18n，免切語言時被覆寫）。
-function panelLockSay(zh, en, extra) {
+function panelLockSay(zh, en, extra, kind) {
   const msg = document.getElementById('panelLockMsg');
-  if (msg) msg.textContent = zh + ' / ' + en + (extra ? ' ' + extra : '');
+  if (!msg) return;
+  msg.textContent = zh + ' / ' + en + (extra ? ' ' + extra : '');
+  msg.classList.remove('status-info', 'status-ok', 'status-warn', 'status-err');
+  if (kind) msg.classList.add('status-' + kind);
 }
 
 function panelLockCheck() {
@@ -466,16 +474,16 @@ function panelLockCheck() {
 function panelLockUnlock() {
   const input = document.getElementById('panelLockInput');
   const token = input ? (input.value || '').trim() : '';
-  if (!token) { panelLockSay('請先輸入 Token', 'Enter a token first'); return; }
+  if (!token) { panelLockSay('請先輸入 Token', 'Enter a token first', '', 'warn'); return; }
   Alpha2Api.systemAuthSet({ token: token, current: token }).then(function (res) {
     if (res && res.ok) {
       panelTokenSet(token);
       location.reload();
     } else if (res && res.error && /too many/i.test(res.error)) {
       // 被節流（HTTP 429）：照實顯示要等幾耐，不要誤報「Token 不正確」。
-      panelLockSay('❌ 失敗：', '❌ Failed:', res.error);
+      panelLockSay('❌ 失敗：', '❌ Failed:', res.error, 'err');
     } else {
-      panelLockSay('❌ Token 不正確，請再試', '❌ Wrong token, try again');
+      panelLockSay('❌ Token 不正確，請再試', '❌ Wrong token, try again', '', 'err');
     }
   });
 }

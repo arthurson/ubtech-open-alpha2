@@ -79,7 +79,9 @@
 
   function updateToggleButtons() {
     document.querySelectorAll('[data-ui-lang-btn]').forEach(function (btn) {
-      btn.classList.toggle('active', btn.dataset.uiLangBtn === uiLang);
+      const on = btn.dataset.uiLangBtn === uiLang;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
 

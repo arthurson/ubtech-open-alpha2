@@ -39,7 +39,7 @@ function actionsPackDownload() {
   const out = document.getElementById("actionsPackStatusOut");
   return Alpha2Api.actionPackDownload().then(function (res) {
     if (!res || !res.ok) {
-      if (out) out.textContent = t("actions_pack_fail_prefix") + (res && (res.message || res.error) ? (res.message || res.error) : "?");
+      setStatusMessage(out, t("actions_pack_fail_prefix") + (res && (res.message || res.error) ? (res.message || res.error) : "?"), "err");
       return res;
     }
     actionsPackRenderStatus(res);
@@ -67,7 +67,7 @@ function actionsPackPollDownloadOnce() {
     if (res.state === "done") {
       if (actionsPackDlTimer) { clearInterval(actionsPackDlTimer); actionsPackDlTimer = null; }
       const out = document.getElementById("actionsPackStatusOut");
-      if (out) out.textContent = t("actions_pack_done");
+      setStatusMessage(out, t("actions_pack_done"), "ok");
       return res;
     }
     if (res.state === "error" || res.state === "cancelled" || res.state === "idle") {
@@ -86,22 +86,22 @@ function actionsPackRenderStatus(res) {
   const active = res.state === "downloading" || res.state === "unzipping";
   if (out) {
     if (res.state === "unzipping") {
-      out.textContent = t("actions_pack_unzipping_hint");
+      setStatusMessage(out, t("actions_pack_unzipping_hint"), "info");
     } else if (res.state === "downloading") {
       const pct = (res.progress !== undefined && res.progress >= 0) ? " " + res.progress + "%" : "";
-      out.textContent = t("actions_pack_downloading_prefix") + pct;
+      setStatusMessage(out, t("actions_pack_downloading_prefix") + pct, "info");
     } else if (res.state === "done") {
-      out.textContent = t("actions_pack_done");
+      setStatusMessage(out, t("actions_pack_done"), "ok");
     } else if (res.state === "error") {
-      out.textContent = t("actions_pack_fail_prefix") + (res.message || "?");
+      setStatusMessage(out, t("actions_pack_fail_prefix") + (res.message || "?"), "err");
     } else if (res.state === "cancelled") {
-      out.textContent = t("actions_pack_cancelled");
+      setStatusMessage(out, t("actions_pack_cancelled"), "warn");
     } else {
-      out.textContent = "—";
+      setStatusMessage(out, "—", "");
     }
   }
   const cancelBtn = document.getElementById("actionsPackCancelBtn");
-  if (cancelBtn) cancelBtn.style.display = active ? "" : "none";
+  if (cancelBtn) cancelBtn.hidden = !active;
   // 跨鎖 Vosk 按鍵（單通道，見 syncResourceDownloadButtons＋DownloadGate）。
   try {
     if (typeof syncResourceDownloadButtons === "function") syncResourceDownloadButtons();

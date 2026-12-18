@@ -39,7 +39,7 @@ function apkDownload() {
   const out = document.getElementById("apkStatusOut");
   return Alpha2Api.apkDownload().then(function (res) {
     if (!res || !res.ok) {
-      if (out) out.textContent = t("apk_dl_fail_prefix") + (res && (res.message || res.error) ? (res.message || res.error) : "?");
+      setStatusMessage(out, t("apk_dl_fail_prefix") + (res && (res.message || res.error) ? (res.message || res.error) : "?"), "err");
       return res;
     }
     apkRenderStatus(res);
@@ -82,19 +82,19 @@ function apkRenderStatus(res) {
   if (out) {
     if (res.state === "downloading") {
       const pct = (res.progress !== undefined && res.progress >= 0) ? " " + res.progress + "%" : "";
-      out.textContent = t("actions_pack_downloading_prefix") + pct;
+      setStatusMessage(out, t("actions_pack_downloading_prefix") + pct, "info");
     } else if (res.state === "done") {
-      out.textContent = t("apk_dl_done");
+      setStatusMessage(out, t("apk_dl_done"), "ok");
     } else if (res.state === "error") {
-      out.textContent = t("apk_dl_fail_prefix") + (res.message || "?");
+      setStatusMessage(out, t("apk_dl_fail_prefix") + (res.message || "?"), "err");
     } else if (res.state === "cancelled") {
-      out.textContent = t("actions_pack_cancelled");
+      setStatusMessage(out, t("actions_pack_cancelled"), "warn");
     } else {
-      out.textContent = "—";
+      setStatusMessage(out, "—", "");
     }
   }
   const cancelBtn = document.getElementById("apkCancelBtn");
-  if (cancelBtn) cancelBtn.style.display = active ? "" : "none";
+  if (cancelBtn) cancelBtn.hidden = !active;
   // 跨鎖 Vosk／動作包按鍵（單通道，見 syncResourceDownloadButtons＋DownloadGate）。
   try {
     if (typeof syncResourceDownloadButtons === "function") syncResourceDownloadButtons();

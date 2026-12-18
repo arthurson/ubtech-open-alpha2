@@ -21,17 +21,17 @@ function chestUpload() {
   // 選了新檔即舊憑證作廢，等這次上載成功先再簽發。
   chestFreshUpload = null;
   if (!input || !input.files || input.files.length === 0) {
-    if (status) status.textContent = t("chest_pick_bin");
+    setStatusMessage(status, t("chest_pick_bin"), "err");
     return;
   }
   const file = input.files[0];
   // 上傳前先檢查：僅接受 1..114688 且 4 字節對齊的 app 小鏡像（與 ChestUpgrade.isAcceptedFirmwareSize 一致；
   // 後端與升級啟動時會再次驗證，避免浪費時間上傳後才收到 400 錯誤）。
   if (!chestSizeOk(file.size, null)) {
-    if (status) status.textContent = t("chest_upload_bad_size", { n: file.size });
+    setStatusMessage(status, t("chest_upload_bad_size", { n: file.size }), "err");
     return;
   }
-  if (status) status.textContent = t("chest_uploading", { name: file.name, size: file.size });
+  setStatusMessage(status, t("chest_uploading", { name: file.name, size: file.size }), "info");
   const reader = new FileReader();
   reader.onload = function(e) {
     const bytes = e.target.result;
@@ -53,13 +53,13 @@ function chestUpload() {
         chestFreshUpload = { name: file.name, size: file.size };
         chestFileInfo();
       } else {
-        if (status) status.textContent = t("chest_upload_fail", { msg: json.error || JSON.stringify(json) });
+        setStatusMessage(status, t("chest_upload_fail", { msg: json.error || JSON.stringify(json) }), "err");
       }
     }).catch(function(err) {
-      if (status) status.textContent = t("chest_upload_err", { msg: err.message });
+      setStatusMessage(status, t("chest_upload_err", { msg: err.message }), "err");
     });
   };
-  reader.onerror = function() { if (status) status.textContent = t("chest_read_file_fail"); };
+  reader.onerror = function() { setStatusMessage(status, t("chest_read_file_fail"), "err"); };
   reader.readAsArrayBuffer(file);
 }
 
@@ -89,18 +89,18 @@ function chestFileInfo() {
     chestLastStatus = s;
     if (!s || s.ok === false) return false;
     if (!s.fileExists) {
-      if (status) status.textContent = t("chest_file_missing");
+      setStatusMessage(status, t("chest_file_missing"), "warn");
       return false;
     }
     if (!chestSizeOk(Number(s.fileSizeBytes), s)) {
-      if (status) status.textContent = t("chest_file_bad", { n: s.fileSizeBytes });
+      setStatusMessage(status, t("chest_file_bad", { n: s.fileSizeBytes }), "err");
       return false;
     }
     if (!chestFreshUpload) {
-      if (status) status.textContent = t("chest_file_stale", { n: s.fileSizeBytes, p: s.filePages });
+      setStatusMessage(status, t("chest_file_stale", { n: s.fileSizeBytes, p: s.filePages }), "warn");
       return false;
     }
-    if (status) status.textContent = t("chest_file_ok", { n: s.fileSizeBytes, p: s.filePages });
+    setStatusMessage(status, t("chest_file_ok", { n: s.fileSizeBytes, p: s.filePages }), "ok");
     return true;
   }).catch(function() { return false; });
 }
@@ -112,7 +112,7 @@ function chestUpgrade() {
   const txt = document.getElementById("chestProgressText");
   // 第一閘：今次 session 未上載過即停（不會自動沿用機上舊檔）；原因寫狀態行。
   if (!chestFreshUpload) {
-    if (status) status.textContent = t("chest_need_fresh_upload");
+    setStatusMessage(status, t("chest_need_fresh_upload"), "err");
     return;
   }
   // 第二閘：檢查設備上的文件，不符合要求（原因已顯示於狀態行）則停止；
@@ -120,12 +120,12 @@ function chestUpgrade() {
   chestFileInfo().then(function(ok) {
     if (!ok) return;
     if (chestLastStatus && Number(chestLastStatus.fileSizeBytes) !== Number(chestFreshUpload.size)) {
-      if (status) status.textContent = t("chest_file_mismatch", { n: chestLastStatus.fileSizeBytes, m: chestFreshUpload.size });
+      setStatusMessage(status, t("chest_file_mismatch", { n: chestLastStatus.fileSizeBytes, m: chestFreshUpload.size }), "err");
       return;
     }
     if (!confirm(t("chest_upgrade_confirm"))) return;
-    if (status) status.textContent = t("chest_upgrade_starting");
-    if (wrap) wrap.style.display = "block";
+    setStatusMessage(status, t("chest_upgrade_starting"), "info");
+    if (wrap) wrap.hidden = false;
     if (bar) bar.style.width = "0%";
     if (txt) txt.textContent = "0%";
     startChestUpgradePoll();
@@ -137,8 +137,8 @@ function startChestUpgradePoll() {
   const bar = document.getElementById("chestProgressBar");
   const txt = document.getElementById("chestProgressText");
   Alpha2Api.chestUpgrade().then(function(json) {
-    if (!json.ok) { if (status) status.textContent = "❌ " + (json.error || t("chest_start_fail")); return; }
-    if (status) status.textContent = t("chest_upgrading");
+    if (!json.ok) { setStatusMessage(status, "❌ " + (json.error || t("chest_start_fail")), "err"); return; }
+    setStatusMessage(status, t("chest_upgrading"), "info");
     const timer = setInterval(function() {
       Alpha2Api.chestUpgradeStatus().then(function(s) {
         const p = s.progress || 0;
@@ -147,16 +147,16 @@ function startChestUpgradePoll() {
         if (!s.inProgress) {
           clearInterval(timer);
           if (s.status && s.status.indexOf("success") !== -1) {
-            if (status) status.textContent = t("chest_upgrade_done_power");
+            setStatusMessage(status, t("chest_upgrade_done_power"), "ok");
           } else if (p === 100) {
-            if (status) status.textContent = t("chest_done");
+            setStatusMessage(status, t("chest_done"), "ok");
           } else {
-            if (status) status.textContent = "❌ " + (s.status || t("chest_failed"));
+            setStatusMessage(status, "❌ " + (s.status || t("chest_failed")), "err");
           }
           chestCheck();
         }
       }).catch(function(){});
     }, 500);
-  }).catch(function(err){ if (status) status.textContent = "❌ " + err.message; });
+  }).catch(function(err){ setStatusMessage(status, "❌ " + err.message, "err"); });
 }
 

@@ -712,7 +712,6 @@ window.addEventListener("DOMContentLoaded", function () {
   musicInit();
   if (typeof radioInit === "function") radioInit();
   if (typeof refreshSupportedSizes === "function") refreshSupportedSizes();
-  if (typeof buildCameraPhoto9Grid === "function") buildCameraPhoto9Grid();
 });
 
 

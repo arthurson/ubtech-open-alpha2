@@ -317,6 +317,31 @@ mappings:
     params: []
     exclude: [panel_token]
 
+  # -- 系統媒體音量 (STREAM_MUSIC，同 +/- pad／播歌／TTS 共用同一條串流)
+  - mcp: self.media.get_volume
+    openapi: /api/audio/volume/get
+    method: GET
+    description: >-
+      Get the current media volume level and the maximum level. Controls the same
+      STREAM_MUSIC volume used by music, TTS and the robot's physical +/- buttons.
+    params: []
+    exclude: [panel_token]
+
+  - mcp: self.media.set_volume
+    openapi: /api/audio/volume/set
+    method: GET
+    description: >-
+      Set the media volume to an absolute level (0 = mute; call self.media.get_volume
+      for the current level and device maximum; values above the maximum are clamped).
+      Controls the same STREAM_MUSIC volume used by music, TTS and the robot's
+      physical +/- buttons.
+    params:
+      - mcp: level
+        openapi: level
+        required: true
+        desc: Target volume level (integer >= 0; clamped to the device maximum, see self.media.get_volume).
+    exclude: [panel_token]
+
   # -- YouTube Music (免登入 InnerTube)：邏輯全部委托 YouTubeMusicController mcp*()，
   # 與面板 HTTP endpoint 共用同一批 *Response（校驗／superseded／已下載優先播本機檔）。
   - mcp: self.media.search_youtube_music

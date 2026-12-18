@@ -24,10 +24,6 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
-env:
-  # 要鏡像嘅 Vosk 模型（alphacephei 官方 small 包；每個約 30–80MB，按需要加減）
-  VOSK_MODELS: "vosk-model-small-cn-0.22 vosk-model-small-en-us-0.15 vosk-model-small-ja-0.22"
-
 jobs:
   deploy:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
@@ -57,15 +53,19 @@ jobs:
           def sh(*a, check=True):
               return subprocess.run(a, check=check, capture_output=True, text=True).stdout
 
-          def add(kind, label, relpath):
-              man[kind].append({"label": label, "file": relpath,
-                                "size": os.path.getsize(os.path.join(site, relpath))})
+          def add(kind, label, relpath, date=None):
+              e = {"label": label, "file": relpath,
+                   "size": os.path.getsize(os.path.join(site, relpath))}
+              if date: e["date"] = date[:10]   # YYYY-MM-DD（更新日期）
+              man[kind].append(e)
 
           def classify(name):
               n = name.lower()
               if n.endswith(".apk") and "com.google.android.tts" in n: return "tts"
-              if n.endswith(".apk"): return "app"
+              # 主 app 只收 open-alpha2 嘅 APK，其他 APK 一律唔要
+              if n.endswith(".apk"): return "app" if re.search(r"open[-_ ]?alpha2", n) else None
               if n.endswith(".zip") and n.startswith("actions"): return "actions"
+              if n.endswith(".zip") and n.startswith("vosk-model"): return "vosk"
               return None
 
           # 1) 全部 release 資產（新到舊）
@@ -75,39 +75,63 @@ jobs:
               tag = t["tagName"]
               d = f"{site}/files/{tag}"
               os.makedirs(d, exist_ok=True)
-              sh("gh", "release", "download", tag, "-R", repo, "-D", d, "--clobber", check=False)
+              sh("gh", "release", "download", tag, "-R", repo, "-D", d, "--clobber", check=False,
+                 *[x for p in ("*.apk", "actions*.zip", "vosk-model*.zip") for x in ("--pattern", p)])
+              # 每個檔案嘅更新日期（asset.updatedAt；冇就用 release 發佈日期）
+              dates = {}
+              try:
+                  info = json.loads(sh("gh", "release", "view", tag, "-R", repo, "--json", "assets,publishedAt"))
+                  for a in info.get("assets", []):
+                      dates[a["name"]] = a.get("updatedAt") or info.get("publishedAt") or ""
+                  dates["_"] = info.get("publishedAt") or ""
+              except Exception as e:
+                  print("no date info for", tag, e)
               for name in sorted(os.listdir(d)):
                   k = classify(name)
-                  if k: add(k, f"{tag} · {name}", f"files/{tag}/{name}")
+                  if k == "app":
+                      # 主 app 清單：更新日期 + 原檔名（例如 open-alpha2-beta8.8.apk），唔加 release tag 前綴
+                      add(k, name, f"files/{tag}/{name}", dates.get(name) or dates.get("_"))
+                  elif k == "vosk":
+                      # Vosk：label = 模型名（同頁面固定嘅 10 個模型對應）
+                      add(k, re.sub(r"\.zip$", "", name, flags=re.I), f"files/{tag}/{name}")
+                  elif k:
+                      # 去走 "beta" 字眼：tag 剩低有內容（例如 8.7）先作前綴，否則只顯示檔名
+                      pre = re.sub(r"beta[\s._-]*", "", tag, flags=re.I).strip(" ._-")
+                      add(k, f"{pre} · {name}" if pre else name, f"files/{tag}/{name}")
                   else: os.remove(os.path.join(d, name))
 
           # 2) 最新成功嘅 CI build（artifact 只保留 7 日，冇就跳過）
           try:
               runs = json.loads(sh("gh", "run", "list", "-R", repo, "--workflow", "build-apk.yml",
-                                   "--status", "success", "--limit", "1", "--json", "databaseId"))
+                                   "--status", "success", "--limit", "1", "--json", "databaseId,updatedAt"))
               if runs:
                   d = f"{site}/files/ci"
                   os.makedirs(d, exist_ok=True)
                   sh("gh", "run", "download", str(runs[0]["databaseId"]), "-R", repo, "-D", "tmp-ci")
                   for root, _, fs in os.walk("tmp-ci"):
                       for f in fs:
-                          if f.endswith(".apk"):
+                          if f.endswith(".apk") and re.search(r"open[-_ ]?alpha2", f, re.I):
                               shutil.copy(os.path.join(root, f), os.path.join(d, f))
-                              man["app"].insert(0, {"label": f"最新 CI build · {f}",
+                              lbl = f
+                              # 同名嘅 release 檔以最新 CI build 為準，避免清單重複
+                              man["app"] = [x for x in man["app"] if x["label"] != lbl]
+                              man["app"].insert(0, {"label": lbl,
                                   "file": f"files/ci/{f}",
+                                  "date": (runs[0].get("updatedAt") or "")[:10],
                                   "size": os.path.getsize(os.path.join(d, f))})
           except Exception as e:
               print("no CI artifact:", e)
 
-          # 3) Vosk 官方模型
-          os.makedirs(f"{site}/files/vosk", exist_ok=True)
-          for m in os.environ.get("VOSK_MODELS", "").split():
-              dst = f"{site}/files/vosk/{m}.zip"
-              try:
-                  urllib.request.urlretrieve(f"https://alphacephei.com/vosk/models/{m}.zip", dst)
-                  add("vosk", m, f"files/vosk/{m}.zip")
-              except Exception as e:
-                  print("vosk skip", m, e)
+          # Vosk 模型來自 beta release，已鏡像（見上）；同名只留最新一個。
+          for kind in ("app", "tts", "actions", "vosk"):
+              seen, out = set(), []
+              for x in man[kind]:
+                  if x["label"] in seen: continue
+                  seen.add(x["label"]); out.append(x)
+              man[kind] = out
+
+          # 主 app 按更新日期新到舊
+          man["app"].sort(key=lambda x: x.get("date", ""), reverse=True)
 
           json.dump(man, open(f"{site}/manifest.json", "w"), ensure_ascii=False, indent=1)
           print(json.dumps(man, ensure_ascii=False, indent=1))

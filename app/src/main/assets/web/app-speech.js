@@ -203,7 +203,7 @@ function setAndroidTtsLang() {
 /** 聲行收起＋清空（未選具體語言／轉引擎當時用）。 */
 function hideAndroidTtsVoiceRow() {
   const row = document.getElementById("ttsAndroidVoiceRow");
-  if (row) row.style.display = "none";
+  if (row) row.hidden = true;
   const select = document.getElementById("ttsAndroidVoiceSelect");
   if (select) select.innerHTML = "";
 }
@@ -216,14 +216,14 @@ function loadAndroidTtsVoices() {
   if (!row || !select) return;
   // 自動跟隨開：聲音行收起，不載入（免與 ttsFollowSyncRows 鬥顯示）。
   if (currentTtsFollowVosk) {
-    row.style.display = "none";
+    row.hidden = true;
     return;
   }
   if (!currentAndroidTtsLang) {
     hideAndroidTtsVoiceRow();
     return;
   }
-  row.style.display = "";
+  row.hidden = false;
   select.innerHTML = "";
   const loading = document.createElement("option");
   loading.value = "";
@@ -368,11 +368,11 @@ function ttsFollowRenderStatus(res) {
   const out = document.getElementById("ttsFollowVoskStatus");
   if (out) {
     if (on && res.effectiveLang) {
-      out.textContent = t("tts_follow_vosk_following") + res.effectiveLang;
+      setStatusMessage(out, t("tts_follow_vosk_following") + res.effectiveLang, "ok");
     } else if (on) {
-      out.textContent = t("tts_follow_vosk_no_match");
+      setStatusMessage(out, t("tts_follow_vosk_no_match"), "warn");
     } else {
-      out.textContent = "";
+      setStatusMessage(out, "", "");
     }
   }
 }
@@ -410,11 +410,11 @@ function ttsFollowSyncRows(on) {
   if (on) {
     if (engineRow) engineRow.style.display = "none";
     if (langRow) langRow.style.display = "none";
-    if (voiceRow) voiceRow.style.display = "none";
+    if (voiceRow) voiceRow.hidden = true;
   } else {
     if (engineRow) engineRow.style.display = "";
     if (langRow) langRow.style.display = "";
-    if (voiceRow) voiceRow.style.display = currentAndroidTtsLang ? "" : "none";
+    if (voiceRow) voiceRow.hidden = !currentAndroidTtsLang;
   }
 }
 

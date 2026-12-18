@@ -94,12 +94,16 @@ function polFilesChanged() {
 
 function polSetOut(key, params) {
   const out = polEl("polUploadOut");
-  if (out) out.textContent = t(key, params);
+  if (!out) return;
+  const kind = /_ok$/.test(key) ? "ok" : /_fail$|^pol_err_/.test(key) ? "err" : "info";
+  setStatusMessage(out, t(key, params), kind);
 }
 
 function polSetOutRaw(text) {
   const out = polEl("polUploadOut");
-  if (out) out.textContent = text;
+  if (!out) return;
+  const kind = /^✅/.test(text) ? "ok" : /^❌/.test(text) ? "err" : "info";
+  setStatusMessage(out, text, kind);
 }
 
 // ── 上載 ────────────────────────────────────────────────────────────────────
@@ -255,7 +259,7 @@ function polRenderCmd(res) {
   const box = polEl("polCmdBox");
   if (!box) return;
   const act = (res && res.running) ? (res.bank || []).filter(function (b) { return b.active && b.cmdMax && b.task === "walk"; })[0] : null;
-  box.style.display = act ? "" : "none";
+  box.hidden = !act;
   if (!act) { polCmdFor = ""; return; }
   if (polCmdFor !== act.name) {                       // 換了 policy：重設範圍與歸零
     polCmdFor = act.name;
@@ -472,7 +476,7 @@ function polRender() {
   const l2 = [];
   l2.push((res.running ? "▶ " + t("pol_running") : "■ " + t("pol_idle")) + (res.running ? (res.dry ? " (dry)" : "") + (res.fast ? " [fast]" : "") : ""));
   if (typeof res.steps === "number") {
-    l2.push(t("pol_steps") + " " + res.steps + " · " + t("pol_tilt") + " " + res.tiltDeg + "° · " + t("pol_period") + " " + res.periodMsEff + " ms" +
+    l2.push(t("pol_steps") + " " + res.steps + " · " + t("pol_tilt") + " " + res.tiltDeg + "° · " + t("pol_stat_period") + " " + res.periodMsEff + " ms" +
       (res.active ? " · ▶ " + res.active : "") + (res.periodOverrideMs ? " · ⏱ " + res.periodOverrideMs + " ms" : "") +
       (res.autoRecover ? " · 🛟 " + t("pol_recoveries") + " " + res.recoveries : "") + (res.switches ? " · " + t("pol_switch_count") + " " + res.switches : ""));
     l2.push(t("pol_infer") + " " + res.inferUs + " µs · " + t("pol_maxstep") + " " + res.maxStepUs + " µs · " + t("pol_maxsend") + " " + res.maxSendUs + " µs · " + t("pol_overruns") + " " + res.overruns);
@@ -489,7 +493,7 @@ function polRenderTrace(res) {
   const pre = polEl("polTrace"), row = polEl("polDiagRow");
   if (!pre || !row) return;
   if (res.running || !res.trace || !res.trace.length) {
-    pre.style.display = "none"; row.style.display = "none";
+    pre.hidden = true; row.hidden = true;
     return;
   }
   const f = function (v, d) { return v === null || v === undefined ? "  -  " : Number(v).toFixed(d); };
@@ -498,8 +502,8 @@ function polRenderTrace(res) {
     lines.push([r[0], f(r[1], 1), f(r[2], 2), f(r[3], 2), f(r[4], 2), f(r[5], 1), f(r[6], 1), f(r[7], 1), f(r[8], 2), f(r[9], 0), f(r[10], 1)].join("\t"));
   });
   pre.textContent = lines.join("\n");
-  pre.style.display = "block";
-  row.style.display = "flex";
+  pre.hidden = false;
+  row.hidden = false;
 }
 
 // 複製診斷（http 區網沒有 navigator.clipboard，用 textarea＋execCommand；失敗就留下 textarea 被人手動複製）。
@@ -507,7 +511,7 @@ function polCopyDiag() {
   const ta = polEl("polDiag");
   if (!ta || !polLast) return;
   ta.value = JSON.stringify(polLast);
-  ta.style.display = "block";
+  ta.hidden = false;
   ta.focus(); ta.select();
   let ok = false;
   try { ok = document.execCommand("copy"); } catch (e) { ok = false; }

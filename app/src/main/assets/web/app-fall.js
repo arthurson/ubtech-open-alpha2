@@ -23,9 +23,9 @@ function fallApplyStatus(res) {
   if (el && !!el.checked !== !!res.enabled) el.checked = !!res.enabled;
   const hint = fallEl("fallHint");
   if (hint && res.relaxed) {
-    hint.textContent = "🪫 " + (res.relaxedServos || 0) + " 顆舵機（頭／雙手）已發出放鬆" + (res.relaxFailed ? "（失敗 id：" + res.relaxFailed + "）" : "");
+    setStatusMessage(hint, "🪫 " + (res.relaxedServos || 0) + " 顆舵機（頭／雙手）已發出放鬆" + (res.relaxFailed ? "（失敗 id：" + res.relaxFailed + "）" : ""), "warn");
   } else if (hint && hint.textContent.indexOf("🪫") === 0) {
-    hint.textContent = "";
+    setStatusMessage(hint, "", "");
   }
   fallApplyAxes(res.axes);
   if (res.axes) fallAxesPrev = res.axes;
@@ -51,11 +51,11 @@ function fallAxesChange() {
   const hint = fallEl("fallHint");
   if (!sel) return Promise.resolve(null);
   const prev = fallAxesPrev;
-  if (hint) hint.textContent = "";
+  setStatusMessage(hint, "", "");
   return Alpha2Api.fallSet({ axes: sel.value }).then(function (res) {
     if (!res || !res.ok) {
       sel.value = prev;
-      if (hint) hint.textContent = "❌ " + ((res && (res.error || res.message)) || "?");
+      setStatusMessage(hint, "❌ " + ((res && (res.error || res.message)) || "?"), "err");
       return res;
     }
     fallAxesPrev = sel.value;
@@ -63,7 +63,7 @@ function fallAxesChange() {
     return Alpha2Api.fallReset();
   }).catch(function (e) {
     sel.value = prev;
-    if (hint) hint.textContent = "❌ " + (e && e.message ? e.message : e);
+    setStatusMessage(hint, "❌ " + (e && e.message ? e.message : e), "err");
     return null;
   });
 }
@@ -72,12 +72,12 @@ function fallToggle() {
   const el = fallEl("fallEnabled");
   const hint = fallEl("fallHint");
   const on = !!el.checked;
-  if (hint) hint.textContent = "";
+  setStatusMessage(hint, "", "");
   return Alpha2Api.fallSet({ on: String(on) }).then(function (res) {
     if (!res || !res.ok) {
       // 開啟失敗（例如設備沒有加速度計）：開關還原，並顯示原因。
       el.checked = !on;
-      if (hint) hint.textContent = "❌ " + ((res && (res.error || res.message)) || "?");
+      setStatusMessage(hint, "❌ " + ((res && (res.error || res.message)) || "?"), "err");
       return res;
     }
     fallApplyStatus(res);

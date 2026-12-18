@@ -20,16 +20,18 @@ function radioInit() {
 // 搜尋／播放狀態行（#radioSearchStatus）的文字由 t() 拼出，轉語言時要按同一條規則重拼：
 // 所以記住「產生文字的函數」而不是寫死的字串。fn 為 null 即清空。
 let radioStatusFn = null;
-function radioSetStatus(fn) {
+let radioStatusKind = "info";
+function radioSetStatus(fn, kind) {
   radioStatusFn = fn || null;
+  radioStatusKind = kind || "info";
   const el = document.getElementById("radioSearchStatus");
-  if (el) el.textContent = radioStatusFn ? radioStatusFn() : "";
+  if (el) setStatusMessage(el, radioStatusFn ? radioStatusFn() : "", radioStatusFn ? radioStatusKind : "");
 }
 
 // 轉語言（由 setUiLanguage 呼叫）：狀態行、播放中字、收藏、搜尋結果全部就地重畫，不問後端。
 function radioApplyUiLanguage() {
   const el = document.getElementById("radioSearchStatus");
-  if (el && radioStatusFn) el.textContent = radioStatusFn();
+  if (el && radioStatusFn) setStatusMessage(el, radioStatusFn(), radioStatusKind);
   const np = document.getElementById("radioNowPlaying");
   if (np) np.textContent = radioCurrentName ? "🔊 " + radioCurrentName : t("radio_now_playing_none");
   radioRenderFavorites();
@@ -176,7 +178,7 @@ function radioSearch() {
   if (!input || !container) return;
   const q = (input.value || "").trim();
   if (!q) {
-    radioSetStatus(function () { return t("radio_search_empty_hint"); });
+    radioSetStatus(function () { return t("radio_search_empty_hint"); }, "warn");
     return;
   }
   container.innerHTML = "";
@@ -194,7 +196,7 @@ function radioSearch() {
         return nFound === 0
           ? t("radio_search_no_result")
           : t("radio_search_found_prefix") + nFound + t("radio_search_found_suffix");
-      });
+      }, nFound === 0 ? "warn" : "info");
       radioRenderList();
       return;
     }
@@ -219,7 +221,7 @@ function radioSearchFrontendFallback(q) {
 
   function tryNextMirror() {
     if (mirrorIdx >= mirrors.length) {
-      radioSetStatus(function () { return t("radio_search_no_result") + t("radio_no_internet_suffix"); });
+      radioSetStatus(function () { return t("radio_search_no_result") + t("radio_no_internet_suffix"); }, "warn");
       if (container) {
         container.innerHTML = "";
         const p = document.createElement("p");
@@ -257,7 +259,7 @@ function radioSearchFrontendFallback(q) {
         return nFoundFb === 0
           ? t("radio_search_no_result")
           : t("radio_search_found_prefix") + nFoundFb + t("radio_search_found_suffix") + t("radio_via_browser_suffix");
-      });
+      }, nFoundFb === 0 ? "warn" : "info");
       radioRenderList();
     }).catch(function (err) {
       // 試試一個 mirror
@@ -317,7 +319,7 @@ function radioPlay(name) {
   if (!targetName || !targetName.trim()) return;
   const cleanName = targetName.trim();
   clearError();
-  radioSetStatus(function () { return t("radio_playing_prefix") + cleanName + "…"; });
+  radioSetStatus(function () { return t("radio_playing_prefix") + cleanName + "…"; }, "info");
   if (typeof sharedActiveSource !== "undefined") sharedActiveSource = "radio";
   if (typeof musicCurrentName !== "undefined") { musicCurrentName = null; }
   if (typeof musicHasLoadedTrack !== "undefined") musicHasLoadedTrack = false;
@@ -338,7 +340,7 @@ function radioPlay(name) {
         radioCurrentName = res.playing || cleanName;
         radioRefreshStatus();
         const playedName = res.playing || cleanName;
-        radioSetStatus(function () { return t("radio_play_ok_prefix") + playedName; });
+        radioSetStatus(function () { return t("radio_play_ok_prefix") + playedName; }, "ok");
         return;
       }
       Alpha2Api.audioRadioPlay( { name: cleanName }).then(function (res2) {
@@ -346,7 +348,7 @@ function radioPlay(name) {
         radioCurrentName = res2.playing || cleanName;
         radioRefreshStatus();
         const playedName2 = res2.playing || cleanName;
-        radioSetStatus(function () { return t("radio_play_ok_prefix") + playedName2; });
+        radioSetStatus(function () { return t("radio_play_ok_prefix") + playedName2; }, "ok");
       });
     });
     return;
@@ -357,7 +359,7 @@ function radioPlay(name) {
     radioCurrentName = res.playing || cleanName;
     radioRefreshStatus();
     const playedName3 = res.playing || cleanName;
-    radioSetStatus(function () { return t("radio_play_ok_prefix") + playedName3; });
+    radioSetStatus(function () { return t("radio_play_ok_prefix") + playedName3; }, "ok");
   });
 }
 
@@ -372,7 +374,7 @@ function radioStop() {
     radioRenderList();
     if (typeof radioRenderFavorites === "function") radioRenderFavorites();
     if (typeof musicRenderList === "function") musicRenderList();
-    radioSetStatus(function () { return t("radio_stopped"); });
+    radioSetStatus(function () { return t("radio_stopped"); }, "info");
     if (typeof updateSharedNowPlaying === "function" && !musicCurrentName) {
       updateSharedNowPlaying(t("music_now_playing_none"), false);
     }

@@ -131,7 +131,11 @@ function xiaozhiElements() {
 function xiaozhiSetStatus(stateKey, extraText) {
   const el = xiaozhiElements().statusBadge;
   if (!el) return;
-  el.textContent = t(stateKey) + (extraText ? " " + extraText : "");
+  const kind = stateKey === "xiaozhi_status_connected" ? "ok"
+    : stateKey === "xiaozhi_status_error" ? "err"
+    : stateKey === "xiaozhi_status_awaiting_code" ? "warn"
+    : "info";
+  setStatusMessage(el, t(stateKey) + (extraText ? " " + extraText : ""), kind);
 }
 
 /** 反映 mic 擁有權燈號 - 綠色 = 這個 app 現在拿住 mic (releaseMicForAudioIo() 已生效,
@@ -178,7 +182,7 @@ function xiaozhiShowActivationCode(code) {
 
 function xiaozhiHideActivationCode() {
   const els = xiaozhiElements();
-  if (els.activationBox) els.activationBox.style.display = "none";
+  if (els.activationBox) els.activationBox.hidden = true;
   if (els.activationCode) els.activationCode.textContent = "";
   xiaozhiLastShownActivationCode = null;
 }
@@ -529,7 +533,7 @@ function xiaozhiCheckSupport() {
     xiaozhiAudioSupported = !!(res.ok && res.audioSupported);
     const notice = xiaozhiElements().unsupportedNotice;
     if (notice) {
-      notice.style.display = xiaozhiAudioSupported ? "none" : "block";
+      notice.hidden = xiaozhiAudioSupported;
     }
     // 重新套用閘控，以防 xiaozhiRefreshStatus() 已在這個（非同步的）支援檢查
     // 完成之前執行，並已啟用／停用依賴連線的按鈕——兩者中較晚完成的那一個，應
@@ -764,8 +768,12 @@ function xiaozhiSetTtsEngineUi(engine) {
   // 只剩下 "xiaozhi"/"android" — 舊設定 (iflytek/nuance) 一律當 "xiaozhi" 顯示。
   if (engine !== "xiaozhi" && engine !== "android") engine = "xiaozhi";
   xiaozhiTtsEngine = engine;
-  document.getElementById("xiaozhiTtsEngineXiaozhiBtn").classList.toggle("active", engine === "xiaozhi");
-  document.getElementById("xiaozhiTtsEngineAndroidBtn").classList.toggle("active", engine === "android");
+  const xzBtn = document.getElementById("xiaozhiTtsEngineXiaozhiBtn");
+  const andBtn = document.getElementById("xiaozhiTtsEngineAndroidBtn");
+  xzBtn.classList.toggle("active", engine === "xiaozhi");
+  xzBtn.setAttribute("aria-pressed", engine === "xiaozhi" ? "true" : "false");
+  andBtn.classList.toggle("active", engine === "android");
+  andBtn.setAttribute("aria-pressed", engine === "android" ? "true" : "false");
   // 切換引擎 (或者 page load 讀回上次選擇) 都要清空舊隊列 - 不是就換掉
   // engine 之後, 隊列裡面舊引擎正在排的句子會用新引擎來讀, 對不上用戶看到的
   // 切換時機, 亦可能因為換了 engine 令 xiaozhiTtsSpeaking 卡在 true (上一個
@@ -816,9 +824,9 @@ function bootVoiceSet(mode) {
   Alpha2Api.xiaozhiBootVoiceSet({ mode: mode }).then(function (res) {
     if (res && res.ok) {
       bootVoiceUi(res.mode);
-      if (out) out.textContent = t("boot_voice_saved");
+      setStatusMessage(out, t("boot_voice_saved"), "ok");
     } else {
-      if (out) out.textContent = t("boot_voice_failed_prefix") + (res && res.error ? res.error : "?");
+      setStatusMessage(out, t("boot_voice_failed_prefix") + (res && res.error ? res.error : "?"), "err");
       bootVoiceLoad();
     }
   });
