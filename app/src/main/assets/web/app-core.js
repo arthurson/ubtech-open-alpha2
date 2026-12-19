@@ -1154,7 +1154,10 @@ const I18N = {
   adv_group_experimental: { zh: "實驗與高危操作",       en: "Experimental & high-risk" },
 
   // -- P0 UI：無障礙 label／badge／開關標籤 --
-  nav_lang_label:        { zh: "介面語言",           en: "Interface language" },
+  lang_toggle_title:     { zh: "中文 / English",     en: "中文 / English" },
+  theme_toggle_title:    { zh: "黑/白主題",          en: "Dark/Light theme" },
+  fullscreen_enter:      { zh: "全螢幕",             en: "Fullscreen" },
+  fullscreen_exit:       { zh: "退出全螢幕",         en: "Exit fullscreen" },
   sonar_switch_label:    { zh: "聲納開關",           en: "Sonar switch" },
   accel_switch_label:    { zh: "加速度計開關",       en: "Accelerometer switch" },
   badge_high_risk:       { zh: "高危",               en: "High risk" },
@@ -1199,6 +1202,98 @@ function setStatusMessage(el, text, kind) {
   if (text !== undefined && text !== null) el.textContent = text;
 }
 
+// ---------------- 全螢幕（整頁控制面板） ----------------
+// 用原生 Fullscreen API（HTML root）；唔支援（舊 WebView／iOS Safari）就跌落
+// CSS fallback（body.page-fs-fallback 固定蓋滿整個 viewport），與 Blockly 頁一致。
+function pageFullscreenNativeEl() {
+  try { return document.fullscreenElement || document.webkitFullscreenElement || null; } catch (e) { return null; }
+}
+function pageIsFullscreen() {
+  if (pageFullscreenNativeEl()) return true;
+  try { return !!(document.body && document.body.classList.contains("page-fs-fallback")); } catch (e) { return false; }
+}
+function refreshPageFullscreenLabel() {
+  const btn = document.getElementById("pageFsBtn");
+  if (!btn) return;
+  const on = pageIsFullscreen();
+  const key = on ? "fullscreen_exit" : "fullscreen_enter";
+  let label = "";
+  try { label = t(key); } catch (e) { label = ""; }
+  if (!label) label = on ? "退出全螢幕" : "全螢幕";
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  if (btn.classList) {
+    if (on) btn.classList.add("is-fs"); else btn.classList.remove("is-fs");
+  }
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+}
+function pageRedrawFullscreenCharts() {
+  try { if (typeof drawSonarChart === "function") drawSonarChart(); } catch (e) {}
+  try { if (typeof drawAccelChart === "function") drawAccelChart(); } catch (e) {}
+}
+function pageSetFullscreenFallback(on) {
+  try {
+    if (document.body) {
+      if (on) document.body.classList.add("page-fs-fallback");
+      else document.body.classList.remove("page-fs-fallback");
+    }
+  } catch (e) {}
+  refreshPageFullscreenLabel();
+  pageRedrawFullscreenCharts();
+}
+function pageFullscreenChanged() {
+  refreshPageFullscreenLabel();
+  pageRedrawFullscreenCharts();
+}
+function togglePageFullscreen() {
+  if (pageIsFullscreen()) {
+    if (pageFullscreenNativeEl()) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) {
+        try {
+          const p = exit.call(document);
+          if (p && p.catch) p.catch(function () {});
+        } catch (e) {}
+      }
+    } else {
+      pageSetFullscreenFallback(false);
+    }
+    return;
+  }
+  const root = document.documentElement;
+  const req = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (!req) {
+    pageSetFullscreenFallback(true);
+    return;
+  }
+  try {
+    const p = req.call(root);
+    if (p && p.then) {
+      p.then(function () { pageFullscreenChanged(); }, function () {
+        pageSetFullscreenFallback(true);
+      });
+    }
+  } catch (e) {
+    pageSetFullscreenFallback(true);
+  }
+}
+window.togglePageFullscreen = togglePageFullscreen;
+window.refreshPageFullscreenLabel = refreshPageFullscreenLabel;
+function initPageFullscreenUi() {
+  const btn = document.getElementById("pageFsBtn");
+  if (!btn) return;
+  const onError = function () {
+    // 原生全螢幕要求失敗（權限／唔支援）就轉用 CSS fallback。
+    if (!pageFullscreenNativeEl()) pageSetFullscreenFallback(true);
+  };
+  try { document.addEventListener("fullscreenchange", pageFullscreenChanged); } catch (e) {}
+  try { document.addEventListener("webkitfullscreenchange", pageFullscreenChanged); } catch (e) {}
+  try { document.addEventListener("fullscreenerror", onError); } catch (e) {}
+  try { document.addEventListener("webkitfullscreenerror", onError); } catch (e) {}
+  refreshPageFullscreenLabel();
+}
+document.addEventListener("DOMContentLoaded", function () { initPageFullscreenUi(); });
+
 /** 將 uiLang 套用到目前 DOM 中每個標有 [data-i18n] 的元素。標有
  * data-i18n-attr="placeholder"（等）的元素，其翻譯會寫入該屬性而非
  * textContent——這是 <input placeholder="..."> 所需要的，因為文字不是子文
@@ -1227,11 +1322,8 @@ function applyUiLanguage() {
     const entry = I18N[el.dataset.i18nTitle];
     if (entry) el.setAttribute("title", entry[uiLang] || entry.zh);
   });
-  document.querySelectorAll("[data-ui-lang-btn]").forEach(function (btn) {
-    const on = btn.dataset.uiLangBtn === uiLang;
-    btn.classList.toggle("active", on);
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-  });
+  syncUiLangToggle();
+  if (typeof refreshPageFullscreenLabel === "function") refreshPageFullscreenLabel();
   refreshFilePickers();
   // 動態清單（YouTube Music 分組／browse）不在 data-i18n 管轄，語言一轉要重畫。
   if (typeof ytRenderResults === "function") {
@@ -1274,6 +1366,19 @@ function refreshFilePickers() {
       : (f.length === 1 ? f[0].name : t("file_n_chosen", { n: f.length }));
   });
 }
+
+/** 語言單鍵切換掣：顯示下一個目標語言（中文模式→EN、英文模式→中）。 */
+function syncUiLangToggle() {
+  const btn = document.getElementById("langBtn");
+  if (!btn) return;
+  btn.textContent = uiLang === "zh" ? "EN" : "中";
+}
+
+/** 中／英互換（單鍵切換用）。 */
+function toggleUiLanguage() {
+  setUiLanguage(uiLang === "zh" ? "en" : "zh");
+}
+window.toggleUiLanguage = toggleUiLanguage;
 
 function setUiLanguage(lang) {
   if (lang !== "zh" && lang !== "en") return;

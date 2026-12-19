@@ -4,8 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title data-i18n="page_title">Open Alpha2 — Blockly 積木編程</title>
-<link rel="stylesheet" href="style.css?v=20261218d">
-<link rel="stylesheet" href="blockly.css?v=20261218d">
+<!-- 早期套用主題（光／暗）避免載入時閃一閃淺色；theme.js 之後接手切換。 -->
+<script>
+(function(){var p="light";try{if(localStorage.getItem("ui_theme")==="dark")p="dark";}catch(e){}var r=document.documentElement;r.setAttribute("data-theme",p);r.setAttribute("data-theme-pref",p);try{r.style.colorScheme=p;}catch(e){}})();
+</script>
+<link rel="stylesheet" href="style.css?v=20261219d">
+<link rel="stylesheet" href="blockly.css?v=20261219b">
 </head>
 <body class="blockly-body">
 
@@ -33,10 +37,21 @@
   <a href="index.html" class="bk-back" data-i18n="page_back_title" data-i18n-attr="title" title="返回控制面板">←</a>
   <h1 data-i18n="page_h1">🧩 Alpha2 積木編程</h1>
   <span id="blocklyVersionBadge" class="bk-version-badge" data-i18n="page_version_badge_title" data-i18n-attr="title" title="Blockly library 版本 (核心 blockly_compressed.js + 標準 blocks_compressed.js)"></span>
-  <span class="segmented bk-lang-toggle">
-    <button type="button" class="segmented-btn" data-ui-lang-btn="zh" onclick="setUiLanguage('zh')">中文</button>
-    <button type="button" class="segmented-btn" data-ui-lang-btn="en" onclick="setUiLanguage('en')">English</button>
-  </span>
+  <button type="button" id="langBtn" class="secondary bk-icon-btn" onclick="toggleUiLanguage()"
+          title="中文 / English" aria-label="中文 / English"
+          data-i18n-title="lang_toggle_title" data-i18n="lang_toggle_title" data-i18n-attr="aria-label">EN</button>
+  <button type="button" id="themeBtn" data-ui-theme-toggle class="secondary bk-icon-btn" onclick="toggleUiTheme()"
+          title="黑/白主題" aria-label="黑/白主題"
+          data-i18n-title="theme_toggle_title" data-i18n="theme_toggle_title" data-i18n-attr="aria-label">🌙</button>
+  <button type="button" id="blocklyFsBtn" class="secondary bk-icon-btn bk-fs-btn"
+          onclick="toggleBlocklyFullscreen()" aria-label="全螢幕" title="全螢幕">
+    <svg class="bk-fs-ico-enter" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <svg class="bk-fs-ico-exit" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </button>
   <div class="bk-header-status">
     <span id="wsStatusDot" class="run-status-dot idle"></span>
     <span id="wsStatusText" data-i18n="page_ws_disconnected">WebSocket: 未連接</span>
@@ -115,15 +130,16 @@
 <script>
   window.__ALPHA_BLOCKLY_MSG_EN = Object.assign({}, Blockly.Msg);
 </script>
-<script src="blockly-i18n.js?v=20261217b"></script>
-<script src="blockly-blocks-i18n-data.js"></script>
+<script src="theme.js?v=20261219b"></script>
+<script src="blockly-i18n.js?v=20261219b"></script>
+<script src="blockly-blocks-i18n-data.js?v=20261219b"></script>
 <script src="blockly-actions-data.js"></script>
 <script src="blockly-servo-data.js"></script>
 <script src="blockly-ringtone-data.js"></script>
 <script src="blockly-blocks.js"></script>
 <script src="blockly-toolbox.js?v=20261020a"></script>
 <script src="blockly-run.js?v=20261028a"></script>
-<script src="blockly-page.js?v=20261218c"></script>
+<script src="blockly-page.js?v=20261219b"></script>
 <!-- 型別化 API client (與 index.html 一樣, 一定要在提供 window.api 的 blockly-page.js 之後載入) -->
 <script src="api-client.js"></script>
 <!-- 群控鏡像 (與 index.html 一樣; blockly.html 沒有群控 tab，只載 mirrorFanout＋scan helper，

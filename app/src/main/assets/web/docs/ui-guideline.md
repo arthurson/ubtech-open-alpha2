@@ -79,7 +79,8 @@
 ## 8. I18n 與用字
 
 - 所有可見文字／`aria-label`／`title`／`placeholder` 要入 `I18N`（中英齊全），HTML 用 `data-i18n`、`data-i18n-attr`、`data-i18n-title`。
-- 介面語言切換（`[data-ui-lang-btn]`）放喺「狀態」分頁 `.lang-row`（共用 `.segmented`）。
+- 介面語言（`#langBtn`）、光暗主題（`#themeBtn`）、全螢幕（`#pageFsBtn`／`#blocklyFsBtn`）用單鍵切換掣：index.html 放 `.tab-bar` 的 `.tab-actions`，blockly.html 放 header `.bk-icon-btn`（跟 ubx-player 做法）。
+- 主題只有光／暗（預設光，存 `ui_theme`），唔要自動模式；`#langBtn` 顯示下一個目標語言（中文模式→`EN`、英文模式→`中`），`#themeBtn` 光色顯示 `🌙`、暗色顯示 `☀️`。
 - 有子元素（例如 icon `<span>`）嘅元素，`data-i18n` 放喺文字 `<span>` 度，唔好放喺外層（`applyUiLanguage` 會覆寫 `textContent`）。
 - 用字：`校準`（非「校准」）、`⏹ 停止`、`🔄 重新整理`、`↩ 重設／復位`；粵語口語保留喺 hint／錯誤訊息，按鈕用簡短書面語。
 - 新 I18N key 唔可以同現有 key 重複；改完用 `audit-i18n` 核對。

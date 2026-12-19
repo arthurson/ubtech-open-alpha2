@@ -225,6 +225,8 @@ function initWorkspace() {
     // offline 可用。(2026-09: zoom sprite 按鈕與垃圾桶 sprite 已經不用 ——
     // zoom 關了 controls 用自畫組, 垃圾桶換了 vector art, media/ 純粹留做後備。)
     media: 'media/',
+    // 格線固定用淺色 attribute；深色主題由 blockly.css 的
+    // html[data-theme="dark"] pattern line override（轉主題即時跟）。
     grid: { spacing: 24, length: 2, colour: '#c3cad6', snap: true },
     // 2026-09: zoom.controls 關掉 —— 內建三個 sprite 按鈕 (zoom-in/out/reset)
     // 與 Code Lab 風格不夾, 改用 blockly-run.js ZoomFabControls 自畫垂直組
@@ -296,36 +298,151 @@ function toggleSidePanel() {
 }
 window.toggleSidePanel = toggleSidePanel;
 
+// ---------------- 全螢幕（整頁 Blockly） ----------------
+// 用原生 Fullscreen API（HTML root）；唔支援（舊 WebView／iOS Safari）就跌落
+// CSS fallback（body.page-fs-fallback 固定蓋滿整個 viewport），同手柄圖做法一致。
+function blocklyFullscreenNativeEl() {
+  try { return document.fullscreenElement || document.webkitFullscreenElement || null; } catch (e) { return null; }
+}
+function blocklyIsFullscreen() {
+  if (blocklyFullscreenNativeEl()) return true;
+  try { return !!(document.body && document.body.classList.contains('page-fs-fallback')); } catch (e) { return false; }
+}
+window.refreshBlocklyFullscreenLabel = function () {
+  const btn = document.getElementById('blocklyFsBtn');
+  if (!btn) return;
+  const on = blocklyIsFullscreen();
+  const key = on ? 'fullscreen_exit' : 'fullscreen_enter';
+  let label = '';
+  try { label = (typeof t === 'function') ? t(key) : ''; } catch (e) { label = ''; }
+  if (!label) label = on ? '退出全螢幕' : '全螢幕';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  if (btn.classList) {
+    if (on) btn.classList.add('is-fs'); else btn.classList.remove('is-fs');
+  }
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+};
+function blocklySetFullscreenFallback(on) {
+  try {
+    if (document.body) {
+      if (on) document.body.classList.add('page-fs-fallback');
+      else document.body.classList.remove('page-fs-fallback');
+    }
+  } catch (e) {}
+  window.refreshBlocklyFullscreenLabel();
+  if (typeof resizeBlockly === 'function') resizeBlockly();
+}
+function blocklyFullscreenChanged() {
+  window.refreshBlocklyFullscreenLabel();
+  if (typeof resizeBlockly === 'function') resizeBlockly();
+}
+function toggleBlocklyFullscreen() {
+  if (blocklyIsFullscreen()) {
+    if (blocklyFullscreenNativeEl()) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) {
+        try {
+          const p = exit.call(document);
+          if (p && p.catch) p.catch(function () {});
+        } catch (e) {}
+      }
+    } else {
+      blocklySetFullscreenFallback(false);
+    }
+    return;
+  }
+  const root = document.documentElement;
+  const req = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (!req) {
+    blocklySetFullscreenFallback(true);
+    return;
+  }
+  try {
+    const p = req.call(root);
+    if (p && p.then) {
+      p.then(function () { blocklyFullscreenChanged(); }, function () {
+        blocklySetFullscreenFallback(true);
+      });
+    }
+  } catch (e) {
+    blocklySetFullscreenFallback(true);
+  }
+}
+window.toggleBlocklyFullscreen = toggleBlocklyFullscreen;
+function initBlocklyFullscreenUi() {
+  const btn = document.getElementById('blocklyFsBtn');
+  if (!btn) return;
+  const onError = function () {
+    // 原生全螢幕要求失敗（權限／唔支援）就轉用 CSS fallback，等粒掣照有反應。
+    if (!blocklyFullscreenNativeEl()) blocklySetFullscreenFallback(true);
+  };
+  try { document.addEventListener('fullscreenchange', blocklyFullscreenChanged); } catch (e) {}
+  try { document.addEventListener('webkitfullscreenchange', blocklyFullscreenChanged); } catch (e) {}
+  try { document.addEventListener('fullscreenerror', onError); } catch (e) {}
+  try { document.addEventListener('webkitfullscreenerror', onError); } catch (e) {}
+  window.refreshBlocklyFullscreenLabel();
+}
+
+function alphaThemeIsDark() {
+  try {
+    if (typeof window.getUiTheme === 'function') return window.getUiTheme() === 'dark';
+  } catch (e) {}
+  return document.documentElement.getAttribute('data-theme') === 'dark';
+}
+
 function buildAlphaTheme() {
-  // 用回 style.css 個淡藍/白色系 (--bg #f5f7fa / --accent #3b7dff),
-  // 等整個頁面 (工具列/積木畫布) 看來是同一個產品,不是外掛一份第三方風格。
+  // 跟介面主題（光／暗）揀 Blockly 畫布／工具箱／flyout 配色；
+  // 與 style.css 同一套色 token，睇落同主控制面板同一個產品。
   // 積木／下拉選單文字亦用 body 同一套 --font-sans（中英文同一字體）。
   try {
     let fontFamily = '';
     try { fontFamily = getComputedStyle(document.body).fontFamily; } catch (e) {}
+    const dark = alphaThemeIsDark();
+    const componentStyles = dark ? {
+      workspaceBackgroundColour: '#0d1218',
+      toolboxBackgroundColour: '#151c25',
+      toolboxForegroundColour: '#e6edf5',
+      flyoutBackgroundColour: '#1a222d',
+      flyoutForegroundColour: '#e6edf5',
+      flyoutOpacity: 1,
+      scrollbarColour: '#3a4a5e',
+      insertionMarkerColour: '#6aa9ff',
+      insertionMarkerOpacity: 0.4,
+      markerColour: '#6aa9ff',
+      cursorColour: '#6aa9ff',
+    } : {
+      workspaceBackgroundColour: '#f5f7fa',
+      toolboxBackgroundColour: '#ffffff',
+      toolboxForegroundColour: '#1c2126',
+      flyoutBackgroundColour: '#eef1f6',
+      flyoutForegroundColour: '#1c2126',
+      flyoutOpacity: 1,
+      scrollbarColour: '#c6ccd6',
+      insertionMarkerColour: '#3b7dff',
+      insertionMarkerOpacity: 0.4,
+      markerColour: '#3b7dff',
+      cursorColour: '#3b7dff',
+    };
     const config = {
       base: Blockly.Themes.Classic,
-      componentStyles: {
-        workspaceBackgroundColour: '#f5f7fa',
-        toolboxBackgroundColour: '#ffffff',
-        toolboxForegroundColour: '#1c2126',
-        flyoutBackgroundColour: '#eef1f6',
-        flyoutForegroundColour: '#1c2126',
-        flyoutOpacity: 1,
-        scrollbarColour: '#c6ccd6',
-        insertionMarkerColour: '#3b7dff',
-        insertionMarkerOpacity: 0.4,
-        markerColour: '#3b7dff',
-        cursorColour: '#3b7dff',
-      },
+      componentStyles: componentStyles,
     };
     if (fontFamily) config.fontStyle = { family: fontFamily };
-    return Blockly.Theme.defineTheme('alphaTheme', config);
+    return Blockly.Theme.defineTheme(dark ? 'alphaDarkTheme' : 'alphaLightTheme', config);
   } catch (e) {
     console.warn('theme build failed, fallback to classic', e);
     return Blockly.Themes.Classic;
   }
 }
+
+// 主題切換（光／暗，theme.js 發出 themechange）：即時換 Blockly theme。
+function applyAlphaThemeToWorkspace() {
+  if (!workspace) return;
+  try { workspace.setTheme(buildAlphaTheme()); } catch (e) { console.warn('setTheme failed', e); }
+  resizeBlockly();
+}
+window.addEventListener('themechange', applyAlphaThemeToWorkspace);
 
 // ---------------- 工具列按鈕 wiring ----------------
 function doSaveNamed() {
@@ -385,6 +502,7 @@ window.updateBlocklyToolbarHints = updateToolbarScrollHints;
 
 // ---------------- 啟動 ----------------
 document.addEventListener('DOMContentLoaded', function () {
+  initBlocklyFullscreenUi();
   initWorkspace();
   // 側欄收起按鈕是 <button>, 初始 aria-expanded 要跟實際 class 對齊
   // (setSidePanelCollapsedInitial() 只改 class, 這裡補回 ARIA)。

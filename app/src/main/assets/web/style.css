@@ -35,6 +35,15 @@
   --track: #e5e9f0;
   --led-off: #9aa0a6;
   --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.35);
+  /* 實心底色（分開 token：深色主題用淺色 --accent 做文字／邊框，
+     但實心按鈕仍然維持足夠白字對比）。 */
+  --accent-solid: #2563eb;
+  --accent-solid-hover: #1d4ed8;
+  --ok-solid: #15803d;
+  --ok-solid-hover: #166534;
+  --err-solid: #dc2626;
+  --err-solid-hover: #b91c1c;
+  --toolbar-fade: rgba(255, 255, 255, 0);
 
   /* 尺寸／間距／字級 token（P2 統一元件用；舊 Android WebView 全部支援） */
   --radius-sm: 6px;
@@ -52,6 +61,50 @@
   --fs-md: 13px;
   --fs-base: 14px;
   --fs-lg: 15px;
+}
+
+/* 深色主題（html[data-theme="dark"]，由 theme.js 切換）。
+   --accent／--ok／--warning／--err 主要用於文字、邊框、圖示，所以深色版調光；
+   大面積實心按鈕用 --*-solid token，保持白字對比。 */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1218;
+  --card-bg: #151c25;
+  --surface-2: #1a222d;
+  --surface-3: #202b38;
+  --surface-hover: #2a3748;
+  --border: #273343;
+  --border-strong: #3a4a5e;
+  --text: #e6edf5;
+  --text-soft: #c9d5e3;
+  --muted: #93a4b8;
+  --accent: #6aa9ff;
+  --accent-hover: #8cbcff;
+  --accent-soft: rgba(76, 141, 255, 0.16);
+  --accent-soft-hover: rgba(76, 141, 255, 0.26);
+  --accent-border: rgba(76, 141, 255, 0.45);
+  --accent-solid: #2f6fe0;
+  --accent-solid-hover: #3f7eea;
+  --ok: #4ade80;
+  --ok-soft: rgba(34, 197, 94, 0.14);
+  --ok-border: rgba(34, 197, 94, 0.40);
+  --ok-solid: #15803d;
+  --ok-solid-hover: #166534;
+  --warning: #fbbf24;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --warning-border: rgba(245, 158, 11, 0.40);
+  --warning-fill: #f59e0b;
+  --warning-hover: #d97706;
+  --err: #f87171;
+  --err-hover: #fca5a5;
+  --err-soft: rgba(220, 38, 38, 0.16);
+  --err-border: rgba(248, 113, 113, 0.45);
+  --err-solid: #dc2626;
+  --err-solid-hover: #b91c1c;
+  --track: #263241;
+  --led-off: #6b7787;
+  --focus-ring: 0 0 0 3px rgba(106, 169, 255, 0.45);
+  --toolbar-fade: rgba(21, 28, 37, 0);
 }
 
 * { box-sizing: border-box; }
@@ -140,6 +193,43 @@ body {
   flex: 0 0 auto;
   white-space: nowrap;
 }
+
+/* 分頁列嘅單鍵切換掣（語言／光暗／全螢幕）：跟 ubx-player 一樣用細圖示掣，
+   唔再佔用分頁內容空間。桌面版（側欄）會排喺最底。 */
+.tab-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 6px;
+  border-left: 1px solid var(--border);
+}
+.tab-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.tab-action-btn:hover {
+  background: var(--track);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.tab-fs-btn .tab-fs-ico-exit { display: none; }
+.tab-fs-btn.is-fs .tab-fs-ico-enter { display: none; }
+.tab-fs-btn.is-fs .tab-fs-ico-exit { display: inline-block; }
 
 /* The scrolling region: everything below header+tab-bar. Only this element
    scrolls, so scrolling the page can never touch the header or tab bar, and
@@ -366,8 +456,8 @@ main {
   width: 0%;
   transition: width 0.3s;
 }
-.progress-bar-danger { background: var(--err); }
-.progress-bar-success { background: var(--ok); }
+.progress-bar-danger { background: var(--err-solid); }
+.progress-bar-success { background: var(--ok-solid); }
 
 .row {
   display: flex;
@@ -378,7 +468,7 @@ main {
 }
 
 button {
-  background: var(--accent);
+  background: var(--accent-solid);
   color: white;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -388,7 +478,7 @@ button {
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
 }
-button:hover { background: var(--accent-hover); }
+button:hover { background: var(--accent-solid-hover); }
 button:active { transform: translateY(1px); }
 button:disabled {
   opacity: 0.55;
@@ -418,10 +508,10 @@ button.secondary:hover { background: var(--surface-2); border-color: #94a3b8; }
 
 /* 不可逆破壞操作專用（刪除、寫 EEPROM、燒錄、關機）：紅色實心，全站只用呢一隻紅。 */
 button.danger-btn {
-  background: var(--err);
+  background: var(--err-solid);
   color: white;
 }
-button.danger-btn:hover { background: var(--err-hover); }
+button.danger-btn:hover { background: var(--err-solid-hover); }
 
 /* 停止／清空／停用等可逆嘅停止類操作：紅框白底，同破壞性操作分開。 */
 button.danger-outline-btn {
@@ -447,13 +537,14 @@ button .btn-icon {
 }
 
 input, select {
-  background: #ffffff;
+  background: var(--card-bg);
   border: 1px solid var(--border);
   color: var(--text);
   border-radius: var(--radius-md);
   padding: 7px 10px;
   font-size: var(--fs-md);
 }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 
 /* 表單控件預設用瀏覽器字體（Windows Arial／Android Roboto），
    強制繼承 body，令按鈕、輸入框同一般文字用同一款雙語字體。 */
@@ -518,7 +609,7 @@ code, kbd, samp {
 .xiaozhi-msg { padding: 6px 10px; border-radius: 12px; margin: 3px 0; max-width: 78%; }
 /* 小智 (assistant) 靠左主題色底；用戶 (user) 靠右中性底 — 顏色與排位雙重區分。
    用 display:table 縮窄闊度兼保持獨立 block，不用 width:fit-content（舊 WebView，如 Android 5.1，不支援，會撐滿整行分不到左右）。 */
-.xiaozhi-msg-user { background: var(--accent); color: #fff; margin-left: auto; margin-right: 0;
+.xiaozhi-msg-user { background: var(--accent-solid); color: #fff; margin-left: auto; margin-right: 0;
   text-align: right; display: table; }
 .xiaozhi-msg-assistant { background: var(--card-bg); border: 1px solid var(--border); margin-right: auto;
   margin-left: 0; text-align: left; display: table; }
@@ -631,14 +722,6 @@ code, kbd, samp {
 .segmented-btn.active:disabled,
 .segmented-btn[aria-pressed="true"]:disabled { opacity: 1; }
 .segmented-count { opacity: 0.75; font-size: 11px; font-weight: 500; }
-
-/* 語言切換（狀態分頁）：共用 segmented，靠左排列。 */
-.lang-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 
 /* 共用 chip：動作清單（JS 逐粒落 --chip-color 上分類色）同 YouTube 篩選
    （button.chip + aria-pressed）都用同一套。 */
@@ -925,9 +1008,9 @@ input[type="range"] {
 /* 系統燈／嘴燈 toggle 按鈕：只開／關兩態（關＝muted 灰／著＝err 紅；pad 三角按鈕另行 pad-tri）。
  * hover 鎖死與色——全域 button:hover 是藍，不鎖會一碰變藍。 */
 .sys-toggle-off { background: var(--muted); color: #fff; }
-.sys-toggle-on-red { background: var(--err); color: #fff; }
+.sys-toggle-on-red { background: var(--err-solid); color: #fff; }
 .sys-toggle-off:hover { background: var(--muted); }
-.sys-toggle-on-red:hover { background: var(--err); }
+.sys-toggle-on-red:hover { background: var(--err-solid); }
 
 .color-picker {
   display: flex;
@@ -957,15 +1040,15 @@ input[type="range"] {
 #musicEqCurve {
   touch-action: none;
   cursor: grab;
-  background: #fff;
+  background: var(--surface-2);
   border-radius: 6px;
 }
 
-/* 二合一頻譜＋EQ：同一幅，白底，頻譜柱做底、curve 疊面 */
+/* 二合一頻譜＋EQ：同一幅，頻譜柱做底、curve 疊面（底色跟主題） */
 #musicEqSpectrum {
   touch-action: none;
   cursor: grab;
-  background: #fff;
+  background: var(--surface-2);
   border-radius: 6px;
 }
 
@@ -1117,11 +1200,12 @@ input[type="range"] {
   pointer-events: auto;
 }
 .camera-resolution-wrap select {
-  background: rgba(255,255,255,0.95);
+  background: var(--card-bg);
+  color: var(--text);
   border-radius: 6px;
   padding: 3px 6px;
   font-size: 11px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   min-width: 96px;
 }
 .joystick-auto-return-wrap {
@@ -1489,7 +1573,7 @@ input[type="range"] {
 }
 .album-grid.select-mode .album-check { display: block; }
 .album-tile.selected { outline: 3px solid var(--accent); outline-offset: -3px; }
-.album-tile.selected .album-check { background: var(--accent); color: #fff; }
+.album-tile.selected .album-check { background: var(--accent-solid); color: #fff; }
 .album-viewer {
   position: fixed;
   top: 0; right: 0; bottom: 0; left: 0;
@@ -1629,8 +1713,8 @@ input[type="range"] {
   transition: transform 0.15s ease;
 }
 .toggle-switch input:checked + .toggle-track {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
 }
 .toggle-switch input:checked + .toggle-track::before {
   transform: translateX(20px);
@@ -1700,7 +1784,7 @@ input[type="range"] {
   border: 1px solid var(--border);
   transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
-.pir-indicator.pir-indicator-clear { background: var(--ok); }
+.pir-indicator.pir-indicator-clear { background: var(--ok-solid); }
 .pir-indicator.pir-indicator-triggered {
   background: var(--err);
   box-shadow: 0 0 12px 2px rgba(220, 38, 38, 0.55);
@@ -1862,7 +1946,7 @@ input[type="range"] {
   height: 40px;
   border-radius: 6px;
   object-fit: cover;
-  background: #e5e7eb;
+  background: var(--surface-3);
 }
 .yt-thumb-placeholder {
   display: flex;
@@ -1921,10 +2005,10 @@ input[type="range"] {
 }
 .yt-dl-btn:hover { background: var(--surface-hover); }
 .yt-dl-btn.downloading { color: var(--muted); }
-.yt-dl-btn.done { color: #15803d; border-color: #86efac; background: var(--ok-soft); cursor: default; white-space: nowrap; }
+.yt-dl-btn.done { color: var(--ok); border-color: var(--ok-border); background: var(--ok-soft); cursor: default; white-space: nowrap; }
 .yt-dl-btn.done:hover { background: var(--ok-soft); }
-.yt-dl-btn.error { color: var(--err-hover); border-color: #fca5a5; background: var(--err-soft); }
-.yt-dl-btn.error:hover { background: #fee2e2; }
+.yt-dl-btn.error { color: var(--err-hover); border-color: var(--err-border); background: var(--err-soft); }
+.yt-dl-btn.error:hover { background: var(--err-soft); border-color: var(--err); }
 .yt-kind {
   font-size: 10px;
   color: var(--muted);
@@ -1951,7 +2035,7 @@ input[type="range"] {
 .yt-back-btn {
   padding: 4px 9px;
   font-size: 12px;
-  background: #ffffff;
+  background: var(--card-bg);
   color: var(--text);
   border: 1px solid var(--border);
   white-space: nowrap;
@@ -2014,7 +2098,7 @@ input[type="range"] {
   top: 100%;
   z-index: 30;
   margin-top: 2px;
-  background: #ffffff;
+  background: var(--card-bg);
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 6px 18px rgba(16, 24, 40, 0.12);
@@ -2054,7 +2138,7 @@ input[type="range"] {
   min-height: 18px;
 }
 /* 已下載：整行左邊一條綠線，下載按鈕變「已下載」標籤 */
-.yt-row.yt-downloaded { box-shadow: inset 3px 0 0 #86efac; }
+.yt-row.yt-downloaded { box-shadow: inset 3px 0 0 var(--ok); }
 
 /* 無縮圖：list 行少一欄 */
 .yt-row.yt-no-thumb { grid-template-columns: minmax(0, 1fr) auto; }
@@ -2180,7 +2264,7 @@ input[type="range"] {
   font-size: 11px;
   color: var(--muted);
   white-space: nowrap;
-  background: #fff;
+  background: var(--card-bg);
   border: 1px solid var(--border);
   border-radius: 20px;
   padding: 2px 8px;
@@ -2196,7 +2280,7 @@ input[type="range"] {
 }
 .radio-fav-btn {
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--card-bg);
   border-radius: 6px;
   font-size: 14px;
   line-height: 1;
@@ -2302,7 +2386,7 @@ input[type="range"] {
    WS 回聲＋A 端物理鍵 WS）。圖上按鈕可直接按（pointerdown 經 gamepad/key down/up
    注入，與物理按鈕同一條；搖桿拖曳經 gamepad/axis，見 gamepadBindDiagrams）。 */
 .gp-pad {
-  background: #ffffff;
+  background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 22px;
   padding: 12px 14px;
@@ -2407,11 +2491,11 @@ input[type="range"] {
 .gp-stick-label {
   text-align: center;
   font-size: 10px;
-  color: #8b94a9;
+  color: var(--muted);
   margin-top: 2px;
 }
 .gp-btn.lit, .gp-sh.lit {
-  background: var(--accent);
+  background: var(--accent-solid);
   border-color: #ffffff;
   color: #ffffff;
   box-shadow: 0 0 8px rgba(59, 125, 255, 0.8);
@@ -2420,13 +2504,13 @@ input[type="range"] {
 /* 映射表行跟手亮：成行轉色（長按一直著），不必大海撈針。
    有映射整行藍底白字，無映射整行綠底白字（與兩張圖一致）。 */
 .gprow-lit {
-  background: var(--accent);
+  background: var(--accent-solid);
   border-radius: 8px;
   color: #ffffff;
 }
 .gprow-lit span:first-child { color: #ffffff; }
 .gprow-free {
-  background: var(--ok);
+  background: var(--ok-solid);
   border-radius: 8px;
   color: #ffffff;
 }
@@ -2453,7 +2537,7 @@ input[type="range"] {
    驅動與手柄圖（WS 回聲）。圖上鍵可直接按（pointerdown 經 gamepad/key side=kb
    注入，見 gamepadBindDiagrams）。寬鍵用 flex-grow 拉闊。 */
 .kb-board {
-  background: #ffffff;
+  background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 10px;
@@ -2491,20 +2575,20 @@ input[type="range"] {
 /* 空位格（導航箭嘴上行兩側）：與鍵一樣闊，箭嘴先對正中列。 */
 .kb-gap { flex: 1 1 0; min-width: 4px; }
 .kb-key.lit {
-  background: var(--accent);
+  background: var(--accent-solid);
   border-color: #ffffff;
   color: #ffffff;
   box-shadow: 0 0 8px rgba(59, 125, 255, 0.8);
 }
 /* 未映射的鍵按落是綠色（有映射才是上面藍色），一眼分到有無事可做。 */
 .kb-key.lit-free {
-  background: var(--ok);
+  background: var(--ok-solid);
   border-color: #ffffff;
   color: #ffffff;
   box-shadow: 0 0 8px rgba(22, 163, 74, 0.8);
 }
 .gp-btn.lit-free, .gp-sh.lit-free {
-  background: var(--ok);
+  background: var(--ok-solid);
   border-color: #ffffff;
   color: #ffffff;
   box-shadow: 0 0 8px rgba(22, 163, 74, 0.8);
@@ -2789,8 +2873,8 @@ body.gp-fs-open { overflow: hidden; }
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 .servo-sw:hover { background: var(--text-soft); border-color: var(--text-soft); }
-.servo-sw.on { background: var(--accent); border-color: var(--accent); }
-.servo-sw.on:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.servo-sw.on { background: var(--accent-solid); border-color: var(--accent-solid); }
+.servo-sw.on:hover { background: var(--accent-solid-hover); border-color: var(--accent-solid-hover); }
 .servo-sw:disabled { opacity: .6; cursor: wait; }
 
 /* ---------------- 桌面（>=900px）：分頁改放左側邊欄 ----------------
@@ -2821,13 +2905,29 @@ body.gp-fs-open { overflow: hidden; }
     overflow-x: hidden;
     overflow-y: auto;
   }
+  .tab-actions {
+    order: 1;
+    border-left: none;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 8px;
+    margin-bottom: 4px;
+  }
+  /* 分頁清單放喺品牌＋三個掣下面，自己捲動；唔再 flex-shrink 溢出同
+     三個掣重疊。 */
   .tab-scroll {
+    order: 2;
     flex: 1 1 auto;
     min-height: 0;
     flex-direction: column;
     gap: 4px;
     padding: 0;
-    overflow: visible;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
   }
   .side-brand {
     display: flex;
@@ -3075,10 +3175,10 @@ button, a, label, select, summary, input[type=checkbox], input[type=radio], [onc
   -webkit-user-select: none;
   user-select: none;
 }
-.servo-tuner-step.inc button { background: var(--ok); }
-.servo-tuner-step.inc button:hover { background: #166534; }
-.servo-tuner-step.dec button { background: var(--accent); }
-.servo-tuner-step.dec button:hover { background: var(--accent-hover); }
+.servo-tuner-step.inc button { background: var(--ok-solid); }
+.servo-tuner-step.inc button:hover { background: var(--ok-solid-hover); }
+.servo-tuner-step.dec button { background: var(--accent-solid); }
+.servo-tuner-step.dec button:hover { background: var(--accent-solid-hover); }
 
 /* 舵機固件版本格（依扭力分色：8kg 藍、20kg 橘、未知灰） */
 .servo-fw-grid {
@@ -3094,7 +3194,7 @@ button, a, label, select, summary, input[type=checkbox], input[type=radio], [onc
   background: var(--fw-color, var(--muted));
   color: #fff;
 }
-.servo-fw-cell.kg-8kg { --fw-color: var(--accent); }
+.servo-fw-cell.kg-8kg { --fw-color: var(--accent-solid); }
 .servo-fw-cell.kg-20kg { --fw-color: var(--warning-hover); }
 .servo-fw-cell.kg-unknown { --fw-color: var(--muted); }
 .servo-fw-cell-head {
@@ -3119,3 +3219,50 @@ button, a, label, select, summary, input[type=checkbox], input[type=radio], [onc
   height: 6em;
   font-size: 11px;
 }
+
+/* 全螢幕 fallback（index.html／blockly.html 共用）：舊 WebView／iOS 冇原生
+   Fullscreen API 時，body 固定蓋滿整個 viewport。 */
+body.page-fs-fallback {
+  position: fixed;
+  top: 0; right: 0; bottom: 0; left: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 9999;
+}
+
+/* ---------------- 深色主題補強（只覆寫原本硬編碼淺色／深色對比不足嘅位） ---------------- */
+html[data-theme="dark"] .card { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
+html[data-theme="dark"] .card-badge-high { color: var(--err); }
+html[data-theme="dark"] .callout-warning { color: var(--warning); }
+html[data-theme="dark"] .callout-danger { color: var(--err); }
+html[data-theme="dark"] .callout-info { color: var(--accent); }
+html[data-theme="dark"] button.secondary:hover { border-color: #5b6f88; }
+html[data-theme="dark"] .segmented-btn:hover { background: var(--surface-hover); }
+html[data-theme="dark"] .segmented-btn.active:hover,
+html[data-theme="dark"] .segmented-btn[aria-pressed="true"]:hover,
+html[data-theme="dark"] .segmented-btn[aria-checked="true"]:hover { background: var(--card-bg); }
+html[data-theme="dark"] .segmented-btn.active,
+html[data-theme="dark"] .segmented-btn[aria-pressed="true"],
+html[data-theme="dark"] .segmented-btn[aria-checked="true"],
+html[data-theme="dark"] .sub-tab-bar .segmented-btn.active,
+html[data-theme="dark"] .sub-tab-bar .segmented-btn[aria-pressed="true"] { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+html[data-theme="dark"] .sys-toggle-off,
+html[data-theme="dark"] .sys-toggle-off:hover { background: #526177; }
+html[data-theme="dark"] .servo-sw { background: #526177; border-color: #526177; }
+html[data-theme="dark"] .servo-sw:hover { background: #62738c; border-color: #62738c; }
+html[data-theme="dark"] .servo-sw.on { background: var(--accent-solid); border-color: var(--accent-solid); }
+html[data-theme="dark"] .servo-sw.on:hover { background: var(--accent-solid-hover); border-color: var(--accent-solid-hover); }
+html[data-theme="dark"] .servo-fw-cell.kg-unknown { --fw-color: #526177; }
+html[data-theme="dark"] .music-track-row.deleting { background: rgba(248, 113, 113, 0.1); }
+html[data-theme="dark"] .yt-fav-btn.on { color: #fb7185; border-color: rgba(251, 113, 133, 0.5); background: rgba(244, 63, 94, 0.16); }
+html[data-theme="dark"] .yt-fav-btn.on:hover { background: rgba(244, 63, 94, 0.26); }
+html[data-theme="dark"] .yt-suggest { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+html[data-theme="dark"] .event-log-card { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
+html[data-theme="dark"] .log-type-grammar_init,
+html[data-theme="dark"] .log-type-offline_mode { color: #c084fc; }
+html[data-theme="dark"] .log-type-gesture { color: #a78bfa; }
+html[data-theme="dark"] .log-type-qr_code { color: #facc15; }
+html[data-theme="dark"] .log-type-head_rcv,
+html[data-theme="dark"] .log-type-chest_rcv { color: #fb923c; }
+html[data-theme="dark"] .camera-viewport .camera-placeholder { color: #9aa4b2; }

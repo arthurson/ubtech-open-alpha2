@@ -78,11 +78,10 @@
   }
 
   function updateToggleButtons() {
-    document.querySelectorAll('[data-ui-lang-btn]').forEach(function (btn) {
-      const on = btn.dataset.uiLangBtn === uiLang;
-      btn.classList.toggle('active', on);
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
+    // 單鍵語言切換（跟 ubx-player）：顯示下一個目標語言（中文模式→EN、英文模式→中）。
+    const btn = document.getElementById('langBtn');
+    if (!btn) return;
+    btn.textContent = uiLang === 'zh' ? 'EN' : '中';
   }
 
   // 套用去整個頁面外框 (header/工具列/側邊面板) 的靜態 UI 文字 —— 與
@@ -102,6 +101,12 @@
       } else {
         el.textContent = text;
       }
+    });
+    // data-i18n-title：只翻 title（tooltip），不動元素本身內容（與 app-core.js 一致）。
+    document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
+      const key = el.dataset.i18nTitle;
+      if (!window.ALPHA_BLOCK_I18N || !window.ALPHA_BLOCK_I18N[key]) return;
+      el.setAttribute('title', window.t(key));
     });
     if (window.ALPHA_BLOCK_I18N && window.ALPHA_BLOCK_I18N.page_title) {
       document.title = window.t('page_title');
@@ -163,6 +168,8 @@
     // ("WebSocket: 未連接")。手機版要短字 + 保留目前連線狀態, 所以叫回
     // blockly-page.js 重新按 520px 界線寫一次。
     if (window.refreshBlocklyWsStatus) window.refreshBlocklyWsStatus();
+    // 全螢幕掣的 title／aria-label 跟目前全螢幕狀態＋語言（由 blockly-page.js 管理）。
+    if (window.refreshBlocklyFullscreenLabel) window.refreshBlocklyFullscreenLabel();
     // 語言切換會令工具列按鈕文字長度改變, 橫捲提示要重新量度; 平板版
     // 工具列亦可能由一行變兩行, 要叫 Blockly 重新計畫布高度。
     if (window.updateBlocklyToolbarHints) window.updateBlocklyToolbarHints();
@@ -170,6 +177,9 @@
   };
 
   window.getUiLanguage = function () { return uiLang; };
+  window.toggleUiLanguage = function () {
+    window.setUiLanguage(uiLang === 'zh' ? 'en' : 'zh');
+  };
 
   // 起 workspace 之前就要選好語言 (Blockly.inject 的時候就會讀取 Blockly.Msg
   // 建立 toolbox flyout), 所以在 DOMContentLoaded 一早套用回 localStorage

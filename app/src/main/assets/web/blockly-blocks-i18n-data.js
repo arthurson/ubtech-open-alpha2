@@ -248,6 +248,10 @@ window.ALPHA_BLOCK_I18N = {
   // ==== blockly.html 頁面外框 UI (header/工具列/側邊面板), 用 data-i18n
   // attribute 標記, 由 blockly-i18n.js 的 applyUiTextLocale() 套用 ====
   page_title:                { zh: 'Open Alpha2 — Blockly 積木編程', en: 'Open Alpha2 — Blockly Programming' },
+  lang_toggle_title:         { zh: '中文 / English', en: '中文 / English' },
+  theme_toggle_title:        { zh: '黑/白主題', en: 'Dark/Light theme' },
+  fullscreen_enter:          { zh: '全螢幕', en: 'Fullscreen' },
+  fullscreen_exit:           { zh: '退出全螢幕', en: 'Exit fullscreen' },
   page_back_title:           { zh: '返回控制面板', en: 'Back to control panel' },
   page_h1:                   { zh: '🧩 Alpha2 積木編程', en: '🧩 Alpha2 Blockly' },
   page_ws_disconnected:      { zh: 'WebSocket: 未連接', en: 'WebSocket: disconnected' },

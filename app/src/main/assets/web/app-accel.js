@@ -94,6 +94,31 @@ function onAccelSample(data) {
   drawAccelChart();
 }
 
+// 圖表顏色跟介面主題（光／暗）切換；用 CSS token 讀唔到就 fallback。
+function chartThemeColors() {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  let border = "";
+  try { border = getComputedStyle(document.documentElement).getPropertyValue("--border").trim(); } catch (e) {}
+  if (dark) {
+    return {
+      grid: border || "#273343",
+      threshold: "#c084fc",
+      sonarLine: "#f472b6",
+      x: "#f87171",
+      y: "#4ade80",
+      z: "#6aa9ff",
+    };
+  }
+  return {
+    grid: border || "#e2e6ec",
+    threshold: "#a855f7",
+    sonarLine: "#db2777",
+    x: "#dc2626",
+    y: "#16a34a",
+    z: "#3b7dff",
+  };
+}
+
 function drawSonarChart() {
   const canvas = document.getElementById("sonarChart");
   if (!canvas) return;
@@ -108,12 +133,13 @@ function drawSonarChart() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const w = cssWidth, h = cssHeight;
   ctx.clearRect(0, 0, w, h);
+  const colors = chartThemeColors();
 
   // 階梯圖：y=0（底部）= 解除，y=1（頂部）= 觸發。
   const topY = h * 0.15, bottomY = h * 0.85;
 
   // 在解除／觸發水位畫格線作為參考。
-  ctx.strokeStyle = "#e2e6ec";
+  ctx.strokeStyle = colors.grid;
   ctx.lineWidth = 1;
   [topY, bottomY].forEach(function (py) {
     ctx.beginPath();
@@ -125,7 +151,7 @@ function drawSonarChart() {
   // 門檻參考線（虛線），標示目前的公分設定——純屬資訊用途，因為實際的觸發／
   // 解除線是由感測器本身回傳，而非在用戶端計算。
   ctx.save();
-  ctx.strokeStyle = "#a855f7";
+  ctx.strokeStyle = colors.threshold;
   ctx.setLineDash([4, 4]);
   ctx.lineWidth = 1.5;
   const midY = (topY + bottomY) / 2;
@@ -134,13 +160,13 @@ function drawSonarChart() {
   ctx.lineTo(w, midY);
   ctx.stroke();
   ctx.restore();
-  ctx.fillStyle = "#a855f7";
+  ctx.fillStyle = colors.threshold;
   ctx.font = "11px " + uiFontFamily();
   ctx.fillText(t("sonar_threshold_label", { n: sonarThresholdCm }), 6, midY - 6);
 
   if (sonarHistory.length < 2) return;
 
-  ctx.strokeStyle = "#db2777";
+  ctx.strokeStyle = colors.sonarLine;
   ctx.lineWidth = 1.8;
   ctx.beginPath();
   sonarHistory.forEach(function (sample, i) {
@@ -178,7 +204,8 @@ function drawAccelChart() {
   ctx.clearRect(0, 0, w, h);
 
   // 零線＋幾條格線作為刻度參考。
-  ctx.strokeStyle = "#e2e6ec";
+  const colors = chartThemeColors();
+  ctx.strokeStyle = colors.grid;
   ctx.lineWidth = 1;
   [-ACCEL_RANGE / 2, 0, ACCEL_RANGE / 2].forEach(function (gy) {
     const py = h / 2 - (gy / ACCEL_RANGE) * h;
@@ -202,10 +229,16 @@ function drawAccelChart() {
     });
     ctx.stroke();
   }
-  plot("x", "#dc2626");
-  plot("y", "#16a34a");
-  plot("z", "#3b7dff");
+  plot("x", colors.x);
+  plot("y", colors.y);
+  plot("z", colors.z);
 }
+
+// 主題切換時重畫圖表（格線／曲線顏色跟新主題）。
+window.addEventListener("themechange", function () {
+  try { drawSonarChart(); } catch (e) {}
+  try { drawAccelChart(); } catch (e) {}
+});
 
 // ---------------- 頭部／其他 ----------------
 

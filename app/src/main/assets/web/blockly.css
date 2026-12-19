@@ -58,11 +58,11 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
 }
 .bk-toolbar-wrap::before {
   left: 0;
-  background: linear-gradient(to right, var(--card-bg) 10%, rgba(255, 255, 255, 0));
+  background: linear-gradient(to right, var(--card-bg) 10%, var(--toolbar-fade));
 }
 .bk-toolbar-wrap::after {
   right: 0;
-  background: linear-gradient(to left, var(--card-bg) 10%, rgba(255, 255, 255, 0));
+  background: linear-gradient(to left, var(--card-bg) 10%, var(--toolbar-fade));
 }
 .bk-toolbar-wrap.can-scroll-left::before,
 .bk-toolbar-wrap.can-scroll-right::after {
@@ -99,7 +99,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   display: none;
   flex: 0 0 auto;
   padding: 10px 20px;
-  background: #fef2f2;
+  background: var(--err-soft);
   color: var(--err);
   border-bottom: 1px solid var(--err);
   font-size: 13px;
@@ -166,9 +166,24 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   vertical-align: middle;
 }
 
-.bk-lang-toggle {
+/* Header 單鍵圖示掣（語言／主題／全螢幕）：同 header 其餘控件高度。 */
+.bk-icon-btn {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
 }
+.bk-fs-btn .bk-fs-ico-exit { display: none; }
+.bk-fs-btn.is-fs .bk-fs-ico-enter { display: none; }
+.bk-fs-btn.is-fs .bk-fs-ico-exit { display: inline-block; }
 
 .bk-toolbar {
   flex: 0 0 auto;
@@ -203,7 +218,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   padding: 6px 8px;
   font-size: var(--fs-md);
   color: var(--text);
-  background: #fff;
+  background: var(--card-bg);
 }
 
 .bk-small-label {
@@ -278,13 +293,13 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
    icon 深灰, hover/active 底轉淺藍＋icon 轉主題藍 (與頂欄 .bk-btn 藍色系)。
    全部經 CSS variables, 轉主題會自動跟。無 disabled 狀態 (5 個永遠可按)。 */
 .bk-svg-fab-circle {
-  fill: #ffffff;
+  fill: var(--card-bg);
   stroke: var(--border);
   stroke-width: 1;
 }
 .bk-svg-fab-group:hover .bk-svg-fab-circle,
 .bk-svg-fab-group:active .bk-svg-fab-circle {
-  fill: #eef2ff;
+  fill: var(--accent-soft);
   stroke: var(--accent);
 }
 .bk-svg-fab-icon {
@@ -308,7 +323,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   opacity: 1 !important;
 }
 .blocklyTrash .trash-bg {
-  fill: #ffffff;
+  fill: var(--card-bg);
   stroke: var(--border);
   stroke-width: 1;
 }
@@ -454,7 +469,7 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
 .run-log-line { padding: 2px 0; border-bottom: 1px dashed var(--border); }
 .run-log-line.sys { color: var(--accent); }
 .run-log-line.user { color: var(--text); font-weight: 600; }
-.run-log-line.warn { color: #b45309; }
+.run-log-line.warn { color: var(--warning); }
 .run-log-line.err { color: var(--err); }
 
 @media (max-width: 900px) {
@@ -487,12 +502,6 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
     flex: 0 0 auto;
   }
   .bk-version-badge { display: none; }
-  .bk-lang-toggle { margin-left: 0; }
-  .bk-lang-toggle button {
-    padding: 6px 9px;
-    min-height: 36px;
-    font-size: 12px;
-  }
   .bk-header-status { font-size: 11px; white-space: nowrap; }
   .bk-header-status #wsStatusText {
     max-width: 9em;
@@ -634,7 +643,6 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
    標題騰得多些位。 */
 @media (max-width: 480px) {
   .bk-header-status #wsStatusText { display: none; }
-  .bk-lang-toggle { margin-left: 0; }
 }
 
 /* 橫向手機 / 矮螢幕 (高 <= 500px): 之前 header 47 + toolbar 53 吞了 100px,
@@ -650,7 +658,6 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
   .bk-header h1 { font-size: 13px; }
   .bk-back { font-size: 18px; padding: 0 8px; }
   .bk-version-badge { display: none; }
-  .bk-lang-toggle button { padding: 2px 8px; font-size: 11px; }
   .bk-toolbar { padding-top: 3px; padding-bottom: 3px; gap: 6px; }
   .bk-btn { min-height: 32px; padding: 5px 10px; font-size: 12px; }
   .bk-input { min-height: 32px; font-size: 14px; padding: 3px 6px; }
@@ -739,12 +746,6 @@ body.blockly-body { -webkit-tap-highlight-color: transparent; }
     justify-content: center;
     flex: 0 0 auto;
   }
-  .bk-lang-toggle { margin-left: 0; }
-  .bk-lang-toggle button {
-    padding: 6px 9px;
-    min-height: 36px;
-    font-size: 12px;
-  }
   .bk-btn {
     min-height: 40px;
     min-width: 40px;
@@ -800,3 +801,63 @@ body .blocklyWidgetDiv .blocklyMenuItemContent,
 body .blocklyDropDownDiv .blocklyMenuItemContent {
   font-family: var(--font-sans);
 }
+
+/* ------------------------------------------------------------------
+   介面主題（光／暗）／語言／全螢幕單鍵掣 — 手機 header 排版
+   ------------------------------------------------------------------ */
+@media (max-width: 900px) {
+  .bk-icon-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+  }
+}
+@media (max-width: 520px) {
+  .bk-icon-btn { width: 34px; height: 34px; min-width: 34px; }
+}
+@media (max-width: 340px) {
+  .bk-header h1 { display: none; }
+}
+@media (max-height: 500px) {
+  .bk-icon-btn { width: 28px; height: 28px; min-width: 28px; font-size: 12px; }
+  .bk-fs-btn svg { width: 15px; height: 15px; }
+}
+
+/* ------------------------------------------------------------------
+   深色主題：Blockly 內建 UI 元件（畫布格線／右鍵選單／下拉選單／tooltip）
+   主色（toolbox/flyout/workspace）由 blockly-page.js buildAlphaTheme() 設定。
+   ------------------------------------------------------------------ */
+html[data-theme="dark"] .blocklyMainBackground { stroke: var(--border); }
+html[data-theme="dark"] svg pattern[id^="blocklyGridPattern"] line { stroke: var(--border); }
+html[data-theme="dark"] .blocklyMutatorBackground { fill: var(--card-bg); stroke: var(--border); }
+html[data-theme="dark"] .blocklyTooltipDiv {
+  background-color: var(--border);
+  border-color: var(--border-strong);
+  color: var(--text);
+  box-shadow: 4px 4px 20px 1px rgba(0, 0, 0, 0.5);
+}
+html[data-theme="dark"] .blocklyDropDownDiv {
+  background-color: var(--card-bg);
+  border-color: var(--border-strong);
+  color: var(--text);
+  box-shadow: 0 0 3px 1px rgba(0, 0, 0, 0.5);
+}
+html[data-theme="dark"] .blocklyDropDownDiv:focus { box-shadow: 0 0 6px 1px rgba(0, 0, 0, 0.6); }
+html[data-theme="dark"] .blocklyWidgetDiv .blocklyMenu {
+  background: var(--card-bg);
+  color: var(--text);
+  box-shadow: 0 0 3px 1px rgba(0, 0, 0, 0.5);
+}
+html[data-theme="dark"] .blocklyWidgetDiv .blocklyMenu:focus { box-shadow: 0 0 6px 1px rgba(0, 0, 0, 0.6); }
+html[data-theme="dark"] .blocklyMenuItem { color: var(--text); }
+html[data-theme="dark"] .blocklyMenuItemDisabled { color: var(--muted); }
+html[data-theme="dark"] .blocklyMenuItemHighlight { background-color: var(--surface-hover); }
+html[data-theme="dark"] .blocklyMenuSeparator { background-color: var(--border-strong); }
+html[data-theme="dark"] .blocklyMenuItemContent .blocklyShortcutContainer .blocklyShortcut { color: var(--muted); }
+html[data-theme="dark"] .blocklyFlyoutBackground { fill: var(--surface-2); fill-opacity: 1; }
+html[data-theme="dark"] .blocklyScrollbarHandle { fill: var(--border-strong); }
+html[data-theme="dark"] .blocklyFlyout .blocklyScrollbarHandle { fill: var(--border-strong); }
+html[data-theme="dark"] .blocklyInvalidInput { background: var(--err-soft); }
+html[data-theme="dark"] .blocklyHtmlInput { background: var(--surface-3); color: var(--text); }
+html:fullscreen,
+html:-webkit-full-screen { background: var(--bg); }

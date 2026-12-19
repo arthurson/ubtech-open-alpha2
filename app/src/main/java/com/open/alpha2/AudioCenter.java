@@ -835,6 +835,10 @@ public final class AudioCenter {
     private static final String PREF_EQ_PRESET = "music_eq_preset";
     private static final String PREF_EQ_LEVELS = "music_eq_levels"; // 自定 mB csv
     private volatile android.media.audiofx.Equalizer musicEqualizer;
+    /** 部機 EQ caps（band 數／中心頻率／範圍）快取：讀過一次 live Equalizer 就記住；
+     *  未播歌時直接用 cache／5-band 參考值，唔可以為咗問 caps 每次 new Equalizer(0,0)
+     *  ——呢部機重複建立／釋放 session 0 effect 會慢成秒，嚴重時會塞住 audio HAL。 */
+    private volatile EqCaps cachedEqCaps;
     /** latch：setup 證實過部機無 EQ 就以後都報 unsupported，不必每首歌試一次。 */
     private volatile boolean eqUnsupported = false;
     /** 連續 setup 失敗次數：達 3 次先 latch eqUnsupported（單次 transient 失敗唔可以永久停用 EQ）。 */
@@ -932,6 +936,7 @@ public final class AudioCenter {
             boolean on = isEqEnabled();
             eq.setEnabled(on);
             globalEqualizer = eq;
+            if (cachedEqCaps == null) liveEqCaps();
             refreshSpectrumEqCurveLocked();
             return true;
         } catch (Throwable t) {
@@ -989,6 +994,7 @@ public final class AudioCenter {
             eq.setEnabled(isEqEnabled());
             musicEqualizer = eq;
             eqSetupFailures = 0;
+            liveEqCaps();
             refreshSpectrumEqCurveLocked();
         } catch (Throwable t) {
             // 與 Visualizer 一樣：effect 不保證每台機都有，無就無 EQ，不要拖累播歌。
@@ -1013,8 +1019,8 @@ public final class AudioCenter {
     private void applyEqSettingsLocked(android.media.audiofx.Equalizer eq) {
         short nBands = eq.getNumberOfBands();
         int[] mb = resolveEqLevelsMb(nBands);
+        short[] range = eq.getBandLevelRange(); // {min,max} mB：一次問完，不要逐 band 問
         for (short b = 0; b < nBands; b++) {
-            short[] range = eq.getBandLevelRange(); // {min,max} mB
             eq.setBandLevel(b, (short) MusicEq.clampMb(mb[b], range[0], range[1]));
         }
     }
@@ -1054,12 +1060,23 @@ public final class AudioCenter {
         c.freqMHz = new int[c.bands];
         c.minMb = new short[c.bands];
         c.maxMb = new short[c.bands];
+        short[] range = eq.getBandLevelRange(); // {min,max} mB：一次問完，不要逐 band 問
         for (short b = 0; b < c.bands; b++) {
             c.freqMHz[b] = eq.getCenterFreq(b);
-            short[] range = eq.getBandLevelRange();
             c.minMb[b] = range[0];
             c.maxMb[b] = range[1];
         }
+        return c;
+    }
+
+    /** 5-band 參考 caps（與 MusicEq 註解一致：60／230／910／3600／14000Hz、±1500mB）。
+     *  未播歌／未讀過真機 caps 時用，唔使 create Equalizer。 */
+    private static EqCaps defaultEqCaps() {
+        EqCaps c = new EqCaps();
+        c.bands = 5;
+        c.freqMHz = new int[] { 60000, 230000, 910000, 3600000, 14000000 };
+        c.minMb = new short[] { -1500, -1500, -1500, -1500, -1500 };
+        c.maxMb = new short[] { 1500, 1500, 1500, 1500, 1500 };
         return c;
     }
 
@@ -1067,25 +1084,28 @@ public final class AudioCenter {
         android.media.audiofx.Equalizer eq = activeEq();
         if (eq == null) return null;
         try {
-            return readEqCaps(eq);
+            EqCaps c = readEqCaps(eq);
+            if (c != null && c.bands > 0) {
+                cachedEqCaps = c;
+                return c;
+            }
+            return null;
         } catch (Throwable ignore) {
             return null;
         }
     }
 
-    /** 未正在播歌都問到 caps：session 0＝global mix，問完即放，不 enable 不影響聲。 */
-    private EqCaps probeEqCaps() {
-        android.media.audiofx.Equalizer eq = null;
-        try {
-            eq = new android.media.audiofx.Equalizer(0, 0);
-            return readEqCaps(eq);
-        } catch (Throwable ignore) {
-            return null;
-        } finally {
-            if (eq != null) {
-                try { eq.release(); } catch (Exception ignored) {}
-            }
-        }
+    /** 目前 EQ caps：有 live Equalizer 就讀真機並更新 cache；未播歌／冇 effect 就用
+     *  cache，未見過就用 5-band 參考值。絕對唔會為咗問 caps 而 create Equalizer
+     *  ——每次 eq/get／eq/set 都 new 一個 session 0 effect 係之前切 preset 慢成秒嘅元兇。 */
+    private EqCaps eqCaps() {
+        EqCaps live = liveEqCaps();
+        if (live != null) return live;
+        EqCaps cached = cachedEqCaps;
+        if (cached != null) return cached;
+        EqCaps def = defaultEqCaps();
+        cachedEqCaps = def;
+        return def;
     }
 
     private int[] liveEqLevels(EqCaps caps) {
@@ -1131,8 +1151,7 @@ public final class AudioCenter {
     }
 
     public HttpServer.ApiResponse musicEqGet() {
-        EqCaps caps = liveEqCaps();
-        if (caps == null) caps = probeEqCaps();
+        EqCaps caps = eqCaps();
         int[] levels = liveEqLevels(caps);
         if (levels == null && caps != null) {
             try { levels = resolveEqLevelsMb(caps.bands); } catch (Throwable ignore) { levels = null; }
@@ -1156,8 +1175,8 @@ public final class AudioCenter {
         String levelsParam = query != null ? query.get("levels") : null;
         if (levelsParam != null && !levelsParam.isEmpty()) {
             int[] lv = MusicEq.parseLevelsMb(levelsParam.trim(), 1, 16);
-            // live band 數已知即驗數目（正在播時才驗到；未播就照存，下首套的時候先 clamp／跌落）。
-            EqCaps caps = liveEqCaps();
+            // live band 數已知即驗數目（未播就用 cache／預設 5-band；不為此 create effect）。
+            EqCaps caps = eqCaps();
             if (caps != null && lv.length != caps.bands) {
                 throw new IllegalArgumentException("parameter 'levels' must have " + caps.bands
                         + " values on this device, got: " + lv.length);
@@ -1165,10 +1184,12 @@ public final class AudioCenter {
             levelsCsv = levelsParam.trim();
             preset = MusicEq.CUSTOM; // 推過桿即轉 custom（同一般 EQ app 一致）。
         }
-        prefs().edit().putBoolean(PREF_EQ_ENABLED, enabled).apply();
-        prefs().edit().putBoolean(PREF_EQ_GLOBAL, globalMode).apply();
-        prefs().edit().putString(PREF_EQ_PRESET, preset).apply();
-        if (levelsCsv != null) prefs().edit().putString(PREF_EQ_LEVELS, levelsCsv).apply();
+        android.content.SharedPreferences.Editor prefEd = prefs().edit();
+        prefEd.putBoolean(PREF_EQ_ENABLED, enabled);
+        prefEd.putBoolean(PREF_EQ_GLOBAL, globalMode);
+        prefEd.putString(PREF_EQ_PRESET, preset);
+        if (levelsCsv != null) prefEd.putString(PREF_EQ_LEVELS, levelsCsv);
+        prefEd.apply();
         // 正在播即時套（未播就下首 setup 自動套，不必等）。
         boolean applied = false;
         synchronized (this) {
@@ -1200,8 +1221,7 @@ public final class AudioCenter {
             if (!applied && globalApplied) applied = true;
             refreshSpectrumEqCurveLocked();
         }
-        EqCaps caps = liveEqCaps();
-        if (caps == null) caps = probeEqCaps();
+        EqCaps caps = eqCaps();
         int[] levels = liveEqLevels(caps);
         if (levels == null && caps != null) {
             try { levels = resolveEqLevelsMb(caps.bands); } catch (Throwable ignore) { levels = null; }

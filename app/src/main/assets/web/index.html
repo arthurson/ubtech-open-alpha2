@@ -4,7 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Open Alpha2</title>
-<link rel="stylesheet" href="style.css?v=20261218d">
+<!-- 早期套用主題（光／暗）避免載入時閃一閃淺色；theme.js 之後接手切換。 -->
+<script>
+(function(){var p="light";try{if(localStorage.getItem("ui_theme")==="dark")p="dark";}catch(e){}var r=document.documentElement;r.setAttribute("data-theme",p);r.setAttribute("data-theme-pref",p);try{r.style.colorScheme=p;}catch(e){}})();
+</script>
+<link rel="stylesheet" href="style.css?v=20261219d">
 </head>
 <body class="has-log-dock">
 
@@ -50,6 +54,23 @@
     <button class="tab-btn" data-tab="tab-advanced" onclick="switchTab('tab-advanced')" data-i18n="nav_advanced">🧪 實驗</button>
     <a class="tab-btn tab-btn-link" href="blockly.html" target="_blank" rel="noopener" title="在新分頁開啟 Blockly 積木編程" data-i18n="nav_blockly_title" data-i18n-attr="title"><span data-i18n="nav_blockly">🧩 積木編程 ↗</span></a>
   </div>
+  <div class="tab-actions">
+    <button type="button" id="langBtn" class="tab-action-btn" onclick="toggleUiLanguage()"
+            title="中文 / English" aria-label="中文 / English"
+            data-i18n-title="lang_toggle_title" data-i18n="lang_toggle_title" data-i18n-attr="aria-label">EN</button>
+    <button type="button" id="themeBtn" data-ui-theme-toggle class="tab-action-btn" onclick="toggleUiTheme()"
+            title="黑/白主題" aria-label="黑/白主題"
+            data-i18n-title="theme_toggle_title" data-i18n="theme_toggle_title" data-i18n-attr="aria-label">🌙</button>
+    <button type="button" id="pageFsBtn" class="tab-action-btn tab-fs-btn" onclick="togglePageFullscreen()"
+            title="全螢幕" aria-label="全螢幕">
+      <svg class="tab-fs-ico-enter" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+        <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <svg class="tab-fs-ico-exit" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+        <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
 </nav>
 
 <main>
@@ -60,16 +81,6 @@
 <div id="pagesAlpha2" data-backend-pages="alpha2">
   <!-- ============ 分頁：狀態 ============ -->
   <div id="tab-status" class="tab-page active">
-    <section class="card">
-      <h2 data-i18n="nav_lang_label">介面語言</h2>
-      <div class="lang-row" role="group" aria-label="介面語言" data-i18n="nav_lang_label" data-i18n-attr="aria-label">
-        <span class="segmented">
-          <button type="button" class="segmented-btn" data-ui-lang-btn="zh" onclick="setUiLanguage('zh')">中文</button>
-          <button type="button" class="segmented-btn" data-ui-lang-btn="en" onclick="setUiLanguage('en')">English</button>
-        </span>
-      </div>
-    </section>
-
     <section class="card">
       <h2 data-i18n="volume_heading">🔊 機械人音量</h2>
       <div class="row volume-row mt-0">
@@ -1819,7 +1830,8 @@
        3. 中間檔案之間沒有排序依賴（function hoisting），保持原 section 順序方便對照。
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完才到那個 inline script。 -->
-<script src="app-core.js?v=20261218d"></script>
+<script src="theme.js?v=20261219b"></script>
+<script src="app-core.js?v=20261219b"></script>
 <script src="api-client.js?v=20261130a"></script>
 <script src="app-status.js?v=20261217b"></script>
 <script src="app-actions.js?v=20261217b"></script>
@@ -1831,11 +1843,11 @@
 <script src="app-led.js?v=20261117a"></script>
 <script src="app-camera.js?v=20261218a"></script>
 <script src="app-xiaozhi.js?v=20261218a"></script>
-<script src="app-music.js?v=20261218d"></script>
+<script src="app-music.js?v=20261219b"></script>
 <script src="app-radio.js?v=20261217b"></script>
 <script src="app-group.js?v=20261217b"></script>
 <script src="app-mic.js?v=20261017a"></script>
-<script src="app-accel.js?v=20261218d"></script>
+<script src="app-accel.js?v=20261219a"></script>
 <script src="app-qr.js?v=20261001a"></script>
 <script src="app-chest.js?v=20261218a"></script>
 <script src="app-actions-pack.js?v=20261218a"></script>

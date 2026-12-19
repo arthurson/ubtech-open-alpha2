@@ -133,6 +133,29 @@ function musicRenderSpectrumFrame() {
   musicDrawSpectrum(musicSpectrumSmooth);
 }
 
+/** 頻譜／EQ 畫布顏色跟介面主題（光／暗）切換。 */
+function musicCanvasThemeColors() {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  if (dark) {
+    return {
+      emptyBar: "#2c3a4b",
+      gridStrong: "rgba(255,255,255,0.30)",
+      gridWeak: "rgba(255,255,255,0.12)",
+      handleStroke: "#0d1218",
+      labelText: "#e6edf5",
+      axisText: "#93a4b8",
+    };
+  }
+  return {
+    emptyBar: "#e5e7eb",
+    gridStrong: "rgba(0,0,0,0.35)",
+    gridWeak: "rgba(0,0,0,0.12)",
+    handleStroke: "#222",
+    labelText: "#333",
+    axisText: "#888",
+  };
+}
+
 /** 二合一畫幀：頻譜柱做底（log 頻率橫軸，與 curve 共用）＋EQ curve 疊面＋handle。
  *  bands=null 就柱全平（停止狀態），curve 照留（EQ 態不跟播停走）。
  *  由 33ms 動畫 loop、拖點、preset 切換共用。 */
@@ -151,6 +174,7 @@ function musicDrawSpectrum(bands) {
   ctx.setTransform(2, 0, 0, 2, 0, 0);
   ctx.clearRect(0, 0, w, h);
   // 底：24 柱均闊拉滿（bin 序 x，值照後端 bins；色跟 x 位，與 curve 點對齊）。
+  const themeColors = musicCanvasThemeColors();
   const n = 24;
   for (let i = 0; i < n; i++) {
     const x0 = Math.floor(i / n * w), x1 = Math.ceil((i + 1) / n * w);
@@ -162,7 +186,7 @@ function musicDrawSpectrum(bands) {
     grad.addColorStop(0, "hsl(" + hue + ",95%,65%)");
     grad.addColorStop(1, "hsl(" + hue + ",85%,38%)");
     ctx.globalAlpha = 0.45; // 做底，不要搶 curve
-    ctx.fillStyle = v > 0 ? grad : "#e5e7eb";
+    ctx.fillStyle = v > 0 ? grad : themeColors.emptyBar;
     ctx.fillRect(x0, y, Math.max(2, x1 - x0 - 1), barH);
     ctx.globalAlpha = 1;
   }
@@ -2296,8 +2320,41 @@ function musicApplyDiscoToggleUi(enabled) {
 // preset 表在後端 MusicEq，band 數／頻率／範圍全部跟 eq/get 動態起。
 let musicEqState = null; // 最後一次 eq/get|cfg 回包
 let musicEqPushTimer = null;
+let musicEqReqSeq = 0;    // 每次 preset/global/推桿遞增：慢的舊回包不可以蓋新狀態
 
 const MUSIC_EQ_PRESETS = ["normal", "classical", "dance", "rock", "jazz", "pop", "bass", "treble", "custom"];
+// 同後端 MusicEq.presetDb 一致：點 preset 即刻樂觀更新曲線，不必等網絡來回。
+const MUSIC_EQ_PRESET_DB = {
+  normal: [0, 0, 0, 0, 0],
+  classical: [4, 3, -1, 3, 5],
+  dance: [5, 3, 0, 1, 4],
+  rock: [5, 3, -2, 3, 5],
+  jazz: [3, 2, 1, 3, 4],
+  pop: [-1, 2, 4, 2, -1],
+  bass: [6, 5, 2, 0, 0],
+  treble: [0, 0, 2, 5, 6],
+};
+
+/** preset 5-band dB 表 resample 到目前 band 數（線性插值，跟後端 MusicEq.resampleDb）。 */
+function musicEqPresetDbForBands(preset, n) {
+  const src = MUSIC_EQ_PRESET_DB[preset];
+  if (!src || !(n > 0)) return null;
+  if (n === 1) {
+    let sum = 0;
+    for (let i = 0; i < src.length; i++) sum += src[i];
+    return [Math.round(sum / src.length)];
+  }
+  if (src.length === n) return src.slice();
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const pos = i * (src.length - 1) / (n - 1);
+    const lo = Math.floor(pos);
+    const hi = Math.min(src.length - 1, lo + 1);
+    const frac = pos - lo;
+    out.push(Math.round(src[lo] * (1 - frac) + src[hi] * frac));
+  }
+  return out;
+}
 
 function musicEqPresetLabel(name) {
   const s = t("music_eq_preset_" + name);
@@ -2305,12 +2362,15 @@ function musicEqPresetLabel(name) {
 }
 
 function musicRefreshEq() {
+  const seq = ++musicEqReqSeq;
   Alpha2Api.audioLocalMusicEqGet().then(function (res) {
+    if (seq !== musicEqReqSeq) return;
     if (!res || !res.ok) return;
     // 無開關：預設開。後端舊 pref 還是關（或第一版預設關留下）即推回開，
     // 之後播歌自動是標準 preset flat（除非用戶之前選過其他 preset，有就跟）。
     if (!res.enabled) {
       Alpha2Api.audioLocalMusicEqSet({ enabled: "true" }).then(function (res2) {
+        if (seq !== musicEqReqSeq) return;
         if (!res2 || !res2.ok) return;
         musicEqState = res2;
         musicRenderEq();
@@ -2323,22 +2383,59 @@ function musicRefreshEq() {
 }
 
 function musicSetEqPreset(preset) {
+  const seq = ++musicEqReqSeq;
+  const prev = musicEqState;
+  // 即時樂觀更新：按鈕高亮＋曲線跟 preset 表即刻變，不等後端來回（慢網絡都不會「等成秒」）。
+  if (prev && prev.supported) {
+    musicEqState = Object.assign({}, prev, { preset: preset });
+    const bands = prev.bands || [];
+    const db = musicEqPresetDbForBands(preset, bands.length);
+    if (db) {
+      musicEqCurveDb = db;
+      if (musicEqDragBand < 0) musicEqDrawCurve();
+    }
+    musicEqMarkPresetSelected(preset);
+  }
   Alpha2Api.audioLocalMusicEqSet({ preset: preset }).then(function (res) {
-    if (!res || !res.ok) return;
+    if (seq !== musicEqReqSeq) return;
+    if (!res || !res.ok) {
+      musicEqState = prev;
+      if (musicEqState) musicRenderEq();
+      return;
+    }
     musicEqState = res;
     musicRenderEq();
+  }).catch(function () {
+    if (seq !== musicEqReqSeq) return;
+    musicEqState = prev;
+    if (musicEqState) musicRenderEq();
   });
 }
 
 function musicToggleEqGlobal(enabled) {
   const on = typeof enabled === "boolean" ? enabled : !(musicEqState && musicEqState.global);
+  const seq = ++musicEqReqSeq;
+  const prev = musicEqState;
+  if (prev) {
+    musicEqState = Object.assign({}, prev, { global: on });
+    const gToggle = document.getElementById("musicEqGlobalToggle");
+    if (gToggle) gToggle.checked = on;
+    const gInactive = document.getElementById("musicEqGlobalInactive");
+    if (gInactive) gInactive.hidden = !(on && !musicEqState.globalActive);
+  }
   Alpha2Api.audioLocalMusicEqSet({ global: on ? "true" : "false" }).then(function (res) {
+    if (seq !== musicEqReqSeq) return;
     if (!res || !res.ok) {
-      musicRenderEq();
+      musicEqState = prev;
+      if (musicEqState) musicRenderEq();
       return;
     }
     musicEqState = res;
     musicRenderEq();
+  }).catch(function () {
+    if (seq !== musicEqReqSeq) return;
+    musicEqState = prev;
+    if (musicEqState) musicRenderEq();
   });
 }
 
@@ -2502,6 +2599,12 @@ function musicEqDragTo(p) {
   db = Math.max(lo, Math.min(hi, Math.round(db)));
   if (db === musicEqCurveDb[i]) return;
   musicEqCurveDb[i] = db;
+  // 一拖就轉 custom：作廢未返的 preset request，避免它回來蓋走拖動中的曲線。
+  if (!musicEqState || musicEqState.preset !== "custom") {
+    musicEqReqSeq++;
+    if (musicEqState) musicEqState = Object.assign({}, musicEqState, { preset: "custom" });
+    musicEqMarkPresetSelected("custom");
+  }
   musicEqDrawCurve();
   musicEqSchedulePush();
 }
@@ -2532,6 +2635,7 @@ function musicEqPaintCurve(ctx, w, h) {
       return h - 4 - (db - minDb) / (maxDb - minDb) * (h - 8);
     }
     // 底 grid：0dB 實線＋band 位虛線。
+    const themeColors = musicCanvasThemeColors();
     let accent = "#2563eb";
     try {
       const a = getComputedStyle(document.documentElement).getPropertyValue("--accent");
@@ -2539,10 +2643,10 @@ function musicEqPaintCurve(ctx, w, h) {
     } catch (e) {}
     ctx.lineWidth = 1;
     if (0 >= minDb && 0 <= maxDb) {
-      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      ctx.strokeStyle = themeColors.gridStrong;
       ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(w, Y(0)); ctx.stroke();
     }
-    ctx.strokeStyle = "rgba(0,0,0,0.12)";
+    ctx.strokeStyle = themeColors.gridWeak;
     ctx.setLineDash([3, 3]);
     for (let i = 0; i < bands.length; i++) {
       const fx = X(bands[i].freqHz > 0 ? bands[i].freqHz : 40);
@@ -2600,19 +2704,28 @@ function musicEqPaintCurve(ctx, w, h) {
         ctx.fillStyle = hex;
         ctx.fill();
         ctx.lineWidth = 2;
-        ctx.strokeStyle = "#222";
+        ctx.strokeStyle = themeColors.handleStroke;
         ctx.stroke();
         const label = (musicEqCurveDb[i] > 0 ? "+" : "") + musicEqCurveDb[i];
-        ctx.fillStyle = "#333";
+        ctx.fillStyle = themeColors.labelText;
         const ly = cy - 14 < 10 ? cy + 22 : cy - 14;
         ctx.fillText(label, cx, ly);
         const fl = bands[i].freqHz >= 1000 ? (bands[i].freqHz / 1000) + "k" : "" + bands[i].freqHz;
-        ctx.fillStyle = "#888";
+        ctx.fillStyle = themeColors.axisText;
         ctx.fillText(fl, cx, h - 4);
       }
     } catch (e) {}
   } catch (e) {}
 }
+
+// 主題切換時重畫頻譜／EQ canvas（底色同文字顏色跟新主題）。
+window.addEventListener("themechange", function () {
+  try {
+    if (document.getElementById("musicEqBands")) {
+      musicDrawSpectrum(musicSpectrumSmooth.length ? musicSpectrumSmooth : null);
+    }
+  } catch (e) {}
+});
 
 function musicEqPushLevels() {
   musicEqPushTimer = null;
@@ -2620,7 +2733,9 @@ function musicEqPushLevels() {
   if (bands.length === 0 || musicEqCurveDb.length !== bands.length) return;
   const mbs = [];
   for (let i = 0; i < bands.length; i++) mbs.push(musicEqCurveDb[i] * 100);
+  const seq = ++musicEqReqSeq;
   Alpha2Api.audioLocalMusicEqSet({ levels: mbs.join(",") }).then(function (res) {
+    if (seq !== musicEqReqSeq) return;
     if (!res || !res.ok) return;
     musicEqState = res;
     // 正在推桿不 rebuild（會打斷拖曳），只同步 preset 藍按鈕（已轉 custom）。
