@@ -415,6 +415,80 @@ mappings:
     params: []
     exclude: [panel_token]
 
+  - mcp: self.media.get_lyrics
+    openapi: /api/audio/youtube/lyrics
+    method: GET
+    description: >-
+      Get song lyrics directly from lrclib.net (no YouTube playback, account or
+      API needed). Call with no arguments while a song is playing on the robot
+      to get that song's lyrics. Or pass query (a song name, optionally with
+      the artist, e.g. "Jay Chou Qing Hua Ci" or "晴天 周杰倫") for a direct
+      lyrics search, or title/artist/album/duration. Read plainLyrics aloud;
+      syncedLyrics is the same text with [mm:ss.xx] LRC timestamps.
+    params:
+      - mcp: title
+        openapi: title
+        required: false
+        desc: Song title. If omitted and no query is given, the currently playing song is used.
+      - mcp: artist
+        openapi: artist
+        required: false
+        desc: Artist name (optional; improves lyrics matching).
+      - mcp: album
+        openapi: album
+        required: false
+        desc: Album name (optional; improves lyrics matching).
+      - mcp: duration
+        openapi: duration
+        required: false
+        desc: Song duration in seconds (optional; helps pick the right lyrics).
+    exclude: [videoId, panel_token]
+    mcp_only:
+      - mcp: query
+        type: string
+        required: false
+        desc: 'Song name (optionally with artist), e.g. "Jay Chou Qing Hua Ci" or "晴天 周杰倫". Searches lrclib.net directly - no YouTube search.'
+    note: 無參數時由 localMusicStatus 拿目前播放歌（name／videoId／duration）；query 直接打 lrclib /api/search?q=...（唔經 YouTube）
+
+  - mcp: self.media.sing_song
+    openapi: null
+    description: >-
+      Sing an entire song out loud by itself, solo a cappella, from the first lyric line
+      to the last through the robot's own Android TTS voice (never just the original
+      recording or one line). Call this when the user asks the robot to sing. With no
+      arguments it sings the currently playing song if lyrics are available, otherwise a
+      built-in children's song. Pass query (a song name, optionally with the artist) or
+      title/artist to choose a specific song; explicit songs with no singable lyrics or
+      instrumentals return an error. Blocks until the whole song finishes or the user
+      stops it (speech/stop, stop-all gesture); cloud TTS is muted meanwhile.
+    params: []
+    mcp_only:
+      - mcp: query
+        type: string
+        required: false
+        desc: 'Song name (optionally with artist), e.g. "Jay Chou Qing Hua Ci" or "晴天 周杰倫". Searches lrclib.net directly.'
+      - mcp: title
+        type: string
+        required: false
+        desc: Exact song title (optional; omit with no query to use the currently playing song).
+      - mcp: artist
+        type: string
+        required: false
+        desc: Artist name (optional; improves lyrics matching).
+      - mcp: videoId
+        type: string
+        required: false
+        desc: YouTube videoId (optional; helps when singing a song picked from YouTube search/browse, pair with title).
+      - mcp: album
+        type: string
+        required: false
+        desc: Album name (optional; improves lyrics matching).
+      - mcp: duration
+        type: string
+        required: false
+        desc: Song duration in seconds (optional; helps pick the right lyrics).
+    note: 無 HTTP 對應；prepare 用 YouTubeMusicController.mcpLyrics 拎歌詞，無參數／搵唔到用內置《小星星》；singLines 阻塞逐行 Android TTS 唱完成首
+
   - mcp: self.media.list_youtube_favorites
     openapi: /api/audio/youtube/favorites
     method: GET

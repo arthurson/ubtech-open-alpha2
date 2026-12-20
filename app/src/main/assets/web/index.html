@@ -1628,7 +1628,7 @@
         <p class="hint" data-i18n="pol_hint">實驗功能，未經實機驗證。上載 policy 後預設只排練（dry-run，唔郁舵機）；真機運行前請固定／吊住機身。50Hz policy 要用 fast 模式。</p>
 
         <h4 data-i18n="pol_upload_heading">⬆ 上載</h4>
-        <p class="hint" data-i18n="pol_upload_hint">揀一個 .zip（policy.onnx＋ref.json，可含 manifest.json／selftest.json，其他檔會忽略），或者直接揀 .onnx（walk policy 同時揀 ref.json）。</p>
+        <p class="hint" data-i18n="pol_upload_hint">揀一個 .zip（policy.onnx＋ref.json，可含 manifest.json／selftest.json，其他檔會忽略），或者直接揀 .onnx（統一格式同時揀 pack 出嘅 manifest.json；walk／walk_ref／walk_lib／getup policy 同時揀 ref.json）。</p>
         <div class="row">
           <input type="file" id="polFile" data-file-picker multiple accept=".onnx,.zip,.json" onchange="polFilesChanged()" class="grow">
         </div>
@@ -1673,7 +1673,7 @@
             <label>wz <input id="polWz" type="range" step="0.01" value="0" oninput="polCmdInput()"> <span id="polWzV">0</span> rad/s</label>
             <button class="danger-outline-btn" onclick="polCmdStop()" data-i18n="pol_cmd_stop">⏹ 停</button>
           </div>
-          <p class="hint m-2" data-i18n="pol_cmd_hint">統一格式 walk policy 嘅速度指令（vx 向前、vy 向左、wz 逆時針）；範圍係該 policy 訓練時嘅上限。要持續更新——面板會每 0.6 秒重送，離線或超過 1.5 秒冇更新就自動歸零。</p>
+          <p class="hint m-2" data-i18n="pol_cmd_hint">統一格式 walk／walk_lib policy 嘅速度指令（vx 向前、vy 向左、wz 逆時針）；walk_lib 會按指令揀動作庫入面嘅官方動作（死區內＝企好）。範圍係該 policy 嘅上限。要持續更新——面板會每 0.6 秒重送，離線或超過 1.5 秒冇更新就自動歸零。</p>
         </div>
 
         <h4 data-i18n="pol_run_heading">▶ 運行</h4>
@@ -1786,7 +1786,7 @@
     <section class="card">
       <h2 data-i18n="about_version_heading">ℹ️ Open Alpha2 版本</h2>
       <div class="row">
-        <button class="bold" onclick="window.open('https://github.com/arthurson/ubtech-open-alpha2/releases','_blank','noopener')">Open Alpha2 beta 8.9 ↗</button>
+        <button class="bold" onclick="window.open('https://arthurson.github.io/ubtech-open-alpha2/#main','_blank','noopener')">Open Alpha2 beta 8.9 ↗</button>
       </div>
     </section>
   </div>
@@ -1831,8 +1831,8 @@
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完才到那個 inline script。 -->
 <script src="theme.js?v=20261219b"></script>
-<script src="app-core.js?v=20261219b"></script>
-<script src="api-client.js?v=20261130a"></script>
+<script src="app-core.js?v=20261220a"></script>
+<script src="api-client.js?v=20261220a"></script>
 <script src="app-status.js?v=20261217b"></script>
 <script src="app-actions.js?v=20261217b"></script>
 <script src="app-speech.js?v=20261218a"></script>
@@ -1843,7 +1843,7 @@
 <script src="app-led.js?v=20261117a"></script>
 <script src="app-camera.js?v=20261218a"></script>
 <script src="app-xiaozhi.js?v=20261218a"></script>
-<script src="app-music.js?v=20261219b"></script>
+<script src="app-music.js?v=20261219d"></script>
 <script src="app-radio.js?v=20261217b"></script>
 <script src="app-group.js?v=20261217b"></script>
 <script src="app-mic.js?v=20261017a"></script>
@@ -1852,7 +1852,7 @@
 <script src="app-chest.js?v=20261218a"></script>
 <script src="app-actions-pack.js?v=20261218a"></script>
 <script src="app-apk.js?v=20261218a"></script>
-<script src="app-policy.js?v=20261218a"></script>
+<script src="app-policy.js?v=20261220a"></script>
 <script src="app-fall.js?v=20261217b"></script>
 <script src="app-log.js?v=20261218a"></script>
 

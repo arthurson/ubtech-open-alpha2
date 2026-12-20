@@ -36,7 +36,9 @@
 <header class="bk-header">
   <a href="index.html" class="bk-back" data-i18n="page_back_title" data-i18n-attr="title" title="返回控制面板">←</a>
   <h1 data-i18n="page_h1">🧩 Alpha2 積木編程</h1>
-  <span id="blocklyVersionBadge" class="bk-version-badge" data-i18n="page_version_badge_title" data-i18n-attr="title" title="Blockly library 版本 (核心 blockly_compressed.js + 標準 blocks_compressed.js)"></span>
+  <div class="bk-header-status">
+    <span id="wsStatusDot" class="run-status-dot idle"></span>
+  </div>
   <button type="button" id="langBtn" class="secondary bk-icon-btn" onclick="toggleUiLanguage()"
           title="中文 / English" aria-label="中文 / English"
           data-i18n-title="lang_toggle_title" data-i18n="lang_toggle_title" data-i18n-attr="aria-label">EN</button>
@@ -52,10 +54,6 @@
       <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
   </button>
-  <div class="bk-header-status">
-    <span id="wsStatusDot" class="run-status-dot idle"></span>
-    <span id="wsStatusText" data-i18n="page_ws_disconnected">WebSocket: 未連接</span>
-  </div>
 </header>
 
 <div class="bk-toolbar-wrap" id="bkToolbarWrap">

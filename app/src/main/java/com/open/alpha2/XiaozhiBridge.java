@@ -65,6 +65,9 @@ public final class XiaozhiBridge {
     // setYouTubeMusic() 補上（xiaozhiBridge 起得比 apiDispatcher 早）；補上前
     // call 這幾個 tool 回 "not ready"。
     private volatile YouTubeMusicController youTubeMusic;
+    // 小智 AI「自己獨唱成首歌」：self.media.sing_song。ttsCenter 同 youTubeMusic 都係
+    // ctor 之後才有／遲來補上（見 setYouTubeMusic），所以 SingingCenter 亦係延遲接線。
+    private final SingingCenter singingCenter;
     private XiaozhiConfig xiaozhiConfig;
 
     public XiaozhiBridge(Context context, Handler mainHandler, ActionDirect actionDirect,
@@ -82,6 +85,7 @@ public final class XiaozhiBridge {
         this.ledCenter = ledCenter;
         this.hostState = hostState;
         this.sonarCenter = sonarCenter;
+        this.singingCenter = ttsCenter == null ? null : new SingingCenter(null, ttsCenter);
         // 小智設定層 (含 TTS 引擎讀取+舊值遷移) 在這裡建構。
         this.xiaozhiConfig = new XiaozhiConfig(context);
         // device id 讀 prefs。
@@ -91,6 +95,13 @@ public final class XiaozhiBridge {
     /** MainActivity 建好 apiDispatcher 後補上 YouTube Music controller（見 field 註解）。 */
     public void setYouTubeMusic(YouTubeMusicController controller) {
         this.youTubeMusic = controller;
+        SingingCenter sc = this.singingCenter;
+        if (sc != null) sc.setYouTubeMusic(controller);
+    }
+
+    /** 本地 Android TTS 獨唱進行中（雲端音訊／auto mic／robot.speak 要讓路）。 */
+    public boolean isSinging() {
+        return ttsCenter != null && ttsCenter.isSinging();
     }
 
     /** onDestroy 共用：斷線＋停 audio。 */
@@ -100,6 +111,7 @@ public final class XiaozhiBridge {
 
     public void shutdown() {
         if (!shutdownGuard.compareAndSet(false, true)) return;
+        if (ttsCenter != null) ttsCenter.stopSinging();
         // 先停 mic enforcer（否則 app 結束前仍每輪 speech_SetMIC(true) 搶 mic），
         // 再在背景 thread 將 mic 還回機器人（不在 main thread 做 binder 呼叫）。
         stopXiaozhiMicHoldEnforcer();
@@ -144,6 +156,46 @@ public final class XiaozhiBridge {
         xiaozhiAudioController.stopPlayback();
     }
 
+    /** 獨唱真正開始前先清場：停止其他播放（本地音樂／電台／YouTube 待播／小智
+     *  雲端回覆／Android TTS）、熄小智 mic capture，免得同本地獨唱疊聲或者將機器人
+     *  自己唱歌聲串返上 server。prepare() 階段唔會叫呢個，所以搵唔到歌詞／TTS 未
+     *  ready 時唔會無端端截停用戶聽緊嘅歌。 */
+    private void stopPlaybackForSinging() {
+        YouTubeMusicController yt = youTubeMusic;
+        if (yt != null) {
+            try {
+                yt.cancelPendingPlay();
+            } catch (Throwable ignore) {
+            }
+        }
+        try {
+            audioCenter.stopLocalMusicPlayback();
+        } catch (Throwable ignore) {
+        }
+        try {
+            audioCenter.stopRadioPlayback();
+        } catch (Throwable ignore) {
+        }
+        boolean xiaozhiMicActive = xiaozhiMicHeld || xiaozhiAudioController.isCapturing();
+        if (xiaozhiMicActive) {
+            try {
+                stopXiaozhiMic();
+            } catch (Throwable ignore) {
+            }
+        } else {
+            try {
+                xiaozhiAudioController.stopPlayback();
+            } catch (Throwable ignore) {
+            }
+        }
+        if (ttsCenter != null) {
+            try {
+                ttsCenter.stop();
+            } catch (Throwable ignore) {
+            }
+        }
+    }
+
     /** PIR 入口用：連線才值得送 detect text。 */
     public boolean isConnected() {
         return xiaozhiClient != null && xiaozhiClient.isOpen();
@@ -173,6 +225,7 @@ public final class XiaozhiBridge {
     private void teardownSession(boolean disconnectSocket) {
         xiaozhiAutoMode.set(false);
         xiaozhiReconnectAttempts.set(0);
+        if (ttsCenter != null) ttsCenter.stopSinging();
         stopXiaozhiMic();
         LedCenter.stopMouthLedForTts();
         if (disconnectSocket) xiaozhiClient.disconnect();
@@ -813,6 +866,9 @@ public final class XiaozhiBridge {
      * XiaozhiClient.TtsStateListener 的 javadoc）共用。三者需要完全相同的啟
      * 動順序與錯誤處理，所以這是唯一實作它的地方。 */
     private HttpServer.ApiResponse startXiaozhiMic() {
+        if (isSinging()) {
+            return HttpServer.ApiResponse.error("robot is singing right now - wait for the song to finish or stop it first");
+        }
         if (!XiaozhiClient.isAudioSupported()) {
             return HttpServer.ApiResponse.error("voice chat is not supported on this Android version (requires 5.0/API 21+)");
         }
@@ -1084,6 +1140,9 @@ public final class XiaozhiBridge {
                     if (!"xiaozhi".equals(xiaozhiConfig.getTtsEngine())) {
                         return;
                     }
+                    // 本地獨唱期間亦丟棄雲端 Opus（例如 server 超時搶先送 TTS），
+                    // 唔好蓋過 Android TTS 嘅歌聲。
+                    if (isSinging()) return;
                     xiaozhiAudioController.onIncomingOpusFrame(opusData);
                 }
             });
@@ -1101,6 +1160,9 @@ public final class XiaozhiBridge {
             xiaozhiClient.setTtsStateListener(new XiaozhiClient.TtsStateListener() {
                 @Override
                 public void onTtsState(String stateValue) {
+                    // 本地獨唱進行中：忽略 server 雲端 TTS 狀態，唔好熄嘴燈、唔好
+                    // 觸發 filler 動作、唔好 auto 重開 mic（唔想獨唱被雲端搶聲或中斷）。
+                    if (isSinging()) return;
                     if ("start".equals(stateValue)) {
                         LedCenter.startMouthLedForTts();
                         // random 動作要與 tts 一起發生，不是說完再做：在 "start"
@@ -1130,6 +1192,8 @@ public final class XiaozhiBridge {
             xiaozhiClient.setDisconnectListener(new XiaozhiClient.DisconnectListener() {
                 @Override
                 public void onUnexpectedDisconnect() {
+                    // 連線斷咗：進行中嘅本地獨唱亦一併取消（唔好無人控制繼續唱）。
+                    if (ttsCenter != null) ttsCenter.stopSinging();
                     // mute 鍵 LED = 小智連線指示燈，斷線就關燈。
                     setChestMuteLed(false);
                     // 意外斷線可能發生在 TTS 播放中途 (收到 "start" 未收到 "stop")，
@@ -1868,6 +1932,11 @@ public final class XiaozhiBridge {
                                 resultText = "missing required argument: text";
                                 break;
                             }
+                            if (isSinging()) {
+                                isError = true;
+                                resultText = "robot is singing right now - wait for the song to finish or press stop first";
+                                break;
+                            }
                             // beta5：機身已無 alpha2services，robot.speech_startTTS()
                             // 恆回 NOT_INIT（死路，之前 LLM 叫親都失敗）——轉行
                             // Android TTS（與 SemanticCenter 對話管線／speakActivationCode
@@ -1935,6 +2004,8 @@ public final class XiaozhiBridge {
                         case "self.media.play_youtube_music":
                         case "self.media.stop_youtube_music":
                         case "self.media.get_youtube_status":
+                        case "self.media.get_lyrics":
+                        case "self.media.get_youtube_lyrics":
                         case "self.media.list_youtube_favorites":
                         case "self.media.set_youtube_favorite": {
                             YouTubeMusicController yt = youTubeMusic;
@@ -1952,11 +2023,31 @@ public final class XiaozhiBridge {
                                 r = yt.mcpStop();
                             } else if ("self.media.get_youtube_status".equals(name)) {
                                 r = yt.mcpStatus();
+                            } else if ("self.media.get_lyrics".equals(name)
+                                    || "self.media.get_youtube_lyrics".equals(name)) {
+                                r = yt.mcpLyrics(arguments);
                             } else if ("self.media.list_youtube_favorites".equals(name)) {
                                 r = yt.mcpFavorites();
                             } else {
                                 r = yt.mcpSetFavorite(arguments);
                             }
+                            break;
+                        }
+                        // 小智 AI 自己唱成首歌：先準備（拎歌詞／砌 plan，唔停目前播放），
+                        // 成功先清場，然後阻塞逐行 Android TTS 唱到最尾（或者被 stop／斷線取消）。
+                        case "self.media.sing_song": {
+                            SingingCenter sc = singingCenter;
+                            if (sc == null) {
+                                r = SonarCenter.McpResult.err("Android TTS is not ready");
+                                break;
+                            }
+                            SingingCenter.PrepareResult prep = sc.prepare(arguments);
+                            if (prep.error != null) {
+                                r = SonarCenter.McpResult.err(prep.error);
+                                break;
+                            }
+                            stopPlaybackForSinging();
+                            r = sc.perform(prep.prepared);
                             break;
                         }
                         default:

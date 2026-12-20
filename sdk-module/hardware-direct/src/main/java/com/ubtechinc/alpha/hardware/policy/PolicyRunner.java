@@ -96,6 +96,49 @@ public final class PolicyRunner implements Runnable {
         public double dtSec() { return dtSec; }
     }
 
+    /**
+     * walk_lib 參考動作庫（rl/ref/lib.json，與 rl/alpha2_env.py WalkLibEnv 一致）：指令揀 entry，policy 喺
+     * 該 entry 嘅官方動作上面加殘差。entries[0]＝stand（null：基準係零位姿勢）；entries[1..6]＝
+     * fwd, back, left, right, turnl, turnr（LIB_NAMES 次序）。nominal＝每軸標稱速度（揀 entry 同 cmd_max 用）；
+     * blend＝切換時由切換嗰刻嘅命令位姿混合去新 entry 嘅控制步數（LIB_BLEND）；deadband＝選動作嘅死區比例（LIB_DEADBAND）。
+     */
+    public static final class RefLib {
+        public static final int N_ENTRIES = 7;
+        public final Ref[] entries = new Ref[N_ENTRIES];
+        public final double[] nominal = new double[3];
+        public final double blend;
+        public final double deadband;
+
+        public RefLib(Ref[] entries, double[] nominal, double blend, double deadband) {
+            if (entries == null || entries.length != N_ENTRIES) throw new IllegalArgumentException("ref lib needs " + N_ENTRIES + " entries (stand + 6 actions)");
+            for (int i = 1; i < N_ENTRIES; i++) if (entries[i] == null) throw new IllegalArgumentException("ref lib entry " + i + " is missing");
+            if (nominal == null || nominal.length != 3) throw new IllegalArgumentException("ref lib nominal needs 3 values");
+            for (double v : nominal) if (!(v > 0) || Double.isInfinite(v)) throw new IllegalArgumentException("ref lib nominal values must be > 0");
+            if (!(blend >= 1.0) || Double.isInfinite(blend)) throw new IllegalArgumentException("ref lib blend must be >= 1");
+            if (!(deadband > 0.0 && deadband <= 1.0)) throw new IllegalArgumentException("ref lib deadband must be in (0,1]");
+            this.entries[0] = null;
+            for (int i = 1; i < N_ENTRIES; i++) this.entries[i] = entries[i];
+            System.arraycopy(nominal, 0, this.nominal, 0, 3);
+            this.blend = blend;
+            this.deadband = deadband;
+        }
+
+        /** 指令 (vx,vy,wz) → entry：cmd/nominal 最大嘅軸決定（1 fwd, 2 back, 3 left, 4 right, 5 turnl, 6 turnr）；死區內＝0 stand。 */
+        public int select(double[] cmd) {
+            int bi = 0;
+            double bz = 0;
+            for (int i = 0; i < 3; i++) {
+                double c = cmd == null || i >= cmd.length ? 0.0 : cmd[i];
+                double z = c / nominal[i];
+                if (Math.abs(z) > bz) { bz = Math.abs(z); bi = i; }
+            }
+            if (bz < deadband) return 0;
+            double c = cmd[bi];
+            return 1 + 2 * bi + (c > 0 ? 0 : 1);
+        }
+        public int size() { return N_ENTRIES; }
+    }
+
     /** 設定（由 manifest 轉入）。 */
     public static final class Config {
         public int periodMs = 400;
@@ -113,13 +156,14 @@ public final class PolicyRunner implements Runnable {
         public int overrunWindow = 50;             // 最近多少格內計遲到
         public int overrunLimit = 10;              // 遲到格數達這個值即停（"overrun"）
         public int fallConsecutive = 3;            // 連續多少格傾角超標先當 fall（濾走單次尖峰）
-        public Ref ref;                            // obsDim==65 先用
+        public Ref ref;                            // walk／walk_ref／get-up 用的參考動作
+        public RefLib lib;                         // walk_lib 的參考動作庫（rl/ref/lib.json）
         // 統一格式（obs 68，ONNX 兩個輸出 action＋delta；target＝基準＋delta，見 Alpha2PolicyIo.obsUnified）
         public boolean unified = false;
         public boolean accelObs = false;           // obs 74：統一 obs 68 ＋ 加速度計 block（[68:71] acc、[71:74] 上一步 acc）
         public boolean zeroDefault = false;        // 預設姿勢 q_default＝零位（統一格式訓練用）；false＝官方開機姿勢（舊格式）
-        public boolean settleToBase = false;       // 統一 stand／walk：起步前先零殘差擺去基準姿勢（開機姿勢→零位），到位先行 policy
-        public String task = "";                   // stand｜walk｜walk_ref｜getup_back｜getup_front
+        public boolean settleToBase = false;       // 統一 stand／walk／walk_lib：起步前先零殘差擺去基準姿勢（開機姿勢→零位），到位先行 policy
+        public String task = "";                   // stand｜walk｜walk_ref｜walk_lib｜getup_back｜getup_front
         public double gaitPeriodS = 1.0;           // stand／walk 的自由運行時鐘週期（秒）
         public double[] cmdMax = {0.05, 0.03, 0.4};   // walk 的速度指令上限
         public double getupEndFrames = 0;          // get-up「ref 完」在 ref 格數的位置（0＝ref 總格數；統一格式＝T×ctrl_dt/ref.dt）
@@ -244,7 +288,9 @@ public final class PolicyRunner implements Runnable {
             }
             boolean refTask = "walk_ref".equals(cfg.task) || cfg.getup;
             if (refTask && cfg.ref == null) throw new IllegalArgumentException(cfg.task + " policy needs a ref");
+            if ("walk_lib".equals(cfg.task) && cfg.lib == null) throw new IllegalArgumentException("walk_lib policy needs a ref library (lib.json)");
             if ("walk_ref".equals(cfg.task) && cfg.getup) throw new IllegalArgumentException("walk_ref is not a get-up task");
+            if ("walk_lib".equals(cfg.task) && cfg.getup) throw new IllegalArgumentException("walk_lib is not a get-up task");
             if (cfg.cmdMax == null || cfg.cmdMax.length != 3) throw new IllegalArgumentException("cmd_max needs 3 values");
             if (!(cfg.gaitPeriodS > 0)) throw new IllegalArgumentException("gait_period_s must be > 0");
         } else if (cfg.obsDim != Alpha2PolicyIo.OBS_STAND && cfg.obsDim != Alpha2PolicyIo.OBS_WALK) {
@@ -434,24 +480,24 @@ public final class PolicyRunner implements Runnable {
         return refLoop(c) ? c.ref.at(pos) : q0;
     }
 
-    /** 統一 obs：phase 特徵按 task（stand／walk＝自由時鐘；walk_ref＝ref 循環相位；get-up＝進度）。 */
-    private float[] unifiedObs(Config c, double[] q, float[] prev, double[] g, double pos, double clockS, double[] q0, double[] acc, double[] accPrev) {
-        double p0, p1;
+    /** 統一 obs 的 phase 特徵（stand／walk＝自由時鐘；walk_ref＝ref 循環相位；get-up＝進度；walk_lib 另計）。 */
+    private static double[] unifiedPhase(Config c, double pos, double clockS) {
         if (c.getup) {
             double end = getupEnd(c);
-            p0 = Math.min(pos / end, 1.0);
-            p1 = pos >= end ? 1.0 : 0.0;
-        } else if (refLoop(c)) {
-            double ph = c.ref.phase(pos);                    // 未入循環窗口＝-1
-            p0 = ph < 0 ? 0.0 : Math.sin(ph);
-            p1 = ph < 0 ? 0.0 : Math.cos(ph);
-        } else {
-            double ph = 2 * Math.PI * clockS / c.gaitPeriodS;
-            p0 = Math.sin(ph);
-            p1 = Math.cos(ph);
+            return new double[] {Math.min(pos / end, 1.0), pos >= end ? 1.0 : 0.0};
         }
-        if (c.accelObs) return Alpha2PolicyIo.obsUnified(q, prev, g, commandFor(c), p0, p1, baseOf(c, pos, q0), q0, acc, accPrev);
-        return Alpha2PolicyIo.obsUnified(q, prev, g, commandFor(c), p0, p1, baseOf(c, pos, q0), q0);
+        if (refLoop(c)) {
+            double ph = c.ref.phase(pos);                    // 未入循環窗口＝-1
+            return new double[] {ph < 0 ? 0.0 : Math.sin(ph), ph < 0 ? 0.0 : Math.cos(ph)};
+        }
+        double ph = 2 * Math.PI * clockS / c.gaitPeriodS;
+        return new double[] {Math.sin(ph), Math.cos(ph)};
+    }
+
+    /** 統一 obs：cmd 已係實際生效的速度指令（已截斷／過期歸零），base 係基準目標（walk_lib 用混合後嘅值）。 */
+    private float[] unifiedObs(Config c, double[] q, float[] prev, double[] g, double[] cmd, double p0, double p1, double[] base, double[] q0, double[] acc, double[] accPrev) {
+        if (c.accelObs) return Alpha2PolicyIo.obsUnified(q, prev, g, cmd, p0, p1, base, q0, acc, accPrev);
+        return Alpha2PolicyIo.obsUnified(q, prev, g, cmd, p0, p1, base, q0);
     }
 
     /** 基準目標跟循環 ref：舊格式 walk（obs 65）／統一 walk_ref。 */
@@ -467,7 +513,8 @@ public final class PolicyRunner implements Runnable {
     private volatile long cmdAtMs = 0;
     private volatile long cmdTimeoutMs = 1500;
 
-    /** 設定速度指令（vx m/s 向前、vy m/s 向左、wz rad/s 逆時針）；各軸按現在 policy 的 cmd_max 截斷，要持續更新（見 timeout）。 */
+    /** 設定速度指令（vx m/s 向前、vy m/s 向左、wz rad/s 逆時針）；各軸按現在 policy 的 cmd_max 截斷，要持續更新（見 timeout）。
+     *  統一格式 walk 同 walk_lib 都用（walk_lib 用嚟揀參考動作庫 entry）。 */
     public void setCommand(double vx, double vy, double wz) {
         if (Double.isNaN(vx) || Double.isNaN(vy) || Double.isNaN(wz)) throw new IllegalArgumentException("command is NaN");
         cmdRaw = new double[] {vx, vy, wz};
@@ -479,12 +526,12 @@ public final class PolicyRunner implements Runnable {
     }
     public long commandTimeoutMs() { return cmdTimeoutMs; }
 
-    /** 現在實際用的指令：只有統一格式 walk 用；過期歸零；按該 policy 的 cmd_max 截斷。 */
+    /** 現在實際用的指令：只有統一格式 walk／walk_lib 用；過期歸零；按該 policy 的 cmd_max 截斷。 */
     public double[] command() { return commandFor(active.cfg); }
 
     private double[] commandFor(Config c) {
         double[] z = new double[3];
-        if (!c.unified || !"walk".equals(c.task)) return z;
+        if (!c.unified || !("walk".equals(c.task) || "walk_lib".equals(c.task))) return z;
         if (System.currentTimeMillis() - cmdAtMs > cmdTimeoutMs) return z;
         double[] r = cmdRaw;
         for (int i = 0; i < 3; i++) z[i] = Math.max(-c.cmdMax[i], Math.min(c.cmdMax[i], r[i]));
@@ -511,7 +558,11 @@ public final class PolicyRunner implements Runnable {
         double refPos = 0.0;                  // ref 位置（格）：逐步累加，運行中改週期都不會跳
         double clockS = 0.0;                  // 統一格式 stand／walk 的自由運行時鐘（秒，真實時間）
         int ts = 0;                           // 這個 slot 裡面的步數（ref 位置用；切換時歸零）
-        boolean settling = sc.getup || sc.settleToBase;   // get-up：先擺去 ref 第 0 格；統一 stand／walk：先擺去基準姿勢（不行 policy、ref／時鐘不前進）
+        int libEntry = 0;                     // walk_lib：現時揀中嘅動作庫 entry（0＝stand）
+        double libK0 = 0.0;                   // walk_lib：切去現時 entry 嘅控制步（ts）
+        double libPos = 0.0;                  // walk_lib：現時 entry 已播嘅格數（按真實時間累加）
+        double[] libFrom = null;              // walk_lib：切換時嘅命令位姿 q（混合起點；null＝q0）
+        boolean settling = sc.getup || sc.settleToBase;   // get-up：先擺去 ref 第 0 格；統一 stand／walk／walk_lib：先擺去基準姿勢（不行 policy、ref／時鐘不前進）
         int settleSteps = 0;
         boolean restartSame = false;          // 自動起身重試：同一個 get-up slot 由頭再來
         String lyingNow = "";                 // 跌低等起身：現在穩正在定的躺法與開始時間
@@ -536,7 +587,12 @@ public final class PolicyRunner implements Runnable {
                     restartSame = false;
                     Config nc = ns.cfg;
                     double[] nq0 = q0Of(nc);
-                    prev = convertPrev(lastTarget, baseOf(nc, 0, nq0), nc.actScale);
+                    double[] swBase = baseOf(nc, 0, nq0);
+                    if (nc.unified && "walk_lib".equals(nc.task)) {
+                        // walk_lib：第一步會用而家嘅命令位姿做混合起點（揀中動作）或者 q0（stand）
+                        swBase = nc.lib.select(commandFor(nc)) == 0 ? nq0 : Alpha2PolicyIo.servoToQ(cur);
+                    }
+                    prev = convertPrev(lastTarget, swBase, nc.actScale);
                     String from = sl.name;
                     sl = ns; sc = nc; active = ns; q0 = nq0;
                     curP = effPeriod(sc); effPeriodMs = curP;
@@ -544,6 +600,7 @@ public final class PolicyRunner implements Runnable {
                     maxStepDeg = sc.maxSpeedDps * moveMs / 1000.0;
                     framesPerStep = sc.ref != null ? sc.ref.framesPerStep(curP) : 1.0;
                     ts = 0; refPos = 0.0; clockS = 0.0;
+                    libEntry = 0; libK0 = 0.0; libPos = 0.0; libFrom = null;
                     settling = nc.getup || nc.settleToBase; settleSteps = 0;
                     fallRun = 0;
                     lastTarget = null;
@@ -648,8 +705,37 @@ public final class PolicyRunner implements Runnable {
                 continue;
             }
 
+            double[] cmdIn = commandFor(sc);
+            double[] base;
+            double ph0, ph1;
+            if (sc.unified && "walk_lib".equals(sc.task)) {
+                if (settling) {                               // settle：零殘差擺去零位姿勢
+                    base = q0; ph0 = 0.0; ph1 = 0.0;
+                } else {
+                    // 指令揀動作（rl/alpha2_env.py WalkLibEnv._select）：換 entry 就由而家嘅命令位姿混合去新 entry 第 0 格
+                    int e = sc.lib.select(cmdIn);
+                    if (e != libEntry) { libEntry = e; libK0 = ts; libFrom = q.clone(); libPos = 0.0; }
+                    double[] rb = libEntry == 0 ? q0 : sc.lib.entries[libEntry].at(libPos);
+                    double[] bf = libFrom != null ? libFrom : q0;
+                    double w = Math.min(1.0, (ts - libK0) / sc.lib.blend);
+                    base = new double[Alpha2PolicyIo.N];
+                    for (int i = 0; i < base.length; i++) base[i] = bf[i] * (1 - w) + rb[i] * w;
+                    if (libEntry == 0) { ph0 = 0.0; ph1 = 0.0; }
+                    else {
+                        double ph = sc.lib.entries[libEntry].phase(libPos);
+                        ph0 = ph < 0 ? 0.0 : Math.sin(ph);
+                        ph1 = ph < 0 ? 0.0 : Math.cos(ph);
+                    }
+                }
+            } else {
+                base = baseOf(sc, pos, q0);
+                if (sc.unified) {
+                    double[] ph = unifiedPhase(sc, pos, clockS);
+                    ph0 = ph[0]; ph1 = ph[1];
+                } else { ph0 = 0.0; ph1 = 0.0; }
+            }
             float[] obs = sc.unified
-                    ? unifiedObs(sc, q, prev, g, pos, clockS, q0, acc, accPrev)
+                    ? unifiedObs(sc, q, prev, g, cmdIn, ph0, ph1, base, q0, acc, accPrev)
                     : sc.getup
                     ? Alpha2PolicyIo.obsGetUp(q, prev, g, sc.ref.atHold(pos), pos / getupEnd(sc), pos >= getupEnd(sc))
                     : sc.obsDim == Alpha2PolicyIo.OBS_WALK
@@ -677,7 +763,6 @@ public final class PolicyRunner implements Runnable {
             float maxAct = 0f;
             for (float x : act) maxAct = Math.max(maxAct, Math.abs(x));
             row[8] = maxAct;
-            double[] base = baseOf(sc, pos, q0);
             double[] tq = sc.unified ? Alpha2PolicyIo.targetQDelta(base, delta) : Alpha2PolicyIo.targetQ(base, act, sc.actScale);
             lastTarget = tq;
             int[] want = Alpha2PolicyIo.qToServo(tq, sc.lo, sc.hi);
@@ -721,13 +806,16 @@ public final class PolicyRunner implements Runnable {
                 long ms = (long) settleSteps * curP;
                 boolean reached = true;
                 for (int i = 0; i < cmd.length; i++) if (Math.abs(cmd[i] - want[i]) > 1) reached = false;
-                // get-up 要先在地上守夠 1 s；stand／walk 到位後再守一格（舵機行完 move）就起步。
+                // get-up 要先在地上守夠 1 s；stand／walk／walk_lib 到位後再守一格（舵機行完 move）就起步。
                 long minMs = sc.getup ? GETUP_SETTLE_MIN_MS : 2L * curP;
                 if ((ms >= minMs && reached) || ms >= GETUP_SETTLE_MAX_MS) settling = false;
             } else {
                 ts++;
                 refPos += framesPerStep;
                 clockS += curP / 1000.0;
+                if (sc.unified && "walk_lib".equals(sc.task) && libEntry != 0) {
+                    libPos += sc.lib.entries[libEntry].framesPerStep(curP);
+                }
             }
             steps = t;
 

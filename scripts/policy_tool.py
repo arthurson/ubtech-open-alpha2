@@ -19,6 +19,7 @@ Alpha2 ONNX policy 打包／驗證工具（對應 Microduck 的 `publish`）。
 import argparse
 import hashlib
 import json
+import math
 import pathlib
 import re
 import shutil
@@ -31,6 +32,24 @@ FAST_MIN_PERIOD_MS = 20      # 與 PolicyManifest.FAST_MIN_PERIOD_MS 一致（ch
 SELFTEST_TOL = 2e-5          # 與 Microduck parity 容差同級
 OBS_DIM = {"stand": 43, "walk": 65, "getup": 65, "unified": 68}   # unified：68（舊）或 74（＋加速度計 block [68:71] acc、[71:74] 上一步 acc）
 OBS_DIM_UNIFIED_ACC = 74   # getup：由躺下站回起身（ref 不循環；obs 尾二格是 [progress, over]）
+UNIFIED_TASKS = ("stand", "walk", "walk_ref", "walk_lib", "getup_back", "getup_front")
+LIB_NAMES = ("stand", "fwd", "back", "left", "right", "turnl", "turnr")   # rl/alpha2_env.py LIB_NAMES（walk_lib ref.json 的 lib 次序）
+
+
+def load_json(path):
+    """讀訓練輸出／ref JSON：容許 UTF-8 BOM。"""
+    with open(path, encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
+def check_ref_q(q, where):
+    if not isinstance(q, list) or not q or not all(isinstance(r, list) and len(r) == 20 for r in q):
+        raise SystemExit(f"{where} 格式錯（需要 q: Tx20 rad）")
+    for r in q:
+        for v in r:
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+                raise SystemExit(f"{where} q 有非有限數值")
+    return len(q)
 
 
 def supported_ops():
@@ -98,13 +117,13 @@ def selftest_cases(path, iname, din, n=8, seed=0):
 def cmd_pack(a):
     onnx_path = pathlib.Path(a.onnx)
     iname, din = validate_onnx(onnx_path, a.obs)
-    meta = json.load(open(a.meta)) if a.meta else {}
+    meta = load_json(a.meta) if a.meta else {}
     task = a.task or (meta.get("task") if a.obs == "unified" else None)
     hz = a.control_hz or (1.0 / meta["ctrl_dt"] if meta.get("ctrl_dt") else None)
     if not hz:
         raise SystemExit("要 --control-hz（或者 --meta 有 ctrl_dt）")
-    if a.obs == "unified" and task not in ("stand", "walk", "walk_ref", "getup_back", "getup_front"):
-        raise SystemExit("unified policy 要 --task stand|walk|walk_ref|getup_back|getup_front（或者 --meta 有 task）")
+    if a.obs == "unified" and task not in UNIFIED_TASKS:
+        raise SystemExit("unified policy 要 --task stand|walk|walk_ref|walk_lib|getup_back|getup_front（或者 --meta 有 task）")
     if a.task and a.obs not in ("getup", "unified", "walk"):
         raise SystemExit("--task 只適用於 --obs getup／unified／walk")
     is_getup = a.obs == "getup" or (a.obs == "unified" and str(task).startswith("getup_"))
@@ -128,7 +147,14 @@ def cmd_pack(a):
     }
     if a.obs == "unified":
         man["task"] = task
-        man["gait_period_s"] = a.gait_period_s
+        # 自由運行時鐘週期（stand／walk）：meta.json 有 gait_period 就跟（WalkEnv GAIT_PERIOD＝3.8）；CLI 有講就用 CLI。
+        gp = a.gait_period_s
+        if gp is None:
+            gp = meta.get("gait_period", meta.get("gait_period_s", 1.0))
+        gp = float(gp)
+        if not (0.2 <= gp <= 10.0):
+            raise SystemExit(f"gait_period_s={gp}：要係 0.2..10 秒")
+        man["gait_period_s"] = gp
         # 預設姿勢 q_default：統一格式一律圍住零位訓練（rl/alpha2_env.py），runtime 用零位而不是官方開機姿勢；meta 有講就跟 meta。
         man["default_pose"] = meta.get("default_pose", "zero")
         if man["default_pose"] not in ("zero", "init"):
@@ -142,26 +168,46 @@ def cmd_pack(a):
         # 統一格式的 policy 每步最多可以動 act_scale rad：速度包絡要夠大，否則 runtime 會削走訓練時沒有的限制。
         step_s = period * man.get("move_overlap", 1.05) / 1000.0
         need = man["act_scale"] * 180.0 / 3.141592653589793 / step_s * 1.1
-        if a.max_speed_dps is None and task in ("stand", "walk", "walk_ref"):
+        if a.max_speed_dps is None and task in ("stand", "walk", "walk_ref", "walk_lib"):
             man["max_speed_dps"] = int(min(300, max(90, -(-need // 10) * 10)))
-        if task == "walk_ref" and a.ref and a.max_speed_dps is None:
-            # walk_ref：base ＝ ref，所以每步要動的角度是「ref 在兩個控制步之間的變化 ＋ 殘差」。訓練環境用 63°/步上限，不夠大的包絡會削走官方步行 ref（forward.json 每 200 ms 最多 18°）。
-            rj = json.load(open(a.ref)); rq = rj.get("q") or []; rdt = rj.get("dt", 0.02)
-            if rq and len(rq[0]) == 20 and 0.001 <= rdt <= 1.0:
-                k = max(1, int(round(period / 1000.0 / rdt)))
-                chg = max((abs(rq[i + k][j] - rq[i][j]) for i in range(0, len(rq) - k, k) for j in range(20)), default=0.0) * 180.0 / 3.141592653589793
-                need_ref = (chg + man["act_scale"] * 180.0 / 3.141592653589793) / step_s * 1.1
+        if task in ("walk_ref", "walk_lib") and a.ref and a.max_speed_dps is None:
+            # walk_ref／walk_lib：base ＝ ref（或動作庫），所以每步要動的角度是「ref 在兩個控制步之間的變化 ＋ 殘差」。
+            # walk_lib 切換動作時仲要喺 blend 步內由原本姿勢混合去新 entry，所以加埋動作庫關節跨度 ÷ blend。
+            # 訓練環境用 63°/步上限，不夠大的包絡會削走官方 ref／動作庫軌跡。
+            rj = load_json(a.ref)
+            entries = [rj] if task == "walk_ref" else [e for e in (rj.get("lib") or [])[1:] if isinstance(e, dict)]
+            max_chg = 0.0
+            lo = [float("inf")] * 20
+            hi = [float("-inf")] * 20
+            for e in entries:
+                rq, rdt = e.get("q") or [], e.get("dt", 0.02)
+                if rq and all(isinstance(r, list) and len(r) == 20 for r in rq) and isinstance(rdt, (int, float)) and 0.001 <= rdt <= 1.0:
+                    k = max(1, int(round(period / 1000.0 / rdt)))
+                    chg = max((abs(rq[i + k][j] - rq[i][j]) for i in range(0, len(rq) - k, k) for j in range(20)), default=0.0) * 180.0 / math.pi
+                    max_chg = max(max_chg, chg)
+                    if task == "walk_lib":
+                        for row in rq:
+                            for j, v in enumerate(row):
+                                lo[j] = min(lo[j], v)
+                                hi[j] = max(hi[j], v)
+            if max_chg > 0:
+                sw_deg = 0.0
+                bl = rj.get("blend", 5)
+                if task == "walk_lib" and isinstance(bl, (int, float)) and not isinstance(bl, bool) and math.isfinite(bl) and bl >= 1.0:
+                    sw_deg = max((hi[j] - lo[j] for j in range(20)), default=0.0) * 180.0 / math.pi / float(bl)
+                need_ref = (max_chg + sw_deg + man["act_scale"] * 180.0 / math.pi) / step_s * 1.1
                 man["max_speed_dps"] = int(min(300, max(man["max_speed_dps"], -(-need_ref // 10) * 10)))
         if need > 300:
             print(f"注意: act_scale {man['act_scale']} rad／{period} ms 步需要 ~{need:.0f}°/s，超過 300°/s 上限：滿幅動作會被削。", file=sys.stderr)
     if is_getup:
         if not a.ref:
             raise SystemExit("getup policy 需要 --ref ref.json（rl/ref/backstand.json 或 frontstand.json）")
-        ref = json.load(open(a.ref))
+        ref = load_json(a.ref)
         q = ref.get("q")
         dt = ref.get("dt", 0.02)
-        if not q or len(q[0]) != 20 or not (0.001 <= dt <= 1.0):
+        if not isinstance(q, list) or not q or len(q[0]) != 20 or not (isinstance(dt, (int, float)) and 0.001 <= dt <= 1.0):
             raise SystemExit("ref.json 格式錯（需要 q: Tx20 rad，dt: 秒）")
+        check_ref_q(q, "ref.json")
         side = task.replace("getup_", "") if task else ref.get("getup")
         if side not in ("back", "front"):
             raise SystemExit("getup policy 要講明邊面：--task getup_back|getup_front（或 ref.json 有 getup: back|front）")
@@ -193,12 +239,43 @@ def cmd_pack(a):
     if a.obs == "walk" or (a.obs == "unified" and task == "walk_ref"):
         if not a.ref:
             raise SystemExit("walk／walk_ref policy 需要 --ref ref.json")
-        ref = json.load(open(a.ref))
-        q, loop = ref["q"], ref["loop"]
-        if not q or len(q[0]) != 20 or not (0 <= loop[0] < loop[1] <= len(q)):
+        ref = load_json(a.ref)
+        q, loop = ref.get("q"), ref.get("loop")
+        n = check_ref_q(q, "ref.json")
+        if not isinstance(loop, list) or len(loop) != 2 or not (0 <= loop[0] < loop[1] <= n):
             raise SystemExit("ref.json 格式錯（需要 q: Tx20 rad，loop: [a,b]）")
         shutil.copyfile(a.ref, out / "ref.json")
         man["ref"] = "ref.json"
+    elif a.obs == "unified" and task == "walk_lib":
+        # walk_lib：動作庫（rl/ref/lib.json）＝nominal[3]、blend、deadband、lib[stand, fwd, back, left, right, turnl, turnr]
+        if not a.ref:
+            raise SystemExit("walk_lib policy 需要 --ref ref.json（rl/ref/lib.json）")
+        ref = load_json(a.ref)
+        lib, nominal = ref.get("lib"), ref.get("nominal")
+        if not isinstance(lib, list) or len(lib) != 7:
+            raise SystemExit("walk_lib ref.json 動作庫格式錯（需要 lib 7 個 entry：stand + fwd/back/left/right/turnl/turnr）")
+        names = [e.get("name") if isinstance(e, dict) else None for e in lib]
+        if tuple(names) != LIB_NAMES:
+            raise SystemExit(f"walk_lib ref.json lib 次序要係 {', '.join(LIB_NAMES)}，實際係 {names}")
+        if not isinstance(nominal, list) or len(nominal) != 3 or any(
+                not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or v <= 0 for v in nominal):
+            raise SystemExit("walk_lib ref.json nominal 要係 3 個正數 [vx, vy, wz]")
+        for i in range(1, 7):
+            e = lib[i]
+            q, loop, dt = e.get("q"), e.get("loop"), e.get("dt", 0.02)
+            n = check_ref_q(q, f"walk_lib ref.json lib[{i}]")
+            if not isinstance(loop, list) or len(loop) != 2 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in loop) or not (0 <= loop[0] < loop[1] <= n) or not (isinstance(dt, (int, float)) and not isinstance(dt, bool) and 0.001 <= dt <= 1.0):
+                raise SystemExit(f"walk_lib ref.json lib[{i}] 格式錯（需要 q: Tx20 rad、dt: 秒、loop: [a,b]）")
+        try:
+            blend = float(ref.get("blend", 5))
+            deadband = float(ref.get("deadband", 0.5))
+        except (TypeError, ValueError):
+            raise SystemExit("walk_lib ref.json blend／deadband 要係數字")
+        if not (math.isfinite(blend) and blend >= 1.0) or not (math.isfinite(deadband) and 0.0 < deadband <= 1.0):
+            raise SystemExit("walk_lib ref.json blend 要 >= 1、deadband 要喺 (0,1]")
+        shutil.copyfile(a.ref, out / "ref.json")
+        man["ref"] = "ref.json"
+        man["cmd_max"] = [float(v) for v in nominal]     # 同 player 一樣：指令範圍＝標稱速度，令指令揀到對應動作
     (out / "manifest.json").write_text(json.dumps(man, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (out / "selftest.json").write_text(json.dumps(selftest_cases(onnx_path, iname, din)) + "\n", encoding="utf-8")
     print(f"OK -> {out}  (obs {din} -> {'action+delta 20' if a.obs == 'unified' else 'action 20'}, period {period} ms, sha256 {man['onnx_sha256'][:12]}…)")
@@ -338,9 +415,9 @@ def main():
     p.add_argument("--act-scale", type=float, default=None)
     p.add_argument("--accel-axes", default="-y+x+z", help="加速度計軸→頭部座標（已按實機驗證：sensor y 為前後方向，預設 -y+x+z）")
     p.add_argument("--ref")
-    p.add_argument("--task", choices=["stand", "walk", "walk_ref", "getup_back", "getup_front"], help="unified 必須；getup：由邊面躺低起身（缺省由 ref.json 嘅 getup 欄位推）；舊格式 walk 可寫 walk_ref")
-    p.add_argument("--meta", help="訓練輸出嘅 meta.json（unified：取 ctrl_dt→control_hz、act_scale、task、cfg.cmd_vx/vy/wz）")
-    p.add_argument("--gait-period-s", type=float, default=1.0, help="unified stand／walk：自由運行時鐘週期（訓練 GAIT_PERIOD，缺省 1.0）")
+    p.add_argument("--task", choices=list(UNIFIED_TASKS), help="unified 必須；getup：由邊面躺低起身（缺省由 ref.json 嘅 getup 欄位推）；舊格式 walk 可寫 walk_ref")
+    p.add_argument("--meta", help="訓練輸出嘅 meta.json（unified：取 ctrl_dt→control_hz、act_scale、task、cfg.cmd_vx/vy/wz、gait_period）")
+    p.add_argument("--gait-period-s", type=float, default=None, help="unified stand／walk：自由運行時鐘週期（訓練 GAIT_PERIOD；缺省跟 meta.json gait_period，再缺省 1.0）")
     p.add_argument("--hold-s", type=float, default=None, help="getup：ref 播完後再撐幾秒先完成（缺省＝ref.json 嘅 hold×dt，再缺省 3）")
     p.add_argument("--then", default="", help="getup 完成後交俾邊個預載 policy（例如 stand policy 名）；缺省＝停機")
     p.add_argument("--notes", default="")

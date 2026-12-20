@@ -16,11 +16,14 @@ policies trained there load here.
 Panel → **實驗 / Experimental** tab → **🧠 ONNX Policy** (turn the card on):
 
 1. Pick one `.zip` (e.g. `policy.onnx` + `ref.json`; `manifest.json` / `selftest.json` optional; other
-   files such as `model.zip` / `meta.json` are ignored), or pick a `.onnx` directly (for a walk policy
-   also pick `ref.json` — the browser packs them into a zip for you).
+   files such as `model.zip` / `meta.json` are ignored), or pick a `.onnx` directly (for a walk, walk_ref,
+   walk_lib or get-up policy also pick `ref.json`; for a unified policy also pick its `manifest.json` — the
+   browser packs the selected files into a zip for you). Unified policies (`obs: "unified"`) need the
+   `manifest.json` produced by `policy_tool.py pack` (or the installer) so the task, `cmd_max` and
+   `gait_period_s` travel with the model.
 2. Name it, fill *control rate Hz* (5 = 200 ms; must equal the rate the policy was trained at) and *speed cap*, press **Upload & load**.
-   Without a `manifest.json` the server builds one from these fields (obs inferred from the model:
-   43 = stand, 65 = walk) and computes the SHA-256 itself. The upload is validated (supported ops,
+   Without a `manifest.json` the server builds one from these fields for the legacy formats (obs inferred
+   from the model: 43 = stand, 65 = walk) and computes the SHA-256 itself. The upload is validated (supported ops,
    dims, ref) before it replaces an existing policy of the same name; a failed upload leaves nothing behind.
 3. **Run**: *dry-run* is on by default (servos untouched); untick it for a real run. Period < 200 ms
    policies need the *fast* box. Live steps / tilt / timing / overruns
@@ -46,8 +49,11 @@ curl -X POST 'http://<robot>:8888/api/policy/unload?name=kick'              # fi
 What happens at a switch (all inside `PolicyRunner`, at a step boundary — a step in flight is never cut):
 
 * The new policy brings its **own** `control_hz`/period, move time, `act_scale`, speed envelope and obs
-  type (43 stand / 65 walk), so stand and walk policies can be mixed even though their obs differ.
-* A walk policy's `ref` restarts from its start segment (frame 0), same as starting it from standing.
+  type (43 stand / 65 walk / 68 or 74 unified), so stand, walk and unified policies can be mixed even though
+  their obs differ.
+* A walk policy's `ref` restarts from its start segment (frame 0), same as starting it from standing. A
+  `walk_lib` policy settles to the zero pose first, then selects its library entry afresh from the current
+  command (blending from that settled pose).
 * `prev action` (part of the obs) is **converted**: `(last_target_q − new_base) / new_act_scale`, clipped
   to [−1, 1], so the new policy sees the same "last target" the old one produced instead of a stale value
   in the wrong action units.
@@ -117,9 +123,10 @@ it instantly while running.
 
 What changes and what does not:
 
-* The reference (walk/get-up) still advances in **real time** (`period / dt` frames per step; the position is
-  accumulated, so changing the period mid-run does not make the trajectory jump). The wall-clock speed of the
-  motion is unchanged; only *how often the policy decides* changes.
+* The reference (walk/get-up) and the walk_lib library offset still advance in **real time**
+  (`period / dt` frames per step). In walk_lib the blend `w = min(1, (t−k0)/blend)` is in control steps, so a
+  period override shortens the wall-clock blend; `libPos` advances by real time (`period / entry.dt`) after each
+  step. Changing the period mid-run never makes the trajectory jump.
 * Move time (`period × move_overlap`), the speed envelope per step (°/step) and the overrun detection follow the
   new period. The override applies to every policy in the run (also after a `policy/switch`).
 * Real runs (non-dry): below 200 ms still needs `fast=true`; a non-fast run can't be pushed below 200 ms live and
@@ -131,10 +138,10 @@ What changes and what does not:
 
 ## Roles: "switch to walk" without remembering names
 
-A policy's manifest `task` is its role: `stand`, `walk`, `getup_back`, `getup_front` (`obs: stand|walk` imply
-the task of the same name; get-up policies must say which side). `status.roles` shows which preloaded policy
-currently answers each role: an explicit binding if you made one, otherwise the **last loaded** policy with that
-task.
+A policy's manifest `task` is its role: `stand`, `walk`, `walk_ref`, `walk_lib`, `getup_back`, `getup_front`
+(`obs: stand|walk` imply the task of the same name; unified policies carry an explicit `task`). `status.roles`
+shows which preloaded policy currently answers each role: an explicit binding if you made one, otherwise the
+**last loaded** policy with that task.
 
 ```bash
 curl -X POST 'http://<robot>:8888/api/policy/start?role=stand&dry=false'     # same as name=<whatever stand policy>
@@ -208,9 +215,9 @@ vector the web player builds:
 | `[0:20]` | commanded joint pose (dead reckoning, whole degrees) − q_default (rad) |
 | `[20:40]` | previous **action** output (−1..1) |
 | `[40:43]` | gravity direction in the base frame (= the normalised accelerometer reading) |
-| `[43:46]` | velocity command (vx m/s forward, vy m/s left, wz rad/s CCW); zeros unless task `walk` |
-| `[46:48]` | phase: `stand`/`walk` = sin, cos of a free-running clock (`gait_period_s`, default 1 s); `walk_ref` = sin, cos of the reference loop (0, 0 before the loop starts); get-up = `[min(t/T,1), 1 once t ≥ T]` |
-| `[48:68]` | base target − q_default (0 for stand/walk; reference − q_default for `walk_ref`/get-up) |
+| `[43:46]` | velocity command (vx m/s forward, vy m/s left, wz rad/s CCW); zeros unless task `walk` or `walk_lib` |
+| `[46:48]` | phase: `stand`/`walk` = sin, cos of a free-running clock (`gait_period_s` from `meta.json` `gait_period` — 3.8 s for the official `walk`, 1 s for the other tasks); `walk_ref` = sin, cos of the reference loop (0, 0 before the loop starts); `walk_lib` = sin, cos of the selected library entry's loop at `(t−k0)·CTRL_DT/dt` (0, 0 for stand and before that entry's loop starts); get-up = `[min(t/T,1), 1 once t ≥ T]` |
+| `[48:68]` | base target − q_default (0 for stand/walk; reference − q_default for `walk_ref`; blended library target − q_default for `walk_lib`; reference − q_default for get-up) |
 | `[68:71]` | **accelerometer** (74-dim policies only): the raw specific force in g, **not normalised**, base frame, same sign as the gravity direction (upright and still = (0, 0, −1)); its length is 1 g only at rest, so it carries the impacts and sway of walking |
 | `[71:74]` | the same accelerometer reading one control step (200 ms) earlier (74-dim policies only): the change between the two is the tilt rate the policy otherwise cannot see |
 
@@ -225,15 +232,28 @@ simulated impacts are not calibrated against the robot yet.
 
 The ONNX has **two outputs**: `action` (goes back into obs) and `delta` (= `SCALE`·action, rad). Target =
 `q_default + obs[48:68] + delta` (rounded to whole servo degrees, clamped to the servo limits and to the speed envelope). Tasks (`task` in the manifest, also the roles):
-`stand`, `walk` (velocity command), `walk_ref`, `getup_back`, `getup_front`. Get-up keeps the behaviour described
+`stand`, `walk` (velocity command), `walk_ref`, `walk_lib` (velocity command selects an entry from the official
+action library), `getup_back`, `getup_front`. Get-up keeps the behaviour described
 above (lying check, settle, `then`, fall guard suspended while the reference plays); `T = ceil((len−1)·dt/CTRL_DT)+1`
 control steps.
+
+**`walk_lib`** matches `WalkLibEnv` in `rl/alpha2_env.py`: its `ref.json` is the action-library file
+(`rl/ref/lib.json`) with `{nominal:[vx,vy,wz], blend, deadband, lib:[stand, fwd, back, left, right, turnl, turnr]}`
+(the entries are in that order; every non-stand entry has `q` (T×20 rad), `dt` and `loop:[a,b]`). Selection uses
+`z = cmd / nominal`: the axis with the largest `|z|` decides, and `|z[i]| < deadband` selects `stand` (entry 0);
+otherwise `1 + 2·i + (0 if z[i] > 0 else 1)` (forward/back, left/right, turn left/right). On a change of entry the
+target blends from the pose commanded at the switch to the new entry's frame 0 over `blend` control steps:
+`target = bfrom·(1−w) + base·w`, `w = min(1, (t−k0)/blend)`, where `base` is `q_default` for `stand` or
+`ref_at(entry, t−k0)` using that entry's `dt`/`loop`. The phase block uses the entry's own loop phase. The manifest
+`cmd_max` for `walk_lib` is the library's `nominal` so every action is reachable by the command. `pack` raises
+`max_speed_dps` by the largest per-step change across the library actions, plus the joint range spread over
+`blend` control steps, plus the residual (cap 300; the official library needs ~292°/s).
 
 **`q_default` is the ZERO pose (all joints 0: arms down, legs straight) for every unified policy** — that is what
 `rl/alpha2_env.py` trains around — **not** the official boot stance (arms out, hips/knees flexed) that the legacy
 43/65 formats use. The manifest field `default_pose` (`zero`|`init`; `pack` copies it from `meta.json`, default
 `zero` for unified; legacy formats are always `init`, `zero` is rejected for them) selects it; the status shows
-`defaultPose`. Because the robot boots in the boot stance, a unified `stand`/`walk` policy first holds **zero residual**
+`defaultPose`. Because the robot boots in the boot stance, a unified `stand`/`walk`/`walk_lib` policy first holds **zero residual**
 until the robot has moved to the zero pose (speed-limited, then one more step for the servos to arrive) and only then
 runs the policy; `walk_ref` starts from reference frame 0 and get-up has its own settle phase, as before.
 
@@ -251,26 +271,31 @@ runs the policy; `walk_ref` starts from reference frame 0 and get-up has its own
 
 ```bash
 python3 scripts/policy_tool.py pack --obs unified --meta <run>/meta.json --onnx <run>/policy.onnx \
-    --name walk-v1 --out walk-v1                          # task/ctrl_dt/act_scale/cmd_max come from meta.json
-# walk_ref and get-up also need  --ref <run>/ref.json ;  get-up optionally  --then <stand policy>
+    --name walk-v1 --out walk-v1                          # task/ctrl_dt/act_scale/cmd_max/gait_period come from meta.json
+# walk_ref, walk_lib (--ref rl/ref/lib.json) and get-up also need  --ref <run>/ref.json ;  get-up optionally  --then <stand policy>
 curl -X POST 'http://<robot>:8888/api/policy/start?role=walk&dry=true'
 curl -X POST 'http://<robot>:8888/api/policy/command?vx=0.05&vy=0&wz=0.2'   # keep refreshing, see below
 ```
 
 * **Velocity command**: `policy/command` (panel: sliders under the preload list). Each axis is clamped to the
-  policy's `cmd_max` (taken from `meta.json` `cfg.cmd_vx/vy/wz`), and the command **decays to zero if it is not
+  policy's `cmd_max` (taken from `meta.json` `cfg.cmd_vx/vy/wz`; for `walk_lib` it is the library's `nominal`),
+  and the command **decays to zero if it is not
   refreshed within `commandTimeoutMs` (1500 ms)** — a dead client stops the robot. The panel resends every 0.6 s.
-  Other tasks ignore it.
+  Other tasks ignore it; for `walk_lib`, zero (or anything inside the dead band) selects `stand`, otherwise the
+  dominant axis selects the corresponding official action.
 * **Selftest** checks both outputs against onnxruntime; the on-device inference supports multi-output graphs
   (the output named `action` is primary).
 * **Speed envelope**: a full-scale step is `SCALE` rad per 210 ms move (stand 0.3 → ~82°/s, walk 0.5 → ~136°/s), so
-  `pack` raises `max_speed_dps` for unified stand/walk policies (cap 300) instead of the 90°/s default, which
-  would clip steps the policy was trained to make. If it prints a warning, the policy asks for more than the
-  protocol allows.
+  `pack` raises `max_speed_dps` for unified stand/walk/walk_ref/walk_lib policies (cap 300) instead of the 90°/s default,
+  which would clip steps the policy was trained to make. For `walk_ref`/`walk_lib` it also includes the largest
+  per-step change of the reference/library actions, and for `walk_lib` the library joint range spread over
+  `blend` control steps (the official `walk_lib` actions peak at 24° per 200 ms step for `back`; the blend term
+  brings the requirement to ~292°/s, hence the 300°/s cap). If it prints a warning, the policy asks for more
+  than the protocol allows.
 * **Timing**: unified policies are trained at 200 ms, which is the stable floor: no `fast` needed. Policies trained at a
   faster `ctrl_dt` (older runs: 100 ms) still need `fast=true` (experimental) or `period_ms=200` (out-of-distribution).
-  With a period override the free-running gait clock and the reference advance in **real time**, only the decision
-  rate changes.
+  With a period override the free-running gait clock, the reference and the `walk_lib` loop offset advance in
+  **real time**; only the decision rate changes.
 * **Get-up references**: the lying side comes from the task (`getup_back`/`getup_front`, so the lying check and the
   player use it); `ref.json` is only the residual baseline and may be either official stand-up action (`FrontStand` or
   `BackStand`) or your own — `pack --task getup_front --ref backstand.json` is accepted and prints a note, because a
@@ -303,10 +328,10 @@ curl -X POST 'http://<robot>:8888/api/policy/start?dry=false&fast=true&max_speed
 curl -X POST 'http://<robot>:8888/api/policy/stop'
 ```
 
-`pack` refuses a model whose input is not 43/65, output is not 20, or that uses an op the on-robot
-runtime lacks, writes the SHA-256 into the manifest, and records 8 onnxruntime reference cases in
-`selftest.json`. On `policy/load` the robot re-runs those cases in its own JVM and checks the SHA-256;
-a real run is refused unless both pass.
+`pack` refuses a model with an unsupported input (legacy 43/65, unified 68/74), wrong output shape
+(20, or action + delta 20 for unified) or an op the on-robot runtime lacks, writes the SHA-256 into the
+manifest, and records 8 onnxruntime reference cases in `selftest.json`. On `policy/load` the robot re-runs
+those cases in its own JVM and checks the SHA-256; a real run is refused unless both pass.
 
 ## Contract (same as `rl/alpha2_env.py`)
 
@@ -327,7 +352,9 @@ a real run is refused unless both pass.
 
 `manifest.json` (schema 1): `name, obs, obs_dim, action_dim, act_scale, control_hz, move_overlap,
 accel_axes, ref, max_speed_dps, max_run_s, lease_ms, tilt_limit_deg, onnx_sha256, notes`; unified policies add
-`task, gait_period_s, cmd_max, default_pose`.
+`task, gait_period_s, cmd_max, default_pose`. `gait_period_s` is copied from `meta.json` `gait_period` by
+`pack` (and the installer) — the official `walk` uses 3.8 s, the other tasks 1 s. For `walk_lib`, `ref` points to
+the action-library `ref.json` (`nominal`, `blend`, `deadband`, `lib[7]`) rather than a single `q`/`loop` clip.
 
 ## Limits you must know about
 
@@ -402,5 +429,8 @@ tests: arm-only-after-upright, fall confirmation/dwell, back/front action mappin
 give-up, start-failure and attempt-budget limits, policy hand-over disarming, and config validation.
 
 Unified coverage: multi-output `OnnxMlp`, slot validation, `target = q0 + delta`, command wiring + clamp + expiry + non-walk
-ignore, phase clock / loop phase, get-up progress in control steps, legacy ↔ unified switching; PolicyCenter e2e (pack → load →
-selftest of both outputs → roles → command API → get-up hand-over).
+ignore, phase clock / loop phase, get-up progress in control steps, legacy ↔ unified switching; `walk_lib` library
+selection (dead band, axis dominance, tie → first axis), blend from the commanded pose, per-entry loop phase, command
+timeout → stand, settle to zero before the first policy step; PolicyCenter e2e (pack → load →
+selftest of both outputs → roles → command API → get-up hand-over). `policy_tool.py pack` copies `gait_period` from
+`meta.json` and validates/library-packs `walk_lib` `ref.json`.

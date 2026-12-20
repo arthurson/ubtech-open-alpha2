@@ -911,6 +911,118 @@ public final class YouTubeMusicTest {
         check("MediaPlayer error -38".equals(st.optString("lastError")), "mcpStatus 帶出最近一次播放錯誤");
     }
 
+    /** self.media.get_lyrics 本體：目前播放歌／query 直接搜尋／title 歌手、negative cache、instrumental、LRC fallback。 */
+    @SuppressWarnings("unchecked")
+    private static void testMcpLyrics() throws Exception {
+        AudioCenter audio = new AudioCenter();
+        YouTubeMusicController yt = newController(new FakePrefs(), audio);
+        Map<String, String> cache = (Map<String, String>) field(yt, "lyricsCache");
+        Map<String, Long> miss = (Map<String, Long>) field(yt, "lyricsMiss");
+        try {
+            // 冇歌、冇參數 → 錯誤（唔上網）
+            SonarCenter.McpResult r = yt.mcpLyrics(new JSONObject());
+            check(r.isError && r.resultText.contains("no song is playing"), "mcpLyrics 冇歌 → 錯誤");
+            // 只有 videoId 又唔係目前播放中嘅歌 → 冇歌名，唔上網
+            r = yt.mcpLyrics(new JSONObject().put("videoId", "dQw4w9WgXcQ"));
+            check(r.isError && r.resultText.contains("title is required"),
+                    "mcpLyrics 只有 videoId 冇歌名 → 錯誤");
+
+            // 預載快取：無參數 = 用目前播放中嘅歌（status 嘅 videoId／name／duration）
+            cache.put("dQw4w9WgXcQ", new JSONObject()
+                    .put("ok", true)
+                    .put("title", "Never Gonna Give You Up")
+                    .put("artist", "Rick Astley")
+                    .put("album", "Whenever You Need Somebody")
+                    .put("duration", 213)
+                    .put("instrumental", false)
+                    .put("plainLyrics", "Never gonna give you up\nNever gonna let you down")
+                    .put("syncedLyrics", "[00:01.00]Never gonna give you up\n[00:03.00]Never gonna let you down")
+                    .put("source", "lrclib.net").toString());
+            audio.statusJson = "{\"ok\":true,\"hasTrack\":true,\"playing\":true,\"positionMs\":1000,"
+                    + "\"durationMs\":213000,\"name\":\"Never Gonna Give You Up\",\"source\":\"youtube\","
+                    + "\"videoId\":\"dQw4w9WgXcQ\",\"stopSeq\":1}";
+            r = yt.mcpLyrics(new JSONObject());
+            check(!r.isError, "mcpLyrics 無參數用目前播放歌 (got " + r.resultText + ")");
+            JSONObject out = new JSONObject(r.resultText);
+            check("Never Gonna Give You Up".equals(out.optString("title"))
+                    && "Rick Astley".equals(out.optString("artist"))
+                    && out.optString("plainLyrics").contains("Never gonna give you up")
+                    && out.optInt("duration") == 213,
+                    "mcpLyrics 回傳歌名／歌手／歌詞");
+
+            // 只有 videoId 但同目前播放中嘅歌吻合 → 由 status 補歌名
+            r = yt.mcpLyrics(new JSONObject().put("videoId", "dQw4w9WgXcQ"));
+            check(!r.isError && r.resultText.contains("Never gonna give you up"),
+                    "mcpLyrics 目前播放歌可以只傳 videoId");
+
+            // title + artist（冇 videoId）→ cache key = title|artist
+            cache.put("Test Song|Test Artist", new JSONObject()
+                    .put("ok", true).put("title", "Test Song").put("artist", "Test Artist")
+                    .put("album", "Test Album").put("duration", 200).put("instrumental", false)
+                    .put("plainLyrics", "la la la").put("syncedLyrics", "").put("source", "lrclib.net")
+                    .toString());
+            r = yt.mcpLyrics(new JSONObject().put("title", "Test Song").put("artist", "Test Artist")
+                    .put("album", "Test Album").put("duration", 200));
+            check(!r.isError && "la la la".equals(new JSONObject(r.resultText).optString("plainLyrics")),
+                    "mcpLyrics title/artist/album/duration 成功");
+
+            // query 直接查 lrclib（唔經 YouTube）：命中快取即刻回
+            cache.put("q|test query|0", new JSONObject()
+                    .put("ok", true).put("title", "Query Song").put("artist", "Query Artist")
+                    .put("album", "").put("duration", 180).put("instrumental", false)
+                    .put("plainLyrics", "query lyrics").put("syncedLyrics", "")
+                    .put("source", "lrclib.net").toString());
+            r = yt.mcpLyrics(new JSONObject().put("query", "Test Query"));
+            out = new JSONObject(r.resultText);
+            check(!r.isError && "Query Song".equals(out.optString("title"))
+                    && "query lyrics".equals(out.optString("plainLyrics")),
+                    "mcpLyrics query 直接搜尋（cache key 細楷）");
+
+            // query negative cache：即回 lyrics not found（唔上網、唔經 YouTube）
+            miss.put("q|missing query|0", Long.valueOf(System.currentTimeMillis()));
+            r = yt.mcpLyrics(new JSONObject().put("query", "Missing Query"));
+            check(r.isError && "lyrics not found".equals(r.resultText),
+                    "mcpLyrics query 找不到 → isError");
+
+            // 找不到：negative cache 即回 lyrics not found，轉成 isError
+            miss.put("missingVid00", Long.valueOf(System.currentTimeMillis()));
+            r = yt.mcpLyrics(new JSONObject().put("videoId", "missingVid00").put("title", "Nope"));
+            check(r.isError && "lyrics not found".equals(r.resultText), "mcpLyrics 找不到 → isError");
+
+            // instrumental：冇歌詞文字、instrumental=true
+            cache.put("instrVid001", new JSONObject().put("ok", true).put("title", "Interlude")
+                    .put("artist", "Someone").put("album", "").put("duration", 60)
+                    .put("instrumental", true).put("plainLyrics", "").put("syncedLyrics", "")
+                    .put("source", "lrclib.net").toString());
+            r = yt.mcpLyrics(new JSONObject().put("videoId", "instrVid001").put("title", "Interlude"));
+            out = new JSONObject(r.resultText);
+            check(!r.isError && out.optBoolean("instrumental") && !out.has("plainLyrics")
+                    && !out.has("syncedLyrics"), "mcpLyrics 純音樂");
+
+            // 只有 syncedLyrics：plainLyrics 由 LRC 剝時間標籤得出
+            cache.put("lrcVid00001", new JSONObject().put("ok", true).put("title", "LRC Song")
+                    .put("artist", "Singer").put("album", "").put("duration", 30)
+                    .put("instrumental", false).put("plainLyrics", "")
+                    .put("syncedLyrics", "[ar:Singer]\n[00:01.00]Line one\n"
+                            + "[00:05.50][00:09.00]Line two\n[00:12.00]")
+                    .put("source", "lrclib.net").toString());
+            r = yt.mcpLyrics(new JSONObject().put("videoId", "lrcVid00001").put("title", "LRC Song"));
+            out = new JSONObject(r.resultText);
+            check(!r.isError && "Line one\nLine two".equals(out.optString("plainLyrics")),
+                    "mcpLyrics LRC → plainLyrics (got " + out.optString("plainLyrics") + ")");
+
+            // JSON null 欄位唔會變 "null" 字串
+            audio.statusJson = "{\"ok\":true,\"hasTrack\":false,\"name\":null,\"source\":null,\"videoId\":null,"
+                    + "\"lastError\":null}";
+            r = yt.mcpLyrics(new JSONObject().put("query", JSONObject.NULL)
+                    .put("title", JSONObject.NULL).put("videoId", JSONObject.NULL));
+            check(r.isError && r.resultText.contains("no song is playing"),
+                    "mcpLyrics JSON null 參數當缺席");
+        } finally {
+            yt.shutdown();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         testHelpers();
         testAlbumHeader();
@@ -926,6 +1038,7 @@ public final class YouTubeMusicTest {
         testVersionOverride();
         testProxyRefresh();
         testMcpTools();
+        testMcpLyrics();
         System.out.println("YouTubeMusicTest: " + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

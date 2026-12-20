@@ -34,7 +34,7 @@ import java.util.zip.ZipInputStream;
  * ONNX policy 載入／運行（Microduck 式「policy.onnx ＋ manifest」部署，見 docs/onnx-policy.md）。
  *
  * <p>Policy 放在 {@code <externalFilesDir>/policies/<name>/}（{@code adb push}）：
- * {@code policy.onnx}、{@code manifest.json}、{@code selftest.json}、（walk）{@code ref.json}；
+ * {@code policy.onnx}、{@code manifest.json}、{@code selftest.json}、（walk／walk_ref／walk_lib／getup）{@code ref.json}；
  * 由 {@code scripts/policy_tool.py pack} 生成。推論由純 Java 的 {@link OnnxMlp} 做，迴圈由
  * {@link PolicyRunner} 在 {@link UbxPlayer#startTask} 的 play 線程跑，所以其他動作／
  * {@code ubx/stop} 自動搶佔（硬停，舵機保持末位姿）。</p>
@@ -63,6 +63,7 @@ public final class PolicyCenter {
         PolicyManifest man;
         OnnxMlp model;
         PolicyRunner.Ref ref;
+        PolicyRunner.RefLib lib;   // walk_lib：動作庫參考（ref.json 嘅 lib／nominal／blend／deadband）
         String dir;
         boolean hashOk;          // manifest 有 sha256 且吻合
         boolean selftestOk;      // selftest.json 存在且全部在容差內
@@ -80,7 +81,7 @@ public final class PolicyCenter {
     private final DeviceStatus deviceStatus;
 
     /** 角色＝manifest 的 task：可以用「換 walk」代替記具體名。 */
-    public static final String[] ROLES = {"stand", "walk", "walk_ref", "getup_back", "getup_front"};
+    public static final String[] ROLES = {"stand", "walk", "walk_ref", "walk_lib", "getup_back", "getup_front"};
     /** 明確綁定：role → policy 名（未綁就用「最後載入的與角色 policy」）。同步靠 synchronized(this)。 */
     private final Map<String, String> roleBind = new HashMap<String, String>();
     /** 預載組（bank）：name → 已驗證的 policy。同步靠 synchronized(this)。 */
@@ -197,7 +198,11 @@ public final class PolicyCenter {
                 || l.model.outputDim("action") != Alpha2PolicyIo.N || l.model.outputDim("delta") != Alpha2PolicyIo.N)) {
             throw new IllegalArgumentException("unified policy needs ONNX outputs 'action' and 'delta' (20 each), got " + l.model.outputNames());
         }
-        if ("walk".equals(l.man.obs) || "getup".equals(l.man.obs) || (l.man.isUnified() && !l.man.ref.isEmpty())) {
+        if (l.man.isUnified() && "walk_lib".equals(l.man.effectiveTask())) {
+            // walk_lib：ref.json 係動作庫（lib[7]＋nominal[3]＋blend／deadband），唔係單一 q 軌跡
+            JSONObject r = new JSONObject(new String(readAll(new File(dir, l.man.ref), MAX_SMALL_BYTES), "UTF-8"));
+            l.lib = parseRefLib(r);
+        } else if ("walk".equals(l.man.obs) || "getup".equals(l.man.obs) || (l.man.isUnified() && !l.man.ref.isEmpty())) {
             JSONObject r = new JSONObject(new String(readAll(new File(dir, l.man.ref), MAX_SMALL_BYTES), "UTF-8"));
             JSONArray qa = r.getJSONArray("q");
             double[][] q = new double[qa.length()][];
@@ -224,6 +229,38 @@ public final class PolicyCenter {
         // 沒有 selftest.json：可載入與 dry-run，但不准 real-run（有效 sha256 不等於輸出尺度／mapping 與訓練端對齊）。
         if (!l.selftestPresent) l.warnings = "no selftest.json: on-device output not cross-checked against onnxruntime";
         return l;
+    }
+
+    /** walk_lib ref.json：{nominal:[vx,vy,wz], blend, deadband, lib:[stand, fwd, back, left, right, turnl, turnr]}。 */
+    private static final String[] LIB_NAMES = {"stand", "fwd", "back", "left", "right", "turnl", "turnr"};
+
+    private static PolicyRunner.RefLib parseRefLib(JSONObject r) throws Exception {
+        JSONArray la = r.getJSONArray("lib");
+        if (la.length() != PolicyRunner.RefLib.N_ENTRIES) {
+            throw new IllegalArgumentException("walk_lib ref.json lib needs " + PolicyRunner.RefLib.N_ENTRIES + " entries (stand + 6 actions), got " + la.length());
+        }
+        PolicyRunner.Ref[] ents = new PolicyRunner.Ref[PolicyRunner.RefLib.N_ENTRIES];
+        for (int i = 0; i < ents.length; i++) {
+            JSONObject e = la.getJSONObject(i);
+            if (!LIB_NAMES[i].equals(e.optString("name", ""))) {
+                throw new IllegalArgumentException("walk_lib ref.json lib[" + i + "].name must be " + LIB_NAMES[i] + ", got " + e.optString("name", ""));
+            }
+            if (i == 0) continue;
+            JSONArray qa = e.getJSONArray("q");
+            double[][] q = new double[qa.length()][];
+            for (int a = 0; a < q.length; a++) {
+                JSONArray row = qa.getJSONArray(a);
+                q[a] = new double[row.length()];
+                for (int b = 0; b < row.length(); b++) q[a][b] = row.getDouble(b);
+            }
+            JSONArray lp = e.getJSONArray("loop");
+            ents[i] = new PolicyRunner.Ref(q, lp.getInt(0), lp.getInt(1), e.optDouble("dt", 0.02));
+        }
+        JSONArray na = r.getJSONArray("nominal");
+        if (na.length() != 3) throw new IllegalArgumentException("walk_lib ref.json nominal needs 3 values");
+        double[] nom = new double[3];
+        for (int i = 0; i < 3; i++) nom[i] = na.getDouble(i);
+        return new PolicyRunner.RefLib(ents, nom, r.optDouble("blend", 5.0), r.optDouble("deadband", 0.5));
     }
 
     /** 機上推論與 onnxruntime 對照（Microduck parity evidence 的機上版）。 */
@@ -307,12 +344,13 @@ public final class PolicyCenter {
         c.maxRunMs = m.maxRunS * 1000L;
         c.dry = dry;
         c.ref = l.ref;
+        c.lib = l.lib;
         if (m.isUnified()) {
             c.unified = true;
             c.task = m.effectiveTask();
             c.zeroDefault = m.zeroDefault();
             c.accelObs = m.accelObs();   // obs 74：統一 obs ＋ 加速度計 block
-            // 統一 stand／walk：起步前先由開機姿勢擺去基準姿勢（零位）；ref 類 task 由 ref 第 0 格處理（get-up 自己有 settle，walk_ref 由 ref 開頭帶動）。
+            // 統一 stand／walk／walk_lib：起步前先由開機姿勢擺去基準姿勢（零位）；walk_ref 由 ref 第 0 格帶動（get-up 自己有 settle）。
             c.settleToBase = !"walk_ref".equals(c.task) && m.lyingSide().isEmpty();
             c.gaitPeriodS = m.gaitPeriodS;
             c.cmdMax = m.cmdMax.clone();
@@ -809,7 +847,7 @@ public final class PolicyCenter {
     }
 
     /**
-     * policy/role?role=&name=：綁定角色（stand／walk／getup_back／getup_front）去預載組裡面一個 policy（task 要吻合）；
+     * policy/role?role=&name=：綁定角色（stand／walk／walk_ref／walk_lib／getup_back／getup_front）去預載組裡面一個 policy（task 要吻合）；
      * name 留空＝解除綁定（之後用「最後載入的與角色 policy」）。之後 policy/switch?role=walk 就不必記具體名。
      */
     public HttpServer.ApiResponse roleResponse(Map<String, String> query) {
@@ -832,9 +870,9 @@ public final class PolicyCenter {
     }
 
     /**
-     * policy/command?vx=&vy=&wz=：速度指令（vx m/s 向前、vy m/s 向左、wz rad/s 逆時針），給統一格式的 walk policy。
+     * policy/command?vx=&vy=&wz=：速度指令（vx m/s 向前、vy m/s 向左、wz rad/s 逆時針），給統一格式的 walk／walk_lib policy。
      * 各軸按該 policy 的 cmd_max 截斷；指令要持續更新，超過 commandTimeoutMs（預設 1500 ms）沒有更新就自動歸零。
-     * 只在運行中接受；非 walk policy 會忽略指令（obs 裡面是 0）。全部留空／0＝停。
+     * 只在運行中接受；非 walk／walk_lib policy 會忽略指令（obs 裡面是 0）。全部留空／0＝停（walk_lib＝揀 stand 動作）。
      */
     public HttpServer.ApiResponse commandResponse(Map<String, String> query) {
         float vx = ApiValidator.optionalFloatRange(query, "vx", -2.0, 2.0, 0f);

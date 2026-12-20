@@ -138,6 +138,9 @@ public final class YouTubeMusicController {
             Pattern.compile("\\[([A-Za-z0-9_-]{11})\\]\\.[A-Za-z0-9]+$");
     private static final int SUGGESTION_LIMIT = 8;
     private static final int LYRICS_CACHE_MAX = 30;
+    /** LRC 時間標籤：[mm:ss]、[mm:ss.xx] 或 [mm:ss:xx]。 */
+    private static final Pattern LRC_TIME_TAG =
+            Pattern.compile("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?\\]");
 
     private static final String QUALITY_AUTO = "auto";
     private static final String QUALITY_HIGH = "high";
@@ -600,26 +603,31 @@ public final class YouTubeMusicController {
     }
 
     // ---------------------------------------------------------------------
-    // Lyrics（lrclib.net：免登入、社群歌詞；先 /api/get，不中再 /api/search）
+    // Lyrics（直接打 lrclib.net：免登入、免 YouTube API；先 /api/get，不中再 /api/search；
+    // 自由文字 query 就直接 /api/search?q=...）
     // ---------------------------------------------------------------------
 
     private static JSONObject fetchLyrics(String title, String artist, String album, int duration)
             throws IOException, JSONException {
         if (title.isEmpty()) return null;
 
-        StringBuilder getQuery = new StringBuilder();
-        appendQueryParam(getQuery, "track_name", title);
-        appendQueryParam(getQuery, "artist_name", artist);
-        appendQueryParam(getQuery, "album_name", album);
-        if (duration > 0) appendQueryParam(getQuery, "duration", String.valueOf(duration));
-        String getUrl = "https://lrclib.net/api/get"
-                + (getQuery.length() > 0 ? "?" + getQuery : "");
-        try {
-            JSONObject direct = new JSONObject(getJson("youtube-lyrics", getUrl, lyricsHeaders()));
-            JSONObject out = lyricsJson(direct);
-            if (out != null) return out;
-        } catch (IOException e) {
-            Log.d(TAG, "lyrics get failed, trying search: " + describe(e));
+        // lrclib /api/get 一定要有 artist_name；冇歌手就直接行 /api/search（按歌名搵），
+        // 唔好白白打一個必定 400 嘅 request（lrclib 有 rate limit）。
+        if (!artist.isEmpty()) {
+            StringBuilder getQuery = new StringBuilder();
+            appendQueryParam(getQuery, "track_name", title);
+            appendQueryParam(getQuery, "artist_name", artist);
+            appendQueryParam(getQuery, "album_name", album);
+            if (duration > 0) appendQueryParam(getQuery, "duration", String.valueOf(duration));
+            String getUrl = "https://lrclib.net/api/get"
+                    + (getQuery.length() > 0 ? "?" + getQuery : "");
+            try {
+                JSONObject direct = new JSONObject(getJson("youtube-lyrics", getUrl, lyricsHeaders()));
+                JSONObject out = lyricsJson(direct);
+                if (out != null) return out;
+            } catch (IOException e) {
+                Log.d(TAG, "lyrics get failed, trying search: " + describe(e));
+            }
         }
 
         JSONObject found = searchLyrics(title, artist, album, duration);
@@ -628,6 +636,23 @@ public final class YouTubeMusicController {
             found = searchLyrics(title, "", "", duration);
         }
         return found;
+    }
+
+    /** 評分同 searchLyrics 一樣（歌詞存在 + 時長接近 + 歌手／專輯吻合）。 */
+    private static int scoreLyricsCandidate(JSONObject o, String artist, String album, int duration) {
+        int score = 100; // 呼叫前已確保有 plain／synced 或 instrumental
+        if (duration > 0) {
+            int d = o.optInt("duration", 0);
+            if (d > 0) {
+                int diff = Math.abs(d - duration);
+                if (diff <= 3) score += 50;
+                else if (diff <= 8) score += 20;
+                else if (diff > 30) score -= 20;
+            }
+        }
+        if (!album.isEmpty() && album.equalsIgnoreCase(o.optString("albumName", ""))) score += 10;
+        if (!artist.isEmpty() && artist.equalsIgnoreCase(o.optString("artistName", ""))) score += 10;
+        return score;
     }
 
     private static JSONObject searchLyrics(String title, String artist, String album, int duration)
@@ -647,19 +672,43 @@ public final class YouTubeMusicController {
             String plain = o.optString("plainLyrics", "");
             String synced = o.optString("syncedLyrics", "");
             if (plain.isEmpty() && synced.isEmpty() && !o.optBoolean("instrumental", false)) continue;
-            int score = 0;
-            if (!plain.isEmpty() || !synced.isEmpty()) score += 100;
-            if (duration > 0) {
-                int d = o.optInt("duration", 0);
-                if (d > 0) {
-                    int diff = Math.abs(d - duration);
-                    if (diff <= 3) score += 50;
-                    else if (diff <= 8) score += 20;
-                    else if (diff > 30) score -= 20;
-                }
+            int score = scoreLyricsCandidate(o, artist, album, duration);
+            if (score > bestScore) {
+                bestScore = score;
+                best = o;
             }
-            if (!album.isEmpty() && album.equalsIgnoreCase(o.optString("albumName", ""))) score += 10;
-            if (!artist.isEmpty() && artist.equalsIgnoreCase(o.optString("artistName", ""))) score += 10;
+        }
+        return best != null ? lyricsJson(best) : null;
+    }
+
+    /** 直接打 lrclib /api/search?q=...（唔經 YouTube），按 q 字詞吻合度＋時長揀最合適嗰條。 */
+    private static JSONObject searchLyricsByQuery(String q, int duration)
+            throws IOException, JSONException {
+        if (q == null || q.trim().isEmpty()) return null;
+        StringBuilder searchQuery = new StringBuilder();
+        appendQueryParam(searchQuery, "q", q);
+        String searchUrl = "https://lrclib.net/api/search?" + searchQuery;
+        JSONArray arr = new JSONArray(getJson("lyrics-search-q", searchUrl, lyricsHeaders()));
+        String qLower = q.toLowerCase(Locale.US);
+        String[] tokens = qLower.split("\\s+");
+        JSONObject best = null;
+        int bestScore = Integer.MIN_VALUE;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            String plain = o.optString("plainLyrics", "");
+            String synced = o.optString("syncedLyrics", "");
+            if (plain.isEmpty() && synced.isEmpty() && !o.optBoolean("instrumental", false)) continue;
+            int score = scoreLyricsCandidate(o, "", "", duration);
+            String track = o.optString("trackName", "").toLowerCase(Locale.US);
+            String artist = o.optString("artistName", "").toLowerCase(Locale.US);
+            String album = o.optString("albumName", "").toLowerCase(Locale.US);
+            String hay = track + " " + artist + " " + album;
+            if (!track.isEmpty() && qLower.contains(track)) score += 30;
+            if (!artist.isEmpty() && qLower.contains(artist)) score += 30;
+            for (int t = 0; t < tokens.length; t++) {
+                if (!tokens[t].isEmpty() && hay.contains(tokens[t])) score += 20;
+            }
             if (score > bestScore) {
                 bestScore = score;
                 best = o;
@@ -685,6 +734,30 @@ public final class YouTubeMusicController {
         out.put("syncedLyrics", synced);
         out.put("source", "lrclib.net");
         return out;
+    }
+
+    /** 由 LRC 同步歌詞剝走時間標籤，得出可以照讀嘅純文字（metadata 行自動略過）。 */
+    private static String lrcToPlain(String lrc) {
+        if (lrc == null || lrc.isEmpty()) return "";
+        StringBuilder out = new StringBuilder();
+        for (String raw : lrc.split("\\r?\\n")) {
+            Matcher m = LRC_TIME_TAG.matcher(raw);
+            int last = 0;
+            boolean timed = false;
+            StringBuilder text = new StringBuilder();
+            while (m.find()) {
+                text.append(raw, last, m.start());
+                last = m.end();
+                timed = true;
+            }
+            if (!timed) continue; // [ar:...] 之類 metadata／空行
+            text.append(raw.substring(last));
+            String line = text.toString().trim();
+            if (line.isEmpty()) continue;
+            if (out.length() > 0) out.append('\n');
+            out.append(line);
+        }
+        return out.toString();
     }
 
     private static Map<String, String> lyricsHeaders() {
@@ -1194,6 +1267,7 @@ public final class YouTubeMusicController {
         String title = clip(ApiValidator.optionalNullable(query, "title"), FAV_TITLE_MAX);
         String artist = clip(ApiValidator.optionalNullable(query, "artist"), FAV_NAME_MAX);
         String album = clip(ApiValidator.optionalNullable(query, "album"), FAV_NAME_MAX);
+        String q = clip(trimToEmpty(ApiValidator.optionalNullable(query, "q")), QUERY_MAX_CHARS);
         int duration = 0;
         String durationRaw = ApiValidator.optionalNullable(query, "duration");
         if (durationRaw != null) {
@@ -1202,10 +1276,12 @@ public final class YouTubeMusicController {
             } catch (NumberFormatException ignored) {
             }
         }
-        if (title.isEmpty() && videoId.isEmpty()) {
+        if (title.isEmpty() && videoId.isEmpty() && q.isEmpty()) {
             return HttpServer.ApiResponse.ok(JsonUtil.okFalse("title or videoId is required"));
         }
-        String cacheKey = !videoId.isEmpty() ? videoId : (title + "|" + artist);
+        String cacheKey = !videoId.isEmpty() ? videoId
+                : (!title.isEmpty() ? (title + "|" + artist)
+                        : ("q|" + q.toLowerCase(Locale.US) + "|" + duration));
         synchronized (lyricsCache) {
             String cached = lyricsCache.get(cacheKey);
             if (cached != null) return HttpServer.ApiResponse.ok(cached);
@@ -1218,7 +1294,9 @@ public final class YouTubeMusicController {
             }
         }
         try {
-            JSONObject result = fetchLyrics(title, artist, album, duration);
+            JSONObject result = title.isEmpty()
+                    ? searchLyricsByQuery(q, duration)
+                    : fetchLyrics(title, artist, album, duration);
             if (result == null) {
                 // 只快取「確實找不到」；網絡錯誤（下面 catch）不快取，下次仍可重試。
                 synchronized (lyricsCache) {
@@ -1233,9 +1311,9 @@ public final class YouTubeMusicController {
             }
             return HttpServer.ApiResponse.ok(json);
         } catch (Exception e) {
-            Log.w(TAG, "lyrics failed: " + title + " / " + artist, e);
+            Log.w(TAG, "lyrics failed: " + (!q.isEmpty() ? q : title + " / " + artist), e);
             return HttpServer.ApiResponse.ok(JsonUtil.okFalse(
-                    "YouTube lyrics failed: " + describe(e)));
+                    "lyrics failed: " + describe(e)));
         }
     }
 
@@ -1436,6 +1514,95 @@ public final class YouTubeMusicController {
             return SonarCenter.McpResult.ok(out.toString());
         } catch (JSONException e) {
             return SonarCenter.McpResult.err("status failed: " + describe(e));
+        }
+    }
+
+    /** self.media.get_lyrics 本體：直接查 lrclib.net（唔經 YouTube）。無參數讀目前播放中嘅歌；或者用 query 自由搜尋，或用 title／artist／album／duration 精確搵。 */
+    public SonarCenter.McpResult mcpLyrics(JSONObject arguments) {
+        String videoId = mcpStr(arguments, "videoId");
+        String title = mcpStr(arguments, "title");
+        String artist = mcpStr(arguments, "artist");
+        String album = mcpStr(arguments, "album");
+        String query = mcpStr(arguments, "query");
+        int duration = 0;
+        String durationText = mcpStr(arguments, "duration");
+        if (!durationText.isEmpty()) {
+            try {
+                duration = Math.max(0, Math.min(86_400, Integer.parseInt(durationText)));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        try {
+            if (videoId.isEmpty() && title.isEmpty() && query.isEmpty()) {
+                // 無參數：用共用播放器狀態拿目前播放中嘅歌（同 get_youtube_status 同一份資料，唔上網）。
+                JSONObject status = new JSONObject(audioCenter.localMusicStatus().body);
+                if (status.optBoolean("hasTrack", false)) {
+                    String name = mcpStr(status, "name");
+                    if (!name.isEmpty()) {
+                        title = name;
+                        String curVideoId = mcpStr(status, "videoId");
+                        if (!curVideoId.isEmpty()) videoId = curVideoId;
+                        if (duration <= 0) duration = status.optInt("durationMs", 0) / 1000;
+                    }
+                }
+                if (videoId.isEmpty() && title.isEmpty()) {
+                    return SonarCenter.McpResult.err(
+                            "no song is playing - pass query, title or artist, or play a song first");
+                }
+            }
+            if (title.isEmpty() && query.isEmpty()) {
+                // 只有 videoId：如果正正就係目前播放中嘅歌，可以由播放狀態拿返歌名同歌長。
+                JSONObject status = new JSONObject(audioCenter.localMusicStatus().body);
+                if (status.optBoolean("hasTrack", false)
+                        && videoId.equals(mcpStr(status, "videoId"))) {
+                    title = mcpStr(status, "name");
+                    if (duration <= 0) duration = status.optInt("durationMs", 0) / 1000;
+                }
+                if (title.isEmpty()) {
+                    return SonarCenter.McpResult.err(
+                            "title is required when videoId alone is not the currently playing song (or pass query)");
+                }
+            }
+            Map<String, String> params = new HashMap<String, String>();
+            if (title.isEmpty()) {
+                // 自由文字：直接打 lrclib /api/search?q=...（唔經 YouTube 搜尋）
+                params.put("q", query);
+            } else {
+                if (!videoId.isEmpty()) params.put("videoId", videoId);
+                params.put("title", title);
+                if (!artist.isEmpty()) params.put("artist", artist);
+                if (!album.isEmpty()) params.put("album", album);
+            }
+            if (duration > 0) params.put("duration", String.valueOf(duration));
+            JSONObject res = new JSONObject(lyricsResponse(params).body);
+            if (!res.optBoolean("ok", false)) {
+                String err = mcpStr(res, "error");
+                return SonarCenter.McpResult.err(err.isEmpty() ? "lyrics not found" : err);
+            }
+            JSONObject out = new JSONObject();
+            String outTitle = mcpStr(res, "title");
+            out.put("title", outTitle.isEmpty() ? (title.isEmpty() ? query : title) : outTitle);
+            String outArtist = mcpStr(res, "artist");
+            if (outArtist.isEmpty()) outArtist = artist;
+            if (!outArtist.isEmpty()) out.put("artist", outArtist);
+            String outAlbum = mcpStr(res, "album");
+            if (outAlbum.isEmpty()) outAlbum = album;
+            if (!outAlbum.isEmpty()) out.put("album", outAlbum);
+            int outDuration = res.optInt("duration", 0);
+            if (outDuration <= 0) outDuration = duration;
+            if (outDuration > 0) out.put("duration", outDuration);
+            if (res.optBoolean("instrumental", false)) out.put("instrumental", true);
+            String plain = mcpStr(res, "plainLyrics");
+            String synced = mcpStr(res, "syncedLyrics");
+            // lrclib 有時只有同步歌詞：剝走時間標籤，令 LLM 一定有乾淨文字可以照讀。
+            if (plain.isEmpty() && !synced.isEmpty()) plain = lrcToPlain(synced);
+            if (!plain.isEmpty()) out.put("plainLyrics", plain);
+            if (!synced.isEmpty()) out.put("syncedLyrics", synced);
+            String source = mcpStr(res, "source");
+            if (!source.isEmpty()) out.put("source", source);
+            return SonarCenter.McpResult.ok(out.toString());
+        } catch (JSONException e) {
+            return SonarCenter.McpResult.err("lyrics lookup failed: " + describe(e));
         }
     }
 

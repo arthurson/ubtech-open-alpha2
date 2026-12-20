@@ -935,7 +935,7 @@ const Alpha2Api = (function() {
     if (params && params.vx != null) assertRange(Number(params.vx), -2, 2, 'vx');
     if (params && params.vy != null) assertRange(Number(params.vy), -2, 2, 'vy');
     if (params && params.wz != null) assertRange(Number(params.wz), -4, 4, 'wz');
-    // 速度指令（統一格式 walk policy）
+    // 速度指令（統一格式 walk／walk_lib policy）
     return api('policy/command', params);
   }
 
@@ -961,13 +961,13 @@ const Alpha2Api = (function() {
   }
 
   function policyRole(params) {
-    if (params && params.role != null) assertEnum(params.role, ['stand', 'walk', 'walk_ref', 'getup_back', 'getup_front'], 'role');
+    if (params && params.role != null) assertEnum(params.role, ['stand', 'walk', 'walk_ref', 'walk_lib', 'getup_back', 'getup_front'], 'role');
     // 綁定角色去預載組入面一個 policy
     return api('policy/role', params);
   }
 
   function policyStart(params) {
-    if (params && params.role != null) assertEnum(params.role, ['stand', 'walk', 'walk_ref', 'getup_back', 'getup_front'], 'role');
+    if (params && params.role != null) assertEnum(params.role, ['stand', 'walk', 'walk_ref', 'walk_lib', 'getup_back', 'getup_front'], 'role');
     if (params && params.recover_max != null) assertRange(Number(params.recover_max), 1, 5, 'recover_max');
     if (params && params.recover_dwell_ms != null) assertRange(Number(params.recover_dwell_ms), 500, 10000, 'recover_dwell_ms');
     if (params && params.period_ms != null) assertRange(Number(params.period_ms), 50, 500, 'period_ms');
@@ -988,7 +988,7 @@ const Alpha2Api = (function() {
   }
 
   function policySwitch(params) {
-    if (params && params.role != null) assertEnum(params.role, ['stand', 'walk', 'walk_ref', 'getup_back', 'getup_front'], 'role');
+    if (params && params.role != null) assertEnum(params.role, ['stand', 'walk', 'walk_ref', 'walk_lib', 'getup_back', 'getup_front'], 'role');
     // 切換 policy（預載組內；運行中即時生效，閒置＝揀選）
     return api('policy/switch', params);
   }

@@ -2272,17 +2272,39 @@ function musicApplyStatus(res) {
 
 // ---------------- 隨機填充動作開關 ----------------
 
+let musicFillerEnabled = true; // 後端預設 true；最後一次確認的 server 狀態（失敗回滾用）
+let musicFillerReqSeq = 0;    // 連續 toggle 時，慢的舊回包不可以蓋新狀態
+
 function musicRefreshFillerToggle() {
+  const seq = ++musicFillerReqSeq;
   Alpha2Api.audioLocalMusicFillerActionGet().then(function (res) {
-    if (!res.ok) return;
-    musicApplyFillerToggleUi(res.enabled);
+    if (seq !== musicFillerReqSeq) return;
+    if (!res || !res.ok) return;
+    musicFillerEnabled = !!res.enabled;
+    musicApplyFillerToggleUi(musicFillerEnabled);
   });
 }
 
 function musicSetFillerActionEnabled(enabled) {
-  Alpha2Api.audioLocalMusicFillerActionSet( { enabled: enabled ? "true" : "false" }).then(function (res) {
-    if (!res.ok) return;
-    musicApplyFillerToggleUi(res.enabled);
+  const on = !!enabled;
+  const seq = ++musicFillerReqSeq;
+  const prev = musicFillerEnabled;
+  // 即時樂觀更新（checkbox 已由點擊切換；再套一次確保 UI 一致），不必等網絡來回。
+  musicFillerEnabled = on;
+  musicApplyFillerToggleUi(on);
+  Alpha2Api.audioLocalMusicFillerActionSet({ enabled: on ? "true" : "false" }).then(function (res) {
+    if (seq !== musicFillerReqSeq) return;
+    if (!res || !res.ok) {
+      musicFillerEnabled = prev;
+      musicApplyFillerToggleUi(prev);
+      return;
+    }
+    musicFillerEnabled = !!res.enabled;
+    musicApplyFillerToggleUi(musicFillerEnabled);
+  }).catch(function () {
+    if (seq !== musicFillerReqSeq) return;
+    musicFillerEnabled = prev;
+    musicApplyFillerToggleUi(prev);
   });
 }
 
@@ -2294,19 +2316,38 @@ function musicApplyFillerToggleUi(enabled) {
 // ---------------- disco LED toggle ----------------
 // 與隨機動作一樣：後端 prefs 持久化，不開瀏覽器都記得；推燈本身後端跑。
 
+let musicDiscoReqSeq = 0;
+
 function musicRefreshDiscoToggle() {
+  const seq = ++musicDiscoReqSeq;
   Alpha2Api.audioLocalMusicDiscoGet().then(function (res) {
-    if (!res.ok) return;
+    if (seq !== musicDiscoReqSeq) return;
+    if (!res || !res.ok) return;
     musicDiscoEnabled = !!res.enabled;
     musicApplyDiscoToggleUi(musicDiscoEnabled);
   });
 }
 
 function musicSetDiscoEnabled(enabled) {
-  Alpha2Api.audioLocalMusicDiscoSet({ enabled: enabled ? "true" : "false" }).then(function (res) {
-    if (!res.ok) return;
+  const on = !!enabled;
+  const seq = ++musicDiscoReqSeq;
+  const prev = musicDiscoEnabled;
+  // 同上：即時樂觀更新，唔等 server 回包。
+  musicDiscoEnabled = on;
+  musicApplyDiscoToggleUi(on);
+  Alpha2Api.audioLocalMusicDiscoSet({ enabled: on ? "true" : "false" }).then(function (res) {
+    if (seq !== musicDiscoReqSeq) return;
+    if (!res || !res.ok) {
+      musicDiscoEnabled = prev;
+      musicApplyDiscoToggleUi(prev);
+      return;
+    }
     musicDiscoEnabled = !!res.enabled;
     musicApplyDiscoToggleUi(musicDiscoEnabled);
+  }).catch(function () {
+    if (seq !== musicDiscoReqSeq) return;
+    musicDiscoEnabled = prev;
+    musicApplyDiscoToggleUi(prev);
   });
 }
 
@@ -2420,8 +2461,9 @@ function musicToggleEqGlobal(enabled) {
     musicEqState = Object.assign({}, prev, { global: on });
     const gToggle = document.getElementById("musicEqGlobalToggle");
     if (gToggle) gToggle.checked = on;
+    // 未收到 server 回包前不亂閃「唔支援全局 EQ」——等 response 的 globalActive 為準。
     const gInactive = document.getElementById("musicEqGlobalInactive");
-    if (gInactive) gInactive.hidden = !(on && !musicEqState.globalActive);
+    if (gInactive) gInactive.hidden = true;
   }
   Alpha2Api.audioLocalMusicEqSet({ global: on ? "true" : "false" }).then(function (res) {
     if (seq !== musicEqReqSeq) return;
@@ -2462,18 +2504,30 @@ function musicRenderEq() {
   if (gInactive) gInactive.hidden = !(musicEqState.global && !musicEqState.globalActive);
   const presetBox = document.getElementById("musicEqPreset");
   if (presetBox) {
-    presetBox.innerHTML = "";
-    MUSIC_EQ_PRESETS.forEach(function (p) {
-      const btn = document.createElement("button");
-      btn.type = "button";
+    // 只建一次按鈕，之後原地更新 active／label；避免每次切 preset／toggle 都清空
+    // innerHTML 重建 DOM（會閃、會食走點擊，慢機好似成個畫面停一停）。
+    let btns = presetBox.querySelectorAll(".segmented-btn[data-preset]");
+    if (btns.length !== MUSIC_EQ_PRESETS.length) {
+      presetBox.innerHTML = "";
+      MUSIC_EQ_PRESETS.forEach(function (p) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "segmented-btn";
+        btn.dataset.preset = p;
+        btn.onclick = function () { musicSetEqPreset(p); };
+        presetBox.appendChild(btn);
+      });
+      btns = presetBox.querySelectorAll(".segmented-btn[data-preset]");
+    }
+    for (let i = 0; i < MUSIC_EQ_PRESETS.length; i++) {
+      const p = MUSIC_EQ_PRESETS[i];
+      const btn = btns[i];
+      if (!btn || btn.dataset.preset !== p) continue;
       const on = p === musicEqState.preset;
-      btn.className = "segmented-btn" + (on ? " active" : "");
+      btn.classList.toggle("active", on);
       btn.setAttribute("aria-pressed", on ? "true" : "false");
-      btn.dataset.preset = p;
       btn.textContent = musicEqPresetLabel(p);
-      btn.onclick = function () { musicSetEqPreset(p); };
-      presetBox.appendChild(btn);
-    });
+    }
   }
   if (unsupported) unsupported.hidden = musicEqState.bandsKnown;
   // Curve 直拖：band 數未知不起，preset 按鈕照用得。推桿列已拆（定案：只 curve）。
@@ -2487,11 +2541,14 @@ function musicRenderEq() {
     musicEqCurveMaxDb = Math.round(bands[0].maxMb / 100);
     if (!(musicEqCurveMaxDb > musicEqCurveMinDb)) { musicEqCurveMinDb = -15; musicEqCurveMaxDb = 15; }
   } catch (e) { musicEqCurveMinDb = -15; musicEqCurveMaxDb = 15; }
-  musicEqCurveDb = [];
-  for (let i = 0; i < bands.length; i++) {
-    let v = 0;
-    try { v = Math.round(bands[i].levelMb / 100); } catch (e) {}
-    musicEqCurveDb.push(v);
+  // 正在拖 curve 時，server 回包不要重設緊即時拖動嘅 curve（拖完放手後 push 會再同步）。
+  if (musicEqDragBand < 0) {
+    musicEqCurveDb = [];
+    for (let i = 0; i < bands.length; i++) {
+      let v = 0;
+      try { v = Math.round(bands[i].levelMb / 100); } catch (e) {}
+      musicEqCurveDb.push(v);
+    }
   }
   musicEqHookCurvePointer();
   musicEqDrawCurve();

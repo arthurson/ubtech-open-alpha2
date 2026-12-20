@@ -23,7 +23,7 @@ import org.json.JSONObject;
 public final class McpToolsGenerated {
     private McpToolsGenerated() {}
 
-    public static final int TOOL_COUNT = 34;
+    public static final int TOOL_COUNT = 36;
 
     public static JSONArray buildTools() throws JSONException {
         JSONArray tools = new JSONArray();
@@ -615,7 +615,100 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 30. self.media.list_youtube_favorites (/api/audio/youtube/favorites GET)
+        // 30. self.media.get_lyrics (/api/audio/youtube/lyrics GET)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.get_lyrics");
+            t.put("description", "Get song lyrics directly from lrclib.net (no YouTube playback, account or API needed). Call with no arguments while a song is playing on the robot to get that song's lyrics. Or pass query (a song name, optionally with the artist, e.g. \"Jay Chou Qing Hua Ci\" or \"晴天 周杰倫\") for a direct lyrics search, or title/artist/album/duration. Read plainLyrics aloud; syncedLyrics is the same text with [mm:ss.xx] LRC timestamps.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Song title. If omitted and no query is given, the currently playing song is used.");
+                props.put("title", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Artist name (optional; improves lyrics matching).");
+                props.put("artist", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Album name (optional; improves lyrics matching).");
+                props.put("album", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "integer");
+                p.put("description", "Song duration in seconds (optional; helps pick the right lyrics).");
+                p.put("minimum", 0);
+                props.put("duration", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Song name (optionally with artist), e.g. \"Jay Chou Qing Hua Ci\" or \"晴天 周杰倫\". Searches lrclib.net directly - no YouTube search.");
+                props.put("query", p);
+            }
+            s.put("properties", props);
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 31. self.media.sing_song (no HTTP mapping)
+        {
+            JSONObject t = new JSONObject();
+            t.put("name", "self.media.sing_song");
+            t.put("description", "Sing an entire song out loud by itself, solo a cappella, from the first lyric line to the last through the robot's own Android TTS voice (never just the original recording or one line). Call this when the user asks the robot to sing. With no arguments it sings the currently playing song if lyrics are available, otherwise a built-in children's song. Pass query (a song name, optionally with the artist) or title/artist to choose a specific song; explicit songs with no singable lyrics or instrumentals return an error. Blocks until the whole song finishes or the user stops it (speech/stop, stop-all gesture); cloud TTS is muted meanwhile.");
+            JSONObject s = new JSONObject();
+            s.put("type", "object");
+            JSONObject props = new JSONObject();
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Song name (optionally with artist), e.g. \"Jay Chou Qing Hua Ci\" or \"晴天 周杰倫\". Searches lrclib.net directly.");
+                props.put("query", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Exact song title (optional; omit with no query to use the currently playing song).");
+                props.put("title", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Artist name (optional; improves lyrics matching).");
+                props.put("artist", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "YouTube videoId (optional; helps when singing a song picked from YouTube search/browse, pair with title).");
+                props.put("videoId", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Album name (optional; improves lyrics matching).");
+                props.put("album", p);
+            }
+            {
+                JSONObject p = new JSONObject();
+                p.put("type", "string");
+                p.put("description", "Song duration in seconds (optional; helps pick the right lyrics).");
+                props.put("duration", p);
+            }
+            s.put("properties", props);
+            t.put("inputSchema", s);
+            tools.put(t);
+        }
+
+        // 32. self.media.list_youtube_favorites (/api/audio/youtube/favorites GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.list_youtube_favorites");
@@ -628,7 +721,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 31. self.media.set_youtube_favorite (/api/audio/youtube/favorites/toggle GET)
+        // 33. self.media.set_youtube_favorite (/api/audio/youtube/favorites/toggle GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.set_youtube_favorite");
@@ -674,7 +767,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 32. self.robot.power_save (/api/misc/power_save GET)
+        // 34. self.robot.power_save (/api/misc/power_save GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.robot.power_save");
@@ -694,7 +787,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 33. self.robot.power_off (/api/misc/power_off GET)
+        // 35. self.robot.power_off (/api/misc/power_off GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.robot.power_off");
@@ -707,7 +800,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 34. self.robot.reboot (/api/misc/reboot GET)
+        // 36. self.robot.reboot (/api/misc/reboot GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.robot.reboot");

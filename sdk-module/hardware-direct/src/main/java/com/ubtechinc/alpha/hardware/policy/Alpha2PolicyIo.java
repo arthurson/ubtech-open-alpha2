@@ -208,7 +208,7 @@ public final class Alpha2PolicyIo {
 
     /**
      * 統一 obs（68）：[0:20] q−q0，[20:40] prev action，[40:43] 重力，[43:46] 速度指令 (vx m/s, vy m/s, wz rad/s)，
-     * [46:48] phase 特徵，[48:68] 基準目標 − q0（stand／walk＝0；walk_ref／get-up＝ref−q0）。
+     * [46:48] phase 特徵，[48:68] 基準目標 − q0（stand／walk＝0；walk_ref／walk_lib／get-up＝動作基準−q0）。
      */
     public static float[] obsUnified(double[] q, float[] prevAct, double[] g, double[] cmd, double ph0, double ph1, double[] target) {
         return obsUnified(q, prevAct, g, cmd, ph0, ph1, target, qDefault());

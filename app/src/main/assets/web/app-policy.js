@@ -258,13 +258,16 @@ function polCmdStop() {
 function polRenderCmd(res) {
   const box = polEl("polCmdBox");
   if (!box) return;
-  const act = (res && res.running) ? (res.bank || []).filter(function (b) { return b.active && b.cmdMax && b.task === "walk"; })[0] : null;
+  const act = (res && res.running) ? (res.bank || []).filter(function (b) { return b.active && b.cmdMax && (b.task === "walk" || b.task === "walk_lib"); })[0] : null;
   box.hidden = !act;
   if (!act) { polCmdFor = ""; return; }
   if (polCmdFor !== act.name) {                       // 換了 policy：重設範圍與歸零
     polCmdFor = act.name;
     [["polVx", act.cmdMax[0]], ["polVy", act.cmdMax[1]], ["polWz", act.cmdMax[2]]].forEach(function (p) {
       const el = polEl(p[0]); el.min = -p[1]; el.max = p[1]; el.value = 0;
+      const step = Number(el.step) || 0.01, span = 2 * p[1];
+      // walk_lib 嘅 nominal 好細（~0.015），舊 step 唔對齊會令 0 被吸到非零值；改成對稱 20 格，0 同 ±max 都到
+      if (Math.abs(span / step - Math.round(span / step)) > 1e-6) el.step = String(p[1] / 10);
     });
     polCmdShow();
   }
@@ -272,7 +275,7 @@ function polRenderCmd(res) {
   if ((v.vx || v.vy || v.wz) && Date.now() - polCmdSentAt > 600) polSendCmd();
 }
 
-// 角色快速切換：stand／walk／walk_ref／getup_back／getup_front → 現在對應的 policy（status.roles）
+// 角色快速切換：stand／walk／walk_ref／walk_lib／getup_back／getup_front → 現在對應的 policy（status.roles）
 function polSwitchRole(role) {
   return Alpha2Api.policySwitch({ role: role }).then(function (res) {
     if (!res || !res.ok) { polSetOutRaw(t("pol_switch_fail") + ((res && (res.error || res.message)) || "?")); return res; }
@@ -290,7 +293,7 @@ function polRenderRoles(res) {
   const lab = document.createElement("span");
   lab.textContent = t("pol_roles_label");
   box.appendChild(lab);
-  ["stand", "walk", "walk_ref", "getup_back", "getup_front"].forEach(function (role) {
+  ["stand", "walk", "walk_ref", "walk_lib", "getup_back", "getup_front"].forEach(function (role) {
     const b = document.createElement("button");
     b.className = "secondary";
     const name = roles[role] || "";

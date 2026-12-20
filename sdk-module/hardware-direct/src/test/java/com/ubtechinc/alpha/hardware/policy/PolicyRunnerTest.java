@@ -1466,6 +1466,186 @@ public final class PolicyRunnerTest {
         th.interrupt(); th.join(3000);
     }
 
+    // ---- walk_lib（指令揀官方動作庫＋混合目標＋動作自己嘅 loop phase）----------------------------
+
+    private static double halfF(double x) { return (double) (0.5f * (float) x); }
+
+    private static PolicyRunner.Ref[] libEntries() {
+        PolicyRunner.Ref[] e = new PolicyRunner.Ref[PolicyRunner.RefLib.N_ENTRIES];
+        for (int i = 1; i < e.length; i++) {
+            double[][] q = new double[16][20];
+            for (int r = 0; r < q.length; r++) q[r][0] = 0.01 * r;   // q[r][0] 隨格數線性升
+            // fwd/back 開頭有起跑段（loop 2..14）；左右轉 loop 由 0 開始
+            e[i] = new PolicyRunner.Ref(q, i <= 2 ? 2 : 0, 14, 0.02);
+        }
+        return e;
+    }
+
+    private static PolicyRunner.RefLib testLib() {
+        return new PolicyRunner.RefLib(libEntries(), new double[] {0.02, 0.04, 0.4}, 2.0, 0.5);
+    }
+
+    private static PolicyRunner.Config libCfg(int periodMs, boolean settle) {
+        PolicyRunner.Config c = ucfg("walk_lib", periodMs, 0.5);
+        c.zeroDefault = true;
+        c.settleToBase = settle;
+        c.lib = testLib();
+        c.cmdMax = new double[] {0.02, 0.04, 0.4};
+        return c;
+    }
+
+    private static void testWalkLib() throws Exception {
+        PolicyRunner.RefLib lib = testLib();
+        int[] zeroServo = Alpha2PolicyIo.qToServo(Alpha2PolicyIo.qZero(), LO, HI);
+
+        // -- lib 驗證＋揀 entry（與 rl/alpha2_env.py lib_select 一致）
+        eq(7, lib.size(), "walk_lib: 7 entries (stand + 6)");
+        eq(0, lib.select(null), "walk_lib: null command => stand");
+        eq(0, lib.select(new double[] {0.009, 0, 0}), "walk_lib: inside dead band => stand");
+        eq(1, lib.select(new double[] {0.01, 0, 0}), "walk_lib: +vx at dead band => fwd");
+        eq(2, lib.select(new double[] {-0.01, 0, 0}), "walk_lib: -vx => back");
+        eq(3, lib.select(new double[] {0, 0.02, 0}), "walk_lib: +vy => left");
+        eq(4, lib.select(new double[] {0, -0.02, 0}), "walk_lib: -vy => right");
+        eq(5, lib.select(new double[] {0, 0, 0.2}), "walk_lib: +wz => turnl");
+        eq(6, lib.select(new double[] {0, 0, -0.2}), "walk_lib: -wz => turnr");
+        eq(1, lib.select(new double[] {0.02, 0.04, 0}), "walk_lib: equal |z| tie picks first axis (argmax)");
+        eq(3, lib.select(new double[] {0.02, 0.08, 0}), "walk_lib: largest |cmd/nominal| axis wins");
+        try {
+            PolicyRunner.Ref[] miss = libEntries(); miss[3] = null;
+            new PolicyRunner.RefLib(miss, new double[] {0.02, 0.04, 0.4}, 5, 0.5);
+            check(false, "walk_lib: missing entry rejected");
+        } catch (IllegalArgumentException e) { check(true, "walk_lib: missing entry rejected"); }
+        try {
+            new PolicyRunner.RefLib(libEntries(), new double[] {0.02, 0, 0.4}, 5, 0.5);
+            check(false, "walk_lib: non-positive nominal rejected");
+        } catch (IllegalArgumentException e) { check(true, "walk_lib: non-positive nominal rejected"); }
+        try {
+            new PolicyRunner.RefLib(libEntries(), new double[] {0.02, 0.04, 0.4}, 0.5, 0.5);
+            check(false, "walk_lib: blend < 1 rejected");
+        } catch (IllegalArgumentException e) { check(true, "walk_lib: blend < 1 rejected"); }
+        try {
+            new PolicyRunner.RefLib(libEntries(), new double[] {0.02, 0.04, 0.4}, 5, 1.5);
+            check(false, "walk_lib: deadband > 1 rejected");
+        } catch (IllegalArgumentException e) { check(true, "walk_lib: deadband > 1 rejected"); }
+
+        // -- manifest：walk_lib 要 ref，obs 68/74 都可以
+        PolicyManifest wm = new PolicyManifest();
+        wm.name = "wl"; wm.obs = "unified"; wm.task = "walk_lib"; wm.obsDim = 74; wm.controlHz = 5;
+        try { wm.validate(); check(false, "manifest: walk_lib needs ref"); }
+        catch (IllegalArgumentException e) { check(e.getMessage().contains("walk_lib"), "manifest: walk_lib needs ref"); }
+        wm.ref = "ref.json"; wm.validate();
+        wm.obsDim = 68; wm.validate();
+        check(true, "manifest: walk_lib with ref accepted at obs 74/68");
+
+        // -- slot 驗證：walk_lib 要 lib，唔可以當 get-up
+        PolicyRunner.Config nolib = ucfg("walk_lib", 100, 0.5);
+        try { make("uni_probe.onnx", nolib, new Sink(), new double[][] {UPRIGHT}, zeroServo); check(false, "walk_lib without lib rejected"); }
+        catch (IllegalArgumentException e) { check(true, "walk_lib without lib rejected"); }
+        PolicyRunner.Config glib = libCfg(100, false); glib.getup = true;
+        try { make("uni_probe.onnx", glib, new Sink(), new double[][] {UPRIGHT}, zeroServo); check(false, "walk_lib as getup rejected"); }
+        catch (IllegalArgumentException e) { check(true, "walk_lib as getup rejected"); }
+
+        // -- 指令 → entry、混合目標、phase（100 ms 步，lib dt 0.02 ⇒ 每步 5 格；blend 2 步）
+        PolicyRunner.Config c = libCfg(100, false);
+        Sink s = new Sink();
+        PolicyRunner r = make("uni_probe.onnx", c, s, new double[][] {UPRIGHT}, zeroServo);
+        r.setCommandTimeoutMs(60000);
+        r.setCommand(0.02, 0, 0);                      // 正 vx ⇒ fwd（nominal 0.02）
+        check(Math.abs(r.command()[0] - 0.02) < 1e-12 && r.command()[1] == 0 && r.command()[2] == 0, "walk_lib: command() returns clamped command");
+        Thread th = new Thread(r);
+        th.start();
+        check(waitFor(new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return s.n() >= 3; } }, 3000), "walk_lib: sends frames");
+        th.interrupt(); th.join(3000);
+        synchronized (s.sent) {
+            // frame 0：entry 1 fwd 第 0 格（loop 起點 2 之前 phase=(0,0)）；blend w=0 ⇒ base=切換位姿（零位）
+            check(java.util.Arrays.equals(uTarget(Alpha2PolicyIo.qZero(), new double[] {halfF(0.02), 0, 0, 0, 0, 0}), s.sent.get(0)),
+                    "walk_lib: frame 0 = cmd + phase (0,0) + base 0 (blend starts at current pose)");
+            // frame 1：libPos 5 ⇒ ref.at(5)=0.05；w=1/2 ⇒ base=0.025；phase x=5 in [2,14) ⇒ sin=1, cos=0
+            double[] exp1 = {halfF(0.02), 0, 0, halfF(1.0), halfF(0.0), halfF(0.5 * 0.05)};
+            double[] base1 = new double[20]; base1[0] = 0.5 * 0.05;
+            check(java.util.Arrays.equals(uTarget(base1, exp1), s.sent.get(1)),
+                    "walk_lib: frame 1 = blend(ref[5], w=0.5) + entry loop phase (sin=1)");
+            // frame 2：libPos 10 ⇒ w=1 ⇒ base=ref.at(10)=0.10；phase x=10 ⇒ 4π/3
+            double ph = 2 * Math.PI * (10 - 2) / (14 - 2);
+            double[] exp2 = {halfF(0.02), 0, 0, halfF(Math.sin(ph)), halfF(Math.cos(ph)), halfF(0.10)};
+            double[] base2 = new double[20]; base2[0] = 0.10;
+            check(java.util.Arrays.equals(uTarget(base2, exp2), s.sent.get(2)),
+                    "walk_lib: frame 2 = full ref frame + loop phase (x=10 ⇒ 4π/3)");
+        }
+
+        // -- 左右轉：loop 由 0 開始，第 0 格 phase 已經係 (0,1)
+        PolicyRunner.Config lc = libCfg(100, false);
+        Sink sl = new Sink();
+        PolicyRunner rl = make("uni_probe.onnx", lc, sl, new double[][] {UPRIGHT}, zeroServo);
+        rl.setCommandTimeoutMs(60000);
+        rl.setCommand(0, 0.02, 0);                     // +vy ⇒ left（entry 3）
+        Thread tl = new Thread(rl);
+        tl.start();
+        check(waitFor(new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return sl.n() >= 1; } }, 2000), "walk_lib: left sends frame");
+        tl.interrupt(); tl.join(3000);
+        synchronized (sl.sent) {
+            check(java.util.Arrays.equals(uTarget(Alpha2PolicyIo.qZero(), new double[] {0, halfF(0.02), 0, halfF(0.0), halfF(1.0), 0}), sl.sent.get(0)),
+                    "walk_lib: left entry loop starts at frame 0 => phase (0,1) on the first frame");
+        }
+
+        // -- 指令歸零（逾時／停）⇒ 揀返 stand，由而家位姿混合去零位；cmd 過 timeout 自動清零
+        PolicyRunner.Config scfg = libCfg(200, false);
+        Sink ss = new Sink();
+        PolicyRunner rs = make("uni_probe.onnx", scfg, ss, new double[][] {UPRIGHT}, zeroServo);
+        rs.setCommandTimeoutMs(60000);
+        rs.setCommand(0.02, 0, 0);
+        Thread ts = new Thread(rs);
+        ts.start();
+        check(waitFor(new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return ss.n() >= 2; } }, 3000), "walk_lib: blend-back run sends 2 frames");
+        int[] prev = ss.last();
+        rs.setCommand(0, 0, 0);
+        check(waitFor(new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return ss.n() >= 4; } }, 3000), "walk_lib: blend-back sends 4 frames");
+        ts.interrupt(); ts.join(3000);
+        double[] qPrev = Alpha2PolicyIo.servoToQ(prev);
+        synchronized (ss.sent) {
+            double[] b0 = qPrev.clone();
+            b0[5] += halfF(qPrev[0]);                   // probe delta[5] = 0.5*base[0]
+            check(java.util.Arrays.equals(Alpha2PolicyIo.qToServo(b0, LO, HI), ss.sent.get(2)),
+                    "walk_lib: command 0 switches to stand with blend start = current commanded pose");
+            double[] b1 = new double[20];               // w=1/2 ⇒ 舊位姿一半
+            for (int i = 0; i < 20; i++) b1[i] = 0.5 * qPrev[i];
+            b1[5] += halfF(b1[0]);
+            check(java.util.Arrays.equals(Alpha2PolicyIo.qToServo(b1, LO, HI), ss.sent.get(3)),
+                    "walk_lib: stand target blends from the switch pose to q0 over `blend` steps");
+        }
+        rs.setCommandTimeoutMs(100);
+        rs.setCommand(0.02, 0, 0);
+        check(rs.command()[0] == 0.02, "walk_lib: command present before expiry");
+        Thread.sleep(160);
+        check(rs.command()[0] == 0 && rs.command()[1] == 0 && rs.command()[2] == 0, "walk_lib: command expires to zero after timeout");
+
+        // -- cmd_max 截斷＋settleToBase：先零殘差擺去零位，之後先開始 policy（第一個 policy 格仲係 entry 1 frame 0）
+        PolicyRunner.Config cap = libCfg(100, false);
+        cap.cmdMax = new double[] {0.01, 0.02, 0.3};
+        Sink scap = new Sink();
+        PolicyRunner rcap = make("uni_probe.onnx", cap, scap, new double[][] {UPRIGHT}, zeroServo);
+        rcap.setCommand(1, -1, 5);
+        rcap.setCommandTimeoutMs(60000);
+        double[] cc = rcap.command();
+        check(Math.abs(cc[0] - 0.01) < 1e-12 && Math.abs(cc[1] + 0.02) < 1e-12 && Math.abs(cc[2] - 0.3) < 1e-12,
+                "walk_lib: command clamped to cmd_max on all axes");
+        PolicyRunner.Config st = libCfg(100, true);
+        Sink sst = new Sink();
+        PolicyRunner rst = make("uni_probe.onnx", st, sst, new double[][] {UPRIGHT}, Alpha2PolicyIo.servoDefault());
+        rst.setCommand(0.02, 0, 0);
+        rst.setCommandTimeoutMs(60000);
+        Thread tst = new Thread(rst);
+        tst.start();
+        check(waitFor(new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return sst.n() >= 3; } }, 3000), "walk_lib: settle run sends frames");
+        tst.interrupt(); tst.join(3000);
+        int[] wantZero = Alpha2PolicyIo.qToServo(Alpha2PolicyIo.qZero(), LO, HI);
+        synchronized (sst.sent) {
+            check(java.util.Arrays.equals(wantZero, sst.sent.get(0)) && java.util.Arrays.equals(wantZero, sst.sent.get(1)),
+                    "walk_lib: settle holds zero residual at q0 before the policy starts");
+            check(!java.util.Arrays.equals(wantZero, sst.sent.get(2)), "walk_lib: first policy frame after settle applies the selected entry");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length < 1) { System.out.println("usage: PolicyRunnerTest <fixtures-dir>"); System.exit(2); }
         fx = Paths.get(args[0]);
@@ -1481,6 +1661,7 @@ public final class PolicyRunnerTest {
         testUnified();
         testUnifiedZeroDefault();
         testUnifiedAccel();
+        testWalkLib();
         System.out.println("passed=" + passed + " failed=" + failed);
         System.exit(failed == 0 ? 0 : 1);
     }

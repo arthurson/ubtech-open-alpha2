@@ -1309,7 +1309,7 @@ paths:
         required: false
         schema:
           type: string
-          enum: [stand, walk, walk_ref, getup_back, getup_front]
+          enum: [stand, walk, walk_ref, walk_lib, getup_back, getup_front]
         description: 角色（manifest 嘅 task）：用呢個角色而家對應嘅 policy 起步，同 name 二揀一
       - name: auto_recover
         in: query
@@ -1484,7 +1484,7 @@ paths:
         required: false
         schema:
           type: string
-          enum: [stand, walk, walk_ref, getup_back, getup_front]
+          enum: [stand, walk, walk_ref, walk_lib, getup_back, getup_front]
         description: 角色（manifest 嘅 task）：切去呢個角色而家對應嘅 policy（明確綁定優先，否則最後載入嘅同角色 policy），唔使記具體名。同 name 二揀一
       - $ref: '#/components/parameters/PanelToken'
       responses:
@@ -1539,14 +1539,14 @@ paths:
       tags:
       - policy
       summary: 綁定角色去預載組入面一個 policy
-      description: 角色＝manifest 嘅 task（stand／walk／getup_back／getup_front）。綁定後 policy/switch?role=walk、policy/start?role=stand 就唔使記具體名。冇綁定嘅角色用「最後載入嘅同角色 policy」。name 留空＝解除綁定。policy 被卸載會自動解除。status 嘅 roles 顯示每個角色而家對應邊個。
+      description: 角色＝manifest 嘅 task（stand／walk／walk_ref／walk_lib／getup_back／getup_front）。綁定後 policy/switch?role=walk、policy/start?role=stand 就唔使記具體名。冇綁定嘅角色用「最後載入嘅同角色 policy」。name 留空＝解除綁定。policy 被卸載會自動解除。status 嘅 roles 顯示每個角色而家對應邊個。
       parameters:
       - name: role
         in: query
         required: true
         schema:
           type: string
-          enum: [stand, walk, walk_ref, getup_back, getup_front]
+          enum: [stand, walk, walk_ref, walk_lib, getup_back, getup_front]
         description: 角色
       - name: name
         in: query
@@ -1576,8 +1576,8 @@ paths:
     post:
       tags:
       - policy
-      summary: 速度指令（統一格式 walk policy）
-      description: vx m/s 向前、vy m/s 向左、wz rad/s 逆時針（同 ubtech-alpha2-urdf 訓練嘅指令一致），各軸按該 policy 嘅 manifest cmd_max 截斷。指令要持續更新：超過 status.commandTimeoutMs（預設 1500 ms）冇再叫就自動歸零，客戶端死咗機器就會停低。只喺運行中接受；非統一格式 walk 嘅 policy 忽略指令。全部留空／0＝停。
+      summary: 速度指令（統一格式 walk／walk_lib policy）
+      description: vx m/s 向前、vy m/s 向左、wz rad/s 逆時針（同 ubtech-alpha2-urdf 訓練嘅指令一致），各軸按該 policy 嘅 manifest cmd_max 截斷。walk_lib 用指令揀 ref.json 動作庫嘅 entry（fwd／back／left／right／turnl／turnr；死區內＝stand）。指令要持續更新：超過 status.commandTimeoutMs（預設 1500 ms）冇再叫就自動歸零，客戶端死咗機器就會停低。只喺運行中接受；非統一格式 walk／walk_lib 嘅 policy 忽略指令。全部留空／0＝停（walk_lib＝stand）。
       parameters:
       - name: vx
         in: query
@@ -10056,7 +10056,7 @@ paths:
       - upload
       - policy
       summary: 上載 ONNX policy（zip 或單個 .onnx），server 驗證後即載入
-      description: kind=zip（預設）：zip 內取 policy.onnx（或唯一一個 *.onnx）、ref.json、manifest.json、selftest.json，其餘檔（model.zip、meta.json、*.pth…）唔會讀；kind=onnx：body 就係 .onnx。冇 manifest.json 就按 query 參數生成（obs 缺省由模型輸入維度推斷：43=stand、65=walk，walk 要 ref.json）；SHA-256 由 server 計。驗證（算子支援、維度、ref、manifest）通過先覆蓋同名舊目錄，失敗唔留低任何檔。成功即加入預載組（同 policy/load）。運行中用緊嘅同名 policy 唔准覆蓋，要先 switch 走或 stop。成功回傳 PolicyStatus。
+      description: kind=zip（預設）：zip 內取 policy.onnx（或唯一一個 *.onnx）、ref.json、manifest.json、selftest.json，其餘檔（model.zip、meta.json、*.pth…）唔會讀；kind=onnx：body 就係 .onnx。冇 manifest.json 就按 query 參數生成（obs 缺省由模型輸入維度推斷：43=stand、65=walk，walk 要 ref.json）；統一格式（obs=unified，包括 walk_ref／walk_lib／getup）就要 zip 內有 pack 出嘅 manifest.json（walk_lib 另要動作庫 ref.json）。SHA-256 由 server 計。驗證（算子支援、維度、ref、manifest）通過先覆蓋同名舊目錄，失敗唔留低任何檔。成功即加入預載組（同 policy/load）。運行中用緊嘅同名 policy 唔准覆蓋，要先 switch 走或 stop。成功回傳 PolicyStatus。
       parameters:
       - name: name
         in: query
@@ -10506,11 +10506,11 @@ components:
           type: string
         obs:
           type: string
-          enum: [stand, walk]
+          enum: [stand, walk, getup, unified]
+          description: 觀測格式：stand（43）｜walk（65，殘差＋ref）｜getup（65）｜unified（統一格式 68／74，視乎 obsDim）
         obsDim:
           type: integer
           description: 觀測維度：43（stand）｜65（walk、getup）｜68 或 74（unified；74＝68 ＋ 加速度計 block：[68:71] 原始比力 g、[71:74] 上一步嘅比力）
-          description: 43（stand）或 65（walk，殘差＋ref）
         controlHz:
           type: number
           description: policy 訓練時嘅決策頻率
@@ -10567,6 +10567,8 @@ components:
               type: string
             walk_ref:
               type: string
+            walk_lib:
+              type: string
             getup_back:
               type: string
             getup_front:
@@ -10575,7 +10577,7 @@ components:
           type: array
           items:
             type: number
-          description: 而家實際生效嘅速度指令 [vx m/s, vy m/s, wz rad/s]（按 cmd_max 截斷；過期歸零；非統一格式 walk 一律 0）
+          description: 而家實際生效嘅速度指令 [vx m/s, vy m/s, wz rad/s]（按 cmd_max 截斷；過期歸零；非統一格式 walk／walk_lib 一律 0）
         commandTimeoutMs:
           type: integer
           description: 指令冇更新幾耐就自動歸零（ms）
@@ -10652,7 +10654,7 @@ components:
                 enum: [stand, walk, getup, unified]
               task:
                 type: string
-                description: stand／walk（統一格式＝速度指令行走；舊格式＝ref 模仿）／walk_ref（模仿官方步態）／getup_back（躺背起身）／getup_front（躺面起身）
+                description: stand／walk（統一格式＝速度指令行走；舊格式＝ref 模仿）／walk_ref（模仿官方步態）／walk_lib（速度指令揀官方動作庫 ref.json 入面嘅 stand／fwd／back／left／right／turnl／turnr，切換時喺 blend 步內由命令位姿混合去新動作）／getup_back（躺背起身）／getup_front（躺面起身）
               then:
                 type: string
                 description: get-up 完成後交俾嘅預載 policy 名；空＝停機（舵機保持企姿）
@@ -10660,11 +10662,11 @@ components:
                 type: array
                 items:
                   type: number
-                description: 統一格式 walk：速度指令上限 [vx m/s, vy m/s, wz rad/s]（manifest cmd_max）
+                description: 統一格式 walk／walk_lib：速度指令上限 [vx m/s, vy m/s, wz rad/s]（manifest cmd_max；walk_lib 等於動作庫 nominal）
               defaultPose:
                 type: string
                 enum: [zero, init]
-                description: 統一格式訓練用嘅預設姿勢 q_default（manifest default_pose）：zero＝全部關節 0（rl/alpha2_env.py；統一格式缺省），init＝官方開機姿勢。obs[0:20]、stand／walk 殘差基準同 obs[48:68] 都以佢為準；統一 stand／walk 起步前會先零殘差擺去呢個姿勢。
+                description: 統一格式訓練用嘅預設姿勢 q_default（manifest default_pose）：zero＝全部關節 0（rl/alpha2_env.py；統一格式缺省），init＝官方開機姿勢。obs[0:20]、stand／walk／walk_lib 殘差基準同 obs[48:68] 都以佢為準；統一 stand／walk／walk_lib 起步前會先零殘差擺去呢個姿勢。
               obsDim:
                 type: integer
               controlHz:

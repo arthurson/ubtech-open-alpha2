@@ -26,11 +26,11 @@ public final class PolicyManifest {
 
     public int schema = 1;
     public String name = "";
-    public String obs = "stand";          // stand｜walk｜getup（舊格式 43／65）｜unified（統一 68 維，見 rl/alpha2_env.py）
-    public String task = "";              // stand｜walk｜getup_back｜getup_front（空＝由 obs 推；getup 必須講明邊面）
+    public String obs = "stand";          // stand｜walk｜getup（舊格式 43／65）｜unified（統一 68／74 維，見 rl/alpha2_env.py）
+    public String task = "";              // stand｜walk｜walk_ref｜walk_lib｜getup_back｜getup_front（空＝由 obs 推；getup 必須講明邊面）
     public double holdS = 3.0;            // getup：ref 播完後再撐站幾耐先當完成（訓練 env 的 HOLD 150 格×0.02s）
     public String then = "";              // getup 完成後交給哪個預載 policy（空＝停機，舵機保持站姿）
-    public double gaitPeriodS = 1.0;      // unified stand／walk：喂給 policy 的自由運行時鐘週期（訓練 GAIT_PERIOD）
+    public double gaitPeriodS = 1.0;      // unified stand／walk：喂給 policy 的自由運行時鐘週期（訓練 GAIT_PERIOD；walk_lib 相位用動作 loop 週期，但仍需有效值）
     public String defaultPose = "";       // 訓練用的預設姿勢 q_default：zero（全關節 0）｜init（官方開機姿勢）；空＝統一格式 zero、舊格式 init
     public double[] cmdMax = {0.05, 0.03, 0.4};   // unified walk：速度指令上限 (vx m/s, vy m/s, wz rad/s)（訓練 cmd_vx/vy/wz）
     public int obsDim;
@@ -57,7 +57,7 @@ public final class PolicyManifest {
     /** 統一 obs 74：加了加速度計 block（[68:71] acc、[71:74] 上一步 acc）。 */
     public boolean accelObs() { return isUnified() && obsDim == Alpha2PolicyIo.OBS_UNIFIED_ACC; }
     public boolean zeroDefault() { return "zero".equals(effectiveDefaultPose()); }
-    public static final String[] UNIFIED_TASKS = {"stand", "walk", "walk_ref", "getup_back", "getup_front"};
+    public static final String[] UNIFIED_TASKS = {"stand", "walk", "walk_ref", "walk_lib", "getup_back", "getup_front"};
 
     /** getup 要求起步時躺住的方向："back"／"front"；非 getup 回空。 */
     public String lyingSide() {
@@ -117,7 +117,7 @@ public final class PolicyManifest {
             boolean ok = false;
             for (String u : UNIFIED_TASKS) if (u.equals(t)) ok = true;
             if (!ok) throw new IllegalArgumentException("unified policy needs task " + java.util.Arrays.toString(UNIFIED_TASKS));
-            if (("walk_ref".equals(t) || getupTask) && (ref == null || ref.isEmpty())) throw new IllegalArgumentException(t + " policy needs ref");
+            if (("walk_ref".equals(t) || "walk_lib".equals(t) || getupTask) && (ref == null || ref.isEmpty())) throw new IllegalArgumentException(t + " policy needs ref");
             if (!(gaitPeriodS >= 0.2 && gaitPeriodS <= 10)) throw new IllegalArgumentException("gait_period_s must be 0.2..10");
             if (cmdMax == null || cmdMax.length != 3) throw new IllegalArgumentException("cmd_max needs 3 values");
             for (double c : cmdMax) if (!(c >= 0 && c <= 2)) throw new IllegalArgumentException("cmd_max values must be 0..2");
