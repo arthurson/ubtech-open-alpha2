@@ -1987,16 +1987,23 @@ function panelLockUnlock() {
   document.addEventListener("DOMContentLoaded", function () { window.hapticRefreshUi(); });
   // 撳落（pointerdown）即刻震，唔等手指放開／click，反應先夠即時。
   // 範圍：button／連結／label／select／summary／有 onclick 或 role 嘅元素／
-  // checkbox・radio・range 等 input，加上任何 cursor:pointer 嘅可撳元素（向上搵 5 層）。
+  // checkbox・radio・range 等 input，加上 cursor:pointer 嘅可撳元素（向上搵 5 層）。
+  // 唔用 getComputedStyle 查 cursor：每次 pointerdown 查 computed style 會強制
+  // 同步 style recalc，手機上（尤其大 CSS）好貴；改用 class／onclick 直接配對。
   var SEL = "button, a[href], label, select, summary, [onclick], [role=button], [role=tab], [role=switch], " +
             "input[type=range], input[type=checkbox], input[type=radio], input[type=button], input[type=submit], " +
-            "input[type=file], input[type=color]";
+            "input[type=file], input[type=color], " +
+            ".tab-btn, .tab-action-btn, .card-collapse-btn, .radio-card, .segmented-btn, .chip, .pad-tri, " +
+            ".perled-mouth-arc, .perled-dot, .color-dot, .fab-btn, .album-tile, .album-viewer-btn, .album-viewer-nav, " +
+            ".switch-label, .music-drop-zone, .music-track-row, .music-rename-btn, .yt-row, .yt-suggest-item, " +
+            ".radio-row, .radio-fav-btn, .gp-sh, .gp-btn, .kb-key, .servo-sw, .event-log-head, .toggle-btn";
   function pickTarget(t0) {
     var el = t0, n = 0;
     while (el && el.nodeType === 1 && el !== document.body && n < 5) {
       if (el.disabled) return null;
       if (el.matches(SEL)) return el;
-      if (window.getComputedStyle(el).cursor === "pointer") return el;
+      if (typeof el.onclick === "function") return el;
+      if (el.style && el.style.cursor === "pointer") return el;
       el = el.parentElement; n++;
     }
     return null;
@@ -2004,6 +2011,7 @@ function panelLockUnlock() {
   document.addEventListener("pointerdown", function (ev) {
     try {
       if (ev.button > 0) return; // 只理主鍵／觸控
+      if (ev.pointerType === "mouse") return; // 桌面滑鼠唔使震，亦唔使做配對
       var ms = window.hapticMs;
       if (!(ms > 0)) return;
       var el = pickTarget(ev.target);

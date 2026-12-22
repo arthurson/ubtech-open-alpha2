@@ -1178,12 +1178,38 @@ function gamepadMappingToggle(side) {
   try {
     localStorage.setItem(side === "kb" ? "gamepad_mapping_kb" : "gamepad_mapping_pad", on ? "1" : "0");
   } catch (e) { /* 忽略 */ }
-  gamepadApplyMappingVisibility();   // 先即時顯隱，再慢慢重畫
-  gamepadRenderMapping(null);
+  gamepadApplyMappingVisibility();   // 顯隱；未畫過／有新資料先重畫（gamepadSyncMappingDom）
 }
 
 // 套用兩個映射區（標題＋存全部／回預設＋格仔）嘅顯隱。HTML 預設 display:none；
 // 唔可以只靠 gamepadRenderMapping 尾段（要等 gamepad/status 成功先行到，出錯就永遠唔行）。
+// 兩個映射表有幾萬個元素；留喺頁面入面，手機撳任何掣都會停成兩秒。
+// 所以只喺「手掣分頁 + 映射表打開」時先放入頁面，其他時間拆出嚟（原樣保留）。
+var __gpParkedGrids = {};
+
+function gamepadSyncMappingDom() {
+  var tab = document.getElementById("tab-gamepad");
+  var needRender = false;
+  ["pad", "kb"].forEach(function (side) {
+    var id = side === "kb" ? "gamepadMappingKbGrid" : "gamepadMappingPadGrid";
+    var show = !!tab && tab.classList.contains("active") && gamepadMappingShown(side);
+    var p = __gpParkedGrids[side];
+    if (show && p) {
+      delete __gpParkedGrids[side];
+      p.mark.parentNode.replaceChild(p.grid, p.mark);
+      // 未畫過、拆咗期間有新資料、或者轉咗語言先重畫。
+      if (p.dirty || !p.grid.firstChild || p.lang !== t("gamepad_mfn_eq")) needRender = true;
+    } else if (!show && !p) {
+      var grid = document.getElementById(id);
+      if (!grid) return;
+      var mark = document.createComment(id);
+      __gpParkedGrids[side] = { grid: grid, mark: mark, dirty: false, lang: t("gamepad_mfn_eq") };
+      grid.parentNode.replaceChild(mark, grid);
+    }
+  });
+  if (needRender) gamepadRenderMapping(null);
+}
+
 function gamepadApplyMappingVisibility() {
   var pw = document.getElementById("gamepadMappingPadWrap");
   var kw = document.getElementById("gamepadMappingKbWrap");
@@ -1195,6 +1221,7 @@ function gamepadApplyMappingVisibility() {
   if (pb) pb.setAttribute("aria-expanded", padShown ? "true" : "false");
   var kb = document.getElementById("gamepadMappingKbBtn");
   if (kb) kb.setAttribute("aria-expanded", kbShown ? "true" : "false");
+  gamepadSyncMappingDom();
 }
 
 function gamepadSyncMappingToggles() {
@@ -1501,6 +1528,111 @@ function gamepadAddMappingRow(side, k) {
   gamepadSyncMappingRowBtns(side, k);
 }
 
+// 每行只生成揀緊嗰種功能嘅控件；全部預先生成會有幾萬個元素，映射表開得好慢。
+function gamepadBuildKindControls(side, k, idx, parsed) {
+  switch (parsed.kind) {
+    case "servo": return [gamepadBuildServoControls(side, k, idx, parsed)];
+    case "ik": return [gamepadBuildIkControls(side, k, idx, parsed)];
+    case "radio": return [gamepadBuildRadioSelect(side, k, idx, parsed)];
+    case "ring": return [gamepadBuildRingSelect(side, k, idx, parsed)];
+    case "led": return [gamepadBuildLedControls(side, k, idx, parsed)];
+    case "voice": return [gamepadBuildVoiceSelect(side, k, idx, parsed)];
+    case "action": return [gamepadBuildActionSelect(side, k, idx, parsed)];
+  }
+  if (parsed.kind === "music") {
+  var musicSel = document.createElement("select");
+  musicSel.id = gamepadSubId("gpMusicSel", side, k, idx);
+  musicSel.style.display = parsed.kind === "music" ? "inline" : "none";
+  GAMEPAD_MUSIC_FNS.forEach(function (f) {
+    var o = document.createElement("option");
+    o.value = f;
+    o.textContent = t(GAMEPAD_MUSIC_FN_KEYS[f] || f);
+    if (f === parsed.musicFn) o.selected = true;
+    musicSel.appendChild(o);
+  });
+  var eqEntry2 = document.createElement("option");
+  eqEntry2.value = "eq:";
+  eqEntry2.textContent = t("gamepad_mfn_eq");
+  if (parsed.musicFn === "eq:") eqEntry2.selected = true;
+  musicSel.appendChild(eqEntry2);
+  musicSel.onchange = (function (s, kk, ii) {
+    return function () {
+      gamepadSyncMusicEq(s, kk, ii);
+    };
+  })(side, k, idx);
+  var eqSel = document.createElement("select");
+  eqSel.id = gamepadSubId("gpEqSel", side, k, idx);
+  eqSel.style.display = (parsed.kind === "music" && parsed.musicFn === "eq:") ? "inline" : "none";
+  ["normal", "classical", "dance", "rock", "jazz", "pop", "bass", "treble", "custom"].forEach(function (p) {
+    var oe = document.createElement("option");
+    oe.value = "eq:" + p;
+    oe.textContent = t("music_eq_preset_" + p);
+    if (p === parsed.eqPreset) oe.selected = true;
+    eqSel.appendChild(oe);
+  });
+    return [musicSel, eqSel];
+  }
+  if (parsed.kind === "camera") {
+  var cameraSel = document.createElement("select");
+  cameraSel.id = gamepadSubId("gpCameraSel", side, k, idx);
+  cameraSel.style.display = parsed.kind === "camera" ? "inline" : "none";
+  [["camera_photo", "gamepad_cam_photo"], ["face_toggle", "gamepad_cam_face"],
+   ["color_toggle", "gamepad_cam_color"], ["video_toggle", "gamepad_cam_video"]].forEach(function (f) {
+    var o2 = document.createElement("option");
+    o2.value = f[0];
+    o2.textContent = t(f[1]);
+    if (f[0] === parsed.cameraFn) o2.selected = true;
+    cameraSel.appendChild(o2);
+  });
+    return [cameraSel];
+  }
+  if (parsed.kind === "walk") {
+  var walkSel = document.createElement("select");
+  walkSel.id = gamepadSubId("gpWalkSel", side, k, idx);
+  walkSel.style.display = parsed.kind === "walk" ? "inline" : "none";
+  GAMEPAD_WALK_FNS.forEach(function (f) {
+    var o3 = document.createElement("option");
+    o3.value = f;
+    o3.textContent = t(GAMEPAD_WALK_FN_KEYS[f]);
+    if (f === parsed.walkFn) o3.selected = true;
+    walkSel.appendChild(o3);
+  });
+    return [walkSel];
+  }
+  if (parsed.kind === "sensor") {
+  var sensorSel = document.createElement("select");
+  sensorSel.id = gamepadSubId("gpSensorSel", side, k, idx);
+  sensorSel.style.display = parsed.kind === "sensor" ? "inline" : "none";
+  GAMEPAD_SENSOR_FNS.forEach(function (f2) {
+    // alpha2_10002 沒有 PIR：gamepad sensor 下拉都不顯示 pir_toggle。
+    if (window.alpha2Is2Mic && f2 === "pir_toggle") return;
+    var o3 = document.createElement("option");
+    o3.value = f2;
+    o3.textContent = t(GAMEPAD_SENSOR_FN_KEYS[f2] || f2);
+    if (f2 === parsed.sensorFn) o3.selected = true;
+    sensorSel.appendChild(o3);
+  });
+    return [sensorSel];
+  }
+  return [];
+}
+
+// 轉功能時先補生成；已經有就保留（之前揀嘅值唔會冇咗）。
+var GAMEPAD_KIND_CTRL_ID = { servo: "gpServoWrap", ik: "gpIkWrap", music: "gpMusicSel", radio: "gpRadioSel",
+  ring: "gpRingWrap", led: "gpLedWrap", camera: "gpCameraSel", walk: "gpWalkSel", sensor: "gpSensorSel",
+  voice: "gpVoiceWrap", action: "gpActionWrap" };
+function gamepadEnsureKindControls(side, k, idx, kind) {
+  var prefix = GAMEPAD_KIND_CTRL_ID[kind];
+  if (!prefix || document.getElementById(gamepadSubId(prefix, side, k, idx))) return;
+  var kindEl = document.getElementById(gamepadSubId("gpSel", side, k, idx));
+  if (!kindEl) return;
+  var parsed = gamepadParseValue("none");
+  parsed.kind = kind;
+  var sub = kindEl.parentNode;
+  var before = sub.querySelector("[data-rmbtn]");
+  gamepadBuildKindControls(side, k, idx, parsed).forEach(function (el) { sub.insertBefore(el, before); });
+}
+
 function gamepadBuildMappingSubRow(side, k, idx, parsed, isFirst) {
   if (isFirst == null) isFirst = (idx === 0);
   var sub = document.createElement("div");
@@ -1537,6 +1669,7 @@ function gamepadBuildMappingSubRow(side, k, idx, parsed, isFirst) {
   kind.onchange = (function (s, kk, ii) {
     return function () {
       var v = document.getElementById(gamepadSubId("gpSel", s, kk, ii)).value;
+      gamepadEnsureKindControls(s, kk, ii, v);
       var sw = document.getElementById(gamepadSubId("gpServoWrap", s, kk, ii));
       var iw = document.getElementById(gamepadSubId("gpIkWrap", s, kk, ii));
       var aw = document.getElementById(gamepadSubId("gpActionWrap", s, kk, ii));
@@ -1562,76 +1695,6 @@ function gamepadBuildMappingSubRow(side, k, idx, parsed, isFirst) {
       if (vc) vc.style.display = v === "voice" ? "inline" : "none";
     };
   })(side, k, idx);
-  var servoWrap = gamepadBuildServoControls(side, k, idx, parsed);
-  var ikWrap = gamepadBuildIkControls(side, k, idx, parsed);
-  var musicSel = document.createElement("select");
-  musicSel.id = gamepadSubId("gpMusicSel", side, k, idx);
-  musicSel.style.display = parsed.kind === "music" ? "inline" : "none";
-  GAMEPAD_MUSIC_FNS.forEach(function (f) {
-    var o = document.createElement("option");
-    o.value = f;
-    o.textContent = t(GAMEPAD_MUSIC_FN_KEYS[f] || f);
-    if (f === parsed.musicFn) o.selected = true;
-    musicSel.appendChild(o);
-  });
-  var eqEntry2 = document.createElement("option");
-  eqEntry2.value = "eq:";
-  eqEntry2.textContent = t("gamepad_mfn_eq");
-  if (parsed.musicFn === "eq:") eqEntry2.selected = true;
-  musicSel.appendChild(eqEntry2);
-  musicSel.onchange = (function (s, kk, ii) {
-    return function () {
-      gamepadSyncMusicEq(s, kk, ii);
-    };
-  })(side, k, idx);
-  var eqSel = document.createElement("select");
-  eqSel.id = gamepadSubId("gpEqSel", side, k, idx);
-  eqSel.style.display = (parsed.kind === "music" && parsed.musicFn === "eq:") ? "inline" : "none";
-  ["normal", "classical", "dance", "rock", "jazz", "pop", "bass", "treble", "custom"].forEach(function (p) {
-    var oe = document.createElement("option");
-    oe.value = "eq:" + p;
-    oe.textContent = t("music_eq_preset_" + p);
-    if (p === parsed.eqPreset) oe.selected = true;
-    eqSel.appendChild(oe);
-  });
-  var actionWrap = gamepadBuildActionSelect(side, k, idx, parsed);
-  var ringWrap = gamepadBuildRingSelect(side, k, idx, parsed);
-  var ledWrap = gamepadBuildLedControls(side, k, idx, parsed);
-  var cameraSel = document.createElement("select");
-  cameraSel.id = gamepadSubId("gpCameraSel", side, k, idx);
-  cameraSel.style.display = parsed.kind === "camera" ? "inline" : "none";
-  [["camera_photo", "gamepad_cam_photo"], ["face_toggle", "gamepad_cam_face"],
-   ["color_toggle", "gamepad_cam_color"], ["video_toggle", "gamepad_cam_video"]].forEach(function (f) {
-    var o2 = document.createElement("option");
-    o2.value = f[0];
-    o2.textContent = t(f[1]);
-    if (f[0] === parsed.cameraFn) o2.selected = true;
-    cameraSel.appendChild(o2);
-  });
-  var walkSel = document.createElement("select");
-  walkSel.id = gamepadSubId("gpWalkSel", side, k, idx);
-  walkSel.style.display = parsed.kind === "walk" ? "inline" : "none";
-  GAMEPAD_WALK_FNS.forEach(function (f) {
-    var o3 = document.createElement("option");
-    o3.value = f;
-    o3.textContent = t(GAMEPAD_WALK_FN_KEYS[f]);
-    if (f === parsed.walkFn) o3.selected = true;
-    walkSel.appendChild(o3);
-  });
-  var sensorSel = document.createElement("select");
-  sensorSel.id = gamepadSubId("gpSensorSel", side, k, idx);
-  sensorSel.style.display = parsed.kind === "sensor" ? "inline" : "none";
-  GAMEPAD_SENSOR_FNS.forEach(function (f2) {
-    // alpha2_10002 沒有 PIR：gamepad sensor 下拉都不顯示 pir_toggle。
-    if (window.alpha2Is2Mic && f2 === "pir_toggle") return;
-    var o3 = document.createElement("option");
-    o3.value = f2;
-    o3.textContent = t(GAMEPAD_SENSOR_FN_KEYS[f2] || f2);
-    if (f2 === parsed.sensorFn) o3.selected = true;
-    sensorSel.appendChild(o3);
-  });
-  var voiceWrap = gamepadBuildVoiceSelect(side, k, idx, parsed);
-  var radioSel = gamepadBuildRadioSelect(side, k, idx, parsed);
   var rm = document.createElement("button");
   rm.className = "secondary";
   rm.setAttribute("data-rmbtn", "1");
@@ -1662,25 +1725,17 @@ function gamepadBuildMappingSubRow(side, k, idx, parsed, isFirst) {
   }
   sub.appendChild(badge);
   sub.appendChild(kind);
-  sub.appendChild(servoWrap);
-  sub.appendChild(ikWrap);
-  sub.appendChild(musicSel);
-  sub.appendChild(eqSel);
-  sub.appendChild(radioSel);
-  sub.appendChild(ringWrap);
-  sub.appendChild(ledWrap);
-  sub.appendChild(cameraSel);
-  sub.appendChild(walkSel);
-  sub.appendChild(sensorSel);
-  sub.appendChild(voiceWrap);
-  sub.appendChild(actionWrap);
+  gamepadBuildKindControls(side, k, idx, parsed).forEach(function (el) { sub.appendChild(el); });
   sub.appendChild(rm);
   return sub;
 }
 
 function gamepadRenderSideGrid(side, groups, map) {
   var wrap = document.getElementById(side === "kb" ? "gamepadMappingKbGrid" : "gamepadMappingPadGrid");
-  if (!wrap) return;
+  if (!wrap) {
+    if (__gpParkedGrids[side]) __gpParkedGrids[side].dirty = true;
+    return;
+  }
   wrap.innerHTML = "";
   groups.forEach(function (grp) {
     var h = document.createElement("div");

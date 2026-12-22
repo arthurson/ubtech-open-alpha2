@@ -89,6 +89,13 @@ let musicDiscoEnabled = false;
 let musicSpectrumGen = 0;
 let musicSpectrumRunning = false;
 
+/** 音樂分頁係咪顯示緊（睇 class，唔讀 layout，免得每幀迫 browser reflow）。 */
+function musicSpectrumTabVisible() {
+  if (document.hidden) return false;
+  const tab = document.getElementById("tab-music");
+  return !!(tab && tab.classList.contains("active"));
+}
+
 function musicStartSpectrumLoop() {
   if (!musicSpectrumRunning) {
     musicSpectrumRunning = true;
@@ -120,7 +127,9 @@ function musicSpectrumLoop(gen) {
     if (gen !== musicSpectrumGen) return;
     const ok = !!(res && res.ok);
     if (ok) musicSpectrumTargets = res.bands || [];
-    musicSpectrumTimer = setTimeout(function () { musicSpectrumLoop(gen); }, ok ? 50 : 300);
+    // 唔喺音樂分頁／頁面喺背景：唔使 20Hz 輪詢，減低手機同機械人 HTTP 負擔。
+    const delay = ok ? (musicSpectrumTabVisible() ? 50 : 250) : 300;
+    musicSpectrumTimer = setTimeout(function () { musicSpectrumLoop(gen); }, delay);
   }).catch(function () {
     if (gen !== musicSpectrumGen) return;
     musicSpectrumTimer = setTimeout(function () { musicSpectrumLoop(gen); }, 300); // 斷線慢些再試
@@ -129,6 +138,9 @@ function musicSpectrumLoop(gen) {
 
 /** 動畫幀: 每條 band 向目標值「立即追上、慢慢跌」, 然後畫。 */
 function musicRenderSpectrumFrame() {
+  // 音樂分頁隱藏（display:none）時唔好白畫 300px fallback backing；切返嚟
+  // 會有 observer／下一個 frame 重畫。
+  if (!musicSpectrumTabVisible()) return;
   const n = musicSpectrumTargets.length || 24;
   if (musicSpectrumSmooth.length !== n) {
     musicSpectrumSmooth = new Array(n).fill(0);
@@ -143,27 +155,57 @@ function musicRenderSpectrumFrame() {
   musicDrawSpectrum(musicSpectrumSmooth);
 }
 
+const MUSIC_CANVAS_COLORS_LIGHT = {
+  emptyBar: "#e5e7eb",
+  gridStrong: "rgba(0,0,0,0.35)",
+  gridWeak: "rgba(0,0,0,0.12)",
+  handleStroke: "#222",
+  labelText: "#333",
+  axisText: "#888",
+};
+const MUSIC_CANVAS_COLORS_DARK = {
+  emptyBar: "#2c3a4b",
+  gridStrong: "rgba(255,255,255,0.30)",
+  gridWeak: "rgba(255,255,255,0.12)",
+  handleStroke: "#0d1218",
+  labelText: "#e6edf5",
+  axisText: "#93a4b8",
+};
+
 /** 頻譜／EQ 畫布顏色跟介面主題（光／暗）切換。 */
 function musicCanvasThemeColors() {
   const dark = document.documentElement.getAttribute("data-theme") === "dark";
-  if (dark) {
-    return {
-      emptyBar: "#2c3a4b",
-      gridStrong: "rgba(255,255,255,0.30)",
-      gridWeak: "rgba(255,255,255,0.12)",
-      handleStroke: "#0d1218",
-      labelText: "#e6edf5",
-      axisText: "#93a4b8",
-    };
+  return dark ? MUSIC_CANVAS_COLORS_DARK : MUSIC_CANVAS_COLORS_LIGHT;
+}
+
+// --accent 只跟主題變；cache 住，唔好每幀 getComputedStyle（會迫同步 style recalc）。
+let musicAccentColorCache = "";
+let musicAccentColorKey = null;
+function musicCanvasAccent() {
+  const key = document.documentElement.getAttribute("data-theme") || "";
+  if (musicAccentColorCache && musicAccentColorKey === key) return musicAccentColorCache;
+  let accent = "#2563eb";
+  try {
+    const a = getComputedStyle(document.documentElement).getPropertyValue("--accent");
+    if (a && a.trim()) accent = a.trim();
+  } catch (e) {}
+  musicAccentColorCache = accent;
+  musicAccentColorKey = key;
+  return accent;
+}
+
+// 頻譜柱色／gradient 快取：每幀 24 條柱唔使重建 hsl 字串；靜止（v=0）完全唔建 gradient。
+let musicSpectrumBarStops = null;
+let musicSpectrumBarGrads = [];
+function musicSpectrumBarColors() {
+  if (musicSpectrumBarStops) return musicSpectrumBarStops;
+  const out = [];
+  for (let i = 0; i < 24; i++) {
+    const hue = Math.round(120 * (1 - (i + 0.5) / 24));
+    out.push(["hsl(" + hue + ",95%,65%)", "hsl(" + hue + ",85%,38%)"]);
   }
-  return {
-    emptyBar: "#e5e7eb",
-    gridStrong: "rgba(0,0,0,0.35)",
-    gridWeak: "rgba(0,0,0,0.12)",
-    handleStroke: "#222",
-    labelText: "#333",
-    axisText: "#888",
-  };
+  musicSpectrumBarStops = out;
+  return out;
 }
 
 /** 二合一畫幀：頻譜柱做底（log 頻率橫軸，與 curve 共用）＋EQ curve 疊面＋handle。
@@ -180,26 +222,39 @@ function musicDrawSpectrum(bands) {
   // backing 跟 CSS 闊（x2 retina 清；hit-test 行 CSS px，兩邊同一個座標系先對得上）。
   const w = canvas.clientWidth || 300;
   const h = 150;
-  if (canvas.width !== w * 2) { canvas.width = w * 2; canvas.height = h * 2; }
+  if (canvas.width !== w * 2) {
+    canvas.width = w * 2;
+    canvas.height = h * 2;
+    musicSpectrumBarGrads = []; // backing reset，舊 gradient 唔重用
+  }
   ctx.setTransform(2, 0, 0, 2, 0, 0);
   ctx.clearRect(0, 0, w, h);
   // 底：24 柱均闊拉滿（bin 序 x，值照後端 bins；色跟 x 位，與 curve 點對齊）。
   const themeColors = musicCanvasThemeColors();
+  const barStops = musicSpectrumBarColors();
   const n = 24;
+  ctx.globalAlpha = 0.45; // 做底，不要搶 curve
   for (let i = 0; i < n; i++) {
     const x0 = Math.floor(i / n * w), x1 = Math.ceil((i + 1) / n * w);
     const v = bands ? Math.max(0, Math.min(255, bands[i] | 0)) : 0;
     const barH = Math.max(2, Math.round(v / 255 * (h - 6)));
     const y = h - 3 - barH;
-    const hue = Math.round(120 * (1 - (i + 0.5) / n));
-    const grad = ctx.createLinearGradient(0, y, 0, h - 3);
-    grad.addColorStop(0, "hsl(" + hue + ",95%,65%)");
-    grad.addColorStop(1, "hsl(" + hue + ",85%,38%)");
-    ctx.globalAlpha = 0.45; // 做底，不要搶 curve
-    ctx.fillStyle = v > 0 ? grad : themeColors.emptyBar;
+    if (v > 0) {
+      let cached = musicSpectrumBarGrads[i];
+      if (!cached || cached.y !== y) {
+        const grad = ctx.createLinearGradient(0, y, 0, h - 3);
+        grad.addColorStop(0, barStops[i][0]);
+        grad.addColorStop(1, barStops[i][1]);
+        cached = { y: y, grad: grad };
+        musicSpectrumBarGrads[i] = cached;
+      }
+      ctx.fillStyle = cached.grad;
+    } else {
+      ctx.fillStyle = themeColors.emptyBar; // 靜止：唔使 createLinearGradient
+    }
     ctx.fillRect(x0, y, Math.max(2, x1 - x0 - 1), barH);
-    ctx.globalAlpha = 1;
   }
+  ctx.globalAlpha = 1;
   // 面：EQ curve（無 EQ 態就只柱；X 尺由 paint 裡面跟 geom 取，不經這裡傳）。
   if (musicEqState && musicEqState.bands && musicEqState.bands.length > 0
       && musicEqCurveDb.length === musicEqState.bands.length) {
@@ -2443,7 +2498,7 @@ function musicSetEqPreset(preset) {
     const db = musicEqPresetDbForBands(preset, bands.length);
     if (db) {
       musicEqCurveDb = db;
-      if (musicEqDragBand < 0) musicEqDrawCurve();
+      if (musicEqDragBand < 0) musicEqRequestDraw();
     }
     musicEqMarkPresetSelected(preset);
   }
@@ -2561,7 +2616,7 @@ function musicRenderEq() {
     }
   }
   musicEqHookCurvePointer();
-  musicEqDrawCurve();
+  musicEqRequestDraw();
 }
 
 // Curve 直拖即時態（不經後端，拖那下就變；送後端行 debounce／放手即送）。
@@ -2610,7 +2665,7 @@ function musicEqHookCurvePointer() {
     musicEqResizeHooked = true;
     try {
       window.addEventListener("resize", function () {
-        try { musicEqDrawCurve(); } catch (e) {}
+        try { musicEqRequestDraw(); } catch (e) {}
       });
     } catch (e) {}
   }
@@ -2672,7 +2727,7 @@ function musicEqDragTo(p) {
     if (musicEqState) musicEqState = Object.assign({}, musicEqState, { preset: "custom" });
     musicEqMarkPresetSelected("custom");
   }
-  musicEqDrawCurve();
+  musicEqRequestDraw();
   musicEqSchedulePush();
 }
 
@@ -2682,6 +2737,19 @@ function musicEqSchedulePush() {
 }
 
 let musicEqResizeHooked = false;
+let musicEqDrawScheduled = false;
+
+/** 合併同一 frame 內多次重畫請求（pointermove 可能一秒過百次）。 */
+function musicEqRequestDraw() {
+  if (musicEqDrawScheduled) return;
+  musicEqDrawScheduled = true;
+  const run = function () {
+    musicEqDrawScheduled = false;
+    musicEqDrawCurve();
+  };
+  if (window.requestAnimationFrame) window.requestAnimationFrame(run);
+  else setTimeout(run, 16);
+}
 
 // 頻響 curve 重畫＝成幅二合一重畫（柱用現 smooth 值，無就全平；curve 用即時拖值）。
 function musicEqDrawCurve() {
@@ -2703,11 +2771,7 @@ function musicEqPaintCurve(ctx, w, h) {
     }
     // 底 grid：0dB 實線＋band 位虛線。
     const themeColors = musicCanvasThemeColors();
-    let accent = "#2563eb";
-    try {
-      const a = getComputedStyle(document.documentElement).getPropertyValue("--accent");
-      if (a && a.trim()) accent = a.trim();
-    } catch (e) {}
+    const accent = musicCanvasAccent();
     ctx.lineWidth = 1;
     if (0 >= minDb && 0 <= maxDb) {
       ctx.strokeStyle = themeColors.gridStrong;
@@ -2787,12 +2851,39 @@ function musicEqPaintCurve(ctx, w, h) {
 
 // 主題切換時重畫頻譜／EQ canvas（底色同文字顏色跟新主題）。
 window.addEventListener("themechange", function () {
+  musicAccentColorCache = "";
+  musicAccentColorKey = null;
   try {
     if (document.getElementById("musicEqBands")) {
-      musicDrawSpectrum(musicSpectrumSmooth.length ? musicSpectrumSmooth : null);
+      musicEqRequestDraw();
     }
   } catch (e) {}
 });
+
+// 由其他分頁切返音樂分頁（或由背景返嚟）：canvas 之前可能喺 display:none
+// 狀態用 fallback 闊度畫，即時按實際闊度重畫一次。
+(function () {
+  function musicTabShownRefresh() {
+    if (!musicSpectrumTabVisible()) return;
+    try {
+      if (musicSpectrumRunning) musicRenderSpectrumFrame();
+      else musicEqRequestDraw();
+    } catch (e) {}
+  }
+  try {
+    const tab = document.getElementById("tab-music");
+    if (tab && window.MutationObserver) {
+      new MutationObserver(function () {
+        if (tab.classList.contains("active")) musicTabShownRefresh();
+      }).observe(tab, { attributes: true, attributeFilter: ["class"] });
+    }
+  } catch (e) {}
+  try {
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) musicTabShownRefresh();
+    });
+  } catch (e) {}
+})();
 
 function musicEqPushLevels() {
   musicEqPushTimer = null;

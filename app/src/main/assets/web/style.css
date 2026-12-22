@@ -3266,3 +3266,9 @@ html[data-theme="dark"] .log-type-qr_code { color: #facc15; }
 html[data-theme="dark"] .log-type-head_rcv,
 html[data-theme="dark"] .log-type-chest_rcv { color: #fb923c; }
 html[data-theme="dark"] .camera-viewport .camera-placeholder { color: #9aa4b2; }
+
+/* 觸控裝置唔做 transition：8.9 統一按鍵樣式後，手機撳掣嗰下每一格動畫都要
+ * 重算樣式＋重畫，會同頻譜 canvas 爭主線程（撳掣 lag、頻譜停格）。 */
+@media (hover: none), (pointer: coarse) {
+  *, *::before, *::after { transition: none !important; }
+}
