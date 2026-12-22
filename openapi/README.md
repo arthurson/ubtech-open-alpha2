@@ -57,7 +57,7 @@ MCP-side `required`, MCP-only parameters (`take_photo.question`, `image_to_text.
 `get_lyrics.query`)
 and deliberately unexposed spec parameters (`exclude`: servo `trim`, speech
 `engine/voice/lang`, power off/reboot experimental `target/cmd/param`) for all
-36 tools (`self.robot.*` / `self.sensors.*` / `self.camera.*` / `self.media.*`).
+35 tools (`self.robot.*` / `self.sensors.*` / `self.camera.*` / `self.media.*`).
 Parameter constraints
 (`type/enum/minimum/maximum/default`) are always inherited from the matching path in
 `open-alpha2-openapi.yml` — the same rules as `ApiValidator`.

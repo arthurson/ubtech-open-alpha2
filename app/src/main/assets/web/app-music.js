@@ -84,9 +84,15 @@ let musicDiscoEnabled = false;
 // band 一個 0-255 值。輪詢 50ms 更新目標值, 另外有條 ~33ms 的動畫 timer 用
 // 「快上慢落」(attack 立即, release 指數衰減) 插值, bar 才會順滑不會一跳一跳。
 
+// 世代號：停咗之後先返嚟嘅舊 request 唔可以再排下一輪（否則 loop 永遠停唔到），
+// 首個 request 未返時重複 start 亦唔可以開多條 loop。
+let musicSpectrumGen = 0;
+let musicSpectrumRunning = false;
+
 function musicStartSpectrumLoop() {
-  if (!musicSpectrumTimer) {
-    musicSpectrumLoop();
+  if (!musicSpectrumRunning) {
+    musicSpectrumRunning = true;
+    musicSpectrumLoop(++musicSpectrumGen);
   }
   if (!musicSpectrumAnimTimer) {
     musicSpectrumAnimTimer = setInterval(musicRenderSpectrumFrame, 33);
@@ -94,6 +100,8 @@ function musicStartSpectrumLoop() {
 }
 
 function musicStopSpectrumLoop() {
+  musicSpectrumRunning = false;
+  musicSpectrumGen++;
   if (musicSpectrumTimer) {
     clearTimeout(musicSpectrumTimer);
     musicSpectrumTimer = null;
@@ -107,13 +115,15 @@ function musicStopSpectrumLoop() {
   musicDrawSpectrum(null); // 收工重畫全平
 }
 
-function musicSpectrumLoop() {
+function musicSpectrumLoop(gen) {
   Alpha2Api.audioLocalMusicSpectrum().then(function (res) {
-    if (!res.ok) return;
-    musicSpectrumTargets = res.bands || [];
-    musicSpectrumTimer = setTimeout(musicSpectrumLoop, 50);
+    if (gen !== musicSpectrumGen) return;
+    const ok = !!(res && res.ok);
+    if (ok) musicSpectrumTargets = res.bands || [];
+    musicSpectrumTimer = setTimeout(function () { musicSpectrumLoop(gen); }, ok ? 50 : 300);
   }).catch(function () {
-    musicSpectrumTimer = setTimeout(musicSpectrumLoop, 300); // 斷線慢些再試
+    if (gen !== musicSpectrumGen) return;
+    musicSpectrumTimer = setTimeout(function () { musicSpectrumLoop(gen); }, 300); // 斷線慢些再試
   });
 }
 

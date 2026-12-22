@@ -23,7 +23,7 @@ import org.json.JSONObject;
 public final class McpToolsGenerated {
     private McpToolsGenerated() {}
 
-    public static final int TOOL_COUNT = 36;
+    public static final int TOOL_COUNT = 35;
 
     public static JSONArray buildTools() throws JSONException {
         JSONArray tools = new JSONArray();
@@ -619,7 +619,7 @@ public final class McpToolsGenerated {
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.get_lyrics");
-            t.put("description", "Get song lyrics directly from lrclib.net (no YouTube playback, account or API needed). Call with no arguments while a song is playing on the robot to get that song's lyrics. Or pass query (a song name, optionally with the artist, e.g. \"Jay Chou Qing Hua Ci\" or \"晴天 周杰倫\") for a direct lyrics search, or title/artist/album/duration. Read plainLyrics aloud; syncedLyrics is the same text with [mm:ss.xx] LRC timestamps.");
+            t.put("description", "Get song lyrics from lrclib.net (no YouTube playback, account or API needed) so you can sing them a cappella. Whenever the user asks you to sing (e.g. \"唱歌\", \"唱首歌\", \"清唱\", \"sing a song\", or asks you to sing a named song), call this tool first to fetch the lyrics, then sing the returned plainLyrics out loud yourself in your reply a cappella from the first line to the last (do not call self.robot.speak and do not play any music or backing track); do not refuse just because there is no accompaniment. If the user names a song, pass query (song name, optionally with artist, e.g. \"Jay Chou Qing Hua Ci\" or \"晴天 周杰倫\") or title/artist/album/duration. If the user only asks to sing without naming a song: call with no arguments when a song is already playing on the robot (it uses that song), otherwise pass query with a well-known song you choose. Also use this tool for any direct lyrics request. If instrumental=true or lyrics are not found, tell the user and offer to sing another song. syncedLyrics is the same text with [mm:ss.xx] LRC timestamps; plainLyrics is the clean text to read or sing.");
             JSONObject s = new JSONObject();
             s.put("type", "object");
             JSONObject props = new JSONObject();
@@ -659,56 +659,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 31. self.media.sing_song (no HTTP mapping)
-        {
-            JSONObject t = new JSONObject();
-            t.put("name", "self.media.sing_song");
-            t.put("description", "Sing an entire song out loud by itself, solo a cappella, from the first lyric line to the last through the robot's own Android TTS voice (never just the original recording or one line). Call this when the user asks the robot to sing. With no arguments it sings the currently playing song if lyrics are available, otherwise a built-in children's song. Pass query (a song name, optionally with the artist) or title/artist to choose a specific song; explicit songs with no singable lyrics or instrumentals return an error. Blocks until the whole song finishes or the user stops it (speech/stop, stop-all gesture); cloud TTS is muted meanwhile.");
-            JSONObject s = new JSONObject();
-            s.put("type", "object");
-            JSONObject props = new JSONObject();
-            {
-                JSONObject p = new JSONObject();
-                p.put("type", "string");
-                p.put("description", "Song name (optionally with artist), e.g. \"Jay Chou Qing Hua Ci\" or \"晴天 周杰倫\". Searches lrclib.net directly.");
-                props.put("query", p);
-            }
-            {
-                JSONObject p = new JSONObject();
-                p.put("type", "string");
-                p.put("description", "Exact song title (optional; omit with no query to use the currently playing song).");
-                props.put("title", p);
-            }
-            {
-                JSONObject p = new JSONObject();
-                p.put("type", "string");
-                p.put("description", "Artist name (optional; improves lyrics matching).");
-                props.put("artist", p);
-            }
-            {
-                JSONObject p = new JSONObject();
-                p.put("type", "string");
-                p.put("description", "YouTube videoId (optional; helps when singing a song picked from YouTube search/browse, pair with title).");
-                props.put("videoId", p);
-            }
-            {
-                JSONObject p = new JSONObject();
-                p.put("type", "string");
-                p.put("description", "Album name (optional; improves lyrics matching).");
-                props.put("album", p);
-            }
-            {
-                JSONObject p = new JSONObject();
-                p.put("type", "string");
-                p.put("description", "Song duration in seconds (optional; helps pick the right lyrics).");
-                props.put("duration", p);
-            }
-            s.put("properties", props);
-            t.put("inputSchema", s);
-            tools.put(t);
-        }
-
-        // 32. self.media.list_youtube_favorites (/api/audio/youtube/favorites GET)
+        // 31. self.media.list_youtube_favorites (/api/audio/youtube/favorites GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.list_youtube_favorites");
@@ -721,7 +672,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 33. self.media.set_youtube_favorite (/api/audio/youtube/favorites/toggle GET)
+        // 32. self.media.set_youtube_favorite (/api/audio/youtube/favorites/toggle GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.media.set_youtube_favorite");
@@ -767,7 +718,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 34. self.robot.power_save (/api/misc/power_save GET)
+        // 33. self.robot.power_save (/api/misc/power_save GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.robot.power_save");
@@ -787,7 +738,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 35. self.robot.power_off (/api/misc/power_off GET)
+        // 34. self.robot.power_off (/api/misc/power_off GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.robot.power_off");
@@ -800,7 +751,7 @@ public final class McpToolsGenerated {
             tools.put(t);
         }
 
-        // 36. self.robot.reboot (/api/misc/reboot GET)
+        // 35. self.robot.reboot (/api/misc/reboot GET)
         {
             JSONObject t = new JSONObject();
             t.put("name", "self.robot.reboot");

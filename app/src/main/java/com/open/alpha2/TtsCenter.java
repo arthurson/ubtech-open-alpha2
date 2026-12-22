@@ -77,30 +77,6 @@ public final class TtsCenter {
     private final java.util.concurrent.atomic.AtomicInteger ttsInitGen =
             new java.util.concurrent.atomic.AtomicInteger();
 
-    // -- 小智 AI 獨唱成首歌（self.media.sing_song → SingingCenter） --------------
-    // 逐行 Android TTS：每次 speak 一個 "sing:<gen>:<index>" utteranceId，
-    // UtteranceProgressListener 收到對應 onDone/onError/onStop 就放行 worker
-    // 唱下一行。singingActive 俾外面（XiaozhiBridge 音訊閘、mouth LED、省電）
-    // 判斷而家係咪本地獨唱進行中。全部由 singingLock 保護，worker 喺 MCP
-    // tools/call 自己條背景 thread 行，唔阻 WebSocket read loop。
-    public static final int SING_COMPLETED = 0;
-    public static final int SING_STOPPED = 1;
-    public static final int SING_ERROR = 2;
-    public static final int SING_NOT_READY = 3;
-    public static final int SING_BUSY = 4;
-    private static final String SING_UTTERANCE_PREFIX = "sing:";
-    private final Object singingLock = new Object();
-    private volatile boolean singingActive = false;
-    private volatile boolean singingCancelled = false;
-    private volatile int singingGeneration = 0;
-    private String activeSingUtteranceId;
-    private LineWaiter activeSingWaiter;
-
-    private static final class LineWaiter {
-        final CountDownLatch latch = new CountDownLatch(1);
-        volatile boolean ok = false;
-    }
-
     // listAndroidTtsLanguages() 的 legacy fallback (SVOX Pico 沒實作
     // getVoices(), IPC 層直接 throw "NullPointerException: collection ==
     // null" - 不是回空 collection, 是完全沒實作) 用的 blocking 狀態, 見
@@ -115,7 +91,6 @@ public final class TtsCenter {
 
     /** speech/stop 等共用：停掉它 (不 shutdown，留給下次用)。 */
     public void stop() {
-        stopSinging();
         TextToSpeech tts = androidTts;
         if (tts != null) {
             tts.stop();
@@ -126,233 +101,12 @@ public final class TtsCenter {
 
     /** onDestroy 共用：停＋shutdown。 */
     public void shutdown() {
-        stopSinging();
         TextToSpeech tts = androidTts;
         if (tts != null) {
             tts.stop();
             tts.shutdown();
         }
         LedCenter.stopMouthLedForTts();
-    }
-
-    public boolean isSinging() {
-        return singingActive;
-    }
-
-    /**
-     * 取消進行中嘅獨唱：標記 cancelled、叫醒 worker（等待停頓／等候逐行 callback）、
-     * 再 tts.stop()。worker 見旗即回 SING_STOPPED 並喺 finally 收尾（關嘴燈、
-     * resume Vosk、清 singingActive）。唔會等 worker join（可能係 TTS callback
-     * 執行緒／main thread 叫入嚟），所以唔可以喺呢度阻塞。
-     */
-    public void stopSinging() {
-        LineWaiter waiter;
-        synchronized (singingLock) {
-            if (!singingActive && activeSingWaiter == null) return;
-            singingCancelled = true;
-            waiter = activeSingWaiter;
-            activeSingWaiter = null;
-            activeSingUtteranceId = null;
-            singingLock.notifyAll();
-        }
-        if (waiter != null) waiter.latch.countDown();
-        TextToSpeech tts = androidTts;
-        if (tts != null) {
-            try {
-                tts.stop();
-            } catch (Throwable ignore) {
-            }
-        }
-    }
-
-    /**
-     * 本地獨唱本體：逐行 Android TTS 唱晒 {@code lines}，直到最後一行完、
-     * 被 stopSinging()／stop() 打斷，或引擎出錯。同步阻塞，必須喺背景 thread
-     * （例如 MCP tools/call 自己嘅 worker）呼叫。
-     *
-     * @return {@link #SING_COMPLETED}／{@link #SING_STOPPED}／{@link #SING_ERROR}／
-     *         {@link #SING_NOT_READY}／{@link #SING_BUSY}
-     */
-    public int singLines(List<SingingPlan.Line> lines, Locale locale) {
-        if (lines == null || lines.isEmpty()) return SING_ERROR;
-        if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return SING_ERROR; // 低電量鎖
-        TextToSpeech tts = androidTts;
-        if (tts == null || !androidTtsReady) return SING_NOT_READY;
-        final int gen;
-        synchronized (singingLock) {
-            if (singingActive) return SING_BUSY;
-            singingActive = true;
-            singingCancelled = false;
-            singingGeneration++;
-            gen = singingGeneration;
-        }
-        int result = SING_COMPLETED;
-        boolean voskPaused = false;
-        try {
-            if (vosk != null) {
-                try {
-                    vosk.onTtsStarted();
-                    voskPaused = true;
-                } catch (Throwable ignore) {
-                }
-            }
-            LedCenter.startMouthLedForTts();
-            if (locale != null) {
-                try {
-                    int r = tts.setLanguage(locale);
-                    if (r < TextToSpeech.LANG_AVAILABLE) {
-                        Log.w(TAG, "singLines: locale " + locale.toLanguageTag()
-                                + " not supported, sing with current language instead");
-                    }
-                } catch (Throwable t) {
-                    Log.w(TAG, "singLines setLanguage failed", t);
-                }
-            }
-            for (int i = 0; i < lines.size(); i++) {
-                SingingPlan.Line line = lines.get(i);
-                if (line == null || line.text == null || line.text.isEmpty()) continue;
-                if (!waitSingPause(line.pauseBeforeMs)) {
-                    result = SING_STOPPED;
-                    break;
-                }
-                if (isSingCancelled()) {
-                    result = SING_STOPPED;
-                    break;
-                }
-                applyProsody(tts, line.pitch, line.rate);
-                final LineWaiter waiter = new LineWaiter();
-                final String id = SING_UTTERANCE_PREFIX + gen + ":" + i;
-                synchronized (singingLock) {
-                    if (singingCancelled || singingGeneration != gen) {
-                        result = SING_STOPPED;
-                        break;
-                    }
-                    activeSingWaiter = waiter;
-                    activeSingUtteranceId = id;
-                }
-                int rc;
-                try {
-                    rc = tts.speak(line.text, TextToSpeech.QUEUE_FLUSH, null, id);
-                } catch (Throwable t) {
-                    Log.w(TAG, "singLines speak failed at line " + i, t);
-                    clearActiveSingWaiter(waiter, id);
-                    result = SING_ERROR;
-                    break;
-                }
-                if (rc != TextToSpeech.SUCCESS) {
-                    Log.w(TAG, "singLines speak returned " + rc + " at line " + i);
-                    clearActiveSingWaiter(waiter, id);
-                    result = SING_ERROR;
-                    break;
-                }
-                long timeoutMs = 15000L + (long) line.text.length() * 300L;
-                if (timeoutMs > 120000L) timeoutMs = 120000L;
-                boolean done;
-                try {
-                    done = waiter.latch.await(timeoutMs, TimeUnit.MILLISECONDS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    done = false;
-                }
-                clearActiveSingWaiter(waiter, id);
-                if (!done) {
-                    Log.w(TAG, "singLines timed out waiting for line " + i);
-                    try {
-                        tts.stop();
-                    } catch (Throwable ignore) {
-                    }
-                    result = isSingCancelled() ? SING_STOPPED : SING_ERROR;
-                    break;
-                }
-                if (isSingCancelled()) {
-                    result = SING_STOPPED;
-                    break;
-                }
-                if (!waiter.ok) {
-                    result = SING_ERROR;
-                    break;
-                }
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "singLines failed", t);
-            result = isSingCancelled() ? SING_STOPPED : SING_ERROR;
-        } finally {
-            synchronized (singingLock) {
-                if (singingGeneration == gen) {
-                    singingActive = false;
-                    activeSingWaiter = null;
-                    activeSingUtteranceId = null;
-                }
-            }
-            if (isSingCancelled()) result = SING_STOPPED;
-            // 還原預設音高／語速，免最後一句嘅唱歌音高漏落下一句 speech/tts。
-            try {
-                applyProsody(tts, ttsPitchPref(), ttsRatePref());
-            } catch (Throwable ignore) {
-            }
-            LedCenter.stopMouthLedForTts();
-            if (voskPaused && vosk != null) {
-                try {
-                    vosk.onTtsFinished();
-                } catch (Throwable ignore) {
-                }
-            }
-        }
-        return result;
-    }
-
-    private boolean isSingCancelled() {
-        synchronized (singingLock) {
-            return singingCancelled;
-        }
-    }
-
-    /** 等呢句之前嘅停頓；被 stopSinging() 叫醒（cancelled）回 false。 */
-    private boolean waitSingPause(long ms) {
-        if (ms <= 0) return !isSingCancelled();
-        long deadline = System.currentTimeMillis() + ms;
-        synchronized (singingLock) {
-            while (!singingCancelled) {
-                long remaining = deadline - System.currentTimeMillis();
-                if (remaining <= 0) return true;
-                try {
-                    singingLock.wait(remaining);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return false;
-                }
-            }
-            return false;
-        }
-    }
-
-    private void clearActiveSingWaiter(LineWaiter waiter, String id) {
-        synchronized (singingLock) {
-            if (activeSingWaiter == waiter) {
-                activeSingWaiter = null;
-                if (id.equals(activeSingUtteranceId)) activeSingUtteranceId = null;
-            }
-        }
-    }
-
-    /** UtteranceProgressListener 收到獨唱行嘅終結事件：放行 worker，唔喺度動
-     * 嘴燈／Vosk／tts_end（成首歌統一由 singLines() 頭尾處理）。 */
-    private void onSingUtteranceFinished(String utteranceId, boolean ok) {
-        LineWaiter waiter;
-        synchronized (singingLock) {
-            if (activeSingUtteranceId == null || !activeSingUtteranceId.equals(utteranceId)) {
-                return;
-            }
-            waiter = activeSingWaiter;
-            activeSingWaiter = null;
-            activeSingUtteranceId = null;
-            if (waiter != null) waiter.ok = ok;
-        }
-        if (waiter != null) waiter.latch.countDown();
-    }
-
-    private static boolean isSingUtteranceId(String utteranceId) {
-        return utteranceId != null && utteranceId.startsWith(SING_UTTERANCE_PREFIX);
     }
 
     /** 列出目前 androidTts 綁定的那個 engine 支援的所有語言/國家變體, 供
@@ -774,7 +528,6 @@ public final class TtsCenter {
     // old，各自 new 一個，其中一個實例沒有人 shutdown（洩漏）；加 generation 令遲到的舊 onInit
     // callback 不可以覆蓋新一輪的 androidTtsReady／androidTtsEnginePkg。
     public synchronized void initAndroidTts(String enginePackage) {
-        stopSinging();
         final int gen = ttsInitGen.incrementAndGet();
         TextToSpeech old = androidTts;
         androidTtsReady = false;
@@ -829,10 +582,6 @@ public final class TtsCenter {
         created.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override
             public void onStart(String utteranceId) {
-                // 獨唱每行唔重複做（成首歌開始時 already vosk.onTtsStarted）。
-                if (isSingUtteranceId(utteranceId)) return;
-                // 獨唱期間唔理其他舊 utterance 嘅遲到 callback（唔好叫 Vosk resume／熄嘴燈）。
-                if (singingActive) return;
                 // 空操作：嘴部 LED 已在 speak() 被呼叫之前啟動，而不是在這裡，
                 // 因此它不必等待此回呼的
                 // round-trip.
@@ -849,11 +598,6 @@ public final class TtsCenter {
 
             @Override
             public void onDone(String utteranceId) {
-                if (isSingUtteranceId(utteranceId)) {
-                    onSingUtteranceFinished(utteranceId, true);
-                    return;
-                }
-                if (singingActive) return; // 舊 utterance 遲到 callback，獨唱交返 singLines 收尾
                 LedCenter.stopMouthLedForTts();
                 if (vosk != null) {
                     try {
@@ -871,11 +615,6 @@ public final class TtsCenter {
 
             @Override
             public void onError(String utteranceId) {
-                if (isSingUtteranceId(utteranceId)) {
-                    onSingUtteranceFinished(utteranceId, false);
-                    return;
-                }
-                if (singingActive) return; // 舊 utterance 遲到 callback，獨唱交返 singLines 收尾
                 LedCenter.stopMouthLedForTts();
                 if (vosk != null) {
                     try {
@@ -890,11 +629,6 @@ public final class TtsCenter {
 
             @Override
             public void onStop(String utteranceId, boolean interrupted) {
-                if (isSingUtteranceId(utteranceId)) {
-                    onSingUtteranceFinished(utteranceId, false);
-                    return;
-                }
-                if (singingActive) return; // 舊 utterance 遲到 stop，唔好獨唱中途熄嘴燈
                 // TextToSpeech.stop() 走這裡，不經 onDone——只是關嘴燈，
                 // 不 publish tts_end（不要令正在排隊的下一句自己走出來），
                 // vosk resume 留回原本 stop 流程搞。無這個 override 的時候
@@ -921,10 +655,6 @@ public final class TtsCenter {
      */
     public boolean speakAndroidTts(String text, java.util.Locale locale) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
-        if (isSinging()) {
-            Log.w(TAG, "speakAndroidTts: singing in progress, drop: " + text);
-            return false;
-        }
         TextToSpeech tts = androidTts;
         if (tts == null || !androidTtsReady || text == null || text.isEmpty()) {
             Log.w(TAG, "speakAndroidTts: Android TTS not ready, drop: " + text);
@@ -1005,7 +735,6 @@ public final class TtsCenter {
      *  pitch／rate（可 null）：null＝用 speech/tts_prosody 預設值。 */
     public String speakPanelTts(String text, String lang, String voice, Float pitch, Float rate) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return "low battery power lock"; // 低電量鎖
-        if (isSinging()) return "singing in progress - wait for the song to finish or stop it first";
         if (androidTts == null || !androidTtsReady) {
             return "Android TTS not ready";
         }

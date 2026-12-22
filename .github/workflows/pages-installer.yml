@@ -53,10 +53,11 @@ jobs:
           def sh(*a, check=True):
               return subprocess.run(a, check=check, capture_output=True, text=True).stdout
 
-          def add(kind, label, relpath, date=None):
+          def add(kind, label, relpath, date=None, commit=None):
               e = {"label": label, "file": relpath,
                    "size": os.path.getsize(os.path.join(site, relpath))}
-              if date: e["date"] = date[:10]   # YYYY-MM-DD（更新日期）
+              if date: e["date"] = date[:10]   # YYYY-MM-DD（發佈日期）
+              if commit: e["commit"] = commit[:7]
               man[kind].append(e)
 
           def classify(name):
@@ -71,26 +72,33 @@ jobs:
           # 1) 全部 release 資產（新到舊）
           tags = json.loads(sh("gh", "release", "list", "-R", repo, "--limit", "50",
                                "--json", "tagName") or "[]")
+          tag_commits = {}
+          try:
+              for t in json.loads(sh("gh", "api", f"repos/{repo}/tags?per_page=100") or "[]"):
+                  tag_commits[t["name"]] = ((t.get("commit") or {}).get("sha") or "")[:7]
+          except Exception as e:
+              print("no tag commits:", e)
           for t in tags:
               tag = t["tagName"]
               d = f"{site}/files/{tag}"
               os.makedirs(d, exist_ok=True)
               sh("gh", "release", "download", tag, "-R", repo, "-D", d, "--clobber", check=False,
                  *[x for p in ("*.apk", "actions*.zip", "vosk-model*.zip") for x in ("--pattern", p)])
-              # 每個檔案嘅更新日期（asset.updatedAt；冇就用 release 發佈日期）
+              # 主 app 日期用 release 發佈日期（publishedAt）；其他類型沿用 asset.updatedAt
               dates = {}
               try:
                   info = json.loads(sh("gh", "release", "view", tag, "-R", repo, "--json", "assets,publishedAt"))
+                  published = info.get("publishedAt") or ""
                   for a in info.get("assets", []):
-                      dates[a["name"]] = a.get("updatedAt") or info.get("publishedAt") or ""
-                  dates["_"] = info.get("publishedAt") or ""
+                      dates[a["name"]] = published or a.get("updatedAt") or ""
+                  dates["_"] = published
               except Exception as e:
                   print("no date info for", tag, e)
               for name in sorted(os.listdir(d)):
                   k = classify(name)
                   if k == "app":
-                      # 主 app 清單：更新日期 + 原檔名（例如 open-alpha2-beta8.8.apk），唔加 release tag 前綴
-                      add(k, name, f"files/{tag}/{name}", dates.get(name) or dates.get("_"))
+                      # 主 app 清單：發佈日期 + 原檔名（例如 open-alpha2-beta8.8.apk）＋ commit，唔加 release tag 前綴
+                      add(k, name, f"files/{tag}/{name}", dates.get(name) or dates.get("_"), tag_commits.get(tag))
                   elif k == "vosk":
                       # Vosk：label = 模型名（同頁面固定嘅 10 個模型對應）
                       add(k, re.sub(r"\.zip$", "", name, flags=re.I), f"files/{tag}/{name}")
@@ -103,7 +111,7 @@ jobs:
           # 2) 最新成功嘅 CI build（artifact 只保留 7 日，冇就跳過）
           try:
               runs = json.loads(sh("gh", "run", "list", "-R", repo, "--workflow", "build-apk.yml",
-                                   "--status", "success", "--limit", "1", "--json", "databaseId,updatedAt"))
+                                   "--status", "success", "--limit", "1", "--json", "databaseId,updatedAt,headSha"))
               if runs:
                   d = f"{site}/files/ci"
                   os.makedirs(d, exist_ok=True)
@@ -118,7 +126,9 @@ jobs:
                               man["app"].insert(0, {"label": lbl,
                                   "file": f"files/ci/{f}",
                                   "date": (runs[0].get("updatedAt") or "")[:10],
-                                  "size": os.path.getsize(os.path.join(d, f))})
+                                  "size": os.path.getsize(os.path.join(d, f)),
+                                  "commit": (runs[0].get("headSha") or "")[:7],
+                                  "ci": True})
           except Exception as e:
               print("no CI artifact:", e)
 
