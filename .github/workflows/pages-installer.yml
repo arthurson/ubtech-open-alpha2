@@ -20,13 +20,27 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
 jobs:
+  # release event 嘅 ref 係 tag（refs/tags/beta8.x），會被 github-pages environment
+  # 嘅 branch protection（只准 main）擋；所以改用 workflow_dispatch 喺 main 再跑一次。
+  dispatch-release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Rebuild Pages from default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.event.repository.default_branch }}
+        run: gh workflow run pages-installer.yml --repo "$GITHUB_REPOSITORY" --ref "$REF"
+
   deploy:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'release' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    concurrency:
+      group: pages
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -119,11 +133,12 @@ jobs:
                   for root, _, fs in os.walk("tmp-ci"):
                       for f in fs:
                           if f.endswith(".apk") and re.search(r"open[-_ ]?alpha2", f, re.I):
+                              # 已經有同名嘅 release APK 就唔再顯示 CI build
+                              if any(x["label"] == f for x in man["app"]):
+                                  print("skip CI APK with same name as release:", f)
+                                  continue
                               shutil.copy(os.path.join(root, f), os.path.join(d, f))
-                              lbl = f
-                              # 同名嘅 release 檔以最新 CI build 為準，避免清單重複
-                              man["app"] = [x for x in man["app"] if x["label"] != lbl]
-                              man["app"].insert(0, {"label": lbl,
+                              man["app"].append({"label": f,
                                   "file": f"files/ci/{f}",
                                   "date": (runs[0].get("updatedAt") or "")[:10],
                                   "size": os.path.getsize(os.path.join(d, f)),
