@@ -6,20 +6,24 @@
 
 ## Features
 
-- **Control panel** — 10 tabs, English / Traditional Chinese, live WebSocket updates.
-- **Status** — language, volume, power save, reboot/shutdown, device info, sonar, PIR, accelerometer → LED, fall self-recovery.
+- **Control panel** — 10 tabs, English / Traditional Chinese, light / dark theme, optional button vibration on phones, live WebSocket updates.
+- **Status** — language, volume, power save, reboot/shutdown, device info, sonar, PIR, accelerometer → LED, fall self-recovery. Low-battery shutdown needs several consecutive low readings.
 - **Actions** — actions by category, play/stop, speed 0.5–2.0x.
 - **Servo** — 22 joints with live drag and angle read-back, ID/firmware tools, IK poses, per-servo on/off.
-- **Gamepad** — robot-side Bluetooth pad or browser pad/keyboard, editable mappings, hold-to-walk.
-- **Speech** — Vosk offline ASR, Android TTS, local intents in 10 languages; head pads for volume and stop-all.
+- **Gamepad** — robot-side Bluetooth pad or browser pad/keyboard, editable mappings (tables are built only while shown, to keep phones responsive), hold-to-walk.
+- **Speech** — Vosk offline ASR, Android TTS, local intents in 10 languages, conversation panel for typed tests; head pads for volume and stop-all.
 - **Music** — local upload, YouTube Music, internet radio, 5-band + global EQ, random motion, disco LEDs.
 - **LED** — head / eye / mouth presets.
 - **Camera** — MJPEG, snapshot/photo/recording, zoom/PTZ joystick, mic listening, face/colour/object tracking (optional walk-follow); album with video thumbnails, filter/sort/group, multi-select delete and zip download.
 - **Xiaozhi** — AI voice-chat bridge, OTA/server/TTS config, per-tool MCP switches.
-- **Experiment** — panel token, boot voice, resource downloads, servo on/off, 22-axis tuner + offset backup, robot ID, chest firmware, ONNX policy, event log.
+- **Experiment** — panel token, boot voice, resource downloads (action pack, Google TTS, Vosk models), group mirroring to other robots on the LAN, servo on/off, 22-axis tuner + offset backup, robot ID, chest firmware, ONNX policy, event log.
 - **Blockly** — visual programming over the same API.
 
 Experimental: ONNX policy playback ([docs/onnx-policy.md](docs/onnx-policy.md)), fall self-recovery (needs `BackStand`/`FrontStand`), backward walking.
+
+## Web toolbox (installer)
+
+<https://arthurson.github.io/ubtech-open-alpha2/> (source: `installer/index.html`) talks to the robot from the browser over WebUSB ADB: guided install (official APK removal, Wi-Fi, app, action pack, Google TTS, Vosk model, ONNX policy), ADB commands, files, processes, logcat, scrcpy mirroring and a URDF player. Third-party components: [installer/THIRD-PARTY.md](installer/THIRD-PARTY.md).
 
 ## Requirements
 
@@ -70,7 +74,7 @@ Connects the robot to a Xiaozhi backend for open-ended voice chat. 35 MCP tools:
 
 ## Tests / scripts
 
-`scripts/test-apivalidator.py`, `test-serialcodec.py`, `test-headkeypoller.py`, `test-policy.py`, `test-gaitwalker.py`. `policy_tool.py` packs policies; `ubx_*.py` inspect `.ubx` actions; `ubx_to_gait.py` builds gait JSON. CI runs drift, YAML, test and version checks.
+`scripts/test-apivalidator.py`, `test-serialcodec.py`, `test-headkeypoller.py`, `test-policy.py`, `test-gaitwalker.py`, `test-youtube-music.py`, `test-youtube-proxy-cache.py`, `test-youtube-ui.js`, `test-youtube-ui-settings.js`. Unit tests live in `app/src/test`, HTTP / panel-auth end-to-end tests in `app/src/e2e`. `policy_tool.py` packs policies; `ubx_*.py` inspect `.ubx` actions; `ubx_to_gait.py` builds gait JSON. CI (`.github/workflows/`) builds the APK with web comments stripped, runs drift, YAML, test and version checks, and publishes the web toolbox.
 
 ## On-device data
 
@@ -86,6 +90,7 @@ app/                         UI server, API, centres (com.open.alpha2)
 sdk-module/hardware-direct/  serial, LED/head-key JNI, .ubx player, gait, ONNX
 openapi/                     OpenAPI / AsyncAPI / MCP specs
 scripts/                     generators, checks, tests, ubx tools
+installer/                   WebUSB web toolbox
 docs/                        onnx-policy, comparisons, legacy-beta3
 ```
 
