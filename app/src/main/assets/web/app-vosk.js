@@ -123,6 +123,7 @@ function resDlCardToggle(btn) {
   const on = toggleDisclosure(btn, "resDlCardBody", "resDlCardDisabledHint");
   if (on) {
     voskRefreshCatalog();
+    if (typeof llmRefreshCatalog === "function") llmRefreshCatalog();
     if (typeof actionsPackRefreshStatus === "function") actionsPackRefreshStatus();
     if (typeof apkRefreshStatus === "function") apkRefreshStatus();
   }
@@ -163,7 +164,10 @@ function syncResourceDownloadButtons() {
   try {
     if (typeof apkActive === "function" && apkActive()) busy = true;
   } catch (e) {}
-  ["voskCatalogList", "voskCatalogSupported"].forEach(function (boxId) {
+  try {
+    if (typeof llmDlActive === "function" && llmDlActive()) busy = true;
+  } catch (e) {}
+  ["voskCatalogList", "voskCatalogSupported", "llmCatalogList"].forEach(function (boxId) {
     const list = document.getElementById(boxId);
     if (!list) return;
     const btns = list.querySelectorAll("button");

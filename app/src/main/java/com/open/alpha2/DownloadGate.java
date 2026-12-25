@@ -12,7 +12,7 @@ package com.open.alpha2;
 public final class DownloadGate {
     private DownloadGate() {}
 
-    /** 哪種下載握住條通道："vosk"／"actions"，null＝閒置。 */
+    /** 哪種下載握住條通道："vosk"／"actions"／"apk"／"llm"，null＝閒置。 */
     private static String owner = null;
     /** 當前下載明細（vosk 就是 model id，actions 就是 actions.zip），錯誤訊息用。 */
     private static String detail = null;

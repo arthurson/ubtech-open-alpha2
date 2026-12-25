@@ -20,6 +20,8 @@ final class SecureDownload {
     static final String[] GITHUB_RELEASE_HOSTS = {"github.com", "githubusercontent.com"};
     /** Vosk 模型（固定 allowlist，見 VoskController.DL_BASE）。 */
     static final String[] VOSK_HOSTS = {"alphacephei.com"};
+    /** 本地 LLM GGUF 模型（HuggingFace；redirect 去 *.hf.co / *.huggingface.co 子網域）。 */
+    static final String[] HUGGINGFACE_HOSTS = {"huggingface.co", "hf.co"};
 
     static final int MAX_REDIRECTS = 5;
     static final int HTTPS_PORT = 443;

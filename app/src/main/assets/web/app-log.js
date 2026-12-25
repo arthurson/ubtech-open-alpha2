@@ -56,7 +56,9 @@ function nowTimeStr() {
  *  方法處理，與 sendSpeechChatText() 後半段邏輯一致。 */
 function triggerSemanticSimulate(text, fromVoice) {
   if (!text) return;
+  const thinking = (typeof speechThinkingStart === "function") ? speechThinkingStart() : null;
   Alpha2Api.speechSemanticSimulate( { text: text }).then(function (res) {
+    if (typeof speechThinkingDone === "function") speechThinkingDone(thinking);
     if (!res || !res.ok) return;
     if (!res.matched) {
       appendSpeechChatLine("xiaozhi-msg-system", t("speech_chat_simulate_no_match"));
@@ -66,6 +68,12 @@ function triggerSemanticSimulate(text, fromVoice) {
     if (res.answer) {
       appendSpeechChatLine("xiaozhi-msg-assistant", res.answer);
     }
+    if (res.llm && res.llmStats && typeof llmStatsText === "function") {
+      const statsLine = llmStatsText(res.llmStats, true);
+      if (statsLine) appendSpeechChatLine("xiaozhi-msg-system", statsLine);
+    }
+  }).catch(function () {
+    if (typeof speechThinkingDone === "function") speechThinkingDone(thinking);
   });
 }
 
@@ -177,6 +185,8 @@ const LOG_TYPE_LABELS = {
   head_key_native: { zh: "頭板原生按鍵", en: "Head native key" },
   head_rcv: { zh: "頭板原始回報", en: "Head raw frame" },
   head_sound_direction: { zh: "頭板聲源方向", en: "Head sound direction" },
+  llm_download: { zh: "本地 LLM 下載", en: "Local LLM download" },
+  llm_state: { zh: "本地 LLM 狀態", en: "Local LLM state" },
   mic_broadcast_debug: { zh: "MIC broadcast 診斷", en: "MIC broadcast debug" },
   mic_state: { zh: "MIC 狀態", en: "MIC state" },
   net_connect: { zh: "網絡連線", en: "Network connect" },
@@ -534,6 +544,19 @@ function appendLog(msg) {
       voskPollDownload();
     }
   }
+  // 本地 LLM 狀態（LocalLlmController.publishState：load／unload／generate 進度狀態）。
+  if (msg.type === "llm_state" && msg.data) {
+    if (typeof llmRenderStatus === "function") llmRenderStatus(msg.data);
+  }
+  // 本地 LLM 下載進度（LocalLlmController.publishDl，格式同 vosk_download）。
+  if (msg.type === "llm_download" && msg.data) {
+    if (typeof llmRenderDownload === "function") llmRenderDownload(msg.data);
+    if (msg.data.state === "done" || msg.data.state === "error" || msg.data.state === "cancelled") {
+      if (typeof llmPollDownloadOnce === "function") llmPollDownloadOnce();
+    } else if (typeof llmPollDownload === "function") {
+      llmPollDownload();
+    }
+  }
   // 動作包下載進度（後端 ActionsPackController.publishPack 主動推，與 vosk_download 一致）。
   if (msg.type === "actions_pack" && msg.data) {
     if (typeof actionsPackRenderStatus === "function") actionsPackRenderStatus(msg.data);
@@ -690,6 +713,10 @@ window.addEventListener("DOMContentLoaded", function () {
   // Vosk 卡初始化 (model 掃描＋狀態同步，有卡先做)。
   if (document.getElementById("voskModelBtns") && typeof voskRefreshModels === "function") {
     voskRefreshModels();
+  }
+  // 本地 LLM 卡初始化 (sdcard .gguf 掃描＋狀態同步，有卡先做)。
+  if (document.getElementById("llmModelBtns") && typeof llmRefreshModels === "function") {
+    llmRefreshModels();
   }
   // 裝置資訊：入頁只自動讀電量／藍牙／MIC 固件（純讀 property／狀態，唔經胸板串口）；
   // UUID／胸板固件／電池固件要按「更新」掣先讀（refreshDeviceExtra），reflash HTML 唔會自動打胸板。

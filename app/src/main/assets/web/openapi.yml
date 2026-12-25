@@ -49,6 +49,8 @@ tags:
   description: APK 下載去 sdcard，落完開系統安裝器等人手確認
 - name: speech
   description: 語音 / TTS（僅 Android 引擎有效）/ 本地語意配對（機身已無 Nuance/iFlytek 引擎）
+- name: llm
+  description: 本地 LLM（GGUF / llama.cpp，支援 SmolLM2-360M-Instruct-Q4_K_M-GGUF）離線對話與模型下載
 - name: servo
   description: 22 軸舵機與聲納
 - name: sensor
@@ -202,7 +204,7 @@ paths:
       tags:
       - core
       summary: 觸發胸口升級 (讀 /sdcard/AlphaII_CHEST_kernel.bin, 48/49/50 協議)
-      description: 面板 token 啟用後要帶 panel_token（401 即未解鎖），見 PanelAuth。啟動前硬驗固件檔（唔存在／唔係 1..114688 bytes 且 4 byte 對齊嘅 app 小鏡像即 ok:false，唔會照燒；256KB 全鏡像含 bootloader，app 更新食唔到，一律拒收）。
+      description: 面板 token 啟用後要帶 panel_token（401 即未解鎖），見 PanelAuth。啟動前硬驗固件檔（唔存在／唔係 1..114688 bytes 嘅 app 小鏡像即 ok:false，唔會照燒；256KB 全鏡像含 bootloader，app 更新食唔到，一律拒收）。
       parameters:
       - $ref: '#/components/parameters/PanelToken'
       responses:
@@ -2780,6 +2782,321 @@ paths:
               schema:
                 $ref: '#/components/schemas/OkWrapper'
       operationId: voskDownloadCancel_get
+  /api/llm/models:
+    get:
+      tags:
+      - llm
+      summary: 列出 sdcard 掃描到的 GGUF 模型與本地 LLM 狀態（含 SmolLM2-360M-Instruct-Q4_K_M）
+      parameters:
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 模型清單（id/name/sizeMb/sizeBytes）＋ supported/state/model/chatEnabled/download 狀態
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmModels_get
+  /api/llm/load:
+    get:
+      tags:
+      - llm
+      summary: 載入指定 GGUF 模型（背景載入，一次一個）
+      parameters:
+      - name: model
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 模型 id 或檔名（見 llm/models；SmolLM2-360M-Instruct-Q4_K_M 等）
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 已開始載入（進度經 llm_state event／llm/status 查）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmLoad_get
+  /api/llm/status:
+    get:
+      tags:
+      - llm
+      summary: 本地 LLM 狀態（state/model/loading/generating/chatEnabled）
+      parameters:
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 狀態 JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmStatus_get
+  /api/llm/unload:
+    get:
+      tags:
+      - llm
+      summary: 卸載本地 LLM 模型（釋放記憶體）
+      parameters:
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 已卸載
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmUnload_get
+  /api/llm/cancel:
+    get:
+      tags:
+      - llm
+      summary: 取消進行中的本地 LLM 生成
+      parameters:
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 已送出取消（生成請求會回 cancelled 錯誤）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmCancel_get
+  /api/llm/generate:
+    get:
+      tags:
+      - llm
+      summary: 用已載入的 GGUF 模型生成回覆（同步；SmolLM2 ChatML）
+      parameters:
+      - name: text
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 使用者輸入
+      - name: system
+        in: query
+        schema:
+          type: string
+        description: 系統提示（不帶用預設 Alpha2 機械人提示）
+      - name: max_tokens
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 256
+          default: 64
+      - name: temperature
+        in: query
+        schema:
+          type: number
+          minimum: 0
+          maximum: 2
+          default: 0.7
+      - name: top_p
+        in: query
+        schema:
+          type: number
+          minimum: 0.05
+          maximum: 1
+          default: 0.9
+      - name: top_k
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 40
+      - name: repeat_penalty
+        in: query
+        schema:
+          type: number
+          minimum: 1
+          maximum: 2
+          default: 1.1
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 回覆 JSON（reply/model）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmGenerate_get
+  /api/llm/chat/get:
+    get:
+      tags:
+      - llm
+      summary: 讀取「本地語意唔中時用本地 LLM 回覆」開關
+      parameters:
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 開關狀態
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmChatGet_get
+  /api/llm/chat/set:
+    get:
+      tags:
+      - llm
+      summary: 設定「本地語意唔中時用本地 LLM 回覆」開關
+      parameters:
+      - name: enabled
+        in: query
+        required: true
+        schema:
+          type: boolean
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 設定後狀態
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmChatSet_get
+  /api/llm/catalog:
+    get:
+      tags:
+      - llm
+      summary: 可下載本地 LLM 模型（SmolLM2-360M-Instruct-Q4_K_M-GGUF）
+      parameters:
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: catalog（id/name/file/sizeMb/downloaded）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmCatalog_get
+  /api/llm/download:
+    get:
+      tags:
+      - llm
+      summary: 下載 SmolLM2-360M-Instruct-Q4_K_M GGUF（HuggingFace 固定 URL＋SHA-256 驗證，完了自動載入）
+      parameters:
+      - name: model
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 模型 id（見 llm/catalog；固定 URL allowlist，不收任意 URL）
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 下載狀態（進度經 llm_download event／llm/download_status 查）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmDownload_get
+  /api/llm/download_status:
+    get:
+      tags:
+      - llm
+      summary: 查詢本地 LLM 模型下載進度
+      parameters:
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 下載狀態 JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmDownloadStatus_get
+  /api/llm/download_cancel:
+    get:
+      tags:
+      - llm
+      summary: 取消進行中的本地 LLM 模型下載
+      parameters:
+      - $ref: '#/components/parameters/PanelToken'
+      responses:
+        '401':
+          description: 面板 token 缺／錯（僅啟用後）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+        '200':
+          description: 已取消
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkWrapper'
+      operationId: llmDownloadCancel_get
   /api/servo/one:
     get:
       tags:
@@ -10134,8 +10451,8 @@ paths:
     post:
       tags:
       - upload
-      summary: 上載胸口固件（≤114688 bytes、4 byte 對齊嘅 app 小鏡像；256KB 全鏡像會被拒）至 /sdcard/AlphaII_CHEST_kernel.bin
-      description: 面板 token 啟用後要認證（Bearer header 主；401 即未解鎖），見 PanelAuth。大小閘：1..114688 bytes 且 4 byte 對齊先收，其他（包括 262144 全鏡像）即 400 唔寫入。
+      summary: 上載胸口固件（≤114688 bytes嘅 app 小鏡像；256KB 全鏡像會被拒）至 /sdcard/AlphaII_CHEST_kernel.bin
+      description: 面板 token 啟用後要認證（Bearer header 主；401 即未解鎖），見 PanelAuth。大小閘：1..114688 bytes 先收，其他（包括 262144 全鏡像）即 400 唔寫入。
       parameters:
       - $ref: '#/components/parameters/PanelToken'
       requestBody:

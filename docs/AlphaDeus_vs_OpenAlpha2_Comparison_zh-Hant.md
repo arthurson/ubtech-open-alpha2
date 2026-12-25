@@ -260,7 +260,7 @@
 | Panel TLS | ❓ 未見 | 🔴 純 HTTP，無 TLS | 同網段可 sniff token／畫面 |
 | 對外 TLS | ❓ 原廠 libs 不明 | 🟠 小智 OTA／WebSocket 仍用 `XiaozhiTrustAllSsl`（接受任意憑證／hostname）；其他下載（動作包／TTS APK／Vosk）及 YouTube Music／camera vision 已改用 `BundledCaSsl`（系統 CA ∪ 內建 Mozilla CA、嚴格 hostname）＋`SecureDownload`（HTTPS/443、host 白名單、最多 5 次 redirect）；TTS APK 另有 pinned SHA-256 | MITM 風險已收窄至小智路徑；不可信網絡避免小智 |
 | 相機／mic 暴露 | 🟠 Live Vision；mic 功能未明 | 🟢／🟡 MJPEG＋mic stream；預設 token 保護 `/stream/*` 同 `/ws`；用戶清除 token 就全開 | 預設安全，但仍只放 trusted LAN |
-| Firmware 上載／燒錄 | ❓ 原廠功能未列 | 🟠 chest／servo 上載＋燒錄；token 保護；chest 只收 app-only 小鏡像（1..114,688 bytes、4 的倍數），servo 固定 7,168 bytes；每次燒錄前要重新上載 | token 洩漏或被停用時，LAN 用戶可攻擊 |
+| Firmware 上載／燒錄 | ❓ 原廠功能未列 | 🟠 chest／servo 上載＋燒錄；token 保護；chest 只收 app-only 小鏡像（1..114,688 bytes），servo 固定 7,168 bytes；每次燒錄前要重新上載 | token 洩漏或被停用時，LAN 用戶可攻擊 |
 | 雲端／隱私 | 🟠 保留 iflytek／Nuance／XMPP 元件；service config 指 127.0.0.1；SQL memory；assets 有 `pkcs8_rsa_private_key.pem` | 🟡 可選小智雲端；Vosk 離線；mic 可串流；YouTube Music／網絡電台／下載會連外 | 本地原廠遺留物較多；Open 用網絡功能時有正常外連 |
 | 靜態資料 | 🟠 SQL 學習語句、動作、設定，未見加密 | 🟡 相片／影片／SharedPreferences（含 panel token）／YouTube Music cache，未見 at-rest encryption | 兩者都沒有 at-rest encryption |
 | 供應鏈 | 🔴 未授權付費 repack 原廠 APK（改 smali、自行簽名）＋閉源 `patcher.exe`＋prebuilt APK＋原廠 closed libs；無法排除 malware | 🟡 GPL-3.0 源碼公開、有 CI；但仍有 5 個 prebuilt `.so`（head_led／head_key_mgr／serial_port／serial_port_2mic／NativeClassJni）、Vosk／JNA AAR、公開 debug keystore、Toolbox 內嵌第三方 WebUSB ADB／scrcpy server | 本地不可審計；Open 可審但非全源碼 |

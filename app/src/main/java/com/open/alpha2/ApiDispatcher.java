@@ -45,6 +45,7 @@ public final class ApiDispatcher {
     private final ServoUpgrade servoUpgrade;
     private final TtsCenter ttsCenter;
     private final VoskApi voskApi;
+    private final LlmApi llmApi;
     private final LedCenter ledCenter;
     private final SemanticCenter semanticCenter;
     private final DeviceStatus deviceStatus;
@@ -70,6 +71,7 @@ public final class ApiDispatcher {
     public ApiDispatcher(Context context, Host host, XiaozhiBridge.HostState sensorState,
             ActionDirect actionDirect, UbxApi ubxApi, ChestQuery chestQuery,
             ChestUpgrade chestUpgrade, ServoUpgrade servoUpgrade, TtsCenter ttsCenter, VoskApi voskApi,
+            LlmApi llmApi,
             LedCenter ledCenter, SemanticCenter semanticCenter, DeviceStatus deviceStatus,
             CameraApi cameraApi, AudioCenter audioCenter, RingtoneCenter ringtoneCenter,
             MicCenter micCenter, RobotStub robot,
@@ -88,6 +90,7 @@ public final class ApiDispatcher {
         this.servoUpgrade = servoUpgrade;
         this.ttsCenter = ttsCenter;
         this.voskApi = voskApi;
+        this.llmApi = llmApi;
         this.ledCenter = ledCenter;
         this.semanticCenter = semanticCenter;
         this.deviceStatus = deviceStatus;
@@ -467,6 +470,31 @@ public final class ApiDispatcher {
                 return voskApi.voskDownloadCancel();
             case "vosk/catalog":
                 return voskApi.voskCatalog();
+            // -- 本地 LLM (GGUF / llama.cpp；body 在 LlmApi，薄 delegate) --
+            case "llm/models":
+                return llmApi.llmModels();
+            case "llm/load":
+                return llmApi.llmLoad(query);
+            case "llm/status":
+                return llmApi.llmStatus();
+            case "llm/unload":
+                return llmApi.llmUnload();
+            case "llm/cancel":
+                return llmApi.llmCancel();
+            case "llm/generate":
+                return llmApi.llmGenerate(query);
+            case "llm/chat/get":
+                return llmApi.llmChatGet();
+            case "llm/chat/set":
+                return llmApi.llmChatSet(query);
+            case "llm/catalog":
+                return llmApi.llmCatalog();
+            case "llm/download":
+                return llmApi.llmDownload(query);
+            case "llm/download_status":
+                return llmApi.llmDownloadStatus();
+            case "llm/download_cancel":
+                return llmApi.llmDownloadCancel();
             // -- 舵機 -----------------------------------------------------------------
             case "servo/one":
                 return ubxApi.servoOneResponse(query);

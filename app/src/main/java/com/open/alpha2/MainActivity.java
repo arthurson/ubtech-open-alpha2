@@ -167,6 +167,9 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
      *  onDestroy 停。Model 放 sdcard 自動偵測，見 VoskController。 */
     private VoskController vosk;
 
+    /** 本地 LLM（GGUF / llama.cpp）controller：offline 對話 fallback＋llm/* API。 */
+    private LocalLlmController localLlm;
+
     private RingtoneCenter ringtoneCenter;
 
     private ChestQuery chestQuery;
@@ -214,6 +217,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     private CameraApi cameraApi;
     private VideoCenter videoCenter;
     private VoskApi voskApi;
+    private LlmApi llmApi;
     private FaceTrackCenter faceTrackCenter;
     private ColorTrackCenter colorTrackCenter;
     private ObjectTrackCenter objectTrackCenter;
@@ -373,8 +377,11 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         // vosk pause/resume)。null = 用機身目前預設引擎。
         ttsCenter = new TtsCenter(this, vosk);
         ttsCenter.initAndroidTts(null);
+        localLlm = new LocalLlmController(this);
+        llmApi = new LlmApi(localLlm);
         semanticCenter = new SemanticCenter(semanticMatcherZh, semanticMatcherEn, semanticMatcherEs, semanticMatcherFr, semanticMatcherJa,
                 semanticMatcherDe, semanticMatcherIt, semanticMatcherPt, semanticMatcherKo, semanticMatcherRu, actionDirect, ttsCenter);
+        semanticCenter.setLocalLlm(localLlm);
         deviceStatus = new DeviceStatus(this, mainHandler, actionDirect, ubxPlayer, ttsCenter);
         // sticky broadcast 註冊時機不敏感。
         deviceStatus.registerBatteryReceiver();
@@ -488,7 +495,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         // sonarCenter)。
         // 放最尾——要等齊所有 collaborator (上面 speechCenter 最遲)。
         apiDispatcher = new ApiDispatcher(this, speechCenter, this, actionDirect, ubxApi, chestQuery,
-                chestUpgrade, servoUpgrade, ttsCenter, voskApi, ledCenter, semanticCenter, deviceStatus,
+                chestUpgrade, servoUpgrade, ttsCenter, voskApi, llmApi, ledCenter, semanticCenter, deviceStatus,
                 cameraApi, audioCenter, ringtoneCenter, micCenter, robot, grammarCenter,
                 ubxPlayer, musicController, localServices, sonarCenter, actionsPackController,
                 apkDownloadController, gamepadCenter, walkCenter, policyCenter, fallRecoveryCenter);
@@ -1417,6 +1424,12 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         if (vosk != null) {
             try {
                 vosk.shutdown();
+            } catch (Throwable ignore) {
+            }
+        }
+        if (localLlm != null) {
+            try {
+                localLlm.shutdown();
             } catch (Throwable ignore) {
             }
         }

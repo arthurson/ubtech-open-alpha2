@@ -39,6 +39,22 @@ function appendSpeechChatLine(roleClass, text) {
     log.removeChild(log.firstChild);
   }
   log.scrollTop = log.scrollHeight;
+  return line;
+}
+
+// 本地 LLM 回覆可能要幾秒（CPU 推理）：如果模型 ready＋開關開，對話流加一行
+// 「思考中」，response 返嚟即拿走再出 assistant 氣泡。
+function speechThinkingStart() {
+  try {
+    if (typeof llmIsReadyForChat !== "function" || !llmIsReadyForChat()) return null;
+    return appendSpeechChatLine("xiaozhi-msg-system", t("speech_chat_thinking")) || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function speechThinkingDone(line) {
+  if (line && line.parentNode) line.parentNode.removeChild(line);
 }
 
 function clearSpeechChatLog() {
@@ -64,7 +80,9 @@ function sendSpeechChatText() {
   const btn = document.getElementById("speechChatSendBtn");
   if (btn) btn.disabled = true;
   appendSpeechChatLine("xiaozhi-msg-user", text);
+  const thinking = speechThinkingStart();
   return Alpha2Api.speechSemanticSimulate( { text: text }).then(function (res) {
+    speechThinkingDone(thinking);
     if (input) input.value = "";
     if (!res || !res.ok) {
       appendSpeechChatLine("xiaozhi-msg-system",
@@ -78,9 +96,17 @@ function sendSpeechChatText() {
     if (res.answer) {
       appendSpeechChatLine("xiaozhi-msg-assistant", res.answer);
     }
-    const detail = "[" + res.type + (res.operation ? " " + res.operation : "") + "]"
-        + (res.actionId ? " " + t("speech_chat_simulate_action_prefix") + res.actionId : "");
+    const statsText = (res.llmStats && typeof llmStatsText === "function")
+        ? llmStatsText(res.llmStats, true) : "";
+    const detail = "[" + res.type + (res.operation ? " " + res.operation : "")
+        + (res.llm ? " LLM" : "") + "]"
+        + (res.actionId ? " " + t("speech_chat_simulate_action_prefix") + res.actionId : "")
+        + (statsText ? " · " + statsText : "");
     appendSpeechChatLine("xiaozhi-msg-system", detail);
+  }).catch(function (e) {
+    speechThinkingDone(thinking);
+    appendSpeechChatLine("xiaozhi-msg-system",
+        t("speech_chat_simulate_error_prefix") + (e && e.message ? e.message : t("asr_reset_failed_unknown")));
   }).finally(function () {
     if (btn) btn.disabled = false;
   });

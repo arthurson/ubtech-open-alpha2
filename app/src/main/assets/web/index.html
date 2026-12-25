@@ -559,6 +559,36 @@
       <p class="status mt-6" id="voskPartialOut">—</p>
       <p class="status mt-6" id="voskStatusOut">—</p>
     </section>
+
+    <!-- 本地 LLM 卡（GGUF / llama.cpp）：模型放 sdcard 任何 *.gguf（掃頂層＋兩層），
+         一按即背景載入；語意庫唔中（fallback）而開關開＋ready 就用本地模型生成回覆
+         （見 SemanticCenter.handleSemanticMatch）。下載喺實驗 tab 資源下載卡。 -->
+    <section class="card" id="llmCard">
+      <h2 data-i18n="llm_heading">🧠 本地 AI 對話 (GGUF)</h2>
+      <p class="hint" data-i18n="llm_hint">支援 SmolLM2-360M-Instruct-Q4_K_M、Qwen2.5-0.5B-Instruct-Q4_K_M、MNN-Pocket-0.3B-Instruct-Q4_1 等 GGUF 模型（經 llama.cpp CPU 推理）。模型放 sdcard 任何位置（*.gguf），開啟頁面自動偵測，亦可在實驗 tab 資源下載卡下載。載入需幾秒，一次一個模型；生成完會顯示 token 數同 tok/s 速度。</p>
+      <div class="row">
+        <label data-i18n="llm_model_label">模型：</label>
+        <div id="llmModelBtns" class="segmented segmented-wrap grow"></div>
+        <button class="secondary" id="llmUnloadBtn" onclick="llmUnload()" data-i18n="llm_unload_btn">卸載</button>
+      </div>
+      <div class="row items-center">
+        <label class="switch-label" title="開啟的話，本地語意庫唔中時用本地 LLM 模型生成回覆" data-i18n-title="tip_llm_chat">
+          <span data-i18n="llm_chat_toggle_label">🤖 語意唔中時用本地 AI 回覆</span>
+          <span class="toggle-switch">
+            <input type="checkbox" id="llmChatToggle" role="switch" checked onchange="llmSetChatEnabled()">
+            <span class="toggle-track"></span>
+          </span>
+        </label>
+      </div>
+      <p class="status mt-6" id="llmStatusOut">—</p>
+      <div class="row">
+        <input id="llmGenInput" placeholder="輸入文字測試本地模型…" data-i18n="llm_gen_placeholder" data-i18n-attr="placeholder" autocomplete="off" class="grow" onkeydown="if(event.key==='Enter'){llmGenerate();}">
+        <button id="llmGenBtn" onclick="llmGenerate()" data-i18n="llm_gen_btn">生成</button>
+        <button class="secondary" id="llmGenCancelBtn" onclick="llmCancelGenerate()" hidden data-i18n="llm_gen_cancel_btn">停止</button>
+      </div>
+      <p class="status mt-6" id="llmGenOut">—</p>
+    </section>
+
     <section class="card">
       <h2 data-i18n="tts_heading">語音 / TTS</h2>
       <!-- TTS 手動／自動選擇（按鈕在三行上面）：開＝手動選擇（引擎／語言／聲音三行
@@ -1374,6 +1404,13 @@
           <button class="secondary" id="voskCatCancelBtn" onclick="voskCancelDownload()" hidden data-i18n="vosk_download_cancel_btn">取消下載</button>
         </div>
         <p class="status mt-6" id="voskCatStatusOut">—</p>
+        <h4 data-i18n="llm_dl_heading">🧠 本地 LLM 模型下載</h4>
+        <p class="hint" data-i18n="llm_dl_hint">可下載 SmolLM2-360M-Instruct（約 258MB）、Qwen2.5-0.5B-Instruct（約 469MB）、MNN-Pocket-0.3B-Instruct（約 183MB）GGUF；固定 HuggingFace URL＋SHA-256 驗證，落完自動載入。同卡其他下載共用通道，一次一樣。</p>
+        <div id="llmCatalogList" class="inline-btn-list"></div>
+        <div class="row mt-6">
+          <button class="secondary" id="llmCatCancelBtn" onclick="llmCancelDownload()" hidden data-i18n="vosk_download_cancel_btn">取消下載</button>
+        </div>
+        <p class="status mt-6" id="llmCatStatusOut">—</p>
         <h4 data-i18n="actions_pack_heading">⬇ 動作包下載</h4>
         <p class="hint" data-i18n="actions_pack_hint">更新包有 254 個動作，下載並自動解壓到 sdcard（舊 /sdcard/actions 會改名 /sdcard/actions-backup）。完成後去動作頁重新載入列表。</p>
         <div class="row mt-6">
@@ -1768,7 +1805,7 @@
         <div class="row items-center">
           <span class="hint" data-i18n="chest_current_version">當前版本：</span><span id="chestVersionText" class="hint bold"></span>
         </div>
-        <p class="hint mt-10" data-i18n="chest_hint_upload">選擇 ≤112KB 的 app 小鏡像（4 字節對齊；256KB 完整鏡像包含 bootloader，不適用），選擇後將自動上傳至 /sdcard/AlphaII_CHEST_kernel.bin，再按「開始升級」：</p>
+        <p class="hint mt-10" data-i18n="chest_hint_upload">選擇 ≤112KB 的 app 小鏡像（256KB 完整鏡像包含 bootloader，不適用），選擇後將自動上傳至 /sdcard/AlphaII_CHEST_kernel.bin，再按「開始升級」：</p>
         <div class="row items-center">
           <input type="file" id="chestBinFile" data-file-picker accept=".bin" onchange="chestUpload()">
           <button class="danger-btn ms-8" onclick="chestUpgrade()" data-i18n="chest_btn_upgrade">開始升級</button>
@@ -1831,12 +1868,13 @@
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完才到那個 inline script。 -->
 <script src="theme.js?v=20261219b"></script>
-<script src="app-core.js?v=20261220a"></script>
-<script src="api-client.js?v=20261220a"></script>
+<script src="app-core.js?v=20261225a"></script>
+<script src="api-client.js?v=20261224a"></script>
 <script src="app-status.js?v=20261222park"></script>
 <script src="app-actions.js?v=20261217b"></script>
-<script src="app-speech.js?v=20261218a"></script>
-<script src="app-vosk.js?v=20261218a"></script>
+<script src="app-speech.js?v=20261225a"></script>
+<script src="app-vosk.js?v=20261224a"></script>
+<script src="app-llm.js?v=20261225a"></script>
 <script src="app-servo.js?v=20261218a"></script>
 <script src="app-ik.js?v=20261217b"></script>
 <script src="app-gamepad.js?v=20261222lazy"></script>
@@ -1854,7 +1892,7 @@
 <script src="app-apk.js?v=20261218a"></script>
 <script src="app-policy.js?v=20261220a"></script>
 <script src="app-fall.js?v=20261217b"></script>
-<script src="app-log.js?v=20261218a"></script>
+<script src="app-log.js?v=20261224a"></script>
 
 <!-- ============================================================
      Sample: 4角度傾側控制頭/眼 LED

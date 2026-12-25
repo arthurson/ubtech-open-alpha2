@@ -25,7 +25,7 @@ function chestUpload() {
     return;
   }
   const file = input.files[0];
-  // 上傳前先檢查：僅接受 1..114688 且 4 字節對齊的 app 小鏡像（與 ChestUpgrade.isAcceptedFirmwareSize 一致；
+  // 上傳前先檢查：僅接受 1..114688 的 app 小鏡像（與 ChestUpgrade.isAcceptedFirmwareSize 一致；
   // 後端與升級啟動時會再次驗證，避免浪費時間上傳後才收到 400 錯誤）。
   if (!chestSizeOk(file.size, null)) {
     setStatusMessage(status, t("chest_upload_bad_size", { n: file.size }), "err");
@@ -74,11 +74,11 @@ function chestCheck() {
 }
 
 // 固件大小閘（與 ChestUpgrade.isAcceptedFirmwareSize 一致）：只收 app 小鏡像
-// 1..小鏡像上限且 4 byte 對齊；256KB 全鏡像含 bootloader，app 更新吃不到，不收。
+// 1..小鏡像上限；256KB 全鏡像含 bootloader，app 更新吃不到，不收。
 // 限值跟 status 行來（舊後端無 smallMaxBytes 就跌回 114688）。
 function chestSizeOk(n, s) {
   const smallMax = (s && Number(s.smallMaxBytes)) || 114688;
-  return n > 0 && n <= smallMax && n % 4 === 0;
+  return n > 0 && n <= smallMax;
 }
 
 // 查詢設備上的固件文件（是否存在＋大小是否合法），結果寫入狀態行；返回 true 表示可以升級。

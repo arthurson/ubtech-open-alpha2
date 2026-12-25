@@ -51,9 +51,17 @@ public abstract class SemanticMatcherBase {
         public final String actionId;   // 203動作清單裡面的 action id, 沒動作就是 null
         public final boolean matched;   // 真命中／fallback
         public final int matchLayer;    // 0 精確／1 包含／2 反包含／3 模糊／4 fallback
+        public final boolean llm;       // true＝fallback 句由本地 LLM（GGUF）生成
+        /** 本地 LLM fallback 嘅 token／速度統計 JSON（無用 LLM 時 null）。 */
+        public String llmStatsJson;
 
         public MatchResult(String question, String type, String operation, String slot,
                     String answer, String actionId, boolean matched, int matchLayer) {
+            this(question, type, operation, slot, answer, actionId, matched, matchLayer, false);
+        }
+
+        public MatchResult(String question, String type, String operation, String slot,
+                    String answer, String actionId, boolean matched, int matchLayer, boolean llm) {
             this.question = question;
             this.type = type;
             this.operation = operation;
@@ -62,6 +70,7 @@ public abstract class SemanticMatcherBase {
             this.actionId = actionId;
             this.matched = matched;
             this.matchLayer = matchLayer;
+            this.llm = llm;
         }
     }
 

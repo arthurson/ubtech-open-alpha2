@@ -925,6 +925,72 @@ const Alpha2Api = (function() {
     return api('led/wifi/set', params);
   }
 
+  // ── llm ──────────────────────────────────────────────
+  function llmCancel(params) {
+    // 取消進行中的本地 LLM 生成
+    return api('llm/cancel', params);
+  }
+
+  function llmCatalog(params) {
+    // 可下載本地 LLM 模型（SmolLM2-360M-Instruct-Q4_K_M-GGUF）
+    return api('llm/catalog', params);
+  }
+
+  function llmChatGet(params) {
+    // 讀取「本地語意唔中時用本地 LLM 回覆」開關
+    return api('llm/chat/get', params);
+  }
+
+  function llmChatSet(params) {
+    // 設定「本地語意唔中時用本地 LLM 回覆」開關
+    return api('llm/chat/set', params);
+  }
+
+  function llmDownload(params) {
+    // 下載 SmolLM2-360M-Instruct-Q4_K_M GGUF（HuggingFace 固定 URL＋SHA-256 驗證，完了自動載入）
+    return api('llm/download', params);
+  }
+
+  function llmDownloadCancel(params) {
+    // 取消進行中的本地 LLM 模型下載
+    return api('llm/download_cancel', params);
+  }
+
+  function llmDownloadStatus(params) {
+    // 查詢本地 LLM 模型下載進度
+    return api('llm/download_status', params);
+  }
+
+  function llmGenerate(params) {
+    if (params && params.max_tokens != null) assertRange(Number(params.max_tokens), 1, 256, 'max_tokens');
+    if (params && params.temperature != null) assertRange(Number(params.temperature), 0, 2, 'temperature');
+    if (params && params.top_p != null) assertRange(Number(params.top_p), 0.05, 1, 'top_p');
+    if (params && params.top_k != null) assertRange(Number(params.top_k), 1, 100, 'top_k');
+    if (params && params.repeat_penalty != null) assertRange(Number(params.repeat_penalty), 1, 2, 'repeat_penalty');
+    // 用已載入的 GGUF 模型生成回覆（同步；SmolLM2 ChatML）
+    return api('llm/generate', params);
+  }
+
+  function llmLoad(params) {
+    // 載入指定 GGUF 模型（背景載入，一次一個）
+    return api('llm/load', params);
+  }
+
+  function llmModels(params) {
+    // 列出 sdcard 掃描到的 GGUF 模型與本地 LLM 狀態（含 SmolLM2-360M-Instruct-Q4_K_M）
+    return api('llm/models', params);
+  }
+
+  function llmStatus(params) {
+    // 本地 LLM 狀態（state/model/loading/generating/chatEnabled）
+    return api('llm/status', params);
+  }
+
+  function llmUnload(params) {
+    // 卸載本地 LLM 模型（釋放記憶體）
+    return api('llm/unload', params);
+  }
+
   // ── policy ──────────────────────────────────────────────
   function policyBeat(params) {
     // 續租約（心跳）並回 policy 狀態；冇運行就唔做任何嘢（唔會啟動）
@@ -1700,6 +1766,18 @@ const Alpha2Api = (function() {
     ledPadSet,
     ledStateGet,
     ledWifiSet,
+    llmCancel,
+    llmCatalog,
+    llmChatGet,
+    llmChatSet,
+    llmDownload,
+    llmDownloadCancel,
+    llmDownloadStatus,
+    llmGenerate,
+    llmLoad,
+    llmModels,
+    llmStatus,
+    llmUnload,
     policyBeat,
     policyCommand,
     policyDelete,

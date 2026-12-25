@@ -49,11 +49,14 @@ public final class SemanticCenter {
     /** 電源 FUNCTION（powersave／poweroff／reboot）經 PowerControl 要 Context；
      *  同其他 collaborator 一樣 setter 後補，未補就回失敗提示、不 crash。 */
     private volatile android.content.Context appContext;
+    private volatile LocalLlmController localLlm;
 
     public void setAudioCenter(AudioCenter c) { audioCenter = c; }
     public void setDeviceStatus(DeviceStatus d) { deviceStatus = d; }
     public void setCameraApi(CameraApi c) { cameraApi = c; }
     public void setSpeechStopHost(GestureCenter.Host h) { speechStopHost = h; }
+    /** 本地 LLM（GGUF）：聽不明 fallback 時用佢生成回覆（未 set／未載入＝照舊罐頭句）。 */
+    public void setLocalLlm(LocalLlmController c) { localLlm = c; }
     public void setAppContext(android.content.Context c) {
         appContext = c != null ? c.getApplicationContext() : null;
     }
@@ -218,6 +221,21 @@ public final class SemanticCenter {
         if (result == null) {
             return null; // 空白輸入／骨架空庫 - 悄悄地不做事, 不算錯誤
         }
+        // 本地語意庫唔中（fallback）→ 如果本地 GGUF 模型已載入＋開關開，就用本地 LLM
+        // 生成真正回覆代替罐頭句；失敗（未載入／生成出錯）照舊跌落罐頭 fallback。
+        if (!result.matched && localLlm != null) {
+            try {
+                LocalLlmController.GenerateResult ai = localLlm.quickChatReplyResult(text);
+                if (ai != null && ai.reply != null && !ai.reply.isEmpty()) {
+                    result = new SemanticMatcherBase.MatchResult(
+                            text, result.type, result.operation, result.slot,
+                            ai.reply, result.actionId, result.matched, result.matchLayer, true);
+                    if (ai.stats != null) result.llmStatsJson = ai.stats.toJson();
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "local LLM fallback failed", t);
+            }
+        }
         // 裡面條 thread 捉不到 reassigned 過的 result，用 final 影子。
         final SemanticMatcherBase.MatchResult finalResult = result;
         // 主語言：TTS locale＋分類隨機都跟它（final 下來給下面條 thread 用）。
@@ -228,6 +246,9 @@ public final class SemanticCenter {
                             + "\"type\":\"" + MainActivity.jsonSafe(result.type) + "\","
                             + "\"operation\":\"" + MainActivity.jsonSafe(result.operation) + "\","
                             + "\"answer\":\"" + MainActivity.jsonSafe(result.answer) + "\","
+                            + "\"llm\":" + result.llm + ","
+                            + (result.llmStatsJson != null
+                                    ? "\"llmStats\":" + result.llmStatsJson + "," : "")
                             + "\"actionId\":\"" + MainActivity.jsonSafe(result.actionId) + "\"}");
         }
 
@@ -611,12 +632,15 @@ public final class SemanticCenter {
         boolean isFallback = !simResult.matched;
         return HttpServer.ApiResponse.ok("{\"ok\":true,\"matched\":true,"
                 + "\"fallback\":" + (isFallback ? "true" : "false") + ","
+                + "\"llm\":" + simResult.llm + ","
                 + "\"input\":\"" + MainActivity.jsonSafe(simText) + "\","
                 + "\"question\":\"" + MainActivity.jsonSafe(simResult.question) + "\","
                 + "\"type\":\"" + MainActivity.jsonSafe(simResult.type) + "\","
                 + "\"operation\":\"" + MainActivity.jsonSafe(simResult.operation) + "\","
                 + "\"answer\":\"" + MainActivity.jsonSafe(simResult.answer) + "\","
-                + "\"actionId\":\"" + MainActivity.jsonSafe(simResult.actionId) + "\"}");
+                + "\"actionId\":\"" + MainActivity.jsonSafe(simResult.actionId) + "\","
+                + "\"llmStats\":" + (simResult.llmStatsJson != null ? simResult.llmStatsJson : "null")
+                + "}");
     }
 }
 

@@ -11,12 +11,12 @@
 - **動作** — 按類別、播放／停止、速度 0.5–2.0x。
 - **舵機** — 22 軸即時拖動＋角度讀回、改 ID／固件、IK 姿勢、逐軸開關。
 - **手柄** — 機械人藍牙手柄或瀏覽器手柄／鍵盤、可編輯映射（映射表只喺顯示時生成，手機先唔會卡）、按住前行／後退。
-- **語音** — Vosk 離線識別、Android TTS、10 種語言本地意圖、打字測試用對話界面；頭頂鍵調音量／全部停止。
+- **語音** — Vosk 離線識別、Android TTS、10 種語言本地意圖、本地 GGUF 對話（SmolLM2-360M-Instruct-Q4_K_M，經 vendored llama.cpp）補足語意唔中嘅輸入、打字測試用對話界面；頭頂鍵調音量／全部停止。
 - **音樂** — 本地上傳、YouTube Music、網絡電台、5 段＋全局 EQ、隨機動作、Disco LED。
 - **LED** — 頭／眼／嘴預設。
 - **相機** — MJPEG、截圖／拍照／錄影、縮放／雲台、收聽咪高峰、人臉／顏色／物件追蹤（可選行走跟隨）；相簿有影片縮圖、篩選／排序／日期分組、多選刪除同 zip 下載。
 - **小智** — AI 語音對話橋接、OTA／伺服器／TTS 設定、逐個 MCP 工具開關。
-- **實驗** — 面板口令、開機語音、資源下載（動作包、Google TTS、Vosk 模型）、群控鏡像同一內網嘅其他機械人、舵機開關、22 軸微調＋offset 備份、機械人 ID、胸板固件、ONNX policy、事件日誌。
+- **實驗** — 面板口令、開機語音、資源下載（動作包、Google TTS、Vosk 模型、本地 LLM GGUF 模型）、群控鏡像同一內網嘅其他機械人、舵機開關、22 軸微調＋offset 備份、機械人 ID、胸板固件、ONNX policy、事件日誌。
 - **Blockly** — 用同一套 API 積木編程。
 
 實驗性：ONNX policy 播放（[docs/onnx-policy.md](docs/onnx-policy.md)）、跌倒自救（需要 `BackStand`／`FrontStand`）、後退行走。
@@ -33,7 +33,7 @@
 
 ## 編譯／安裝
 
-JDK 11、Gradle 7.0（wrapper）、AGP 4.2.2、`compileSdk 25`、NDK `21.4.7075529`、CMake `3.10.2.4988404`。Vosk／JNA AAR 已內置。
+JDK 11、Gradle 7.0（wrapper）、AGP 4.2.2、`compileSdk 25`、NDK `21.4.7075529`、CMake `3.10.2.4988404`。Vosk／JNA AAR 同 llama.cpp 源碼已內置，可以離線編譯。
 
 ```bash
 ./gradlew assembleDebug --offline
@@ -66,7 +66,7 @@ python scripts/check-spec-copies.py --fix
 
 ## 語音
 
-Vosk 離線識別（API 21+，模型放 sdcard 或喺「實驗」下載）＋ Android TTS。10 種語言本地意圖（zh/en/es/fr/ja/de/it/pt/ko/ru）：每種 86 個動作、14 個功能、200 個閒聊意圖（包括省電模式、關機、重開機語音指令）。冇匹配就用備用句，可選隨機動作。頭頂鍵：＋/－音量；兩粒一齊＝全部停止。冇咪都可測：`speech/semantic_simulate`。
+Vosk 離線識別（API 21+，模型放 sdcard 或喺「實驗」下載）＋ Android TTS。10 種語言本地意圖（zh/en/es/fr/ja/de/it/pt/ko/ru）：每種 86 個動作、14 個功能、200 個閒聊意圖（包括省電模式、關機、重開機語音指令）。冇匹配就用備用句，可選隨機動作；如果本地 GGUF 模型（預設 `SmolLM2-360M-Instruct-Q4_K_M-GGUF`，喺「實驗」下載或放上 sdcard）已載入＋本地 AI 開關開住，會改由本地 llama.cpp 模型生成回覆。詳見 [docs/local-llm.md](docs/local-llm.md)。頭頂鍵：＋/－音量；兩粒一齊＝全部停止。冇咪都可測：`speech/semantic_simulate`。
 
 ## 小智＋MCP
 
@@ -78,7 +78,7 @@ Vosk 離線識別（API 21+，模型放 sdcard 或喺「實驗」下載）＋ An
 
 ## 機身資料
 
-動作 `/sdcard/actions/`；音樂 `/mnt/internal_sd/music`；相片／影片 `/sdcard/DCIM/Alpha2/`；胸板固件 `/sdcard/AlphaII_CHEST_kernel.bin`（每次燒錄前重新上傳）；Vosk 模型喺 sdcard 頂層。
+動作 `/sdcard/actions/`；音樂 `/mnt/internal_sd/music`；相片／影片 `/sdcard/DCIM/Alpha2/`；胸板固件 `/sdcard/AlphaII_CHEST_kernel.bin`（每次燒錄前重新上傳）；Vosk 模型喺 sdcard 頂層；GGUF 模型放 sdcard 任何位置（`*.gguf`，預設下載路徑 `/sdcard/SmolLM2-360M-Instruct-GGUF/SmolLM2-360M-Instruct-Q4_K_M.gguf`）。
 
 ## 專案結構
 
@@ -86,13 +86,15 @@ Vosk 離線識別（API 21+，模型放 sdcard 或喺「實驗」下載）＋ An
 app/                         UI 伺服器、API、各 center（com.open.alpha2）
   src/main/assets/web/       控制面板、Blockly、api-client.js
   src/main/assets/semantic/  10 個意圖庫
-  src/main/cpp/              easyopus（Opus JNI）
+  src/main/cpp/              easyopus（Opus JNI）＋ alpha2llama（vendored llama.cpp，GGUF 本地 LLM）
 sdk-module/hardware-direct/  串口、LED／頭頂鍵 JNI、.ubx 播放、步態、ONNX
 openapi/                     OpenAPI／AsyncAPI／MCP spec
 scripts/                     生成器、檢查、測試、ubx 工具
 installer/                   WebUSB 網頁工具箱
-docs/                        onnx-policy、比較、legacy-beta3
+docs/                        onnx-policy、local-llm、比較、legacy-beta3
 ```
+
+第三方元件聲明：[THIRD-PARTY.md](THIRD-PARTY.md)（llama.cpp MIT、使用時才下載嘅 SmolLM2 模型）。
 
 ## 已知限制
 

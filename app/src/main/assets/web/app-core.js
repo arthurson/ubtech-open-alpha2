@@ -364,6 +364,7 @@ const I18N = {
   speech_chat_text_placeholder: { zh: "打字模擬 ASR 辨識結果…", en: "Type to simulate an ASR result…" },
   speech_chat_send_btn:       { zh: "送出",           en: "Send" },
   speech_chat_clear_btn:      { zh: "清空",           en: "Clear" },
+  speech_chat_thinking:       { zh: "🤖 本地 AI 思考中…", en: "🤖 Local AI is thinking…" },
   // -- 語音分頁：Vosk ASR --
   vosk_heading:             { zh: "🎙️ 語音辨識 (Vosk 離線)", en: "🎙️ Speech Recognition (Vosk offline)" },
   vosk_hint:               { zh: "模型放 sdcard 頂層（如 vosk-model-small-cn-0.22），開啟頁面自動偵測，不跟 App。載入需幾秒＋約 200MB 記憶體，一次一粒。",
@@ -392,6 +393,41 @@ const I18N = {
   vosk_download_done:      { zh: "✅ 下載＋解壓完成，已自動載入", en: "✅ Downloaded + extracted, auto-loaded" },
   vosk_download_fail_prefix: { zh: "❌ 下載失敗：", en: "❌ Download failed: " },
   vosk_download_cancelled: { zh: "已取消下載", en: "Download cancelled" },
+  // -- 語音分頁：本地 LLM（GGUF / llama.cpp，見 app-llm.js／LocalLlmController） --
+  llm_heading:             { zh: "🧠 本地 AI 對話 (GGUF)", en: "🧠 Local AI Chat (GGUF)" },
+  llm_hint:                { zh: "支援 SmolLM2-360M-Instruct-Q4_K_M、Qwen2.5-0.5B-Instruct-Q4_K_M、MNN-Pocket-0.3B-Instruct-Q4_1 等 GGUF 模型（經 llama.cpp CPU 推理）。模型放 sdcard 任何位置（*.gguf），開啟頁面自動偵測，亦可在實驗 tab 資源下載卡下載。載入需幾秒，一次一個模型；生成完會顯示 token 數同 tok/s 速度。",
+                             en: "Supports SmolLM2-360M-Instruct-Q4_K_M, Qwen2.5-0.5B-Instruct-Q4_K_M, MNN-Pocket-0.3B-Instruct-Q4_1 and other GGUF models (llama.cpp CPU inference). Put .gguf models anywhere on sdcard (auto-detected on page load), or download from the Resource Download card in the Experimental tab. Loading takes a few seconds; one model at a time. Generated token count and tok/s speed are shown after each reply." },
+  llm_model_label:         { zh: "模型：", en: "Model:" },
+  llm_no_model_hint:       { zh: "❌ 在 sdcard 找不到 .gguf 模型（可去實驗 tab 資源下載卡下載 SmolLM2 / Qwen2.5 / MNN-Pocket）",
+                             en: "❌ No .gguf model found on sdcard (download SmolLM2 / Qwen2.5 / MNN-Pocket from the Experimental tab Resource Download card)" },
+  llm_unload_btn:          { zh: "卸載", en: "Unload" },
+  llm_chat_toggle_label:   { zh: "🤖 語意唔中時用本地 AI 回覆", en: "🤖 Use local AI when semantic match misses" },
+  llm_loading_hint:        { zh: "載入中…", en: "Loading…" },
+  llm_load_fail_prefix:    { zh: "❌ 載入失敗：", en: "❌ Load failed: " },
+  llm_unload_fail_prefix:  { zh: "❌ 卸載失敗：", en: "❌ Unload failed: " },
+  llm_unloaded_hint:       { zh: "已卸載模型", en: "Model unloaded" },
+  llm_chat_set_fail_prefix: { zh: "❌ 設定失敗：", en: "❌ Setting failed: " },
+  llm_state_idle:          { zh: "閒置", en: "Idle" },
+  llm_state_loading:       { zh: "載入中", en: "Loading" },
+  llm_state_ready:         { zh: "就緒", en: "Ready" },
+  llm_state_error:         { zh: "錯誤", en: "Error" },
+  llm_gen_placeholder:     { zh: "輸入文字測試本地模型…", en: "Type text to test the local model…" },
+  llm_gen_btn:             { zh: "生成", en: "Generate" },
+  llm_gen_cancel_btn:      { zh: "停止", en: "Stop" },
+  llm_generating_hint:     { zh: "生成中…（CPU 可能需幾秒，完成後顯示 tokens 同 tok/s）", en: "Generating… (CPU may take a few seconds; tokens and tok/s shown when done)" },
+  llm_cancelling_hint:     { zh: "取消中…", en: "Cancelling…" },
+  llm_empty_reply:         { zh: "（模型沒有輸出）", en: "(empty reply)" },
+  llm_err_empty:           { zh: "請先輸入文字", en: "Enter some text first" },
+  llm_err_not_ready:       { zh: "請先載入模型", en: "Load a model first" },
+  llm_generate_fail_prefix: { zh: "❌ 生成失敗：", en: "❌ Generation failed: " },
+  llm_dl_heading:          { zh: "🧠 本地 LLM 模型下載", en: "🧠 Local LLM Model Download" },
+  llm_dl_hint:             { zh: "可下載 SmolLM2-360M-Instruct（約 258MB）、Qwen2.5-0.5B-Instruct（約 469MB）、MNN-Pocket-0.3B-Instruct（約 183MB）GGUF；固定 HuggingFace URL＋SHA-256 驗證，落完自動載入。同卡其他下載共用通道，一次一樣。",
+                             en: "Downloadable models: SmolLM2-360M-Instruct (~258MB), Qwen2.5-0.5B-Instruct (~469MB), MNN-Pocket-0.3B-Instruct (~183MB) GGUF; pinned HuggingFace URL + SHA-256 verification, auto-loads when done. Shares the one download slot with the other items on this card." },
+  llm_dl_none_hint:        { zh: "沒有可下載的本地 LLM 模型", en: "No downloadable local LLM models" },
+  llm_downloading_prefix:  { zh: "下載中", en: "Downloading" },
+  llm_download_done:       { zh: "✅ 下載＋SHA-256 驗證完成，已自動載入", en: "✅ Downloaded + SHA-256 verified, auto-loaded" },
+  llm_download_fail_prefix: { zh: "❌ 下載失敗：", en: "❌ Download failed: " },
+  llm_download_cancelled:  { zh: "已取消下載", en: "Download cancelled" },
   // -- 實驗 tab 動作包下載卡（見 ActionsPackController，固定 actions.zip） --
   actions_pack_heading:   { zh: "⬇ 動作包下載", en: "⬇ Actions Pack Download" },
   actions_pack_hint:      { zh: "更新包有 254 個動作，下載並自動解壓到 sdcard（舊 /sdcard/actions 會改名 /sdcard/actions-backup）。完成後去動作頁重新載入列表。",
@@ -406,8 +442,8 @@ const I18N = {
   // -- 實驗 tab 資源下載卡（二合一：Vosk＋動作包，見 DownloadGate 單通道） --
   res_dl_heading: { zh: "📦 資源下載", en: "📦 Resource Download" },
   res_dl_disabled_hint: { zh: "展開後才會顯示可下載資源", en: "Expand to show downloadable resources" },
-  res_dl_hint: { zh: "一次只可下載一樣（Vosk 模型、動作包、Google TTS 共用通道）。Vosk 落完自動載入，語音頁即多一個按鍵；動作包落完去動作頁重新載入列表；Google TTS 落完自動開系統安裝器。",
-                  en: "One download at a time (Vosk models, the actions pack and Google TTS share one slot). Vosk auto-loads when done, a new button appears in the Speech tab; reload the list in the Actions tab for the pack; Google TTS opens the system installer when done." },
+  res_dl_hint: { zh: "一次只可下載一樣（Vosk 模型、本地 LLM 模型、動作包、Google TTS 共用通道）。Vosk 落完自動載入，語音頁即多一個按鍵；本地 LLM 落完自動載入，語音頁本地 AI 卡即變就緒；動作包落完去動作頁重新載入列表；Google TTS 落完自動開系統安裝器。",
+                  en: "One download at a time (Vosk models, local LLM models, the actions pack and Google TTS share one slot). Vosk auto-loads when done and a new button appears in the Speech tab; the local LLM auto-loads and becomes ready in the Speech tab; reload the list in the Actions tab for the pack; Google TTS opens the system installer when done." },
   res_dl_show_unsupported: { zh: "顯示未支持模型 ▸", en: "Show unsupported models ▸" },
   res_dl_hide_unsupported: { zh: "▾ 收起未支持模型", en: "▾ Hide unsupported models" },
   // -- 資源下載卡 Google TTS 區（見 ApkDownloadController，只下載去 sdcard） --
@@ -1032,11 +1068,11 @@ const I18N = {
   chest_title:           { zh: "胸板固件",         en: "Chest Firmware" },
   chest_hint_disabled:   { zh: "展開後顯示胸板固件版本與升級", en: "Expand to show chest firmware version and upgrade" },
   chest_current_version: { zh: "當前版本：",       en: "Current version:" },
-  chest_hint_upload:     { zh: "選擇 ≤112KB 的 app 小鏡像（4 字節對齊；256KB 完整鏡像包含 bootloader，不適用），選擇後將自動上傳至 /sdcard/AlphaII_CHEST_kernel.bin，再按「開始升級」：", en: "Select an app-only small image (≤112KB, 4-byte aligned; a 256KB full image contains the bootloader and is not supported). It will be uploaded automatically to /sdcard/AlphaII_CHEST_kernel.bin, then press Start Upgrade:" },
+  chest_hint_upload:     { zh: "選擇 ≤112KB 的 app 小鏡像（256KB 完整鏡像包含 bootloader，不適用），選擇後將自動上傳至 /sdcard/AlphaII_CHEST_kernel.bin，再按「開始升級」：", en: "Select an app-only small image (≤112KB; a 256KB full image contains the bootloader and is not supported). It will be uploaded automatically to /sdcard/AlphaII_CHEST_kernel.bin, then press Start Upgrade:" },
   chest_btn_upgrade:     { zh: "開始升級",         en: "Start Upgrade" },
-  chest_upload_bad_size: { zh: "❌ 文件大小不符合要求（需要 1..114688 字節且為 4 字節對齊的 app 小鏡像；256KB 完整鏡像不適用，當前為 {n} 字節），尚未上傳", en: "❌ Invalid file size (an app-only small image of 1..114688 bytes with 4-byte alignment is required; 256KB full image is not supported; got {n} bytes), not uploaded" },
+  chest_upload_bad_size: { zh: "❌ 文件大小不符合要求（需要 1..114688 字節 的 app 小鏡像；256KB 完整鏡像不適用，當前為 {n} 字節），尚未上傳", en: "❌ Invalid file size (an app-only small image of 1..114688 bytes is required; 256KB full image is not supported; got {n} bytes), not uploaded" },
   chest_file_missing:    { zh: "設備上尚無固件文件，請先上傳 .bin（app 小鏡像）", en: "No firmware file on the robot yet — please upload a .bin first (app-only small image)" },
-  chest_file_bad:        { zh: "❌ 設備上的固件不正確（{n} 字節，要求 1..114688 且為 4 字節對齊；256KB 完整鏡像不適用），請重新上傳", en: "❌ Firmware on the robot is invalid ({n} bytes; 1..114688 bytes with 4-byte alignment is required; 256KB full image is not supported) — please re-upload" },
+  chest_file_bad:        { zh: "❌ 設備上的固件不正確（{n} 字節，要求 1..114688 ；256KB 完整鏡像不適用），請重新上傳", en: "❌ Firmware on the robot is invalid ({n} bytes; 1..114688 bytes is required; 256KB full image is not supported) — please re-upload" },
   chest_file_ok:         { zh: "設備上的固件 ✅ {n} 字節（{p} 頁），可以按「開始升級」", en: "Firmware on the robot ✅ {n} bytes ({p} pages) — press Start Upgrade" },
   chest_need_fresh_upload: { zh: "請先選擇 .bin 文件並等待上傳完成，方可開始升級（系統不會自動沿用設備上的舊文件）", en: "Select a .bin file and wait for the upload to finish before starting the upgrade (a stale file on the robot is never reused automatically)" },
   chest_file_stale:      { zh: "設備上存在舊固件（{n} 字節，共 {p} 頁），如需升級，請重新選擇 .bin 文件並上傳（系統不會自動沿用舊文件）", en: "A stale firmware file exists on the robot ({n} bytes, {p} pages). To upgrade, please re-select a .bin file and upload it (the stale file is never reused automatically)" },
@@ -1131,6 +1167,8 @@ const I18N = {
   tip_mouth:             { zh: "咀",               en: "Mouth" },
   tip_joystick_auto_return: { zh: "自動回中",       en: "Auto-centre" },
   tip_robot_video:       { zh: "機端錄影 mp4",      en: "On-robot recording (mp4)" },
+  tip_llm_chat:          { zh: "開啟的話，本地語意庫唔中時用本地 LLM 模型生成回覆（模型未載入不影響原本行為）",
+                           en: "When enabled, the local LLM generates a reply when the semantic match misses (no effect unless a model is loaded)" },
   tip_speech_random_move: { zh: "開啟的話，離線對話閒聊答完機械人會做一個隨機動作（明講要做的動作不受影響）",
                             en: "When on, the robot performs a random action after offline chit-chat replies (explicitly requested actions are unaffected)" },
   tip_xiaozhi_random_action: { zh: "開啟的話，小智每次開口講嘢機械人會做一個隨機動作",
@@ -1425,6 +1463,10 @@ function setUiLanguage(lang) {
   // Vosk 模型鍵＋下載鍵＋兩條狀態行都是動態起（名跟 uiLang），重畫一次就一併轉換語言。
   try {
     if (typeof voskApplyUiLanguage === "function") voskApplyUiLanguage();
+  } catch(e) {}
+  // 本地 LLM 模型鍵＋下載鍵＋狀態行同樣動態起，轉語言即重畫。
+  try {
+    if (typeof llmApplyUiLanguage === "function") llmApplyUiLanguage();
   } catch(e) {}
   // 動作包狀態行一樣動態起，重畫一次就轉語言（不用再問後端）。
   try {

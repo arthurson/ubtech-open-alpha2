@@ -34,11 +34,11 @@ public final class ChestUpgrade {
     public static final long FIRMWARE_SMALL_MAX = 0x1C000L;
     public static final int PAGE_SIZE = 128;
 
-    /** 合法固件大小：只收 app 小鏡像 1..114688 bytes（見 FIRMWARE_SMALL_MAX），而且要是 4 的倍數：
-     *  MCU 按 word 寫 staging，END 看「最後 24 byte」有沒有 ChestLar2s，不是 4 倍數會令尾巴視窗移位而被拒
-     *  （位元組已暫存但尚未套用）。256KB 全鏡像含 bootloader，staging 更新吃不到，不收。 */
+    /** 合法固件大小：app 小鏡像 1..114688 bytes，毋須 4 的倍數（原廠 V352 固件本身就是 108,314 bytes）。
+     *  V352 胸板端：MD5 按每頁實際長度計；flash 逐 word 寫入，末頁不足 4 bytes 時寫指標向上取整，
+     *  END 由該指標向前看 24 bytes 找 ChestLar2s。256KB 全鏡像含 bootloader，staging 更新吃不到，不收。 */
     public static boolean isAcceptedFirmwareSize(long len) {
-        return len > 0 && len <= FIRMWARE_SMALL_MAX && (len & 3) == 0;
+        return len > 0 && len <= FIRMWARE_SMALL_MAX;
     }
 
     /** 固件大小不合時的明確原因（null＝合法）。上載與升級啟動共用。 */
@@ -46,9 +46,9 @@ public final class ChestUpgrade {
         if (isAcceptedFirmwareSize(len)) return null;
         if (len == FIRMWARE_SIZE) {
             return "256KB full image contains the bootloader; app update cannot flash it. "
-                + "Use the app-only small image (1.." + FIRMWARE_SMALL_MAX + " bytes, multiple of 4, ending with the ChestLar2s tag)";
+                + "Use the app-only small image (1.." + FIRMWARE_SMALL_MAX + " bytes, ending with the ChestLar2s tag)";
         }
-        return "bad firmware size (" + len + " bytes), need 1.." + FIRMWARE_SMALL_MAX + " bytes and a multiple of 4 (app-only small image)";
+        return "bad firmware size (" + len + " bytes), need 1.." + FIRMWARE_SMALL_MAX + " bytes (app-only small image)";
     }
 
     // 胸口升級狀態 (48/49/50 協議，見 ag_chess/com/ubtechinc/h/a/a$b.java)
@@ -359,7 +359,7 @@ public final class ChestUpgrade {
         if (chestUpgradeInProgress) return "already running";
         java.io.File f = new java.io.File(FIRMWARE_PATH);
         if (!f.exists()) return "file not found: " + FIRMWARE_PATH;
-        // 硬驗大小：只收 4 byte 對齊的 1..114688 app 小鏡像；256KB 全鏡像（含 bootloader）與其他
+        // 硬驗大小：只收 1..114688 app 小鏡像；256KB 全鏡像（含 bootloader）與其他
         // （adb 誤 push／上載損毀）直接拒，不要照燒。
         String sizeErr = firmwareSizeError(f.length());
         if (sizeErr != null) return sizeErr;
@@ -421,7 +421,7 @@ public final class ChestUpgrade {
         } catch (Exception e) { return HttpServer.ApiResponse.error(String.valueOf(e.getMessage())); }
     }
 
-    /** 胸板固件上載 - 只接收 1..114688 bytes（4 byte 對齊）app 小鏡像，寫入 /sdcard/AlphaII_CHEST_kernel.bin；256KB 全鏡像（含 bootloader）會被拒。 */
+    /** 胸板固件上載 - 只接收 1..114688 bytesapp 小鏡像，寫入 /sdcard/AlphaII_CHEST_kernel.bin；256KB 全鏡像（含 bootloader）會被拒。 */
     // synchronized（同 startChestUpgradeFrom 同一把鎖）：升級中唔可以覆蓋韌體檔——FileOutputStream 一開就截斷成 0 byte，
     // 升級 thread 之後讀到新舊混合內容；MD5 係按實際送出嘅 bytes 計，混合但尾部 tag 有效嘅鏡像有機會被 MCU 接受。
     // 同鎖亦避免「check 完未升級 → 升級啟動 → 才開始寫」嘅交錯。
@@ -434,7 +434,7 @@ public final class ChestUpgrade {
         }
         // 大小不合直接 400 不寫入（壞 bin 留在這裡、下次升級拿錯檔即變磚；
         // 下次升級拿錯檔即變磚；magic 無文件記載不驗，靠升級時 MCU ACK 把關）。
-        // V352 app-update 小鏡像：1..114688 bytes、4 byte 對齊（staging 0x0801F000..0x0803B000）；
+        // V352 app-update 小鏡像：1..114688 bytes（staging 0x0801F000..0x0803B000）；
         // 256KB 全鏡像含 bootloader，app 更新吃不到，直接拒。
         String sizeErr = firmwareSizeError(body.length);
         if (sizeErr != null) {
