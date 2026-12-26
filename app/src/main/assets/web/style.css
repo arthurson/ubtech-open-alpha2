@@ -3094,7 +3094,6 @@ button, a, label, select, summary, input[type=checkbox], input[type=radio], [onc
   -webkit-user-select: none;
   user-select: none;
 }
-.inline-btn-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .color-dot-row { display: flex; gap: 8px; align-items: center; }
 .chat-log { min-height: 200px; }
 

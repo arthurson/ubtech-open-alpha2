@@ -60,6 +60,7 @@ function triggerSemanticSimulate(text, fromVoice) {
   Alpha2Api.speechSemanticSimulate( { text: text }).then(function (res) {
     if (typeof speechThinkingDone === "function") speechThinkingDone(thinking);
     if (!res || !res.ok) return;
+    if (res.streaming || res.busy) return; // LLM：內容經 llm_reply event 到
     if (!res.matched) {
       appendSpeechChatLine("xiaozhi-msg-system", t("speech_chat_simulate_no_match"));
       return;
@@ -113,7 +114,7 @@ function setChestRcvToggle(on) {
 // payload 要靠 logcat 的 Log.i, 不是靠這個 WebSocket event)。與 accel 一樣,
 // 跳過 log DOM, 但不阻擋這個 event 本身經 EventBus 繼續 publish - 這裡僅
 // 前端不顯示, RobotEventReceiver.java 那邊的收集機制完全沒有改。
-const SILENCED_LOG_TYPES = ["accel", "chest_broadcast_debug", "mic_broadcast_debug"];
+const SILENCED_LOG_TYPES = ["accel", "chest_broadcast_debug", "mic_broadcast_debug", "llm_reply"];
 
 // 解釋型 event 對應的來源 chest cmd：顯示在 type 前面，方便與 raw frame 對照。
 // 升級類 event 橫跨多個 cmd，所以用範圍／斜線表示。
@@ -185,7 +186,6 @@ const LOG_TYPE_LABELS = {
   head_key_native: { zh: "頭板原生按鍵", en: "Head native key" },
   head_rcv: { zh: "頭板原始回報", en: "Head raw frame" },
   head_sound_direction: { zh: "頭板聲源方向", en: "Head sound direction" },
-  llm_download: { zh: "本地 LLM 下載", en: "Local LLM download" },
   llm_state: { zh: "本地 LLM 狀態", en: "Local LLM state" },
   mic_broadcast_debug: { zh: "MIC broadcast 診斷", en: "MIC broadcast debug" },
   mic_state: { zh: "MIC 狀態", en: "MIC state" },
@@ -521,7 +521,9 @@ function appendLog(msg) {
         // 不出氣泡，不配對，直接處理下一個 event。
       } else {
         appendSpeechChatLine("xiaozhi-msg-user", cleanAsr);
-        triggerSemanticSimulate(cleanAsr, true);
+        // 後端 LLM 已直接接手（asr_result.handled=true）就唔好再打 semantic_simulate，
+        // 否則會多一轉 WebSocket→HTTP 延遲／撞 busy。
+        if (!msg.data.handled) triggerSemanticSimulate(cleanAsr, true);
       }
     }
   }
@@ -533,47 +535,13 @@ function appendLog(msg) {
   if (msg.type === "vosk_state" && msg.data) {
     if (typeof voskRenderStatus === "function") voskRenderStatus(msg.data);
   }
-  // Vosk 模型下載進度（後端 VoskController.publishDl 主動推，downloading/unzipping 每 ~0.5s 一個，done/error/cancelled 收尾一個）。
-  if (msg.type === "vosk_download" && msg.data) {
-    if (typeof voskRenderDownload === "function") voskRenderDownload(msg.data);
-    // event 推 done 都要執行 poll 收尾那截（停 timer＋refresh＋自動 load 狀態），
-    // 不是僅渲染 % 會停在 100% 不懂跳去 ready。
-    if (msg.data.state === "done" || msg.data.state === "error" || msg.data.state === "cancelled") {
-      if (typeof voskPollDownloadOnce === "function") voskPollDownloadOnce();
-    } else if (typeof voskPollDownload === "function") {
-      voskPollDownload();
-    }
-  }
   // 本地 LLM 狀態（LocalLlmController.publishState：load／unload／generate 進度狀態）。
   if (msg.type === "llm_state" && msg.data) {
     if (typeof llmRenderStatus === "function") llmRenderStatus(msg.data);
   }
-  // 本地 LLM 下載進度（LocalLlmController.publishDl，格式同 vosk_download）。
-  if (msg.type === "llm_download" && msg.data) {
-    if (typeof llmRenderDownload === "function") llmRenderDownload(msg.data);
-    if (msg.data.state === "done" || msg.data.state === "error" || msg.data.state === "cancelled") {
-      if (typeof llmPollDownloadOnce === "function") llmPollDownloadOnce();
-    } else if (typeof llmPollDownload === "function") {
-      llmPollDownload();
-    }
-  }
-  // 動作包下載進度（後端 ActionsPackController.publishPack 主動推，與 vosk_download 一致）。
-  if (msg.type === "actions_pack" && msg.data) {
-    if (typeof actionsPackRenderStatus === "function") actionsPackRenderStatus(msg.data);
-    if (msg.data.state === "done" || msg.data.state === "error" || msg.data.state === "cancelled") {
-      if (typeof actionsPackPollDownloadOnce === "function") actionsPackPollDownloadOnce();
-    } else if (typeof actionsPackPollDownload === "function") {
-      actionsPackPollDownload();
-    }
-  }
-  // APK 下載進度（後端 ApkDownloadController.publishApk 主動推，同上）。
-  if (msg.type === "apk" && msg.data) {
-    if (typeof apkRenderStatus === "function") apkRenderStatus(msg.data);
-    if (msg.data.state === "done" || msg.data.state === "error" || msg.data.state === "cancelled") {
-      if (typeof apkPollDownloadOnce === "function") apkPollDownloadOnce();
-    } else if (typeof apkPollDownload === "function") {
-      apkPollDownload();
-    }
+  // 本地 LLM 串流回覆。
+  if (msg.type === "llm_reply" && msg.data) {
+    if (typeof llmOnReplyEvent === "function") llmOnReplyEvent(msg.data);
   }
   if (msg.type === "sonar_obstacle" && msg.data) {
     sonarThresholdCm = msg.data.thresholdCm;
@@ -714,7 +682,7 @@ window.addEventListener("DOMContentLoaded", function () {
   if (document.getElementById("voskModelBtns") && typeof voskRefreshModels === "function") {
     voskRefreshModels();
   }
-  // 本地 LLM 卡初始化 (sdcard .gguf 掃描＋狀態同步，有卡先做)。
+  // 本地 LLM 卡初始化 (sdcard MNN 模型掃描＋狀態同步，有卡先做)。
   if (document.getElementById("llmModelBtns") && typeof llmRefreshModels === "function") {
     llmRefreshModels();
   }

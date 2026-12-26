@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 本地 LLM（GGUF / llama.cpp）endpoint 層：models／load／status／unload／
- * generate／chat 開關／catalog／download／download_status／download_cancel。
+ * 本地 LLM（MNN-LLM）endpoint 層：models／load／status／unload／
+ * generate／thinking 開關／輸出 token 上限。
  *
  * <p>全部薄 delegate，實際狀態機同 native 呼叫喺 {@link LocalLlmController}。
  */
@@ -18,9 +18,12 @@ public final class LlmApi {
 
     private static String modelJson(LocalLlmController.LlmModelInfo m) {
         return "{\"id\":" + JsonUtil.quote(m.id)
-                + ",\"name\":" + JsonUtil.quote(m.fileName)
+                + ",\"name\":" + JsonUtil.quote(m.displayName)
+                + ",\"displayName\":" + JsonUtil.quote(m.displayName)
                 + ",\"sizeMb\":" + (m.sizeBytes / 1048576L)
-                + ",\"sizeBytes\":" + m.sizeBytes + "}";
+                + ",\"sizeBytes\":" + m.sizeBytes
+                + ",\"backend\":\"MNN\""
+                + ",\"thinkingSupported\":" + m.supportsThinking + "}";
     }
 
     public HttpServer.ApiResponse llmModels() {
@@ -32,7 +35,9 @@ public final class LlmApi {
         sb.append(",\"loading\":").append(llm.getLoadingId() == null ? "null"
                 : JsonUtil.quote(llm.getLoadingId()));
         sb.append(",\"generating\":").append(llm.isGenerating());
-        sb.append(",\"chatEnabled\":").append(llm.isChatEnabled());
+        sb.append(",\"maxTokens\":").append(llm.getMaxTokens());
+        sb.append(",\"thinkingSupported\":").append(llm.isThinkingSupported());
+        sb.append(",\"thinkingEnabled\":").append(llm.isThinkingEnabled());
         if (llm.getLastError() != null) {
             sb.append(",\"message\":").append(JsonUtil.quote(llm.getLastError()));
         }
@@ -44,20 +49,8 @@ public final class LlmApi {
             first = false;
             sb.append(modelJson(m));
         }
-        sb.append("],\"download\":").append(downloadInnerJson());
-        sb.append('}');
+        sb.append("]}");
         return HttpServer.ApiResponse.ok(sb.toString());
-    }
-
-    private String downloadInnerJson() {
-        try {
-            String full = llm.downloadStatusJson();
-            int i = full.indexOf("\"state\"");
-            if (i < 0) return "null";
-            return "{" + full.substring(i);
-        } catch (Throwable e) {
-            return "null";
-        }
     }
 
     public HttpServer.ApiResponse llmStatus() {
@@ -69,8 +62,9 @@ public final class LlmApi {
         sb.append(",\"loading\":").append(llm.getLoadingId() == null ? "null"
                 : JsonUtil.quote(llm.getLoadingId()));
         sb.append(",\"generating\":").append(llm.isGenerating());
-        sb.append(",\"chatEnabled\":").append(llm.isChatEnabled());
-        sb.append(",\"nCtx\":").append(LocalLlmController.DEFAULT_N_CTX);
+        sb.append(",\"maxTokens\":").append(llm.getMaxTokens());
+        sb.append(",\"thinkingSupported\":").append(llm.isThinkingSupported());
+        sb.append(",\"thinkingEnabled\":").append(llm.isThinkingEnabled());
         if (llm.getLastError() != null) {
             sb.append(",\"message\":").append(JsonUtil.quote(llm.getLastError()));
         }
@@ -100,13 +94,22 @@ public final class LlmApi {
         String text = ApiValidator.require(query, "text");
         String system = ApiValidator.optional(query, "system",
                 LocalLlmController.DEFAULT_SYSTEM_PROMPT);
-        int maxTokens = ApiValidator.optionalIntRange(query, "max_tokens", 1, 256, 64);
+        int maxTokens = ApiValidator.optionalIntRange(query, "max_tokens", 1, 256,
+                llm.getMaxTokens());
         float temperature = ApiValidator.optionalFloatRange(query, "temperature", 0.0, 2.0, 0.7f);
         float topP = ApiValidator.optionalFloatRange(query, "top_p", 0.05, 1.0, 0.9f);
         int topK = ApiValidator.optionalIntRange(query, "top_k", 1, 100, 40);
         float repeatPenalty = ApiValidator.optionalFloatRange(query, "repeat_penalty", 1.0, 2.0, 1.1f);
+        final String streamId = ApiValidator.optional(query, "stream_id", "");
+        LocalLlmController.TokenSink sink = streamId.isEmpty() ? null
+                : new LocalLlmController.TokenSink() {
+            @Override public void onToken(String piece) {
+                EventBus.get().publish("llm_reply", "{\"id\":" + JsonUtil.quote(streamId)
+                        + ",\"phase\":\"delta\",\"delta\":" + JsonUtil.quote(piece) + "}");
+            }
+        };
         LocalLlmController.GenerateResult r = llm.generate(text, system, maxTokens,
-                temperature, topP, topK, repeatPenalty);
+                temperature, topP, topK, repeatPenalty, sink);
         if (!r.ok()) return HttpServer.ApiResponse.error(r.error);
         String mid = llm.getModelId();
         StringBuilder sb = new StringBuilder("{\"ok\":true,\"reply\":")
@@ -125,42 +128,35 @@ public final class LlmApi {
         return HttpServer.ApiResponse.ok(sb.toString());
     }
 
-    public HttpServer.ApiResponse llmChatGet() {
-        return HttpServer.ApiResponse.ok("{\"ok\":true,\"enabled\":" + llm.isChatEnabled() + "}");
+    public HttpServer.ApiResponse llmMaxTokensGet() {
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"maxTokens\":"
+                + llm.getMaxTokens() + "}");
     }
 
-    public HttpServer.ApiResponse llmChatSet(Map<String, String> query) {
+    public HttpServer.ApiResponse llmMaxTokensSet(Map<String, String> query) {
+        int maxTokens = ApiValidator.requireIntRange(query, "max_tokens",
+                LocalLlmController.MIN_MAX_TOKENS, LocalLlmController.MAX_MAX_TOKENS);
+        llm.setMaxTokens(maxTokens);
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"maxTokens\":"
+                + llm.getMaxTokens() + "}");
+    }
+
+    public HttpServer.ApiResponse llmThinkingGet() {
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"supported\":"
+                + llm.isThinkingSupported() + ",\"enabled\":" + llm.isThinkingEnabled() + "}");
+    }
+
+    public HttpServer.ApiResponse llmThinkingSet(Map<String, String> query) {
         boolean enabled = ApiValidator.requireBoolean(query, "enabled");
-        llm.setChatEnabled(enabled);
-        return HttpServer.ApiResponse.ok("{\"ok\":true,\"enabled\":" + enabled + "}");
-    }
-
-    public HttpServer.ApiResponse llmCatalog() {
-        return HttpServer.ApiResponse.ok(LocalLlmController.catalogJson());
-    }
-
-    public HttpServer.ApiResponse llmDownload(Map<String, String> query) {
-        String model = ApiValidator.require(query, "model");
-        if (!LocalLlmController.isDownloadable(model)) {
-            return HttpServer.ApiResponse.error("unknown downloadable model: " + model);
+        if (!llm.isReady()) {
+            return HttpServer.ApiResponse.error("no local LLM model loaded");
         }
-        String err = llm.startDownload(model);
-        if (err != null) {
-            if (err.startsWith("already exists") || err.startsWith("already downloading")) {
-                return HttpServer.ApiResponse.ok(llm.downloadStatusJson());
-            }
-            return HttpServer.ApiResponse.error(err);
+        if (!llm.isThinkingSupported()) {
+            return HttpServer.ApiResponse.error("current model does not support thinking mode");
         }
-        return HttpServer.ApiResponse.ok(llm.downloadStatusJson());
+        llm.setThinkingPrefEnabled(enabled);
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"supported\":"
+                + llm.isThinkingSupported() + ",\"enabled\":" + llm.isThinkingEnabled() + "}");
     }
 
-    public HttpServer.ApiResponse llmDownloadStatus() {
-        return HttpServer.ApiResponse.ok(llm.downloadStatusJson());
-    }
-
-    public HttpServer.ApiResponse llmDownloadCancel() {
-        String err = llm.cancelDownload();
-        if (err != null) return HttpServer.ApiResponse.error(err);
-        return HttpServer.ApiResponse.ok(llm.downloadStatusJson());
-    }
 }

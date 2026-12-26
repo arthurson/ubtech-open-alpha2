@@ -53,70 +53,62 @@ target_link_libraries( easyopus
                         opus
                         ${log-lib} )
 
-# --- alpha2llama: pure-CPU llama.cpp + JNI bridge (GGUF local chat) ----------
-# 2026-12: 本地離線對話（SmolLM2-360M-Instruct-Q4_K_M GGUF 等）用。源代碼
-# vendor 自 llama.cpp b4667（MIT，見 llama/LICENSE），只編 CPU backend，唔
-# 編 examples/server/tests；Android 舊 bionic 冇 posix_fadvise／madvise 同
-# std::filesystem，vendored 兩個 file 已做最小 ifdef（見 llama/src/llama-mmap.cpp
-# 與 llama/ggml/src/ggml-backend-reg.cpp）。CMake 3.10 相容寫法（唔用
-# add_compile_definitions／target_link_options）。
-set(ALPHA2LLAMA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llama)
-set(ALPHA2LLAMA_SOURCES
-        alpha2llama.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml.c
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-alloc.c
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-backend.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-opt.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-threading.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-quants.c
-        ${ALPHA2LLAMA_DIR}/ggml/src/gguf.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-backend-reg.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-cpu/ggml-cpu.c
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-cpu/ggml-cpu.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-cpu/ggml-cpu-aarch64.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-cpu/ggml-cpu-hbm.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-cpu/ggml-cpu-quants.c
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-cpu/ggml-cpu-traits.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-cpu/amx/amx.cpp
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-cpu/amx/mmq.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-adapter.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-arch.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-batch.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-chat.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-context.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-grammar.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-hparams.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-impl.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-kv-cache.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-mmap.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-model-loader.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-model.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-quant.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-sampling.cpp
-        ${ALPHA2LLAMA_DIR}/src/llama-vocab.cpp
-        ${ALPHA2LLAMA_DIR}/src/unicode.cpp
-        ${ALPHA2LLAMA_DIR}/src/unicode-data.cpp)
+# --- alpha2mnn: MNN-LLM JNI bridge (MNN 3.6.2 source in mnn/, see mnn/README.md) ---
+# 2026-12: MNN 由 prebuilt .so 改為用 vendored source code 自己編譯
+# (add_subdirectory(mnn))。只編 JNI 需要嘅部分：armeabi-v7a、CPU only、
+# MNN core + Express + llm；其餘 demo/tool/test/converter/GPU backend 全部關。
+set(MNN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/mnn)
+set(MNN_BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+set(MNN_SEP_BUILD ON CACHE BOOL "" FORCE)
+set(MNN_BUILD_LLM ON CACHE BOOL "" FORCE)
+set(MNN_BUILD_LLM_OMNI OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_DEMO OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_TEST OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_BENCHMARK OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_CONVERTER OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_OPENCV OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_AUDIO OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_DIFFUSION OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_TRAIN OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_QUANTOOLS OFF CACHE BOOL "" FORCE)
+set(MNN_BUILD_CODEGEN OFF CACHE BOOL "" FORCE)
+set(MNN_USE_SSE OFF CACHE BOOL "" FORCE)
+set(MNN_ARM82 OFF CACHE BOOL "" FORCE)
+set(MNN_OPENCL OFF CACHE BOOL "" FORCE)
+set(MNN_VULKAN OFF CACHE BOOL "" FORCE)
+set(MNN_OPENGL OFF CACHE BOOL "" FORCE)
+set(MNN_METAL OFF CACHE BOOL "" FORCE)
+set(MNN_COREML OFF CACHE BOOL "" FORCE)
+set(MNN_NNAPI OFF CACHE BOOL "" FORCE)
+set(MNN_LLM_BUILD_DEMO OFF CACHE BOOL "" FORCE)
+set(MNN_LLM_BUILD_TEST OFF CACHE BOOL "" FORCE)
+set(LLM_SUPPORT_HTTP_RESOURCE OFF CACHE BOOL "" FORCE)
+set(MNN_USE_LOGCAT ON CACHE BOOL "" FORCE)
+# MNN 嘅 Android CMake 會將 CMAKE_LIBRARY_OUTPUT_DIRECTORY 改做
+# ${NATIVE_LIBRARY_OUTPUT}/${ANDROID_ABI}。AGP 本身已經指去 .../obj/armeabi-v7a，
+# 所以俾佢上一層，令 MNN 嘅 .so 同 alpha2mnn/easyopus 落同一個目錄。
+set(NATIVE_LIBRARY_OUTPUT "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/.." CACHE PATH "" FORCE)
+set(NATIVE_INCLUDE_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/mnn-headers" CACHE PATH "" FORCE)
+# libllm 嘅 public API 同 alpha2mnn 都用 C++17；設成 17 令 MNN 唔好強制降返 C++11。
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_subdirectory(${MNN_DIR} ${CMAKE_CURRENT_BINARY_DIR}/mnn)
 
-add_library(alpha2llama SHARED ${ALPHA2LLAMA_SOURCES})
-set_target_properties(alpha2llama PROPERTIES
-        C_STANDARD 11
-        CXX_STANDARD 17
-        CXX_STANDARD_REQUIRED ON)
-target_compile_definitions(alpha2llama PRIVATE GGML_USE_CPU _GNU_SOURCE)
-target_include_directories(alpha2llama PRIVATE
-        ${ALPHA2LLAMA_DIR}/include
-        ${ALPHA2LLAMA_DIR}/src
-        ${ALPHA2LLAMA_DIR}/ggml/include
-        ${ALPHA2LLAMA_DIR}/ggml/src
-        ${ALPHA2LLAMA_DIR}/ggml/src/ggml-cpu)
-target_compile_options(alpha2llama PRIVATE
-        -O3
-        # armeabi-v7a NDK 預設 -mfpu=vfpv3-d16 冇 NEON，ggml-cpu 會跌落純純量好慢；
-        # Alpha2 嘅 RK3288 Cortex-A17 支援 NEON/VFPv4，開咗快好多（本 target 只編呢部機）。
-        -mfpu=neon-vfpv4
-        -Wno-unused-function
-        -Wno-unused-parameter
-        -Wno-unused-variable
-        -Wno-sign-compare)
-target_link_libraries(alpha2llama m dl ${log-lib})
+# Debug APK 都係實際派嘅 APK；MNN 如果照 Debug 用 -O0 會令 LLM 推理慢到
+# 唔能用，所以 MNN 自己嘅 target 喺 Debug config 都強制 -O3 / NDEBUG。
+foreach(_mnn_tgt MNNCore MNNCV MNNMath MNNTransform MNNUtils MNNCPU MNNARM32
+                  MNN_Express llm MNN)
+  if(TARGET ${_mnn_tgt})
+    target_compile_options(${_mnn_tgt} PRIVATE
+            $<$<CONFIG:Debug>:-O3>
+            $<$<CONFIG:Debug>:-DNDEBUG>)
+  endif()
+endforeach()
+
+add_library(alpha2mnn SHARED alpha2mnn.cpp)
+set_target_properties(alpha2mnn PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+target_include_directories(alpha2mnn PRIVATE
+        ${MNN_DIR}/include
+        ${MNN_DIR}/transformers/llm/engine/include)
+target_link_libraries(alpha2mnn llm MNN MNN_Express ${log-lib})

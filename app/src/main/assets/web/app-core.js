@@ -382,31 +382,25 @@ const I18N = {
  vosk_state_starting:     { zh: "啟動中", en: "Starting" },
   vosk_state_listening:    { zh: "聆聽中", en: "Listening" },
   vosk_state_error:        { zh: "錯誤", en: "Error" },
-  vosk_dl_supported_heading: { zh: "✓ 已支持（可對答）", en: "✓ Supported (dialogue-ready)" },
-  vosk_dl_unsupported_heading: { zh: "未支持（只聽寫）", en: "Unsupported (transcribe only)" },
-  vosk_dl_transcribe_only: { zh: "只聽寫", en: "transcribe only" },
-  vosk_dl_none_hint:       { zh: "尚未下載任何模型", en: "No models downloaded yet" },
-  vosk_dl_all_done:        { zh: "全部已下載，去語音頁選用", en: "All downloaded — pick one in the Speech tab" },
-  vosk_download_cancel_btn: { zh: "取消下載", en: "Cancel download" },
-  vosk_downloading_prefix: { zh: "下載中", en: "Downloading" },
-  vosk_unzipping_hint:     { zh: "解壓中…", en: "Extracting…" },
-  vosk_download_done:      { zh: "✅ 下載＋解壓完成，已自動載入", en: "✅ Downloaded + extracted, auto-loaded" },
-  vosk_download_fail_prefix: { zh: "❌ 下載失敗：", en: "❌ Download failed: " },
-  vosk_download_cancelled: { zh: "已取消下載", en: "Download cancelled" },
-  // -- 語音分頁：本地 LLM（GGUF / llama.cpp，見 app-llm.js／LocalLlmController） --
-  llm_heading:             { zh: "🧠 本地 AI 對話 (GGUF)", en: "🧠 Local AI Chat (GGUF)" },
-  llm_hint:                { zh: "支援 SmolLM2-360M-Instruct-Q4_K_M、Qwen2.5-0.5B-Instruct-Q4_K_M、MNN-Pocket-0.3B-Instruct-Q4_1 等 GGUF 模型（經 llama.cpp CPU 推理）。模型放 sdcard 任何位置（*.gguf），開啟頁面自動偵測，亦可在實驗 tab 資源下載卡下載。載入需幾秒，一次一個模型；生成完會顯示 token 數同 tok/s 速度。",
-                             en: "Supports SmolLM2-360M-Instruct-Q4_K_M, Qwen2.5-0.5B-Instruct-Q4_K_M, MNN-Pocket-0.3B-Instruct-Q4_1 and other GGUF models (llama.cpp CPU inference). Put .gguf models anywhere on sdcard (auto-detected on page load), or download from the Resource Download card in the Experimental tab. Loading takes a few seconds; one model at a time. Generated token count and tok/s speed are shown after each reply." },
+  // -- 語音分頁：本地 LLM（MNN-LLM，見 app-llm.js／LocalLlmController） --
+  llm_heading:             { zh: "🧠 本地 AI 對話 (MNN)", en: "🧠 Local AI Chat (MNN)" },
+  llm_hint:                { zh: "支援 MNN-Pocket-0.3B-MNN、Qwen2.5-0.5B-Instruct-MNN 等 MNN 模型（經 MNN-LLM CPU 推理，取樣參數跟模型 config.json）。成個模型目錄放 sdcard（例如 /sdcard/MNN/<模型名>/，可用網頁工具箱「安裝 MNN LLM 模型」或 scripts/fetch_mnn_models.py），開啟頁面自動偵測，需 Android 5.0+。載入需幾秒，一次一個模型；模型就緒後自動接管對話，生成完會顯示 token 數同 tok/s 速度。",
+                             en: "Supports MNN-Pocket-0.3B-MNN, Qwen2.5-0.5B-Instruct-MNN and other MNN models (MNN-LLM CPU inference; sampling follows model config.json). Put the whole model folder on sdcard (e.g. /sdcard/MNN/<model>/, via the web toolbox \"Install MNN LLM model\" or scripts/fetch_mnn_models.py); auto-detected on page load; Android 5.0+. Loading takes a few seconds; one model at a time. Once ready, the model takes over chat automatically; generated token count and tok/s speed are shown after each reply." },
   llm_model_label:         { zh: "模型：", en: "Model:" },
-  llm_no_model_hint:       { zh: "❌ 在 sdcard 找不到 .gguf 模型（可去實驗 tab 資源下載卡下載 SmolLM2 / Qwen2.5 / MNN-Pocket）",
-                             en: "❌ No .gguf model found on sdcard (download SmolLM2 / Qwen2.5 / MNN-Pocket from the Experimental tab Resource Download card)" },
+  llm_no_model_hint:       { zh: "❌ 在 sdcard 找不到 MNN 模型（可將模型目錄放去 /sdcard/MNN/）",
+                             en: "❌ No MNN model found on sdcard (put a model folder under /sdcard/MNN/)" },
   llm_unload_btn:          { zh: "卸載", en: "Unload" },
-  llm_chat_toggle_label:   { zh: "🤖 語意唔中時用本地 AI 回覆", en: "🤖 Use local AI when semantic match misses" },
+  llm_thinking_toggle_label: { zh: "💭 Thinking mode（模型支援先有效）", en: "💭 Thinking mode (only if model supports)" },
+  llm_thinking_hint:       { zh: "只對 chat template 支援 enable_thinking 嘅模型有效；開啟時思考內容會喺背景進行，只顯示同朗讀最終答案。輸出 token 上限對所有模型通用，Thinking mode 需要較多 token 時可調高。",
+                             en: "Only effective when the model's chat template supports enable_thinking; with it on, reasoning stays internal and only the final answer is shown/spoken. The max output tokens slider applies to all models — raise it if thinking mode needs more tokens." },
+  llm_thinking_set_fail_prefix: { zh: "❌ Thinking mode 設定失敗：", en: "❌ Failed to set thinking mode: " },
+  llm_max_tokens_label:    { zh: "輸出 token 上限：", en: "Max output tokens:" },
+  llm_max_tokens_set_fail_prefix: { zh: "❌ 設定輸出 token 失敗：", en: "❌ Failed to set max output tokens: " },
+  speech_chat_llm_busy:    { zh: "AI 仲答緊上一句", en: "AI is still answering" },
   llm_loading_hint:        { zh: "載入中…", en: "Loading…" },
   llm_load_fail_prefix:    { zh: "❌ 載入失敗：", en: "❌ Load failed: " },
   llm_unload_fail_prefix:  { zh: "❌ 卸載失敗：", en: "❌ Unload failed: " },
   llm_unloaded_hint:       { zh: "已卸載模型", en: "Model unloaded" },
-  llm_chat_set_fail_prefix: { zh: "❌ 設定失敗：", en: "❌ Setting failed: " },
   llm_state_idle:          { zh: "閒置", en: "Idle" },
   llm_state_loading:       { zh: "載入中", en: "Loading" },
   llm_state_ready:         { zh: "就緒", en: "Ready" },
@@ -420,39 +414,6 @@ const I18N = {
   llm_err_empty:           { zh: "請先輸入文字", en: "Enter some text first" },
   llm_err_not_ready:       { zh: "請先載入模型", en: "Load a model first" },
   llm_generate_fail_prefix: { zh: "❌ 生成失敗：", en: "❌ Generation failed: " },
-  llm_dl_heading:          { zh: "🧠 本地 LLM 模型下載", en: "🧠 Local LLM Model Download" },
-  llm_dl_hint:             { zh: "可下載 SmolLM2-360M-Instruct（約 258MB）、Qwen2.5-0.5B-Instruct（約 469MB）、MNN-Pocket-0.3B-Instruct（約 183MB）GGUF；固定 HuggingFace URL＋SHA-256 驗證，落完自動載入。同卡其他下載共用通道，一次一樣。",
-                             en: "Downloadable models: SmolLM2-360M-Instruct (~258MB), Qwen2.5-0.5B-Instruct (~469MB), MNN-Pocket-0.3B-Instruct (~183MB) GGUF; pinned HuggingFace URL + SHA-256 verification, auto-loads when done. Shares the one download slot with the other items on this card." },
-  llm_dl_none_hint:        { zh: "沒有可下載的本地 LLM 模型", en: "No downloadable local LLM models" },
-  llm_downloading_prefix:  { zh: "下載中", en: "Downloading" },
-  llm_download_done:       { zh: "✅ 下載＋SHA-256 驗證完成，已自動載入", en: "✅ Downloaded + SHA-256 verified, auto-loaded" },
-  llm_download_fail_prefix: { zh: "❌ 下載失敗：", en: "❌ Download failed: " },
-  llm_download_cancelled:  { zh: "已取消下載", en: "Download cancelled" },
-  // -- 實驗 tab 動作包下載卡（見 ActionsPackController，固定 actions.zip） --
-  actions_pack_heading:   { zh: "⬇ 動作包下載", en: "⬇ Actions Pack Download" },
-  actions_pack_hint:      { zh: "更新包有 254 個動作，下載並自動解壓到 sdcard（舊 /sdcard/actions 會改名 /sdcard/actions-backup）。完成後去動作頁重新載入列表。",
-                             en: "The update pack contains 254 actions; downloads and auto-extracts to sdcard (old /sdcard/actions is renamed to /sdcard/actions-backup). Reload the action list in the Actions tab when done." },
-  actions_pack_download_btn: { zh: "⬇ 下載 actions.zip", en: "⬇ Download actions.zip" },
-  actions_pack_cancel_btn: { zh: "取消下載", en: "Cancel download" },
-  actions_pack_downloading_prefix: { zh: "下載中", en: "Downloading" },
-  actions_pack_unzipping_hint: { zh: "解壓＋安裝中…", en: "Extracting + installing…" },
-  actions_pack_done:      { zh: "✅ 下載＋解壓完成，舊動作已備份去 actions-backup（去動作頁重新載入列表）", en: "✅ Downloaded + extracted, old actions backed up to actions-backup (reload the list in the Actions tab)" },
-  actions_pack_fail_prefix: { zh: "❌ 下載失敗：", en: "❌ Download failed: " },
-  actions_pack_cancelled: { zh: "已取消下載", en: "Download cancelled" },
-  // -- 實驗 tab 資源下載卡（二合一：Vosk＋動作包，見 DownloadGate 單通道） --
-  res_dl_heading: { zh: "📦 資源下載", en: "📦 Resource Download" },
-  res_dl_disabled_hint: { zh: "展開後才會顯示可下載資源", en: "Expand to show downloadable resources" },
-  res_dl_hint: { zh: "一次只可下載一樣（Vosk 模型、本地 LLM 模型、動作包、Google TTS 共用通道）。Vosk 落完自動載入，語音頁即多一個按鍵；本地 LLM 落完自動載入，語音頁本地 AI 卡即變就緒；動作包落完去動作頁重新載入列表；Google TTS 落完自動開系統安裝器。",
-                  en: "One download at a time (Vosk models, local LLM models, the actions pack and Google TTS share one slot). Vosk auto-loads when done and a new button appears in the Speech tab; the local LLM auto-loads and becomes ready in the Speech tab; reload the list in the Actions tab for the pack; Google TTS opens the system installer when done." },
-  res_dl_show_unsupported: { zh: "顯示未支持模型 ▸", en: "Show unsupported models ▸" },
-  res_dl_hide_unsupported: { zh: "▾ 收起未支持模型", en: "▾ Hide unsupported models" },
-  // -- 資源下載卡 Google TTS 區（見 ApkDownloadController，只下載去 sdcard） --
-  apk_dl_heading: { zh: "📱 Google TTS 下載", en: "📱 Google TTS Download" },
-  apk_dl_hint: { zh: "下載指定版本 Google TTS，落完自動開系統安裝器（經 scrcpy mouse 撳確認）。同卡其他下載共用通道，一次一樣。",
-                  en: "Download the pinned Google TTS; the system installer opens when done (confirm with the scrcpy mouse). Shares the one download slot." },
-  apk_dl_download_btn: { zh: "⬇ 下載 Google TTS", en: "⬇ Download Google TTS" },
-  apk_dl_done: { zh: "✅ 已下載，已開系統安裝器（經 scrcpy 撳確認）", en: "✅ Downloaded, installer opened (confirm via scrcpy)" },
-  apk_dl_fail_prefix: { zh: "❌ 失敗：", en: "❌ Failed: " },
   pol_heading: { zh: "🧠 ONNX Policy", en: "🧠 ONNX Policy" },
   pol_disabled_hint: { zh: "展開後才會顯示 ONNX policy 設定", en: "Expand to show the ONNX policy settings" },
   pol_hint: { zh: "實驗功能，未經實機驗證。上載 policy 後預設只排練（dry-run，唔郁舵機）；真機運行前請固定／吊住機身。50Hz policy 要用 fast 模式。", en: "Experimental, not verified on hardware. After upload the default is rehearsal only (dry-run, servos untouched); hold or harness the robot before a real run. 50 Hz policies need fast mode." },
@@ -1167,8 +1128,8 @@ const I18N = {
   tip_mouth:             { zh: "咀",               en: "Mouth" },
   tip_joystick_auto_return: { zh: "自動回中",       en: "Auto-centre" },
   tip_robot_video:       { zh: "機端錄影 mp4",      en: "On-robot recording (mp4)" },
-  tip_llm_chat:          { zh: "開啟的話，本地語意庫唔中時用本地 LLM 模型生成回覆（模型未載入不影響原本行為）",
-                           en: "When enabled, the local LLM generates a reply when the semantic match misses (no effect unless a model is loaded)" },
+  tip_llm_thinking:      { zh: "只對 chat template 支援 enable_thinking 嘅模型有效；模型唔支援就停用",
+                           en: "Only effective when the model's chat template supports enable_thinking; disabled otherwise" },
   tip_speech_random_move: { zh: "開啟的話，離線對話閒聊答完機械人會做一個隨機動作（明講要做的動作不受影響）",
                             en: "When on, the robot performs a random action after offline chit-chat replies (explicitly requested actions are unaffected)" },
   tip_xiaozhi_random_action: { zh: "開啟的話，小智每次開口講嘢機械人會做一個隨機動作",
@@ -1460,17 +1421,13 @@ function setUiLanguage(lang) {
       document.getElementById("advServoTunerGrid").scrollTop = scrollPos;
     }
   } catch(e) {}
-  // Vosk 模型鍵＋下載鍵＋兩條狀態行都是動態起（名跟 uiLang），重畫一次就一併轉換語言。
+  // Vosk 模型鍵＋狀態行都是動態起（名跟 uiLang），重畫一次就一併轉換語言。
   try {
     if (typeof voskApplyUiLanguage === "function") voskApplyUiLanguage();
   } catch(e) {}
-  // 本地 LLM 模型鍵＋下載鍵＋狀態行同樣動態起，轉語言即重畫。
+  // 本地 LLM 模型鍵＋狀態行同樣動態起，轉語言即重畫。
   try {
     if (typeof llmApplyUiLanguage === "function") llmApplyUiLanguage();
-  } catch(e) {}
-  // 動作包狀態行一樣動態起，重畫一次就轉語言（不用再問後端）。
-  try {
-    if (typeof actionsPackApplyUiLanguage === "function") actionsPackApplyUiLanguage();
   } catch(e) {}
   // IK 卡狀態行也是動態起（跟 slider 操作），轉語言即重畫。
   try {
@@ -1481,10 +1438,6 @@ function setUiLanguage(lang) {
   // TTS 跟隨狀態行一樣動態起，重畫一次就轉語言（不用再問後端）。
   try {
     if (typeof ttsFollowApplyUiLanguage === "function") ttsFollowApplyUiLanguage();
-  } catch(e) {}
-  // APK 狀態行一樣動態起，重畫一次就轉語言（不用再問後端）。
-  try {
-    if (typeof apkApplyUiLanguage === "function") apkApplyUiLanguage();
   } catch(e) {}
   // ONNX policy 卡狀態字一樣動態起，重畫一次就轉語言（不用再問後端）。
   try {

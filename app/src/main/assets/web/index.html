@@ -8,7 +8,7 @@
 <script>
 (function(){var p="light";try{if(localStorage.getItem("ui_theme")==="dark")p="dark";}catch(e){}var r=document.documentElement;r.setAttribute("data-theme",p);r.setAttribute("data-theme-pref",p);try{r.style.colorScheme=p;}catch(e){}})();
 </script>
-<link rel="stylesheet" href="style.css?v=20261219d">
+<link rel="stylesheet" href="style.css?v=20261226a">
 </head>
 <body class="has-log-dock">
 
@@ -555,30 +555,37 @@
         <label data-i18n="vosk_model_label">模型：</label>
         <div id="voskModelBtns" class="segmented segmented-wrap grow"></div>
       </div>
-      <!-- 僅顯示已下載模型鍵：藍＝聆聽中（再按即停變灰），灰色按即載入＋自動開聽。下載在實驗 tab（資源下載卡）。 -->
+      <!-- 僅顯示已下載模型鍵：藍＝聆聽中（再按即停變灰），灰色按即載入＋自動開聽。 -->
       <p class="status mt-6" id="voskPartialOut">—</p>
       <p class="status mt-6" id="voskStatusOut">—</p>
     </section>
 
-    <!-- 本地 LLM 卡（GGUF / llama.cpp）：模型放 sdcard 任何 *.gguf（掃頂層＋兩層），
-         一按即背景載入；語意庫唔中（fallback）而開關開＋ready 就用本地模型生成回覆
-         （見 SemanticCenter.handleSemanticMatch）。下載喺實驗 tab 資源下載卡。 -->
+    <!-- 本地 LLM 卡（MNN-LLM）：模型目錄放 sdcard（例如 /sdcard/MNN/<模型名>/，掃頂層＋兩層），
+         一按即背景載入；模型 ready 就由本地模型接管對話（見 SemanticCenter），唔行離線語意庫。
+         模型經網頁工具箱「安裝 MNN LLM 模型」或 scripts/fetch_mnn_models.py 裝入。 -->
     <section class="card" id="llmCard">
-      <h2 data-i18n="llm_heading">🧠 本地 AI 對話 (GGUF)</h2>
-      <p class="hint" data-i18n="llm_hint">支援 SmolLM2-360M-Instruct-Q4_K_M、Qwen2.5-0.5B-Instruct-Q4_K_M、MNN-Pocket-0.3B-Instruct-Q4_1 等 GGUF 模型（經 llama.cpp CPU 推理）。模型放 sdcard 任何位置（*.gguf），開啟頁面自動偵測，亦可在實驗 tab 資源下載卡下載。載入需幾秒，一次一個模型；生成完會顯示 token 數同 tok/s 速度。</p>
+      <h2 data-i18n="llm_heading">🧠 本地 AI 對話 (MNN)</h2>
+      <p class="hint" data-i18n="llm_hint">支援 MNN-Pocket-0.3B-MNN、Qwen2.5-0.5B-Instruct-MNN 等 MNN 模型（經 MNN-LLM CPU 推理，取樣參數跟模型 config.json）。成個模型目錄放 sdcard（例如 /sdcard/MNN/&lt;模型名&gt;/，可用網頁工具箱「安裝 MNN LLM 模型」或 scripts/fetch_mnn_models.py），開啟頁面自動偵測，需 Android 5.0+。載入需幾秒，一次一個模型；模型就緒後自動接管對話，生成完會顯示 token 數同 tok/s 速度。</p>
       <div class="row">
         <label data-i18n="llm_model_label">模型：</label>
         <div id="llmModelBtns" class="segmented segmented-wrap grow"></div>
         <button class="secondary" id="llmUnloadBtn" onclick="llmUnload()" data-i18n="llm_unload_btn">卸載</button>
       </div>
       <div class="row items-center">
-        <label class="switch-label" title="開啟的話，本地語意庫唔中時用本地 LLM 模型生成回覆" data-i18n-title="tip_llm_chat">
-          <span data-i18n="llm_chat_toggle_label">🤖 語意唔中時用本地 AI 回覆</span>
+        <label class="switch-label" title="只對 chat template 支援 enable_thinking 嘅模型有效" data-i18n-title="tip_llm_thinking">
+          <span data-i18n="llm_thinking_toggle_label">💭 Thinking mode（模型支援先有效）</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="llmChatToggle" role="switch" checked onchange="llmSetChatEnabled()">
+            <input type="checkbox" id="llmThinkingToggle" role="switch" onchange="llmSetThinkingEnabled()" disabled>
             <span class="toggle-track"></span>
           </span>
         </label>
+      </div>
+      <p class="hint" data-i18n="llm_thinking_hint">只對 chat template 支援 enable_thinking 嘅模型有效；開啟時思考內容會喺背景進行，只顯示同朗讀最終答案。輸出 token 上限對所有模型通用，Thinking mode 需要較多 token 時可調高。</p>
+      <div class="row tts-prosody-row">
+        <label for="llmMaxTokensSlider" data-i18n="llm_max_tokens_label">輸出 token 上限：</label>
+        <input id="llmMaxTokensSlider" type="range" min="16" max="256" step="16" value="128"
+               oninput="llmMaxTokensInput(this.value)" onchange="llmSetMaxTokens(this.value)">
+        <span id="llmMaxTokensVal" class="volume-val">128</span>
       </div>
       <p class="status mt-6" id="llmStatusOut">—</p>
       <div class="row">
@@ -1374,61 +1381,7 @@
       </div>
     </section>
 
-    <!-- 資源下載卡（二合一）：Vosk 模型＋動作包共用單一下載通道，每次只准一樣。
-         開關揭開先顯示 10 種有對話 Vosk＋動作包；無對話（只聽寫）那區要再按鍵先展開。
-         Vosk 後端見 VoskController DL_CATALOG＋vosk/catalog、vosk/download、
-         vosk/download_status、vosk/download_cancel；動作包後端見
-         ActionsPackController＋action/pack/download|status|cancel；
-         互斥見 DownloadGate。 -->
-    <section class="card">
-      <h2 class="card-collapse-heading">
-        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="resDlCardBody"
-                onclick="resDlCardToggle(this)">
-          <span class="card-collapse-title" data-i18n="res_dl_heading">📦 資源下載</span>
-          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
-        </button>
-      </h2>
-      <p id="resDlCardDisabledHint" class="hint" data-i18n="res_dl_disabled_hint">展開後才會顯示可下載資源</p>
-      <div id="resDlCardBody" class="card-collapse-body" hidden>
-        <p class="hint" data-i18n="res_dl_hint">一次只可下載一樣（Vosk 模型同動作包共用通道）。Vosk 落完自動載入，語音頁即多一個按鍵；動作包落完去動作頁重新載入列表。</p>
-        <h4 data-i18n="vosk_dl_supported_heading">✓ 有對話（有 matcher）</h4>
-        <div id="voskCatalogSupported" class="inline-btn-list"></div>
-        <div class="row mt-6">
-          <button class="secondary" id="voskUnsupportedToggleBtn" onclick="voskUnsupportedToggle()" data-i18n="res_dl_show_unsupported">顯示只聽寫模型 ▸</button>
-        </div>
-        <div id="voskUnsupportedWrap" hidden>
-          <h4 data-i18n="vosk_dl_unsupported_heading">無對話（只聽寫）</h4>
-          <div id="voskCatalogList" class="inline-btn-list"></div>
-        </div>
-        <div class="row mt-6">
-          <button class="secondary" id="voskCatCancelBtn" onclick="voskCancelDownload()" hidden data-i18n="vosk_download_cancel_btn">取消下載</button>
-        </div>
-        <p class="status mt-6" id="voskCatStatusOut">—</p>
-        <h4 data-i18n="llm_dl_heading">🧠 本地 LLM 模型下載</h4>
-        <p class="hint" data-i18n="llm_dl_hint">可下載 SmolLM2-360M-Instruct（約 258MB）、Qwen2.5-0.5B-Instruct（約 469MB）、MNN-Pocket-0.3B-Instruct（約 183MB）GGUF；固定 HuggingFace URL＋SHA-256 驗證，落完自動載入。同卡其他下載共用通道，一次一樣。</p>
-        <div id="llmCatalogList" class="inline-btn-list"></div>
-        <div class="row mt-6">
-          <button class="secondary" id="llmCatCancelBtn" onclick="llmCancelDownload()" hidden data-i18n="vosk_download_cancel_btn">取消下載</button>
-        </div>
-        <p class="status mt-6" id="llmCatStatusOut">—</p>
-        <h4 data-i18n="actions_pack_heading">⬇ 動作包下載</h4>
-        <p class="hint" data-i18n="actions_pack_hint">更新包有 254 個動作，下載並自動解壓到 sdcard（舊 /sdcard/actions 會改名 /sdcard/actions-backup）。完成後去動作頁重新載入列表。</p>
-        <div class="row mt-6">
-          <button id="actionsPackDlBtn" onclick="actionsPackDownload()" data-i18n="actions_pack_download_btn">⬇ 下載 actions.zip</button>
-          <button class="secondary" id="actionsPackCancelBtn" onclick="actionsPackCancel()" hidden data-i18n="actions_pack_cancel_btn">取消下載</button>
-        </div>
-        <p class="status mt-6" id="actionsPackStatusOut">—</p>
-        <h4 data-i18n="apk_dl_heading">📱 Google TTS 下載</h4>
-        <p class="hint" data-i18n="apk_dl_hint">下載指定版本 Google TTS，落完自動開系統安裝器（經 scrcpy mouse 撳確認）。同卡其他下載共用通道，一次一樣。</p>
-        <div class="row mt-6">
-          <button id="apkDlBtn" onclick="apkDownload()" data-i18n="apk_dl_download_btn">⬇ 下載 Google TTS</button>
-          <button class="secondary" id="apkCancelBtn" onclick="apkCancel()" hidden data-i18n="vosk_download_cancel_btn">取消下載</button>
-        </div>
-        <p class="status mt-6" id="apkStatusOut">—</p>
-      </div>
-    </section>
-
-    <!-- ============ 群控鏡像（實驗 tab 新卡，資源下載卡下面） ============ -->
+    <!-- ============ 群控鏡像（實驗 tab 新卡） ============ -->
     <!-- 純前端 fan-out：瀏覽器直接 fetch 每部機 :8888（後端已開 CORS *），不經本機轉發，
          所以不必改 Java／OpenAPI。前提：全部機同一個 Wi-Fi。 -->
     <!-- 與其他進階卡一致寫法：預設收起，總開關（groupCardEnabled）揭開先顯示內容，
@@ -1647,7 +1600,7 @@
 
     <h2 class="adv-group-title" data-i18n="adv_group_experimental">實驗與高危操作</h2>
 
-    <!-- ============ ONNX Policy（實驗 tab：資源下載卡下面） ============ -->
+    <!-- ============ ONNX Policy（實驗 tab） ============ -->
     <!-- 上載 policy.onnx（zip，或 .onnx＋ref.json 由瀏覽器自動打包）→ 載入 → 排練／真機運行。
          後端 PolicyCenter＋/upload/policy＋policy/*；契約與限制見 docs/onnx-policy.md。
          預設 dry-run（不動舵機）；真機要取消 dry；period<300ms（例如 50Hz）要 fast。 -->
@@ -1868,13 +1821,13 @@
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完才到那個 inline script。 -->
 <script src="theme.js?v=20261219b"></script>
-<script src="app-core.js?v=20261225a"></script>
-<script src="api-client.js?v=20261224a"></script>
+<script src="app-core.js?v=20261226b"></script>
+<script src="api-client.js?v=20261226b"></script>
 <script src="app-status.js?v=20261222park"></script>
 <script src="app-actions.js?v=20261217b"></script>
 <script src="app-speech.js?v=20261225a"></script>
-<script src="app-vosk.js?v=20261224a"></script>
-<script src="app-llm.js?v=20261225a"></script>
+<script src="app-vosk.js?v=20261225a"></script>
+<script src="app-llm.js?v=20261226b"></script>
 <script src="app-servo.js?v=20261218a"></script>
 <script src="app-ik.js?v=20261217b"></script>
 <script src="app-gamepad.js?v=20261222lazy"></script>
@@ -1888,11 +1841,9 @@
 <script src="app-accel.js?v=20261219a"></script>
 <script src="app-qr.js?v=20261001a"></script>
 <script src="app-chest.js?v=20261218a"></script>
-<script src="app-actions-pack.js?v=20261218a"></script>
-<script src="app-apk.js?v=20261218a"></script>
 <script src="app-policy.js?v=20261220a"></script>
 <script src="app-fall.js?v=20261217b"></script>
-<script src="app-log.js?v=20261224a"></script>
+<script src="app-log.js?v=20261225a"></script>
 
 <!-- ============================================================
      Sample: 4角度傾側控制頭/眼 LED

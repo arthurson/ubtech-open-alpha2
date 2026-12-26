@@ -93,7 +93,7 @@ components:
               - head_key_native
               - head_rcv
               - head_sound_direction
-              - llm_download
+              - llm_reply
               - llm_state
               - mic_broadcast_debug
               - mic_state

@@ -470,7 +470,7 @@ public final class ApiDispatcher {
                 return voskApi.voskDownloadCancel();
             case "vosk/catalog":
                 return voskApi.voskCatalog();
-            // -- 本地 LLM (GGUF / llama.cpp；body 在 LlmApi，薄 delegate) --
+            // -- 本地 LLM (MNN-LLM；body 在 LlmApi，薄 delegate) --
             case "llm/models":
                 return llmApi.llmModels();
             case "llm/load":
@@ -483,18 +483,14 @@ public final class ApiDispatcher {
                 return llmApi.llmCancel();
             case "llm/generate":
                 return llmApi.llmGenerate(query);
-            case "llm/chat/get":
-                return llmApi.llmChatGet();
-            case "llm/chat/set":
-                return llmApi.llmChatSet(query);
-            case "llm/catalog":
-                return llmApi.llmCatalog();
-            case "llm/download":
-                return llmApi.llmDownload(query);
-            case "llm/download_status":
-                return llmApi.llmDownloadStatus();
-            case "llm/download_cancel":
-                return llmApi.llmDownloadCancel();
+            case "llm/max_tokens/get":
+                return llmApi.llmMaxTokensGet();
+            case "llm/max_tokens/set":
+                return llmApi.llmMaxTokensSet(query);
+            case "llm/thinking/get":
+                return llmApi.llmThinkingGet();
+            case "llm/thinking/set":
+                return llmApi.llmThinkingSet(query);
             // -- 舵機 -----------------------------------------------------------------
             case "servo/one":
                 return ubxApi.servoOneResponse(query);

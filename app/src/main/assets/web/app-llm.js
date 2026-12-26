@@ -1,34 +1,55 @@
 // Open Alpha2 — client logic (app-llm.js)
-// 本地 LLM（GGUF / llama.cpp，支援 SmolLM2-360M-Instruct-Q4_K_M-GGUF）：
-// 語音 tab 的模型卡（掃 sdcard .gguf、載入／卸載、本地 AI 回覆開關、測試生成）
-// ＋ 實驗 tab 資源下載卡（固定 HuggingFace URL＋SHA-256，落完自動載入）。
-// 後端見 LocalLlmController＋LlmApi；狀態 event：llm_state／llm_download。
+// 本地 LLM（MNN-LLM，支援 MNN-Pocket-0.3B-MNN、Qwen2.5-0.5B-Instruct-MNN）：
+// 語音 tab 的模型卡（掃 sdcard MNN 模型目錄、載入／卸載、Thinking mode、輸出 token 上限、
+// 測試生成）。模型 ready 就自動接管對話，唔使再開「本地 AI 對話」開關。
+// 後端見 LocalLlmController＋LlmApi；狀態 event：llm_state／llm_reply。
 // 全部檔案共用 window/global scope（沒有用 ES module），載入順序由 index.html 的
 // <script src="..."> 順序決定。
 
-// 下載輪詢句柄。
-var llmDlTimer = null;
 // 最近一次 llmModels 掃到的模型清單。
 var llmCachedModels = [];
-// 最近一次 llmCatalog 全表（語言切換重畫不用再問後端）。
-var llmCachedCatalog = [];
-// 最近一次 status／download（語言切換／狀態重畫用）。
+// 最近一次 status（語言切換／狀態重畫用）。
 var llmLastStatus = null;
-var llmLastDownload = null;
 // 一按模型鍵載入中，等 ready（避免重複按）。
 var llmPendingModel = null;
 // 前端正在等 llm/generate 同步請求（鎖按鈕＋顯示取消）。
 var llmGenBusy = false;
+// Thinking mode 設定請求進行中（避免連按）。
+var llmThinkingBusy = false;
+// 輸出 token 上限設定請求序號（只套用最後一次）。
+var llmMaxTokensSeq = 0;
+
+// 介面顯示名：只去掉尾綴 -MNN（例 MNN-Pocket-0.3B-MNN → MNN-Pocket-0.3B）。
+function llmCleanModelName(id) {
+  if (!id) return "";
+  var s = String(id).trim();
+  var stripped = s.replace(/-mnn$/i, "").trim();
+  return stripped || s;
+}
+
+function llmModelDisplayName(m) {
+  if (!m) return "";
+  return m.displayName || llmCleanModelName(m.id || m.name || "");
+}
 
 function llmModelName(id) {
   if (!id) return "";
   for (let i = 0; i < llmCachedModels.length; i++) {
-    if (llmCachedModels[i].id === id) return llmCachedModels[i].id;
+    if (llmCachedModels[i].id === id) return llmModelDisplayName(llmCachedModels[i]);
   }
-  for (let i = 0; i < llmCachedCatalog.length; i++) {
-    if (llmCachedCatalog[i].id === id) return llmCachedCatalog[i].name || llmCachedCatalog[i].id;
-  }
-  return id;
+  return llmCleanModelName(id);
+}
+
+function llmCompareModels(a, b) {
+  var an = llmModelDisplayName(a).toLowerCase();
+  var bn = llmModelDisplayName(b).toLowerCase();
+  if (an < bn) return -1;
+  if (an > bn) return 1;
+  var ai = String(a && a.id || "").toLowerCase();
+  var bi = String(b && b.id || "").toLowerCase();
+  if (ai < bi) return -1;
+  if (ai > bi) return 1;
+  return 0;
 }
 
 // token／速度顯示（llm/generate 同 semantic fallback 回傳嘅 stats）。
@@ -51,32 +72,73 @@ function llmStatsText(stats, compact) {
   return s;
 }
 
-// 本地 LLM ready＋開關開？對話介面用來顯示「思考中」提示。
+// 本地 LLM ready？對話介面用來顯示「思考中」提示（模型 ready 就自動接管）。
 function llmIsReadyForChat() {
   return !!(llmLastStatus && llmLastStatus.state === "ready"
-      && llmLastStatus.chatEnabled !== false && !llmLastStatus.generating);
+      && !llmLastStatus.generating);
+}
+
+// 輸出 token slider 讀數即時更新（拖動時）；實際寫入後端喺 onchange。
+function llmMaxTokensInput(value) {
+  const val = document.getElementById("llmMaxTokensVal");
+  if (val) val.textContent = String(value);
+}
+
+function llmSyncMaxTokensUi(value) {
+  const slider = document.getElementById("llmMaxTokensSlider");
+  if (!slider) return;
+  const min = Number(slider.min) || 16;
+  const max = Number(slider.max) || 256;
+  const step = Number(slider.step) || 1;
+  let n = Number(value);
+  if (!isFinite(n)) n = Number(slider.value);
+  n = Math.max(min, Math.min(max, Math.round(n / step) * step));
+  slider.value = String(n);
+  const val = document.getElementById("llmMaxTokensVal");
+  if (val) val.textContent = String(n);
+}
+
+// 輸出 token 上限：語音對話同測試生成共用，記 SharedPreferences。
+function llmSetMaxTokens(value) {
+  const n = Number(value);
+  if (!isFinite(n)) return Promise.resolve();
+  const seq = ++llmMaxTokensSeq;
+  return Alpha2Api.llmMaxTokensSet({ max_tokens: n }).then(function (res) {
+    if (seq !== llmMaxTokensSeq) return res;
+    if (!res || !res.ok) {
+      setStatusMessage(document.getElementById("llmStatusOut"),
+          t("llm_max_tokens_set_fail_prefix")
+          + (res && (res.message || res.error) ? (res.message || res.error) : "?"), "err");
+      return llmStatus();
+    }
+    const saved = Number(res.maxTokens);
+    if (isFinite(saved)) {
+      if (llmLastStatus) llmLastStatus.maxTokens = saved;
+      llmSyncMaxTokensUi(saved);
+    }
+    return res;
+  }).catch(function (e) {
+    if (seq !== llmMaxTokensSeq) return;
+    setStatusMessage(document.getElementById("llmStatusOut"),
+        t("llm_max_tokens_set_fail_prefix") + (e && e.message ? e.message : "?"), "err");
+    llmStatus();
+  });
 }
 
 // 全局語言切換（setUiLanguage）當時重畫動態字。
 function llmApplyUiLanguage() {
   llmRenderModelBtns();
-  llmRenderCatalogBtns();
   if (llmLastStatus) llmRenderStatus(llmLastStatus);
-  if (llmLastDownload) llmRenderDownload(llmLastDownload);
 }
 
 function llmRefreshModels() {
   return Alpha2Api.llmModels().then(function (res) {
     if (!res || !res.ok) return res;
-    llmCachedModels = res.models || [];
+    llmCachedModels = (res.models || []).slice().sort(llmCompareModels);
     if (res.state === "loading" && res.loading) llmPendingModel = res.loading;
     if (res.state !== "loading" && !llmPendingModel) llmPendingModel = null;
     llmRenderModelBtns();
     llmRenderStatus(res);
-    if (res.download && res.download.state === "downloading") {
-      llmRenderDownload(res.download);
-      llmPollDownload();
-    }
     return res;
   });
 }
@@ -89,7 +151,8 @@ function llmStatus() {
   });
 }
 
-// 模型鍵：有什麼 .gguf 出什麼鍵（檔名做 id），active＝已載入／載入中，其餘灰色；
+// 模型鍵：有什麼 MNN 模型目錄出什麼鍵（顯示名去 -MNN 尾綴、按名字排序），
+// active＝已載入／載入中，其餘灰色；用同 Vosk 一樣嘅 segmented 樣式。
 // 載入／生成中整排鎖住（後端本身都會擋，呢度係 UX）。
 function llmRenderModelBtns() {
   const box = document.getElementById("llmModelBtns");
@@ -98,9 +161,10 @@ function llmRenderModelBtns() {
   (llmCachedModels || []).forEach(function (m) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = "🧠 " + m.id;
-    btn.title = m.name + (m.sizeMb ? " (~" + m.sizeMb + "MB)" : "");
     btn.className = "segmented-btn";
+    btn.textContent = llmModelDisplayName(m);
+    btn.title = m.id + (m.sizeMb ? " · " + m.sizeMb + " MB" : "")
+        + (m.thinkingSupported ? " · thinking" : "");
     btn.onclick = (function (id) {
       return function () { llmUseModel(id); };
     })(m.id);
@@ -147,15 +211,32 @@ function llmSyncModelBtns() {
   if (cancelGenBtn) {
     cancelGenBtn.hidden = !(llmGenBusy || (llmLastStatus && llmLastStatus.generating));
   }
+  // Thinking mode：只有目前 ready 模型嘅 chat template 支援 enable_thinking 先可用。
+  const thinkingToggle = document.getElementById("llmThinkingToggle");
+  if (thinkingToggle) {
+    const st = llmLastStatus;
+    const supported = !!(st && st.state === "ready" && st.thinkingSupported);
+    const busy = !!(st && (st.generating || st.state === "loading"))
+      || llmGenBusy || llmThinkingBusy;
+    thinkingToggle.disabled = !supported || busy;
+    thinkingToggle.checked = supported && !!(st && st.thinkingEnabled);
+  }
 }
 
 function llmRenderStatus(res) {
   if (!res) return;
   const prev = llmLastStatus;
-  if (res.chatEnabled === undefined) {
-    res.chatEnabled = (prev && prev.chatEnabled !== undefined) ? prev.chatEnabled : true;
+  if (res.thinkingSupported === undefined) {
+    res.thinkingSupported = prev ? !!prev.thinkingSupported : false;
+  }
+  if (res.thinkingEnabled === undefined) {
+    res.thinkingEnabled = prev ? !!prev.thinkingEnabled : false;
+  }
+  if (res.maxTokens === undefined) {
+    res.maxTokens = prev && prev.maxTokens !== undefined ? prev.maxTokens : 128;
   }
   llmLastStatus = res;
+  llmSyncMaxTokensUi(res.maxTokens);
   const out = document.getElementById("llmStatusOut");
   if (out) {
     const st = (res.state || "idle").toLowerCase();
@@ -173,8 +254,6 @@ function llmRenderStatus(res) {
   } else if (res.state === "ready" || res.state === "error" || res.state === "idle") {
     llmPendingModel = null;
   }
-  const chatToggle = document.getElementById("llmChatToggle");
-  if (chatToggle && res.chatEnabled !== undefined) chatToggle.checked = !!res.chatEnabled;
   llmSyncModelBtns();
 }
 
@@ -186,7 +265,7 @@ function llmUseModel(id) {
   llmPendingModel = id;
   llmSyncModelBtns();
   const out = document.getElementById("llmStatusOut");
-  setStatusMessage(out, t("llm_loading_hint") + " (" + id + ")", "info");
+  setStatusMessage(out, t("llm_loading_hint") + " (" + llmModelName(id) + ")", "info");
   return Alpha2Api.llmLoad({ model: id }).then(function (res) {
     if (!res || !res.ok) {
       llmPendingModel = null;
@@ -245,22 +324,41 @@ function llmUnload() {
   });
 }
 
-function llmSetChatEnabled() {
-  const toggle = document.getElementById("llmChatToggle");
-  const enabled = !!(toggle && toggle.checked);
-  return Alpha2Api.llmChatSet({ enabled: enabled }).then(function (res) {
+// Thinking mode 開關：只有目前模型支援 enable_thinking 先可以切換。
+function llmSetThinkingEnabled() {
+  const toggle = document.getElementById("llmThinkingToggle");
+  if (!toggle || llmThinkingBusy) return Promise.resolve();
+  const st = llmLastStatus;
+  if (!st || st.state !== "ready" || !st.thinkingSupported) {
+    toggle.checked = false;
+    llmSyncModelBtns();
+    return Promise.resolve();
+  }
+  const enabled = !!toggle.checked;
+  llmThinkingBusy = true;
+  toggle.disabled = true;
+  return Alpha2Api.llmThinkingSet({ enabled: enabled }).then(function (res) {
     if (!res || !res.ok) {
-      if (toggle) toggle.checked = !enabled;
       setStatusMessage(document.getElementById("llmStatusOut"),
-          t("llm_chat_set_fail_prefix") + (res && res.error ? res.error : "?"), "err");
+          t("llm_thinking_set_fail_prefix")
+          + (res && (res.message || res.error) ? (res.message || res.error) : "?"), "err");
       return res;
     }
-    if (llmLastStatus) llmLastStatus.chatEnabled = enabled;
+    if (llmLastStatus) {
+      llmLastStatus.thinkingSupported = !!res.supported;
+      llmLastStatus.thinkingEnabled = !!res.enabled;
+    }
     return res;
+  }).catch(function (e) {
+    setStatusMessage(document.getElementById("llmStatusOut"),
+        t("llm_thinking_set_fail_prefix") + (e && e.message ? e.message : "?"), "err");
+  }).finally(function () {
+    llmThinkingBusy = false;
+    llmSyncModelBtns();
   });
 }
 
-// 測試生成（同步 endpoint；後端喺 HTTP worker thread 跑 llama.cpp）。
+// 測試生成（同步 endpoint；後端喺 HTTP worker thread 跑 MNN-LLM）。
 function llmGenerate() {
   if (llmGenBusy) return Promise.resolve();
   const input = document.getElementById("llmGenInput");
@@ -278,7 +376,12 @@ function llmGenerate() {
   llmGenBusy = true;
   llmSyncModelBtns();
   setStatusMessage(out, t("llm_generating_hint"), "info");
-  return Alpha2Api.llmGenerate({ text: text, max_tokens: 64 }).then(function (res) {
+  llmGenStreamId = "g" + Date.now();
+  llmGenStreamText = "";
+  const slider = document.getElementById("llmMaxTokensSlider");
+  const maxTokens = Number(slider ? slider.value : (st.maxTokens || 128)) || 128;
+  return Alpha2Api.llmGenerate({ text: text, max_tokens: maxTokens, stream_id: llmGenStreamId }).then(function (res) {
+    llmGenStreamId = null; // 完整回覆到咗，遲到嘅 delta 唔理
     if (!res || !res.ok) {
       setStatusMessage(out, t("llm_generate_fail_prefix")
           + (res && (res.message || res.error) ? (res.message || res.error) : "?"), "err");
@@ -291,6 +394,7 @@ function llmGenerate() {
   }).catch(function (e) {
     setStatusMessage(out, t("llm_generate_fail_prefix") + (e && e.message ? e.message : "?"), "err");
   }).finally(function () {
+    llmGenStreamId = null;
     llmGenBusy = false;
     llmSyncModelBtns();
     llmStatus();
@@ -303,130 +407,51 @@ function llmCancelGenerate() {
   });
 }
 
-// -- 實驗 tab 資源下載卡：SmolLM2-360M-Instruct-Q4_K_M-GGUF -----------------
+// -- 串流回覆（llm_reply event）-------------------------------------------
 
-function llmDlActive() {
-  const st = llmLastDownload && llmLastDownload.state;
-  return st === "downloading";
-}
+var llmGenStreamId = null;
+var llmGenStreamText = "";
+var llmChatBubbles = {}; // id -> { line, text }
 
-function llmRefreshCatalog() {
-  const list = document.getElementById("llmCatalogList");
-  if (!list) return Promise.resolve();
-  return Alpha2Api.llmCatalog().then(function (res) {
-    if (!res || !res.ok) return res;
-    llmCachedCatalog = res.catalog || [];
-    llmRenderCatalogBtns();
-    return Alpha2Api.llmDownloadStatus().then(function (st) {
-      if (st && st.ok) llmRenderDownload(st);
-      return res;
-    });
-  });
-}
-
-function llmRenderCatalogBtns() {
-  const list = document.getElementById("llmCatalogList");
-  if (!list) return;
-  list.innerHTML = "";
-  let shown = 0;
-  (llmCachedCatalog || []).forEach(function (c) {
-    if (c.downloaded) {
-      const chip = document.createElement("span");
-      chip.className = "hint";
-      chip.textContent = "✓ " + (c.name || c.id) + " (~" + c.sizeMb + "MB)";
-      chip.title = c.id + (c.languages ? " · " + c.languages : "") + (c.file ? " · " + c.file : "");
-      list.appendChild(chip);
-      shown++;
-      return;
-    }
-    const btn = document.createElement("button");
-    btn.className = "secondary vosk-dl-btn";
-    btn.textContent = "⬇ " + (c.name || c.id) + " (~" + c.sizeMb + "MB)";
-    btn.title = c.id + (c.languages ? " · " + c.languages : "") + (c.file ? " · " + c.file : "");
-    btn.onclick = (function (id) {
-      return function () { llmCatalogDownload(id); };
-    })(c.id);
-    list.appendChild(btn);
-    shown++;
-  });
-  if (!shown) {
-    const hint = document.createElement("span");
-    hint.className = "hint";
-    hint.textContent = t("llm_dl_none_hint");
-    list.appendChild(hint);
+function llmChatBubble(id) {
+  let b = llmChatBubbles[id];
+  if (!b) {
+    const line = appendSpeechChatLine("xiaozhi-msg-assistant", t("speech_chat_thinking"));
+    if (!line) return null;
+    b = llmChatBubbles[id] = { line: line, text: "" };
   }
-  if (typeof syncResourceDownloadButtons === "function") syncResourceDownloadButtons();
+  return b;
 }
 
-function llmCatalogDownload(id) {
-  const out = document.getElementById("llmCatStatusOut");
-  return Alpha2Api.llmDownload({ model: id }).then(function (res) {
-    if (!res || !res.ok) {
-      setStatusMessage(out, t("llm_download_fail_prefix")
-          + (res && (res.message || res.error) ? (res.message || res.error) : "?"), "err");
-      return res;
-    }
-    llmRenderDownload(res);
-    if (res.state === "downloading") {
-      llmPollDownload();
-    } else if (res.state === "done") {
-      // 已經有檔（already exists）：refresh 顯示 ✓，唔使 poll。
-      return llmRefreshCatalog().then(function () { return llmRefreshModels(); });
-    }
-    return res;
-  });
+// 只改第一個 text node，保留氣泡嘅時間行。
+function llmSetBubbleText(b, text) {
+  if (b.line.firstChild) b.line.firstChild.textContent = text;
+  const log = document.getElementById("speechChatLog");
+  if (log) log.scrollTop = log.scrollHeight;
 }
 
-function llmCancelDownload() {
-  return Alpha2Api.llmDownloadCancel().then(function (res) {
-    return llmPollDownloadOnce();
-  });
-}
-
-function llmPollDownload() {
-  if (llmDlTimer) return;
-  llmDlTimer = setInterval(llmPollDownloadOnce, 1000);
-}
-
-function llmPollDownloadOnce() {
-  return Alpha2Api.llmDownloadStatus().then(function (res) {
-    if (!res || !res.ok) return res;
-    llmRenderDownload(res);
-    if (res.state === "done") {
-      if (llmDlTimer) { clearInterval(llmDlTimer); llmDlTimer = null; }
-      // 後端落完自動 load：refresh catalog（剔走已下載鍵）＋models／status（見模型鍵 ready）。
-      return llmRefreshCatalog().then(function () {
-        return llmRefreshModels();
-      });
-    }
-    if (res.state === "error" || res.state === "cancelled" || res.state === "idle") {
-      if (llmDlTimer) { clearInterval(llmDlTimer); llmDlTimer = null; }
-    }
-    return res;
-  });
-}
-
-function llmRenderDownload(res) {
-  if (!res) return;
-  llmLastDownload = res;
-  const out = document.getElementById("llmCatStatusOut");
-  const active = res.state === "downloading";
-  if (out) {
-    if (res.state === "downloading") {
-      const pct = (res.progress !== undefined && res.progress >= 0) ? " " + res.progress + "%" : "";
-      setStatusMessage(out, t("llm_downloading_prefix") + pct
-          + (res.model ? " (" + llmModelName(res.model) + ")" : ""), "info");
-    } else if (res.state === "done") {
-      setStatusMessage(out, t("llm_download_done"), "ok");
-    } else if (res.state === "error") {
-      setStatusMessage(out, t("llm_download_fail_prefix") + (res.message || "?"), "err");
-    } else if (res.state === "cancelled") {
-      setStatusMessage(out, t("llm_download_cancelled"), "warn");
-    } else {
-      setStatusMessage(out, "—", "");
-    }
+function llmOnReplyEvent(d) {
+  if (!d || !d.id) return;
+  if (d.id.charAt(0) === "g") { // 測試生成框
+    if (d.id !== llmGenStreamId || d.phase !== "delta") return;
+    llmGenStreamText += d.delta || "";
+    setStatusMessage(document.getElementById("llmGenOut"), llmGenStreamText, "info");
+    return;
   }
-  const cancelBtn = document.getElementById("llmCatCancelBtn");
-  if (cancelBtn) cancelBtn.hidden = !active;
-  if (typeof syncResourceDownloadButtons === "function") syncResourceDownloadButtons();
+  const b = llmChatBubble(d.id);
+  if (!b) return;
+  if (d.phase === "delta") {
+    b.text += d.delta || "";
+    llmSetBubbleText(b, b.text);
+    return;
+  }
+  if (d.phase === "done") {
+    llmSetBubbleText(b, d.reply || t("llm_empty_reply"));
+    const stats = d.stats ? llmStatsText(d.stats, true) : "";
+    if (stats) appendSpeechChatLine("xiaozhi-msg-system", stats);
+    delete llmChatBubbles[d.id];
+  } else if (d.phase === "error") {
+    llmSetBubbleText(b, b.text || t("llm_generate_fail_prefix") + (d.error || "?"));
+    delete llmChatBubbles[d.id];
+  }
 }

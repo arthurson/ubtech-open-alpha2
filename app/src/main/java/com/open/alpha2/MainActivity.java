@@ -167,7 +167,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
      *  onDestroy 停。Model 放 sdcard 自動偵測，見 VoskController。 */
     private VoskController vosk;
 
-    /** 本地 LLM（GGUF / llama.cpp）controller：offline 對話 fallback＋llm/* API。 */
+    /** 本地 LLM（MNN-LLM）controller：離線對話＋llm/* API。 */
     private LocalLlmController localLlm;
 
     private RingtoneCenter ringtoneCenter;
@@ -382,6 +382,29 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         semanticCenter = new SemanticCenter(semanticMatcherZh, semanticMatcherEn, semanticMatcherEs, semanticMatcherFr, semanticMatcherJa,
                 semanticMatcherDe, semanticMatcherIt, semanticMatcherPt, semanticMatcherKo, semanticMatcherRu, actionDirect, ttsCenter);
         semanticCenter.setLocalLlm(localLlm);
+        // Vosk 成句直通本地 LLM：唔經 WebSocket→WebView→HTTP 來回，減一截延遲。
+        // 未載入 LLM／未 ready 時 canHandle=false，前端照行原本 semantic_simulate。
+        if (vosk != null) {
+            vosk.setFinalListener(new VoskController.FinalListener() {
+                @Override
+                public boolean canHandle(String text) {
+                    return semanticCenter != null && semanticCenter.canHandleAsrDirect();
+                }
+
+                @Override
+                public void handle(String text) {
+                    if (semanticCenter != null) semanticCenter.handleAsrDirect(text);
+                }
+            });
+        }
+        // 開機空閒時預熱 Android TTS 目前語言（第一次 Google TTS voice init 實測
+        // 約 3.6s）；Vosk 稍後開始聽時 VoskApi 亦會再叫一次（已預熱就即刻返回）。
+        mainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (semanticCenter != null) semanticCenter.warmUpVoiceTts();
+            }
+        }, 4000);
         deviceStatus = new DeviceStatus(this, mainHandler, actionDirect, ubxPlayer, ttsCenter);
         // sticky broadcast 註冊時機不敏感。
         deviceStatus.registerBatteryReceiver();

@@ -105,6 +105,8 @@ public final class VoskApi {
         xiaozhiBridge.yieldMicToVosk();
         String err = vosk.startListening();
         if (err != null) return HttpServer.ApiResponse.error(err);
+        // 開聽後背景預熱 TTS（對應語言），將第一次 voice init 隱藏喺用戶講嘢期間。
+        semanticCenter.warmUpVoiceTts();
         return HttpServer.ApiResponse.okTrue();
     }
 
@@ -283,7 +285,11 @@ public final class VoskApi {
                     try {
                         xiaozhiBridge.yieldMicToVosk();
                         String e2 = vosk.startListening();
-                        if (e2 != null) Log.w(TAG, "async switch start failed: " + e2);
+                        if (e2 != null) {
+                            Log.w(TAG, "async switch start failed: " + e2);
+                        } else {
+                            semanticCenter.warmUpVoiceTts();
+                        }
                     } catch (Throwable t) {
                         Log.w(TAG, "async switch start failed", t);
                     }
@@ -304,7 +310,7 @@ public final class VoskApi {
 
     // 模型下載＋自動 unzip（實驗 tab 下載卡用）。
     // model＝目錄名（見 vosk/catalog，固定官方 URL allowlist，不收任意 URL）。
-    // 背景落 zip 再自己 unzip 到 sdcard 頂層，完了自動 load。進度經
+    // 背景落 zip 再自己 unzip 到 sdcard/VOSK，完了自動 load。進度經
     // vosk_download event＋download_status 查，不用輪詢 models。
     public HttpServer.ApiResponse voskDownload(Map<String, String> query) {
         HttpServer.ApiResponse need = voskOrError();

@@ -28,8 +28,8 @@ import java.util.Set;
  * Vosk 離線 ASR（語音 tab）。機身已無 iFlytek/Nuance，用 Vosk
  * （alphacephei/vosk-android AAR，armeabi-v7a native，API 21+）頂上。
  *
- * <p>Model 不跟 app（每個約 65MB）：放 sdcard，這裡掃描自動偵測（user 要求）。
- * 掃描根：{@link Environment#getExternalStorageDirectory()}＋{@code /mnt/internal_sd}
+ * <p>Model 不跟 app（每個約 65MB）：放 sdcard 的 {@code VOSK/}，這裡掃描自動偵測（user 要求）。
+ * 掃描根（各自的 VOSK/ 優先）：{@link Environment#getExternalStorageDirectory()}＋{@code /mnt/internal_sd}
  * 頂層目錄，有 {@code am/final.mdl} 就算一個可用 model（id＝目錄名）。
  *
  * <p>流程：{@link #scanModels()} 列出 → {@link #loadModel(String)}（背景 thread，
@@ -52,13 +52,22 @@ public final class VoskController {
      *  只用 0.2 秒 buffer 又喺同一條 thread 做 decode；依家 capture thread 細讀
      *  40ms 入 10 秒 ring，decode 慢都唔會掉音。 */
     private static final int CAPTURE_FRAME_SAMPLES = 640;        // 40ms @16k
-    private static final int DECODE_CHUNK_SAMPLES = 3200;        // 200ms（同舊 SpeechService 餵法）
+    /** 100ms（舊 200ms）：每 chunk 細啲，endpointer 出 final／partial 都早最多 100ms；
+     *  Vosk 內部仍然以 200ms frame step 餵特徵，decode 計算量唔會倍增。 */
+    private static final int DECODE_CHUNK_SAMPLES = 1600;
     private static final int RING_CAPACITY_SAMPLES = 16000 * 10; // 10 秒
-    /** partial 結果最多 150ms 先算一次（正常 200ms chunk 照舊每次都出；decode
-     *  追落後、chunk 一個接一個時就唔會每個 chunk 都浪費 CPU 做 partial）。 */
-    private static final long PARTIAL_MIN_INTERVAL_MS = 150;
+    /** partial 結果最多 120ms 先算一次（正常 100ms chunk；decode 追落後時唔會浪費 CPU）。 */
+    private static final long PARTIAL_MIN_INTERVAL_MS = 120;
     /** backlog 超過 0.5 秒就暫時唔算 partial，專心 decode 追返落後進度。 */
     private static final int PARTIAL_SKIP_BACKLOG_SAMPLES = 8000;
+    /** Vosk endpointer 調校：預設 rule2/rule3 要 0.5s／1.0s 尾靜音才出 final（用戶
+     *  講完要等一秒先見字）。setEndpointerDelays(startMax, end, max) 會將
+     *  rule2=end、rule3=end+0.5、rule4=end+1.0（見 vosk-api recognizer.cc），
+     *  end=0.30s 即大部份句子約 0.30~0.80s 出 final；startMax 維持開頭靜音 5s，
+     *  max=30s 最長一句。 */
+    private static final float ENDPOINTER_START_MAX_S = 5.0f;
+    private static final float ENDPOINTER_END_S = 0.30f;
+    private static final float ENDPOINTER_MAX_S = 30.0f;
     private static final String PREFS_NAME = "robotpanel";
     private static final String PREF_MODEL_ID = "vosk_model_id";
     /** 對話語言（zh/en/es/fr/ja/de/it/pt/ko/ru）：loadModel 成功時記下，開機還原＋status 顯示用。 */
@@ -143,6 +152,20 @@ public final class VoskController {
      *  保持 EventBus／前端行為一致，亦唔會俾慢 WebSocket 拖住 decode。 */
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
+    /** 成句結果 server 側直通 listener（本地 LLM 開住時直接喺 server 起回合，
+     *  省 WebSocket→WebView→HTTP 一轉來回；唔使靠前端 triggerSemanticSimulate）。
+     *  canHandle 只查狀態（畀 VoskController 先出 asr_result），handle 才真正開工。 */
+    public interface FinalListener {
+        boolean canHandle(String text);
+        void handle(String text);
+    }
+
+    private volatile FinalListener finalListener;
+
+    public void setFinalListener(FinalListener l) {
+        finalListener = l;
+    }
+
     /** final 平均 word conf 低過這個就當底噪幻聽掉了它 (不發佈、
      *  不入配對；logcat 照留 "low-conf final dropped")。
      *  -1＝未知 (舊 lib／無 result 陣列) 照放行，不誤殺。
@@ -168,7 +191,7 @@ public final class VoskController {
 
     // -- 掃描 ---------------------------------------------------------------
 
-    /** 掃 sdcard 頂層找模型目錄（標準版 am/final.mdl，或官方扁平包頂層
+    /** 掃 {@code VOSK/}（之後兼容舊版的 sdcard 頂層）找模型目錄（標準版 am/final.mdl，或官方扁平包頂層
      *  final.mdl——例 pt-0.3 出廠即扁平，libvosk 原生讀得到，之前驗收卡太嚴
      *  反而將之下載判失敗）。快，哪條 thread call 都得。純檔案 IO，不碰
      *  org.vosk，API 19 都用得（static 是刻意的，等 vosk/models endpoint
@@ -181,9 +204,14 @@ public final class VoskController {
         } catch (Exception ignore) {
         }
         roots.add("/mnt/internal_sd");
+        // VOSK/ 排先；頂層只為兼容舊安裝。同名以 VOSK/ 嗰個為準。
+        List<String> scanRoots = new ArrayList<>();
+        for (String root : roots) scanRoots.add(new File(root, MODEL_DIR).getPath());
+        scanRoots.addAll(roots);
+        Set<String> ids = new LinkedHashSet<>();
         List<VoskModelInfo> out = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
-        for (String root : roots) {
+        for (String root : scanRoots) {
             File[] dirs;
             try {
                 dirs = new File(root).listFiles();
@@ -200,13 +228,15 @@ public final class VoskController {
                 } catch (Exception e) {
                     canon = d.getAbsolutePath();
                 }
-                if (!seen.add(canon)) continue;
+                if (!seen.add(canon) || !ids.add(d.getName())) continue;
                 out.add(new VoskModelInfo(d.getName(), canon, guessLang(d.getName()),
                         guessLangEn(d.getName()), dirSize(d)));
             }
         }
         return out;
     }
+
+    private static final String MODEL_DIR = "VOSK";
 
     /** 目錄算不算可用模型：標準版（am/final.mdl）或官方扁平版（頂層 final.mdl）。 */
     private static boolean isModelDir(File d) {
@@ -673,6 +703,13 @@ public final class VoskController {
                     } else {
                         rec = new Recognizer(snapModel, SAMPLE_RATE);
                     }
+                    // 提早出 final：尾靜音唔使等預設 0.5~1.0 秒。
+                    try {
+                        rec.setEndpointerDelays(ENDPOINTER_START_MAX_S, ENDPOINTER_END_S,
+                                ENDPOINTER_MAX_S);
+                    } catch (Throwable ignore) {
+                        // 舊版 lib 無此 method 就照用預設
+                    }
                     // word 置信度：final JSON 先有 result/conf 陣列，先做到噪音閘
                     // (見 onVoskFinal；底噪幻聽通常低分，真人說話高分)。舊版 lib 無
                     // 這個 method 就當無事 (fail-open，下面 avgWordConf 回 -1 照放行)。
@@ -796,8 +833,26 @@ public final class VoskController {
             // 斷症用：log 下認到什麼＋多少分（EventBus 只帶去前端，logcat 看不到內容）。
             Log.i(TAG, "final: " + text + " conf="
                     + (conf < 0 ? "?" : String.format("%.2f", conf)));
+            // 單字 final 同前端一樣唔觸發（見 app-log.js cleanAsr.length < 2）。
+            boolean handled = false;
+            FinalListener l = finalListener;
+            if (l != null && text.length() >= 2) {
+                try {
+                    handled = l.canHandle(text);
+                } catch (Throwable t) {
+                    Log.w(TAG, "final listener canHandle failed", t);
+                }
+            }
             EventBus.get().publish("asr_result",
-                    "{\"text\":\"" + escape(text) + "\"}");
+                    "{\"text\":\"" + escape(text) + "\",\"handled\":" + handled + "}");
+            // 先出 asr_result（user 氣泡）再真正開 LLM 回合，避免 llm_reply start 氣泡早到。
+            if (handled) {
+                try {
+                    l.handle(text);
+                } catch (Throwable t) {
+                    Log.w(TAG, "final listener handle failed", t);
+                }
+            }
         } catch (Throwable e) {
             Log.w(TAG, "onVoskFinal failed", e);
         }
@@ -1287,8 +1342,14 @@ public final class VoskController {
         return sb.append("]}").toString();
     }
 
-    /** 下載根＝scanModels 第一個可寫根（與掃描一致，unzip 完頂層即見到 model 目錄）。 */
+    /** 下載根＝sdcard 的 VOSK/（與掃描一致，unzip 完即見到 model 目錄）。 */
     private static File downloadRoot() {
+        File dir = new File(storageRoot(), MODEL_DIR);
+        dir.mkdirs();
+        return dir;
+    }
+
+    private static File storageRoot() {
         File ext = null;
         try {
             ext = Environment.getExternalStorageDirectory();

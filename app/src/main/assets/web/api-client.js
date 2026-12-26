@@ -931,59 +931,50 @@ const Alpha2Api = (function() {
     return api('llm/cancel', params);
   }
 
-  function llmCatalog(params) {
-    // 可下載本地 LLM 模型（SmolLM2-360M-Instruct-Q4_K_M-GGUF）
-    return api('llm/catalog', params);
-  }
-
-  function llmChatGet(params) {
-    // 讀取「本地語意唔中時用本地 LLM 回覆」開關
-    return api('llm/chat/get', params);
-  }
-
-  function llmChatSet(params) {
-    // 設定「本地語意唔中時用本地 LLM 回覆」開關
-    return api('llm/chat/set', params);
-  }
-
-  function llmDownload(params) {
-    // 下載 SmolLM2-360M-Instruct-Q4_K_M GGUF（HuggingFace 固定 URL＋SHA-256 驗證，完了自動載入）
-    return api('llm/download', params);
-  }
-
-  function llmDownloadCancel(params) {
-    // 取消進行中的本地 LLM 模型下載
-    return api('llm/download_cancel', params);
-  }
-
-  function llmDownloadStatus(params) {
-    // 查詢本地 LLM 模型下載進度
-    return api('llm/download_status', params);
-  }
-
   function llmGenerate(params) {
     if (params && params.max_tokens != null) assertRange(Number(params.max_tokens), 1, 256, 'max_tokens');
     if (params && params.temperature != null) assertRange(Number(params.temperature), 0, 2, 'temperature');
     if (params && params.top_p != null) assertRange(Number(params.top_p), 0.05, 1, 'top_p');
     if (params && params.top_k != null) assertRange(Number(params.top_k), 1, 100, 'top_k');
     if (params && params.repeat_penalty != null) assertRange(Number(params.repeat_penalty), 1, 2, 'repeat_penalty');
-    // 用已載入的 GGUF 模型生成回覆（同步；SmolLM2 ChatML）
+    // 用已載入的 MNN 模型生成回覆（同步；取樣參數跟模型 config.json）
     return api('llm/generate', params);
   }
 
   function llmLoad(params) {
-    // 載入指定 GGUF 模型（背景載入，一次一個）
+    // 載入指定 MNN 模型（背景載入，一次一個）
     return api('llm/load', params);
   }
 
+  function llmMaxTokensGet(params) {
+    // 讀取本地 LLM 輸出 token 上限（對所有模型有效）
+    return api('llm/max_tokens/get', params);
+  }
+
+  function llmMaxTokensSet(params) {
+    if (params && params.max_tokens != null) assertRange(Number(params.max_tokens), 16, 256, 'max_tokens');
+    // 設定本地 LLM 輸出 token 上限（對所有模型有效，語音對話同測試生成共用）
+    return api('llm/max_tokens/set', params);
+  }
+
   function llmModels(params) {
-    // 列出 sdcard 掃描到的 GGUF 模型與本地 LLM 狀態（含 SmolLM2-360M-Instruct-Q4_K_M）
+    // 列出 sdcard 掃描到的 MNN 模型與本地 LLM 狀態（含 MNN-Pocket-0.3B-MNN）
     return api('llm/models', params);
   }
 
   function llmStatus(params) {
-    // 本地 LLM 狀態（state/model/loading/generating/chatEnabled）
+    // 本地 LLM 狀態（state/model/loading/generating/maxTokens/thinkingSupported/thinkingEnabled）
     return api('llm/status', params);
+  }
+
+  function llmThinkingGet(params) {
+    // 讀取 Thinking mode 開關同目前模型支援狀態
+    return api('llm/thinking/get', params);
+  }
+
+  function llmThinkingSet(params) {
+    // 設定 Thinking mode 開關（只對支援 enable_thinking 的已載入模型有效）
+    return api('llm/thinking/set', params);
   }
 
   function llmUnload(params) {
@@ -1767,16 +1758,14 @@ const Alpha2Api = (function() {
     ledStateGet,
     ledWifiSet,
     llmCancel,
-    llmCatalog,
-    llmChatGet,
-    llmChatSet,
-    llmDownload,
-    llmDownloadCancel,
-    llmDownloadStatus,
     llmGenerate,
     llmLoad,
+    llmMaxTokensGet,
+    llmMaxTokensSet,
     llmModels,
     llmStatus,
+    llmThinkingGet,
+    llmThinkingSet,
     llmUnload,
     policyBeat,
     policyCommand,

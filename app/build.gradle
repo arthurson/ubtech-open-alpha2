@@ -34,6 +34,10 @@ android {
             cmake {
                 // 只是編 armeabi-v7a, 同上面 ndk.abiFilters 一致
                 abiFilters 'armeabi-v7a'
+                // 2026-12: MNN source build 用 c++_shared，libMNN/libMNN_Express/
+                // libllm/libalpha2mnn 共用同一份 NDK libc++_shared.so（避免每個
+                // .so 各帶一份 static libc++ 同跨 .so std::string ABI 問題）。
+                arguments "-DANDROID_STL=c++_shared"
             }
         }
 

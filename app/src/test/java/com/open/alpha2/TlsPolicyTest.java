@@ -193,16 +193,6 @@ public final class TlsPolicyTest {
             try { SecureDownload.checkAllowed(new URL("https://github.com/x"), SecureDownload.VOSK_HOSTS); voskBad = false; } catch (IOException e) { voskBad = true; }
             check(voskOk && voskBad, "vosk allowlist: alphacephei.com only");
 
-            // HuggingFace GGUF allowlist：huggingface.co／*.hf.co（含 CDN redirect），拒其他。
-            boolean hfOk = true, hfBad;
-            try {
-                SecureDownload.checkAllowed(new URL("https://huggingface.co/x.gguf"), SecureDownload.HUGGINGFACE_HOSTS);
-                SecureDownload.checkAllowed(new URL("https://us.aws.cdn.hf.co/x"), SecureDownload.HUGGINGFACE_HOSTS);
-                SecureDownload.checkAllowed(new URL("https://cas-bridge.xethub.hf.co/x"), SecureDownload.HUGGINGFACE_HOSTS);
-            } catch (IOException e) { hfOk = false; }
-            try { SecureDownload.checkAllowed(new URL("https://example.com/x.gguf"), SecureDownload.HUGGINGFACE_HOSTS); hfBad = false; } catch (IOException e) { hfBad = true; }
-            check(hfOk && hfBad, "huggingface allowlist: huggingface.co / *.hf.co only");
-
             // ---------- 4. redirect 行為（真伺服器）----------
             int p = ok.getAddress().getPort();
             String base = "https://127.0.0.1:" + p;

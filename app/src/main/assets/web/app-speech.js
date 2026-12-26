@@ -89,6 +89,11 @@ function sendSpeechChatText() {
           t("speech_chat_simulate_error_prefix") + (res && res.error ? res.error : t("asr_reset_failed_unknown")));
       return;
     }
+    if (res.streaming) return; // LLM：內容經 llm_reply event 到
+    if (res.busy) {
+      appendSpeechChatLine("xiaozhi-msg-system", t("speech_chat_llm_busy"));
+      return;
+    }
     if (!res.matched) {
       appendSpeechChatLine("xiaozhi-msg-system", t("speech_chat_simulate_no_match"));
       return;

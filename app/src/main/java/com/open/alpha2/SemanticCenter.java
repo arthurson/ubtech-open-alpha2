@@ -55,7 +55,7 @@ public final class SemanticCenter {
     public void setDeviceStatus(DeviceStatus d) { deviceStatus = d; }
     public void setCameraApi(CameraApi c) { cameraApi = c; }
     public void setSpeechStopHost(GestureCenter.Host h) { speechStopHost = h; }
-    /** 本地 LLM（GGUF）：聽不明 fallback 時用佢生成回覆（未 set／未載入＝照舊罐頭句）。 */
+    /** 本地 LLM（MNN）：模型 ready 時接管對話（未 set／未載入＝照舊離線語意庫）。 */
     public void setLocalLlm(LocalLlmController c) { localLlm = c; }
     public void setAppContext(android.content.Context c) {
         appContext = c != null ? c.getApplicationContext() : null;
@@ -220,21 +220,6 @@ public final class SemanticCenter {
         SemanticMatcherBase.MatchResult result = mainMatcher != null ? mainMatcher.match(text) : null;
         if (result == null) {
             return null; // 空白輸入／骨架空庫 - 悄悄地不做事, 不算錯誤
-        }
-        // 本地語意庫唔中（fallback）→ 如果本地 GGUF 模型已載入＋開關開，就用本地 LLM
-        // 生成真正回覆代替罐頭句；失敗（未載入／生成出錯）照舊跌落罐頭 fallback。
-        if (!result.matched && localLlm != null) {
-            try {
-                LocalLlmController.GenerateResult ai = localLlm.quickChatReplyResult(text);
-                if (ai != null && ai.reply != null && !ai.reply.isEmpty()) {
-                    result = new SemanticMatcherBase.MatchResult(
-                            text, result.type, result.operation, result.slot,
-                            ai.reply, result.actionId, result.matched, result.matchLayer, true);
-                    if (ai.stats != null) result.llmStatsJson = ai.stats.toJson();
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "local LLM fallback failed", t);
-            }
         }
         // 裡面條 thread 捉不到 reassigned 過的 result，用 final 影子。
         final SemanticMatcherBase.MatchResult finalResult = result;
@@ -621,6 +606,9 @@ public final class SemanticCenter {
     // 剩「輸入是空白字串」這種 edge case 才會行到。
     public HttpServer.ApiResponse semanticSimulateResponse(Map<String, String> query) {
         String simText = ApiValidator.require(query, "text");
+        // 模型 ready：全部文字交俾 LLM，離線語意庫完全唔行。
+        LocalLlmController llm = localLlm;
+        if (llm != null && llm.isReady()) return startLlmTurn(llm, simText);
         SemanticMatcherZh.MatchResult simResult = handleSemanticMatch(simText, false);
         if (simResult == null) {
             return HttpServer.ApiResponse.ok(
@@ -642,6 +630,130 @@ public final class SemanticCenter {
                 + "\"llmStats\":" + (simResult.llmStatsJson != null ? simResult.llmStatsJson : "null")
                 + "}");
     }
+
+    // -- 本地 LLM 串流對話 ---------------------------------------------------
+
+    private final java.util.concurrent.atomic.AtomicBoolean llmTurnBusy =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicInteger llmTurnSeq =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /** 開一個 LLM 回合；成功回 id，已有回合進行中回 null。 */
+    private String launchLlmTurn(final LocalLlmController llm, final String text) {
+        if (!llmTurnBusy.compareAndSet(false, true)) return null;
+        final String id = "c" + System.currentTimeMillis() + "-" + llmTurnSeq.incrementAndGet();
+        final String lang = dialogueLang != null ? dialogueLang : (looksChinese(text) ? "zh" : "en");
+        final java.util.Locale locale = "zh".equals(lang)
+                ? java.util.Locale.SIMPLIFIED_CHINESE : new java.util.Locale(lang);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                // 同 Vosk decode 一樣升做 audio priority：RK3288 背景 thread 多，
+                // MNN prefill／decode 唔好被 UI／HTTP／其他感應器 thread 搶 CPU，
+                // 直接影響第一粒 token 出嚟嘅時間（MNN 內部 worker 繼承 nice）。
+                try {
+                    android.os.Process.setThreadPriority(
+                            android.os.Process.THREAD_PRIORITY_AUDIO);
+                } catch (Throwable ignore) {
+                }
+                try {
+                    runLlmTurn(llm, text, id, locale);
+                } catch (Throwable t) {
+                    Log.w(TAG, "local LLM turn failed", t);
+                    publishLlm(id, "error", ",\"error\":" + JsonUtil.quote(String.valueOf(t.getMessage())));
+                } finally {
+                    llmTurnBusy.set(false);
+                }
+            }
+        }, "LlmChatTurn").start();
+        return id;
+    }
+
+    /** 即刻回 response，內容經 llm_reply event 逐段送出，TTS 逐句讀。 */
+    private HttpServer.ApiResponse startLlmTurn(final LocalLlmController llm, final String text) {
+        String id = launchLlmTurn(llm, text);
+        if (id == null) {
+            return HttpServer.ApiResponse.ok("{\"ok\":true,\"busy\":true}");
+        }
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"streaming\":true,\"id\":"
+                + JsonUtil.quote(id) + "}");
+    }
+
+    /** Vosk 成句 server-side 直通：先只查會唔會接手（畀 VoskController 出 asr_result
+     *  帶 handled:true），真正開回合由 handleAsrDirect 做。模型未 ready／
+     *  生成中一律 false，交返前端原本 semantic_simulate 路（離線語意庫／busy 提示）。 */
+    public boolean canHandleAsrDirect() {
+        LocalLlmController llm = localLlm;
+        return llm != null && llm.isReady() && !llmTurnBusy.get();
+    }
+
+    public boolean handleAsrDirect(String text) {
+        LocalLlmController llm = localLlm;
+        if (llm == null || !llm.isReady()) return false;
+        return launchLlmTurn(llm, text) != null;
+    }
+
+    /** 背景預熱 Android TTS 目前語言（第一次 Google TTS voice init 約 3.6s），
+     *  喺 Vosk 開聽／app 開機空閒時做，唔阻第一個回覆。 */
+    public void warmUpVoiceTts() {
+        if (ttsCenter != null) ttsCenter.warmUpStreamVoice();
+    }
+
+    private static void publishLlm(String id, String phase, String extra) {
+        EventBus.get().publish("llm_reply", "{\"id\":" + JsonUtil.quote(id)
+                + ",\"phase\":\"" + phase + "\"" + extra + "}");
+    }
+
+    private void runLlmTurn(final LocalLlmController llm, String text, final String id,
+            final java.util.Locale locale) {
+        final long turnStartMs = android.os.SystemClock.elapsedRealtime();
+        final long[] firstTokenMs = {-1};
+        publishLlm(id, "start", "");
+        final int voice = ttsCenter.beginStream();
+        final SentenceSplitter splitter = new SentenceSplitter();
+        LocalLlmController.GenerateResult r = null;
+        try {
+            r = llm.chat(text, new LocalLlmController.TokenSink() {
+                @Override
+                public void onToken(String piece) {
+                    if (firstTokenMs[0] < 0) {
+                        firstTokenMs[0] = android.os.SystemClock.elapsedRealtime() - turnStartMs;
+                    }
+                    publishLlm(id, "delta", ",\"delta\":" + JsonUtil.quote(piece));
+                    // 俾人撳咗停（speech/stop 等）→ 連生成都停。
+                    if (!ttsCenter.isStreamCurrent(voice)) {
+                        llm.cancelGeneration();
+                        return;
+                    }
+                    for (String sentence : splitter.add(piece)) {
+                        ttsCenter.speakStream(voice, sentence, locale);
+                    }
+                }
+            });
+            if (r.ok()) ttsCenter.speakStream(voice, splitter.rest(), locale);
+        } finally {
+            ttsCenter.endStream(voice);
+        }
+        final long totalMs = android.os.SystemClock.elapsedRealtime() - turnStartMs;
+        if (!r.ok()) {
+            Log.i(TAG, "llm stats id=" + id
+                    + " ok=false firstTokenMs=" + firstTokenMs[0]
+                    + " totalMs=" + totalMs
+                    + " error=" + r.error);
+            publishLlm(id, "error", ",\"error\":" + JsonUtil.quote(r.error));
+            return;
+        }
+        final LocalLlmController.GenStats stats = r.stats;
+        Log.i(TAG, "llm stats id=" + id
+                + " ok=true firstTokenMs=" + firstTokenMs[0]
+                + " totalMs=" + totalMs
+                + " userChars=" + (text == null ? 0 : text.length())
+                + " replyChars=" + (r.reply == null ? 0 : r.reply.length())
+                + " stats=" + (stats == null ? "{}" : stats.toJson()));
+        publishLlm(id, "done", ",\"reply\":" + JsonUtil.quote(r.reply.trim())
+                + (stats == null ? "" : ",\"stats\":" + stats.toJson()));
+    }
+
 }
 
 

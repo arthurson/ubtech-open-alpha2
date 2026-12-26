@@ -77,6 +77,22 @@ public final class TtsCenter {
     private final java.util.concurrent.atomic.AtomicInteger ttsInitGen =
             new java.util.concurrent.atomic.AtomicInteger();
 
+    /** 上次真正 apply 落 engine 嘅 voice／locale 同 prosody 設定 key。串流 TTS 每句
+     *  都呼叫 speakNow，之前逐句 getVoices()/setVoice()/setLanguage() 係 binder IPC，
+     *  喺 RK3288 會將句與句之間拖慢；記住 key，冇變就唔再 call。gen 跟 ttsInitGen，
+     *  換引擎自動失效。 */
+    private volatile String ttsAppliedSelectionKey = null;
+    private volatile int ttsAppliedSelectionGen = -1;
+    private volatile String ttsAppliedProsodyKey = null;
+    private volatile int ttsAppliedProsodyGen = -1;
+    private final java.util.concurrent.atomic.AtomicBoolean ttsWarmUpRunning =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    private void invalidateAppliedTtsState() {
+        ttsAppliedSelectionKey = null;
+        ttsAppliedProsodyKey = null;
+    }
+
     // listAndroidTtsLanguages() 的 legacy fallback (SVOX Pico 沒實作
     // getVoices(), IPC 層直接 throw "NullPointerException: collection ==
     // null" - 不是回空 collection, 是完全沒實作) 用的 blocking 狀態, 見
@@ -89,8 +105,148 @@ public final class TtsCenter {
         return androidTtsReady;
     }
 
+    // -- 串流讀句（本地 LLM）------------------------------------------------
+    // 成個回覆期間 mic 保持 pause：句與句之間唔可以開返，唔係會聽返自己把聲。
+
+    private int streamId;
+    private int streamPending;
+    private boolean streamOpen;   // 仲有句子未生成完
+    private boolean streamActive; // mic 仲 hold 住
+
+    public synchronized int beginStream() {
+        stop();
+        streamId++;
+        streamPending = 0;
+        streamOpen = true;
+        streamActive = true;
+        if (vosk != null) vosk.onTtsStarted();
+        return streamId;
+    }
+
+    public synchronized boolean isStreamCurrent(int id) {
+        return streamActive && id == streamId;
+    }
+
+    public synchronized void speakStream(int id, String text, java.util.Locale locale) {
+        if (!isStreamCurrent(id) || text == null || text.isEmpty()) return;
+        if (streamPending == 0) LedCenter.startMouthLedForTts();
+        if (speakNow(text, locale, TextToSpeech.QUEUE_ADD, "llm_" + id)) {
+            streamPending++;
+        } else if (streamPending == 0) {
+            LedCenter.stopMouthLedForTts();
+        }
+    }
+
+    public synchronized void endStream(int id) {
+        if (!isStreamCurrent(id)) return;
+        streamOpen = false;
+        if (streamPending == 0) finishStream();
+    }
+
+    private synchronized boolean onStreamUtteranceEnd(String utteranceId) {
+        if (utteranceId == null || !utteranceId.startsWith("llm_")) return false;
+        if (streamActive && utteranceId.equals("llm_" + streamId) && --streamPending <= 0) {
+            streamPending = 0;
+            if (streamOpen) {
+                LedCenter.stopMouthLedForTts(); // 等緊下一句
+            } else {
+                finishStream();
+            }
+        }
+        return true;
+    }
+
+    /** 背景預熱目前對話語言／聲（跟 Vosk 或 TTS 卡設定）。
+     *  實機 logcat 度到：Google TTS 第一次用 zh-CN 時要初始化 voice data，
+     *  setLanguage/speak 會卡約 3.6 秒（Initializing cmn-cn-x-cca-lstm-embedded）；
+     *  如果留到第一個 LLM 回覆才做，第一句就要額外等近 4 秒先出聲。
+     *  喺 app 開機／Vosk 開始聽嗰陣背景先 setLanguage，將呢筆成本搬去等用戶講嘢期間。
+     *  唔會出聲、唔會影響 mic；如果串流進行中／未 ready 就跳過。 */
+    public void warmUpStreamVoice() {
+        TextToSpeech tts = androidTts;
+        if (tts == null || !androidTtsReady) return;
+        if (!ttsWarmUpRunning.compareAndSet(false, true)) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    try {
+                        android.os.Process.setThreadPriority(
+                                android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                    } catch (Throwable ignore) {
+                    }
+                    synchronized (TtsCenter.this) {
+                        TextToSpeech cur = androidTts;
+                        if (cur == null || !androidTtsReady || streamActive) return;
+                        java.util.Locale followLocale = ttsFollowVosk()
+                                ? resolveFollowLocale() : null;
+                        String voicePref = "";
+                        java.util.Locale effective = followLocale;
+                        if (effective == null) {
+                            try {
+                                String cardLang = prefs().getString(PREF_ANDROID_TTS_LANG, "");
+                                if (cardLang != null && !cardLang.isEmpty()) {
+                                    effective = java.util.Locale.forLanguageTag(cardLang);
+                                    voicePref = ttsVoicePref();
+                                }
+                            } catch (Throwable ignore) {
+                            }
+                        }
+                        if (effective == null) return;
+                        final int gen = ttsInitGen.get();
+                        String selectionKey = (voicePref.isEmpty() ? "l|" : "v|" + voicePref + "|")
+                                + effective.toLanguageTag();
+                        if (gen == ttsAppliedSelectionGen
+                                && selectionKey.equals(ttsAppliedSelectionKey)) {
+                            return;
+                        }
+                        boolean voiced = false;
+                        if (!voicePref.isEmpty()) {
+                            try {
+                                voiced = applyVoiceByName(cur, voicePref);
+                            } catch (Throwable ignore) {
+                                voiced = false;
+                            }
+                        }
+                        if (!voiced) {
+                            try {
+                                cur.setLanguage(effective);
+                            } catch (Exception e) {
+                                Log.w(TAG, "warmUpStreamVoice setLanguage failed", e);
+                                return;
+                            }
+                        }
+                        if (ttsInitGen.get() == gen) {
+                            ttsAppliedSelectionKey = selectionKey;
+                            ttsAppliedSelectionGen = gen;
+                        }
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "warmUpStreamVoice failed", t);
+                } finally {
+                    ttsWarmUpRunning.set(false);
+                }
+            }
+        }, "TtsWarmUp").start();
+    }
+
+    /** 俾 stop／其他 TTS 插隊：放棄串流，放返個 mic。 */
+    private synchronized void abortStream() {
+        if (streamActive) finishStream();
+    }
+
+    private void finishStream() {
+        streamActive = false;
+        streamOpen = false;
+        streamPending = 0;
+        LedCenter.stopMouthLedForTts();
+        if (vosk != null) vosk.onTtsFinished();
+        EventBus.get().publish("tts_end", "{\"isEnd\":true}");
+    }
+
     /** speech/stop 等共用：停掉它 (不 shutdown，留給下次用)。 */
     public void stop() {
+        abortStream();
         TextToSpeech tts = androidTts;
         if (tts != null) {
             tts.stop();
@@ -529,6 +685,7 @@ public final class TtsCenter {
     // callback 不可以覆蓋新一輪的 androidTtsReady／androidTtsEnginePkg。
     public synchronized void initAndroidTts(String enginePackage) {
         final int gen = ttsInitGen.incrementAndGet();
+        invalidateAppliedTtsState();
         TextToSpeech old = androidTts;
         androidTtsReady = false;
         if (old != null) {
@@ -598,6 +755,7 @@ public final class TtsCenter {
 
             @Override
             public void onDone(String utteranceId) {
+                if (onStreamUtteranceEnd(utteranceId)) return;
                 LedCenter.stopMouthLedForTts();
                 if (vosk != null) {
                     try {
@@ -615,6 +773,7 @@ public final class TtsCenter {
 
             @Override
             public void onError(String utteranceId) {
+                if (onStreamUtteranceEnd(utteranceId)) return;
                 LedCenter.stopMouthLedForTts();
                 if (vosk != null) {
                     try {
@@ -654,12 +813,20 @@ public final class TtsCenter {
      * @return true = 已送去播放, false = Android TTS 未 ready (呼叫方要自己關燈)
      */
     public boolean speakAndroidTts(String text, java.util.Locale locale) {
+        abortStream();
+        return speakNow(text, locale, TextToSpeech.QUEUE_FLUSH, "semantic_tts");
+    }
+
+    private boolean speakNow(String text, java.util.Locale locale, int queueMode, String utteranceId) {
         if (com.ubtechinc.alpha.hardware.MotionLock.isFull()) return false; // 低電量鎖
         TextToSpeech tts = androidTts;
         if (tts == null || !androidTtsReady || text == null || text.isEmpty()) {
             Log.w(TAG, "speakAndroidTts: Android TTS not ready, drop: " + text);
             return false;
         }
+        // TTS 只讀文字，唔讀標點符號／裝飾符號。
+        text = TtsTextFilter.forSpeech(text);
+        if (text.isEmpty()) return false;
         // 自動跟隨 Vosk：有效語言跟當前模型走，舊手動聲不跟（聲綁死舊語言）。
         java.util.Locale followLocale = ttsFollowVosk() ? resolveFollowLocale() : null;
         // TTS 卡優先：有明確選擇就用它，否則用傳入的自動判斷值。
@@ -677,30 +844,52 @@ public final class TtsCenter {
             effective = followLocale;
         }
         locale = effective;
+        final int gen = ttsInitGen.get();
         // 卡有選具體聲就用聲（setVoice 連 locale 一起換）；跟隨開就不用聲，
-        // 找不到先跌回下面 setLanguage。
-        boolean voiced = false;
+        // 找不到先跌回下面 setLanguage。冇變就沿用上次 apply 完嘅狀態。
+        String voicePref = "";
         if (followLocale == null) {
             try {
-                voiced = applyVoiceByName(tts, ttsVoicePref());
+                voicePref = ttsVoicePref();
             } catch (Throwable ignore) {
-                voiced = false;
+                voicePref = "";
             }
         }
-        if (locale != null && !voiced) {
-            try {
-                int r = tts.setLanguage(locale);
-                if (r < TextToSpeech.LANG_AVAILABLE) {
-                    Log.w(TAG, "speakAndroidTts: locale " + locale.toLanguageTag()
-                            + " not supported, speak with current language instead");
+        String localeTag = locale != null ? locale.toLanguageTag() : "";
+        String selectionKey = (voicePref.isEmpty() ? "l|" : "v|" + voicePref + "|") + localeTag;
+        if (gen != ttsAppliedSelectionGen || !selectionKey.equals(ttsAppliedSelectionKey)) {
+            boolean voiced = false;
+            if (!voicePref.isEmpty()) {
+                try {
+                    voiced = applyVoiceByName(tts, voicePref);
+                } catch (Throwable ignore) {
+                    voiced = false;
                 }
-            } catch (Exception e) {
-                Log.w(TAG, "speakAndroidTts setLanguage failed", e);
             }
+            if (locale != null && !voiced) {
+                try {
+                    int r = tts.setLanguage(locale);
+                    if (r < TextToSpeech.LANG_AVAILABLE) {
+                        Log.w(TAG, "speakAndroidTts: locale " + locale.toLanguageTag()
+                                + " not supported, speak with current language instead");
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "speakAndroidTts setLanguage failed", e);
+                }
+            }
+            ttsAppliedSelectionKey = selectionKey;
+            ttsAppliedSelectionGen = gen;
         }
-        applyProsody(tts, ttsPitchPref(), ttsRatePref());
+        float pitch = ttsPitchPref();
+        float rate = ttsRatePref();
+        String prosodyKey = pitch + "|" + rate;
+        if (gen != ttsAppliedProsodyGen || !prosodyKey.equals(ttsAppliedProsodyKey)) {
+            applyProsody(tts, pitch, rate);
+            ttsAppliedProsodyKey = prosodyKey;
+            ttsAppliedProsodyGen = gen;
+        }
         try {
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "semantic_tts");
+            tts.speak(text, queueMode, null, utteranceId);
             return true;
         } catch (Exception e) {
             Log.w(TAG, "speakAndroidTts speak failed", e);
@@ -738,6 +927,11 @@ public final class TtsCenter {
         if (androidTts == null || !androidTtsReady) {
             return "Android TTS not ready";
         }
+        // TTS 只讀文字，唔讀標點符號／裝飾符號。
+        text = TtsTextFilter.forSpeech(text);
+        if (text.isEmpty()) return null;
+        abortStream();
+        invalidateAppliedTtsState();
         boolean voiced = false;
         if (voice != null && !voice.isEmpty()) {
             voiced = applyVoiceByName(androidTts, voice);
@@ -840,6 +1034,7 @@ public final class TtsCenter {
     // speakAndroidTts() 優先讀它——一選即時跟。
     public HttpServer.ApiResponse setTtsLang(Map<String, String> query) {
         String lang = ApiValidator.optional(query, "lang", "");
+        invalidateAppliedTtsState();
         prefs().edit().putString(PREF_ANDROID_TTS_LANG, lang == null ? "" : lang).apply();
         // 轉語言＝舊聲作廢（不同語言不同聲），一起清。
         try {
@@ -882,6 +1077,7 @@ public final class TtsCenter {
 
     public HttpServer.ApiResponse setTtsVoice(Map<String, String> query) {
         String voice = ApiValidator.optional(query, "voice", "");
+        invalidateAppliedTtsState();
         prefs().edit().putString(PREF_ANDROID_TTS_VOICE, voice == null ? "" : voice).apply();
         return HttpServer.ApiResponse.okTrue();
     }
@@ -993,6 +1189,7 @@ public final class TtsCenter {
 
     public HttpServer.ApiResponse setTtsFollowVosk(Map<String, String> query) {
         boolean enabled = ApiValidator.requireBoolean(query, "enabled");
+        invalidateAppliedTtsState();
         prefs().edit().putBoolean(PREF_ANDROID_TTS_FOLLOW_VOSK, enabled).apply();
         return HttpServer.ApiResponse.ok(ttsFollowStatusJson());
     }
@@ -1041,6 +1238,7 @@ public final class TtsCenter {
     public HttpServer.ApiResponse setTtsProsody(Map<String, String> query) {
         Float pitch = ApiValidator.optionalTtsProsody(query, "pitch");
         Float rate = ApiValidator.optionalTtsProsody(query, "rate");
+        invalidateAppliedTtsState();
         android.content.SharedPreferences.Editor e = prefs().edit();
         if (pitch != null) e.putFloat(PREF_ANDROID_TTS_PITCH, pitch);
         if (rate != null) e.putFloat(PREF_ANDROID_TTS_RATE, rate);
