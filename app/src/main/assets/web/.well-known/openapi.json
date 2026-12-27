@@ -314,6 +314,115 @@
         "operationId": "batteryVersion_get"
       }
     },
+    "/api/battery/upgrade": {
+      "post": {
+        "tags": [
+          "core"
+        ],
+        "summary": "燒錄電池模組固件（胸板 cmd 0x45/0x46/0x47，官方 BatteryModuleUpgradeTaskTask 協議；高危）",
+        "description": "讀 /sdcard/AlphaII_BATTERY_fw.bin，經胸板串口 0x45 START（4B 大端檔案長度）→ 0x46×352 頁（2B 大端長度＋≤128B）→ 0x47 END（原始 16B MD5），ID=1＋rolling index，每條等 ACK status 0。硬閘：機上固件必須恰好 45056 bytes（0xB000，MSP430G2855 app 區；例 battery-V2.3.bin）、電量 ≥50%、一次只燒一個，且唔可以同胸板／舵機升級同時進行。燒錄期間斷電可令電池模組損壞。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "是否已開始（後續經 status 輪詢＋battery_upgrade_done 事件）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "batteryUpgrade_post"
+      }
+    },
+    "/api/battery/upgrade/status": {
+      "get": {
+        "tags": [
+          "core"
+        ],
+        "summary": "查詢電池固件升級進度",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "進度 JSON（inProgress/progress/currentPage/totalPages/status/fileExists/fileSizeBytes/filePages/wantSizeBytes）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "batteryUpgradeStatus_get"
+      }
+    },
+    "/api/battery/upgrade/abort": {
+      "post": {
+        "tags": [
+          "core"
+        ],
+        "summary": "中止電池固件升級（只停後續頁，已寫入不回滾）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "已中止",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "batteryUpgradeAbort_post"
+      }
+    },
     "/api/chest/upgrade": {
       "post": {
         "tags": [
@@ -5115,6 +5224,219 @@
           }
         },
         "operationId": "llmMaxTokensSet_get"
+      }
+    },
+    "/api/llm/settings/get": {
+      "get": {
+        "tags": [
+          "llm"
+        ],
+        "summary": "讀取本地 LLM 動作設定同角色（system prompt）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "llmSettingsGet_get"
+      }
+    },
+    "/api/llm/settings/set": {
+      "get": {
+        "tags": [
+          "llm"
+        ],
+        "summary": "設定本地 LLM 動作開關同角色（只改有帶嘅參數）",
+        "parameters": [
+          {
+            "name": "command_direct",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "talk_gesture",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "system_prompt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "reset_prompt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "auto_load",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "history_rounds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            }
+          },
+          {
+            "name": "temperature",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 1.5
+            }
+          },
+          {
+            "name": "repetition_penalty",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1.5
+            }
+          },
+          {
+            "name": "reset_sampling",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "threads",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            }
+          },
+          {
+            "name": "use_mmap",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "clear_mmap",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "llmSettingsSet_get"
+      }
+    },
+    "/api/llm/history/clear": {
+      "get": {
+        "tags": [
+          "llm"
+        ],
+        "summary": "清除本地 LLM 語音對話記憶",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "llmHistoryClear_get"
       }
     },
     "/api/llm/thinking/get": {
@@ -17578,6 +17900,69 @@
           }
         },
         "operationId": "uploadChest_post"
+      }
+    },
+    "/upload/battery": {
+      "post": {
+        "tags": [
+          "upload"
+        ],
+        "summary": "上載電池固件（必須恰好 45056 bytes / 0xB000，例如 battery-V2.3.bin）至 /sdcard/AlphaII_BATTERY_fw.bin",
+        "description": "面板 token 啟用後要認證（Bearer header 主；401 即未解鎖），見 PanelAuth。大小硬閘：恰好 45056 bytes 先收，其他即 400 唔寫入；升級進行中亦拒收（唔覆蓋燒錄中的檔案）。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已寫入",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "sizeBytes": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "uploadBattery_post"
       }
     },
     "/upload/servo-fw": {

@@ -81,6 +81,11 @@ public final class ChestUpgrade {
         this.chestQuery = chestQuery;
     }
 
+    /** 升級線程是否進行中（ApiDispatcher 擋電池升級同時啟動用）。 */
+    public boolean isInProgress() {
+        return chestUpgradeInProgress;
+    }
+
     /** 委派給 ChestQuery.chestReady()。 */
     private boolean chestReady() {
         return chestQuery.chestReady();

@@ -22,8 +22,13 @@ final class MnnLlmNative {
         }
     }
 
-    static native String nativeLoad(String configPath, int nThreads);
+    /** temperature／repetitionPenalty 傳負數＝跟模型 config.json。 */
+    static native String nativeLoad(String configPath, int nThreads,
+            float temperature, float repetitionPenalty, String mmapDir);
+    static native void nativeSetHistoryRounds(int rounds);
     static native void nativeUnload();
+    /** 清除多輪對話 history 同 KV。 */
+    static native void nativeResetHistory();
     static native void nativeCancel();
     static native String nativeGenerate(String system, String user, int maxTokens,
             boolean enableThinking, boolean keepHistory, LocalLlmController.TokenSink sink);

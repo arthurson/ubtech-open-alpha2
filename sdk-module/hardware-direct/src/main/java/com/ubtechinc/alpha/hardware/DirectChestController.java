@@ -318,6 +318,37 @@ public final class DirectChestController {
         return port.sendUpgrade(UPGRADE_ID, (byte) index, RobotWire.CHES_CMD_UPDATE_END, md5_16);
     }
 
+    /** 開始電池韌體升級 cmd 0x45：payload [fileLen BE32]（官方 BatteryModuleUpgradeTaskTask
+     *  getCommandParam 同款）。index 須 1..127（官方 rolling index，見 BatteryUpgrade）。 */
+    public boolean startBatteryUpdate(int fileLen, int index) {
+        if (fileLen <= 0 || index < 1 || index > 127) return false;
+        byte[] p = new byte[4];
+        p[0] = (byte) ((fileLen >> 24) & 0xFF);
+        p[1] = (byte) ((fileLen >> 16) & 0xFF);
+        p[2] = (byte) ((fileLen >> 8) & 0xFF);
+        p[3] = (byte) (fileLen & 0xFF);
+        return port.sendUpgrade(UPGRADE_ID, (byte) index, RobotWire.CHEST_BATTERY_UPDATE_START, p);
+    }
+
+    /** 電池韌體升級資料頁 cmd 0x46：payload [pageLen BE16][≤128B data]（官方
+     *  EmbeddedModelUpgradeTask.sendData 同款）。 */
+    public boolean updateBatteryPage(byte[] pageData, int pageLen, int index) {
+        if (pageData == null || pageLen <= 0 || pageLen > pageData.length || pageLen > 128
+                || index < 1 || index > 127) return false;
+        byte[] p = new byte[pageLen + 2];
+        p[0] = (byte) ((pageLen >> 8) & 0xFF);
+        p[1] = (byte) (pageLen & 0xFF);
+        System.arraycopy(pageData, 0, p, 2, pageLen);
+        return port.sendUpgrade(UPGRADE_ID, (byte) index, RobotWire.CHEST_BATTERY_UPDATE_PAGE, p);
+    }
+
+    /** 電池韌體升級完成 cmd 0x47：payload = 原始 16 byte MD5（官方 sendUpgradeEnd
+     *  hexString2Bytes(mMd5) 同款，唔係 32 字元 ASCII）。 */
+    public boolean endBatteryUpdate(byte[] md5_16, int index) {
+        if (md5_16 == null || md5_16.length != 16 || index < 1 || index > 127) return false;
+        return port.sendUpgrade(UPGRADE_ID, (byte) index, RobotWire.CHEST_BATTERY_UPDATE_END, md5_16);
+    }
+
     /** 原始幀透傳（debug/serial/send、set_uuid、version fallback 用）。pure-direct 下取代 robot.chest_sendRawData。 */
     public boolean sendRaw(byte[] rawFrame) {
         if (rawFrame == null || rawFrame.length == 0) return false;

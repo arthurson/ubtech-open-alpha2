@@ -16,7 +16,7 @@
 - **LED** — 頭／眼／嘴預設。
 - **相機** — MJPEG、截圖／拍照／錄影、縮放／雲台、收聽咪高峰、人臉／顏色／物件追蹤（可選行走跟隨）；相簿有影片縮圖、篩選／排序／日期分組、多選刪除同 zip 下載。
 - **小智** — AI 語音對話橋接、OTA／伺服器／TTS 設定、逐個 MCP 工具開關。
-- **實驗** — 面板口令、開機語音、群控鏡像同一內網嘅其他機械人、舵機開關、22 軸微調＋offset 備份、機械人 ID、胸板固件、ONNX policy、事件日誌。
+- **實驗** — 面板口令、開機語音、群控鏡像同一內網嘅其他機械人、舵機開關、22 軸微調＋offset 備份、機械人 ID、胸板固件、電池固件、ONNX policy、事件日誌。
 - **Blockly** — 用同一套 API 積木編程。
 
 實驗性：ONNX policy 播放（[docs/onnx-policy.md](docs/onnx-policy.md)）、跌倒自救（需要 `BackStand`／`FrontStand`）、後退行走。
@@ -78,7 +78,7 @@ Vosk 離線識別（API 21+，模型放 sdcard）＋ Android TTS。10 種語言�
 
 ## 機身資料
 
-動作 `/sdcard/actions/`；音樂 `/mnt/internal_sd/music`；相片／影片 `/sdcard/DCIM/Alpha2/`；胸板固件 `/sdcard/AlphaII_CHEST_kernel.bin`（每次燒錄前重新上傳）；Vosk 模型喺 sdcard 頂層；MNN 模型放 `/sdcard/MNN/<模型名>/`（要有 `config.json`、`llm.mnn`、`llm.mnn.weight`）。
+動作 `/sdcard/actions/`；音樂 `/mnt/internal_sd/music`；相片／影片 `/sdcard/DCIM/Alpha2/`；胸板固件 `/sdcard/AlphaII_CHEST_kernel.bin`（每次燒錄前重新上傳）；電池固件 `/sdcard/AlphaII_BATTERY_fw.bin`（每次燒錄前重新上傳，必須恰好 45056 bytes／0xB000，例如 `battery-V2.3.bin`）；Vosk 模型喺 sdcard 頂層；MNN 模型放 `/sdcard/MNN/<模型名>/`（要有 `config.json`、`llm.mnn`、`llm.mnn.weight`）。
 
 ## 專案結構
 
@@ -102,5 +102,6 @@ docs/                        onnx-policy、local-llm、比較、legacy-beta3
 - 重開機時鐘變返 2002（冇 RTC 電池）；要校正先用到小智／TLS。
 - 冇舵機電流回饋；胸板 `cmd6` 讀取會短暫放鬆舵機——用 `servo/angle-restore`。
 - 燒胸板固件後要重新開關機；電源燈 藍 → 紅 → 綠。
+- 燒電池固件前電量需 ≥50%，燒錄中請勿斷電；完成後如版本未更新，請重新啟動機械人。
 
 License: GPL-3.0-only.

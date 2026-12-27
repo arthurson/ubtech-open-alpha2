@@ -107,9 +107,14 @@ function applyHardwareUi(is2Mic) {
   if (pir) pir.style.display = is2Mic ? "none" : "";
   const chest = document.getElementById("chestCard");
   if (chest) chest.style.display = is2Mic ? "none" : "";
+  // 電池固件升級同經胸板 MCU（0x45–0x47），舊 2-mic 胸板 firmware 未證實支援，一併收起。
+  const battery = document.getElementById("batteryCard");
+  if (battery) battery.style.display = is2Mic ? "none" : "";
   if (is2Mic) {
     const body = document.getElementById("chestCardBody");
     if (body) body.hidden = true;
+    const batteryBody = document.getElementById("batteryCardBody");
+    if (batteryBody) batteryBody.hidden = true;
     // Gamepad mapping 的 sensor 下拉：移除 PIR 選項（可能已經 build 了）。
     if (typeof GAMEPAD_SENSOR_FNS !== "undefined") {
       const pi = GAMEPAD_SENSOR_FNS.indexOf("pir_toggle");

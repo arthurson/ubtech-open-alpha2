@@ -224,6 +224,7 @@ public class HttpServer implements Runnable {
         if (path.startsWith("/upload/music")) return 32 * 1024 * 1024;
         if (path.startsWith("/upload/policy")) return 12 * 1024 * 1024;
         if (path.startsWith("/upload/chest")) return 1024 * 1024;
+        if (path.startsWith("/upload/battery")) return 256 * 1024;
         if (path.startsWith("/upload/audio")) return 256 * 1024;
         if (path.startsWith("/upload/servo-fw")) return 64 * 1024;
         if (path.startsWith("/upload/")) return 64 * 1024;   // 未知 upload 路徑：handler 會回錯，不必收大 body

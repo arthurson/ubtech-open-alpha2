@@ -16,7 +16,7 @@
 - **LED** — head / eye / mouth presets.
 - **Camera** — MJPEG, snapshot/photo/recording, zoom/PTZ joystick, mic listening, face/colour/object tracking (optional walk-follow); album with video thumbnails, filter/sort/group, multi-select delete and zip download.
 - **Xiaozhi** — AI voice-chat bridge, OTA/server/TTS config, per-tool MCP switches.
-- **Experiment** — panel token, boot voice, group mirroring to other robots on the LAN, servo on/off, 22-axis tuner + offset backup, robot ID, chest firmware, ONNX policy, event log.
+- **Experiment** — panel token, boot voice, group mirroring to other robots on the LAN, servo on/off, 22-axis tuner + offset backup, robot ID, chest firmware, battery firmware, ONNX policy, event log.
 - **Blockly** — visual programming over the same API.
 
 Experimental: ONNX policy playback ([docs/onnx-policy.md](docs/onnx-policy.md)), fall self-recovery (needs `BackStand`/`FrontStand`), backward walking.
@@ -78,7 +78,7 @@ Connects the robot to a Xiaozhi backend for open-ended voice chat. 35 MCP tools:
 
 ## On-device data
 
-Actions `/sdcard/actions/`; music `/mnt/internal_sd/music`; photos/videos `/sdcard/DCIM/Alpha2/`; chest firmware `/sdcard/AlphaII_CHEST_kernel.bin` (re-upload before each flash); Vosk models on the sdcard root; MNN models under `/sdcard/MNN/<model>/` (with `config.json`, `llm.mnn`, `llm.mnn.weight`).
+Actions `/sdcard/actions/`; music `/mnt/internal_sd/music`; photos/videos `/sdcard/DCIM/Alpha2/`; chest firmware `/sdcard/AlphaII_CHEST_kernel.bin` (re-upload before each flash); battery firmware `/sdcard/AlphaII_BATTERY_fw.bin` (re-upload before each flash; must be exactly 45056 bytes / 0xB000, e.g. `battery-V2.3.bin`); Vosk models on the sdcard root; MNN models under `/sdcard/MNN/<model>/` (with `config.json`, `llm.mnn`, `llm.mnn.weight`).
 
 ## Layout
 
@@ -102,5 +102,6 @@ Third-party notices: [THIRD-PARTY.md](THIRD-PARTY.md) (MNN Apache-2.0, runtime-d
 - Reboot resets the clock to 2002 (no RTC battery); set it for Xiaozhi/TLS.
 - No servo current feedback; chest `cmd6` reads briefly relax the servo — use `servo/angle-restore`.
 - After a chest firmware flash, power-cycle the robot; LED blue → red → green.
+- Battery firmware flashing needs ≥50% battery and no power loss mid-flash; restart the robot if the version does not update afterwards.
 
 License: GPL-3.0-only.

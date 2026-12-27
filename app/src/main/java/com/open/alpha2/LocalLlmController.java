@@ -34,7 +34,12 @@ public final class LocalLlmController {
     private static final String PREF_MAX_TOKENS = "llm_max_tokens";
     public static final int MIN_MAX_TOKENS = 16;
     public static final int MAX_MAX_TOKENS = 256;
-    public static final int DEFAULT_MAX_TOKENS = 128;
+    public static final int DEFAULT_MAX_TOKENS = 64; // 短回覆：快啲講完，記憶亦慢啲滿
+    private static final String PREF_COMMAND_DIRECT = "llm_command_direct";
+    private static final String PREF_TALK_GESTURE = "llm_talk_gesture";
+    private static final String PREF_SYSTEM_PROMPT = "llm_system_prompt";
+    /** 自訂角色字數上限：prompt 越長，第一句越慢。 */
+    public static final int MAX_SYSTEM_PROMPT_CHARS = 300;
     /** system prompt：prefill 係 CPU 上第一句延遲大頭（每 prompt token 約 30–60ms），
      *  所以刻意壓到短短一句（實測 MNN-Pocket-0.3B 預設 prompt 由 63 減到 37 tokens，
      *  prefill 慳約 1.5 秒）。保留：友善機械人人設、跟用戶語言、簡短、純文字
@@ -425,7 +430,7 @@ public final class LocalLlmController {
         final String tid = info.id;
         final String tpath = info.path;
         final boolean tsupports = info.supportsThinking;
-        final int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
+        final int threads = effectiveThreads();
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -435,7 +440,12 @@ public final class LocalLlmController {
                     cancelNative();
                     unloadNative();
                     if (!isLoadCurrent(seq)) return;
-                    String err = MnnLlmNative.nativeLoad(tpath, threads);
+                    MnnLlmNative.nativeSetHistoryRounds(getHistoryRounds());
+                    String err = MnnLlmNative.nativeLoad(tpath, threads,
+                            getTemperature(tid), getRepetitionPenalty(tid), mmapDirFor(tid, tpath));
+                    if (err == null) prefs().edit().putString(PREF_LAST_MODEL, tid).apply();
+                    // 載入有返結果（冇令 app 死）就解除自動載入保護。
+                    prefs().edit().remove(PREF_AUTO_PENDING).commit();
                     synchronized (LocalLlmController.this) {
                         if (!isLoadCurrent(seq)) {
                             // 期間被 unload／新 load 取代：唔好留住呢個 session。
@@ -599,7 +609,7 @@ public final class LocalLlmController {
      *  第二輪起只 prefill 新 user suffix（第一句毋須再等全文 system prompt）。 */
     public GenerateResult chat(String userText, TokenSink sink) {
         int maxTokens = getMaxTokens();
-        return generateInternal(userText, DEFAULT_SYSTEM_PROMPT, maxTokens, 0.7f, 0.9f, 40,
+        return generateInternal(userText, getSystemPrompt(), maxTokens, 0.7f, 0.9f, 40,
                 1.1f, sink, true);
     }
 
@@ -638,6 +648,192 @@ public final class LocalLlmController {
         } catch (Throwable ignore) {
         }
         publishState();
+    }
+
+    // -- 動作設定／角色／對話記憶 -----------------------------------------
+
+    public boolean isCommandDirectEnabled() {
+        return prefs().getBoolean(PREF_COMMAND_DIRECT, true);
+    }
+
+    public void setCommandDirectEnabled(boolean enabled) {
+        prefs().edit().putBoolean(PREF_COMMAND_DIRECT, enabled).apply();
+    }
+
+    public boolean isTalkGestureEnabled() {
+        return prefs().getBoolean(PREF_TALK_GESTURE, true);
+    }
+
+    public void setTalkGestureEnabled(boolean enabled) {
+        prefs().edit().putBoolean(PREF_TALK_GESTURE, enabled).apply();
+    }
+
+    /** 實際用緊嘅 system prompt（冇自訂就係預設）。 */
+    public String getSystemPrompt() {
+        String s = prefs().getString(PREF_SYSTEM_PROMPT, "");
+        return s == null || s.isEmpty() ? DEFAULT_SYSTEM_PROMPT : s;
+    }
+
+    /** 空白／同預設一樣＝還原預設。下一輪對話 native 見 prompt 唔同會自己清 history。 */
+    public void setSystemPrompt(String prompt) {
+        String s = prompt == null ? "" : prompt.trim();
+        if (s.length() > MAX_SYSTEM_PROMPT_CHARS) s = s.substring(0, MAX_SYSTEM_PROMPT_CHARS);
+        if (s.equals(DEFAULT_SYSTEM_PROMPT)) s = "";
+        prefs().edit().putString(PREF_SYSTEM_PROMPT, s).apply();
+    }
+
+    public static final int DEFAULT_HISTORY_ROUNDS = 0; // 0＝不限
+    public static final int MAX_HISTORY_ROUNDS = 8;
+    private static final String PREF_HISTORY_ROUNDS = "llm_history_rounds";
+    private static final String PREF_AUTO_LOAD = "llm_auto_load";
+    private static final String PREF_AUTO_PENDING = "llm_auto_pending";
+    private static final String PREF_LAST_MODEL = "llm_last_model";
+    private static final String PREF_TEMPERATURE = "llm_temperature:";
+    private static final String PREF_REPETITION = "llm_repetition:";
+
+    public int getHistoryRounds() {
+        return prefs().getInt(PREF_HISTORY_ROUNDS, DEFAULT_HISTORY_ROUNDS);
+    }
+
+    public void setHistoryRounds(int rounds) {
+        int v = Math.max(0, Math.min(MAX_HISTORY_ROUNDS, rounds));
+        prefs().edit().putInt(PREF_HISTORY_ROUNDS, v).apply();
+        if (MnnLlmNative.AVAILABLE) MnnLlmNative.nativeSetHistoryRounds(v);
+    }
+
+    /** 每個模型分開記；-1＝跟 config.json。 */
+    public float getTemperature(String id) {
+        return prefs().getFloat(PREF_TEMPERATURE + id, -1f);
+    }
+
+    public float getRepetitionPenalty(String id) {
+        return prefs().getFloat(PREF_REPETITION + id, -1f);
+    }
+
+    /** null＝唔改；負數＝還原跟 config.json。要重新載入先生效。 */
+    public void setSampling(String id, Float temperature, Float repetition) {
+        SharedPreferences.Editor e = prefs().edit();
+        if (temperature != null) {
+            if (temperature < 0) e.remove(PREF_TEMPERATURE + id);
+            else e.putFloat(PREF_TEMPERATURE + id, Math.max(0.1f, Math.min(1.5f, temperature)));
+        }
+        if (repetition != null) {
+            if (repetition < 0) e.remove(PREF_REPETITION + id);
+            else e.putFloat(PREF_REPETITION + id, Math.max(1f, Math.min(1.5f, repetition)));
+        }
+        e.apply();
+    }
+
+    private static final String PREF_THREADS = "llm_threads";
+    private static final String PREF_MMAP = "llm_use_mmap";
+
+    public static int maxThreads() {
+        return Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
+    }
+
+    /** 0＝自動（最多 4）。 */
+    public int getThreads() {
+        return Math.max(0, Math.min(maxThreads(), prefs().getInt(PREF_THREADS, 0)));
+    }
+
+    public void setThreads(int threads) {
+        prefs().edit().putInt(PREF_THREADS, threads).apply();
+    }
+
+    private int effectiveThreads() {
+        int t = getThreads();
+        return t > 0 ? t : Math.min(4, maxThreads());
+    }
+
+    public boolean isMmapEnabled() {
+        return prefs().getBoolean(PREF_MMAP, false);
+    }
+
+    public void setMmapEnabled(boolean enabled) {
+        prefs().edit().putBoolean(PREF_MMAP, enabled).apply();
+        if (!enabled) clearMmapCache();
+    }
+
+    private java.io.File mmapRoot() {
+        return new java.io.File(appContext.getCacheDir(), "mnn_mmap");
+    }
+
+    public void clearMmapCache() {
+        deleteTree(mmapRoot());
+    }
+
+    private static void deleteTree(java.io.File f) {
+        java.io.File[] kids = f.listFiles();
+        if (kids != null) {
+            for (java.io.File k : kids) deleteTree(k);
+        }
+        f.delete();
+    }
+
+    /**
+     * 空字串＝唔用 mmap。目錄名帶權重檔大細同時間，模型更新後唔會食到舊 cache；
+     * 只保留目前模型嗰份。空間少過權重兩倍就今次唔用。
+     */
+    private String mmapDirFor(String id, String configPath) {
+        if (!isMmapEnabled()) return "";
+        java.io.File weight = new java.io.File(new java.io.File(configPath).getParentFile(),
+                "llm.mnn.weight");
+        java.io.File dir = new java.io.File(mmapRoot(),
+                id.replaceAll("[^A-Za-z0-9._-]", "_") + "-" + weight.length()
+                        + "-" + weight.lastModified());
+        java.io.File[] old = mmapRoot().listFiles();
+        if (old != null) {
+            for (java.io.File o : old) {
+                if (!o.getName().equals(dir.getName())) deleteTree(o);
+            }
+        }
+        if (!dir.isDirectory() && (!dir.mkdirs()
+                || appContext.getCacheDir().getUsableSpace() < weight.length() * 2)) {
+            deleteTree(dir);
+            return "";
+        }
+        return dir.getAbsolutePath();
+    }
+
+    public String reload() {
+        String id = getModelId();
+        if (id == null) return null;
+        unload();
+        return loadModel(id);
+    }
+
+    public boolean isAutoLoadEnabled() {
+        return prefs().getBoolean(PREF_AUTO_LOAD, true);
+    }
+
+    public void setAutoLoadEnabled(boolean enabled) {
+        prefs().edit().putBoolean(PREF_AUTO_LOAD, enabled).remove(PREF_AUTO_PENDING).apply();
+    }
+
+    /** app 啟動時叫。上次自動載入中途死咗就熄咗個開關，避免不停 crash。 */
+    public void autoLoadLastModel() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String id = prefs().getString(PREF_LAST_MODEL, null);
+                if (!isAutoLoadEnabled() || id == null) return;
+                if (prefs().getBoolean(PREF_AUTO_PENDING, false)) {
+                    setAutoLoadEnabled(false);
+                    return;
+                }
+                prefs().edit().putBoolean(PREF_AUTO_PENDING, true).commit();
+                if (loadModel(id) != null) prefs().edit().remove(PREF_AUTO_PENDING).apply();
+            }
+        }, "LlmAutoLoad").start();
+    }
+
+    /** 清除語音對話記憶；生成緊就先中斷。 */
+    public void clearHistory() {
+        if (!MnnLlmNative.AVAILABLE) return;
+        cancelNative();
+        synchronized (opLock) {
+            MnnLlmNative.nativeResetHistory();
+        }
     }
 
     public void shutdown() {

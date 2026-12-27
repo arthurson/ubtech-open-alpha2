@@ -173,6 +173,12 @@ public final class SemanticCenter {
      *  一致的安全做法。 */
     public SemanticMatcherZh.MatchResult handleSemanticMatch(final String text,
                                                                          final boolean publishEvent) {
+        return handleSemanticMatch(text, publishEvent, false);
+    }
+
+    /** @param commandsOnly true＝只執行明確指令；其他回 null（唔做任何嘢），由 LLM 接手。 */
+    private SemanticMatcherZh.MatchResult handleSemanticMatch(final String text,
+            final boolean publishEvent, final boolean commandsOnly) {
         final boolean textChinese = looksChinese(text);
         // 主語言：有設跟設定（zh/en/es/fr/ja/de/it/pt/ko/ru），未設就沿用 looksChinese（有漢字中文、沒有就英文；
         // 西文／法文／日文／德文／意大利文／葡萄牙文／韓文／俄文一定要經設定先入到）。只用主那個 matcher，
@@ -183,44 +189,14 @@ public final class SemanticCenter {
         } else {
             lang = textChinese ? "zh" : "en";
         }
-        final SemanticMatcherBase mainMatcher;
-        final String hitLang;
-        if ("ru".equals(lang)) {
-            mainMatcher = semanticMatcherRu;
-            hitLang = "ru";
-        } else if ("ko".equals(lang)) {
-            mainMatcher = semanticMatcherKo;
-            hitLang = "ko";
-        } else if ("pt".equals(lang)) {
-            mainMatcher = semanticMatcherPt;
-            hitLang = "pt";
-        } else if ("it".equals(lang)) {
-            mainMatcher = semanticMatcherIt;
-            hitLang = "it";
-        } else if ("de".equals(lang)) {
-            mainMatcher = semanticMatcherDe;
-            hitLang = "de";
-        } else if ("ja".equals(lang)) {
-            mainMatcher = semanticMatcherJa;
-            hitLang = "ja";
-        } else if ("fr".equals(lang)) {
-            mainMatcher = semanticMatcherFr;
-            hitLang = "fr";
-        } else if ("es".equals(lang)) {
-            mainMatcher = semanticMatcherEs;
-            hitLang = "es";
-        } else if ("en".equals(lang)) {
-            mainMatcher = semanticMatcherEn;
-            hitLang = "en";
-        } else {
-            mainMatcher = semanticMatcherZh;
-            hitLang = "zh";
-        }
+        final SemanticMatcherBase mainMatcher = matcherFor(lang);
+        final String hitLang = lang;
 
         SemanticMatcherBase.MatchResult result = mainMatcher != null ? mainMatcher.match(text) : null;
         if (result == null) {
             return null; // 空白輸入／骨架空庫 - 悄悄地不做事, 不算錯誤
         }
+        if (commandsOnly && !isCommand(result, hitLang, text)) return null;
         // 裡面條 thread 捉不到 reassigned 過的 result，用 final 影子。
         final SemanticMatcherBase.MatchResult finalResult = result;
         // 主語言：TTS locale＋分類隨機都跟它（final 下來給下面條 thread 用）。
@@ -327,6 +303,37 @@ public final class SemanticCenter {
             }
         }, "SemanticMatchAction").start();
         return result;
+    }
+
+    private SemanticMatcherBase matcherFor(String lang) {
+        if ("ru".equals(lang)) return semanticMatcherRu;
+        if ("ko".equals(lang)) return semanticMatcherKo;
+        if ("pt".equals(lang)) return semanticMatcherPt;
+        if ("it".equals(lang)) return semanticMatcherIt;
+        if ("de".equals(lang)) return semanticMatcherDe;
+        if ("ja".equals(lang)) return semanticMatcherJa;
+        if ("fr".equals(lang)) return semanticMatcherFr;
+        if ("es".equals(lang)) return semanticMatcherEs;
+        if ("en".equals(lang)) return semanticMatcherEn;
+        return semanticMatcherZh;
+    }
+
+    private static boolean isCommand(SemanticMatcherBase.MatchResult r, String lang, String text) {
+        return LlmCommandPolicy.isCommand(r.type, r.operation, r.matched, r.matchLayer, lang,
+                normalizeCommand(text), normalizeCommand(r.question));
+    }
+
+    private static String normalizeCommand(String s) {
+        return s == null ? "" : SemanticMatcherBase.normalizeForMatch(
+                SimplifiedToTraditional.toTraditional(s.trim()));
+    }
+
+    /** 只配對唔執行：呢句係咪要行離線語意庫嘅指令。 */
+    private boolean isCommandText(String text) {
+        String lang = dialogueLang != null ? dialogueLang : (looksChinese(text) ? "zh" : "en");
+        SemanticMatcherBase matcher = matcherFor(lang);
+        SemanticMatcherBase.MatchResult r = matcher != null ? matcher.match(text) : null;
+        return r != null && isCommand(r, lang, text);
     }
 
     /** FUNCTION op 副作用（背景線程調用）。回 null=用 JSON 靜態答案照 TTS；
@@ -606,10 +613,13 @@ public final class SemanticCenter {
     // 剩「輸入是空白字串」這種 edge case 才會行到。
     public HttpServer.ApiResponse semanticSimulateResponse(Map<String, String> query) {
         String simText = ApiValidator.require(query, "text");
-        // 模型 ready：全部文字交俾 LLM，離線語意庫完全唔行。
+        // 模型 ready：明確指令照行離線語意庫，其他交俾 LLM。
         LocalLlmController llm = localLlm;
-        if (llm != null && llm.isReady()) return startLlmTurn(llm, simText);
-        SemanticMatcherZh.MatchResult simResult = handleSemanticMatch(simText, false);
+        boolean llmReady = llm != null && llm.isReady();
+        SemanticMatcherZh.MatchResult simResult =
+                llmReady && !llm.isCommandDirectEnabled()
+                ? null : handleSemanticMatch(simText, false, llmReady);
+        if (llmReady && simResult == null) return startLlmTurn(llm, simText);
         if (simResult == null) {
             return HttpServer.ApiResponse.ok(
                     "{\"ok\":true,\"matched\":false,\"fallback\":false,\"input\":\"" + MainActivity.jsonSafe(simText) + "\"}");
@@ -682,9 +692,11 @@ public final class SemanticCenter {
     /** Vosk 成句 server-side 直通：先只查會唔會接手（畀 VoskController 出 asr_result
      *  帶 handled:true），真正開回合由 handleAsrDirect 做。模型未 ready／
      *  生成中一律 false，交返前端原本 semantic_simulate 路（離線語意庫／busy 提示）。 */
-    public boolean canHandleAsrDirect() {
+    public boolean canHandleAsrDirect(String text) {
         LocalLlmController llm = localLlm;
-        return llm != null && llm.isReady() && !llmTurnBusy.get();
+        // 指令回 false：行返前端 semantic_simulate（執行動作兼出氣泡）。
+        return llm != null && llm.isReady() && !llmTurnBusy.get()
+                && !(llm.isCommandDirectEnabled() && isCommandText(text));
     }
 
     public boolean handleAsrDirect(String text) {
@@ -704,6 +716,20 @@ public final class SemanticCenter {
                 + ",\"phase\":\"" + phase + "\"" + extra + "}");
     }
 
+    /** LLM 開口時做一個短、無聲嘅手勢；跟 MNN 卡「傾偈手勢」開關，有動作播緊就唔打斷。 */
+    private void playTalkGesture() {
+        LocalLlmController llm = localLlm;
+        if (llm == null || !llm.isTalkGestureEnabled()) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (actionDirect.isPlaying()) return;
+                String id = actionDirect.resolveTalkGestureId();
+                if (id != null) actionDirect.playActionDirect(id);
+            }
+        }, "LlmGesture").start();
+    }
+
     private void runLlmTurn(final LocalLlmController llm, String text, final String id,
             final java.util.Locale locale) {
         final long turnStartMs = android.os.SystemClock.elapsedRealtime();
@@ -712,6 +738,7 @@ public final class SemanticCenter {
         final int voice = ttsCenter.beginStream();
         final SentenceSplitter splitter = new SentenceSplitter();
         LocalLlmController.GenerateResult r = null;
+        final boolean[] gestured = {false};
         try {
             r = llm.chat(text, new LocalLlmController.TokenSink() {
                 @Override
@@ -726,11 +753,20 @@ public final class SemanticCenter {
                         return;
                     }
                     for (String sentence : splitter.add(piece)) {
+                        if (!gestured[0]) {
+                            gestured[0] = true;
+                            playTalkGesture();
+                        }
                         ttsCenter.speakStream(voice, sentence, locale);
                     }
                 }
             });
-            if (r.ok()) ttsCenter.speakStream(voice, splitter.rest(), locale);
+            if (r.ok() && ttsCenter.isStreamCurrent(voice)) {
+                String rest = splitter.rest();
+                // 成句冇句號嘅短回覆喺呢度先出聲，手勢都要喺呢度補。
+                if (!gestured[0] && !rest.isEmpty()) playTalkGesture();
+                ttsCenter.speakStream(voice, rest, locale);
+            }
         } finally {
             ttsCenter.endStream(voice);
         }

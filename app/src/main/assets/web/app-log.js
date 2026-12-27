@@ -129,6 +129,8 @@ const LOG_TYPE_CMD = {
   sonar_obstacle: "0x81",
   chest_upgrade_progress: "0x30–0x32",
   chest_upgrade_done: "0x30–0x32",
+  battery_upgrade_progress: "0x45–0x47",
+  battery_upgrade_done: "0x45–0x47",
   servo_upgrade_progress: "0x10/0x11",
   servo_upgrade_done: "0x10/0x11/0x86",
   servo_upgrade_result: "0x86",
@@ -170,6 +172,8 @@ const LOG_TYPE_LABELS = {
   chest_touch_board: { zh: "胸板觸摸板", en: "Chest touch board" },
   chest_upgrade_done: { zh: "胸板升級完成", en: "Chest upgrade done" },
   chest_upgrade_progress: { zh: "胸板升級進度", en: "Chest upgrade progress" },
+  battery_upgrade_done: { zh: "電池升級完成", en: "Battery upgrade done" },
+  battery_upgrade_progress: { zh: "電池升級進度", en: "Battery upgrade progress" },
   connection: { zh: "WebSocket 連線", en: "WebSocket connection" },
   fall_recovery: { zh: "跌倒恢復", en: "Fall recovery" },
   gamepad_axis: { zh: "手柄搖桿", en: "Gamepad axis" },
@@ -685,6 +689,7 @@ window.addEventListener("DOMContentLoaded", function () {
   // 本地 LLM 卡初始化 (sdcard MNN 模型掃描＋狀態同步，有卡先做)。
   if (document.getElementById("llmModelBtns") && typeof llmRefreshModels === "function") {
     llmRefreshModels();
+    llmLoadSettings();
   }
   // 裝置資訊：入頁只自動讀電量／藍牙／MIC 固件（純讀 property／狀態，唔經胸板串口）；
   // UUID／胸板固件／電池固件要按「更新」掣先讀（refreshDeviceExtra），reflash HTML 唔會自動打胸板。

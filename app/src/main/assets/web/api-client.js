@@ -562,6 +562,21 @@ const Alpha2Api = (function() {
     return api('battery/status', params);
   }
 
+  function batteryUpgrade(params) {
+    // 燒錄電池模組固件（胸板 cmd 0x45/0x46/0x47，官方 BatteryModuleUpgradeTaskTask 協議；高危）
+    return api('battery/upgrade', params);
+  }
+
+  function batteryUpgradeAbort(params) {
+    // 中止電池固件升級（只停後續頁，已寫入不回滾）
+    return api('battery/upgrade/abort', params);
+  }
+
+  function batteryUpgradeStatus(params) {
+    // 查詢電池固件升級進度
+    return api('battery/upgrade/status', params);
+  }
+
   function batteryVersion(params) {
     // 讀電池固件版本 (原廠「系統信息」同名欄位；胸 cmd 57 [3] POWER_INFO)
     return api('battery/version', params);
@@ -941,6 +956,11 @@ const Alpha2Api = (function() {
     return api('llm/generate', params);
   }
 
+  function llmHistoryClear(params) {
+    // 清除本地 LLM 語音對話記憶
+    return api('llm/history/clear', params);
+  }
+
   function llmLoad(params) {
     // 載入指定 MNN 模型（背景載入，一次一個）
     return api('llm/load', params);
@@ -960,6 +980,20 @@ const Alpha2Api = (function() {
   function llmModels(params) {
     // 列出 sdcard 掃描到的 MNN 模型與本地 LLM 狀態（含 MNN-Pocket-0.3B-MNN）
     return api('llm/models', params);
+  }
+
+  function llmSettingsGet(params) {
+    // 讀取本地 LLM 動作設定同角色（system prompt）
+    return api('llm/settings/get', params);
+  }
+
+  function llmSettingsSet(params) {
+    if (params && params.history_rounds != null) assertRange(Number(params.history_rounds), 0, 8, 'history_rounds');
+    if (params && params.temperature != null) assertRange(Number(params.temperature), 0.1, 1.5, 'temperature');
+    if (params && params.repetition_penalty != null) assertRange(Number(params.repetition_penalty), 1, 1.5, 'repetition_penalty');
+    if (params && params.threads != null) assertRange(Number(params.threads), 0, 8, 'threads');
+    // 設定本地 LLM 動作開關同角色（只改有帶嘅參數）
+    return api('llm/settings/set', params);
   }
 
   function llmStatus(params) {
@@ -1696,6 +1730,9 @@ const Alpha2Api = (function() {
     objectTrackStatus,
     objectTrackStop,
     batteryStatus,
+    batteryUpgrade,
+    batteryUpgradeAbort,
+    batteryUpgradeStatus,
     batteryVersion,
     btStatus,
     chestPage,
@@ -1759,10 +1796,13 @@ const Alpha2Api = (function() {
     ledWifiSet,
     llmCancel,
     llmGenerate,
+    llmHistoryClear,
     llmLoad,
     llmMaxTokensGet,
     llmMaxTokensSet,
     llmModels,
+    llmSettingsGet,
+    llmSettingsSet,
     llmStatus,
     llmThinkingGet,
     llmThinkingSet,

@@ -93,7 +93,7 @@ public final class LlmApi {
     public HttpServer.ApiResponse llmGenerate(Map<String, String> query) {
         String text = ApiValidator.require(query, "text");
         String system = ApiValidator.optional(query, "system",
-                LocalLlmController.DEFAULT_SYSTEM_PROMPT);
+                llm.getSystemPrompt());
         int maxTokens = ApiValidator.optionalIntRange(query, "max_tokens", 1, 256,
                 llm.getMaxTokens());
         float temperature = ApiValidator.optionalFloatRange(query, "temperature", 0.0, 2.0, 0.7f);
@@ -126,6 +126,94 @@ public final class LlmApi {
         }
         sb.append('}');
         return HttpServer.ApiResponse.ok(sb.toString());
+    }
+
+    public HttpServer.ApiResponse llmSettingsGet() {
+        String id = llm.getModelId();
+        float temp = id == null ? -1f : llm.getTemperature(id);
+        float rep = id == null ? -1f : llm.getRepetitionPenalty(id);
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"autoLoad\":" + llm.isAutoLoadEnabled()
+                + ",\"historyRounds\":" + llm.getHistoryRounds()
+                + ",\"model\":" + (id == null ? "null" : JsonUtil.quote(id))
+                + ",\"temperature\":" + (temp < 0 ? "null" : String.valueOf(temp))
+                + ",\"repetitionPenalty\":" + (rep < 0 ? "null" : String.valueOf(rep))
+                + ",\"threads\":" + llm.getThreads()
+                + ",\"maxThreads\":" + LocalLlmController.maxThreads()
+                + ",\"useMmap\":" + llm.isMmapEnabled()
+                + ",\"commandDirect\":"
+                + llm.isCommandDirectEnabled() + ",\"talkGesture\":" + llm.isTalkGestureEnabled()
+                + ",\"systemPrompt\":" + JsonUtil.quote(llm.getSystemPrompt())
+                + ",\"defaultSystemPrompt\":"
+                + JsonUtil.quote(LocalLlmController.DEFAULT_SYSTEM_PROMPT) + "}");
+    }
+
+    /** 只改有帶嘅參數；system_prompt 帶 reset_prompt=true 就還原預設。 */
+    public HttpServer.ApiResponse llmSettingsSet(Map<String, String> query) {
+        if (query.containsKey("command_direct")) {
+            llm.setCommandDirectEnabled(ApiValidator.requireBoolean(query, "command_direct"));
+        }
+        if (query.containsKey("talk_gesture")) {
+            llm.setTalkGestureEnabled(ApiValidator.requireBoolean(query, "talk_gesture"));
+        }
+        if (query.containsKey("reset_prompt")
+                && ApiValidator.requireBoolean(query, "reset_prompt")) {
+            llm.setSystemPrompt("");
+        } else if (query.containsKey("system_prompt")) {
+            llm.setSystemPrompt(query.get("system_prompt"));
+        }
+        if (query.containsKey("auto_load")) {
+            llm.setAutoLoadEnabled(ApiValidator.requireBoolean(query, "auto_load"));
+        }
+        if (query.containsKey("history_rounds")) {
+            llm.setHistoryRounds(ApiValidator.requireIntRange(query, "history_rounds",
+                    0, LocalLlmController.MAX_HISTORY_ROUNDS));
+        }
+        boolean reload = false;
+        if (query.containsKey("threads")) {
+            llm.setThreads(ApiValidator.requireIntRange(query, "threads",
+                    0, LocalLlmController.maxThreads()));
+            reload = true;
+        }
+        if (query.containsKey("use_mmap")) {
+            llm.setMmapEnabled(ApiValidator.requireBoolean(query, "use_mmap"));
+            reload = true;
+        }
+        if (query.containsKey("clear_mmap")
+                && ApiValidator.requireBoolean(query, "clear_mmap")) {
+            llm.clearMmapCache();
+            reload = true;
+        }
+        boolean reset = query.containsKey("reset_sampling")
+                && ApiValidator.requireBoolean(query, "reset_sampling");
+        Float temp = reset ? Float.valueOf(-1f) : optionalFloat(query, "temperature");
+        Float rep = reset ? Float.valueOf(-1f) : optionalFloat(query, "repetition_penalty");
+        if (temp != null || rep != null) {
+            String id = llm.getModelId();
+            if (id == null) return HttpServer.ApiResponse.error("no local LLM model loaded");
+            llm.setSampling(id, temp, rep);
+            reload = true;
+        }
+        if (reload) {
+            String err = llm.reload();
+            if (err != null) return HttpServer.ApiResponse.error(err);
+        }
+        return llmSettingsGet();
+    }
+
+    private static Float optionalFloat(Map<String, String> query, String key) {
+        String v = query.get(key);
+        if (v == null) return null;
+        try {
+            float f = Float.parseFloat(v);
+            return Float.isNaN(f) || f < 0 ? null : f;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    public HttpServer.ApiResponse llmHistoryClear() {
+        llm.clearHistory();
+        return HttpServer.ApiResponse.okTrue();
     }
 
     public HttpServer.ApiResponse llmMaxTokensGet() {

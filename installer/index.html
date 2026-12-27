@@ -586,7 +586,10 @@ html[data-theme="dark"]{--lcL:70%}
   <h2 id="h-mnn"></h2>
   <p class="desc" id="d-mnn"></p>
   <div class="row" style="margin-bottom:8px"><select id="src-mnn"></select></div>
-  <div class="row"><button type="button" class="secondary" id="reload-mnn"></button><button id="go-mnn" disabled></button><button type="button" class="secondary" id="cancel-mnn" hidden></button></div>
+  <div class="row"><button type="button" class="secondary" id="reload-mnn"></button><span class="fn" id="info-mnn"></span>
+    <button id="go-mnn" disabled></button><button type="button" class="secondary" id="cancel-mnn" hidden></button></div>
+  <p class="desc" id="space-mnn"></p>
+  <div id="local-mnn"></div>
   <div class="prog"><div id="bar-mnn"></div></div><div class="st" id="st-mnn"></div>
 </section>
 <section class="card" id="card-policy">
@@ -1430,16 +1433,65 @@ const HF="https://huggingface.co",ORG="taobao-mnn",ROOT="/sdcard/MNN",MAX_B=1;
 const $=id=>document.getElementById(id);
 const TXT={
  zh:{h:"⑦ 安裝 MNN LLM 模型",d:"名單由 huggingface.co（taobao-mnn）讀取，只列 1B 或以下的文字模型，裝到 <code>/sdcard/MNN/&lt;模型名&gt;/</code>（需要 Android 5.0 以上）。下載直接串流到機械人，大檔會核對 SHA-256。",
-  reload:"重新讀取名單",go:"安裝",cancel:"取消",loading:"讀取名單中…",pick:"選擇模型",count:n=>`共 ${n} 個模型`,listFail:e=>`讀取名單失敗：${e}`,
+  reload:"重新讀取名單",go:"安裝",cancel:"取消",loading:"讀取名單中…",none:"沒有模型",count:n=>`共 ${n} 個模型`,listFail:e=>`讀取名單失敗：${e}`,
   files:"讀取檔案清單…",notLlm:"此 repo 沒有 config.json／llm.mnn／llm.mnn.weight，App 用不到",need:"請先連接機械人",busy:"其他工作進行中",
-  send:(f,i,n,a,b)=>`傳送 ${i}/${n} ${f}（${a} / ${b} MB）`,done:p=>`✓ 已安裝到 ${p}`,cancelled:"已取消",fail:e=>`✗ 失敗：${e}`},
+  send:(f,i,n,a,b)=>`傳送 ${i}/${n} ${f}（${a} / ${b} MB）`,done:p=>`✓ 已安裝到 ${p}`,cancelled:"已取消",fail:e=>`✗ 失敗：${e}`,
+  lang:"支援語言",tagged:"（按 HF 標籤，可能唔齊）",unknown:"未標明",sep:"、",
+  installed:"已安裝",update:"有更新",partial:"未裝完",reinstall:"重新安裝",upgrade:"更新",del:"刪除",
+  space:(f,n)=>`機械人剩餘空間：${f} MB`+(n?`｜今次需要約 ${n} MB`:""),nospace:"（空間不足）",
+  askDel:n=>`確定刪除 ${n}？如果 App 正在使用呢個模型，請先喺 App 卸載。`,deleted:n=>`✓ 已刪除 ${n}`,delFail:n=>`刪除 ${n} 失敗`},
  en:{h:"⑦ Install MNN LLM model",d:"The list comes from huggingface.co (taobao-mnn), limited to text models of 1B or smaller. Files go to <code>/sdcard/MNN/&lt;model&gt;/</code> (Android 5.0+). Downloads stream straight to the robot; large files are SHA-256 checked.",
-  reload:"Reload list",go:"Install",cancel:"Cancel",loading:"Loading list…",pick:"Choose a model",count:n=>`${n} models`,listFail:e=>`Could not load the list: ${e}`,
+  reload:"Reload list",go:"Install",cancel:"Cancel",loading:"Loading list…",none:"No models",count:n=>`${n} models`,listFail:e=>`Could not load the list: ${e}`,
   files:"Reading file list…",notLlm:"This repo lacks config.json / llm.mnn / llm.mnn.weight, so the app cannot use it",need:"Connect the robot first",busy:"Another task is running",
-  send:(f,i,n,a,b)=>`Sending ${i}/${n} ${f} (${a} / ${b} MB)`,done:p=>`✓ Installed to ${p}`,cancelled:"Cancelled",fail:e=>`✗ Failed: ${e}`}};
+  send:(f,i,n,a,b)=>`Sending ${i}/${n} ${f} (${a} / ${b} MB)`,done:p=>`✓ Installed to ${p}`,cancelled:"Cancelled",fail:e=>`✗ Failed: ${e}`,
+  lang:"Languages",tagged:" (from HF tags, may be incomplete)",unknown:"not stated",sep:", ",
+  installed:"installed",update:"update available",partial:"incomplete",reinstall:"Reinstall",upgrade:"Update",del:"Delete",
+  space:(f,n)=>`Free space on robot: ${f} MB`+(n?` | this needs about ${n} MB`:""),nospace:" (not enough space)",
+  askDel:n=>`Delete ${n}? If the app is using this model, unload it in the app first.`,deleted:n=>`✓ Deleted ${n}`,delFail:n=>`Could not delete ${n}`}};
 const T=()=>TXT[document.documentElement.lang==="zh-Hant"?"zh":"en"];
 let models=[],abort=null,status=null;
-const sizeCache=new Map();
+const treeCache=new Map();
+// 機械人上面嘅模型：名 → Map(檔名 → bytes)；free＝剩餘 bytes（讀唔到就 null，唔擋安裝）。
+let local=new Map(),free=null,scannedFor=null,scanning=false;
+const REQUIRED=["config.json","llm.mnn","llm.mnn.weight"],MARGIN=20*1048576;
+const wanted=f=>f.type==="file"&&/^[\w][\w.-]*$/.test(f.path)&&!/\.md$|^llm\.mnn\.json$/i.test(f.path);
+
+// 原版模型嘅官方支援語言。每項：[名稱開頭, 中文, English]
+const INFO=[
+  [/^Qwen3\.5-0\.8B/i,"201 種語言及方言","201 languages and dialects"],
+  [/^Qwen3-0\.6B/i,"100+ 種語言（包括中、英）","100+ languages (incl. Chinese, English)"],
+  [/^Qwen2\.5-0\.5B/i,"29+ 種語言（包括中、英）","29+ languages (incl. Chinese, English)"],
+  [/^Qwen2-0\.5B/i,"29 種語言（包括中、英）","29 languages (incl. Chinese, English)"],
+  [/^Qwen1\.5-0\.5B/i,"多語言（主要中、英）","Multilingual (mainly Chinese, English)"],
+  [/^SmolLM2-(135M|360M)/i,"英文","English"],
+  [/^SmolLM-(135M|360M)/i,"英文","English"],
+  [/^MobileLLM-/i,"英文","English"],
+  [/^LFM2-(350M|700M)(-Instruct)?-MNN$/i,"英、阿拉伯、中、法、德、日、韓、西班牙文","English, Arabic, Chinese, French, German, Japanese, Korean, Spanish"],
+  [/^gemma-3-1b/i,"140+ 種語言","140+ languages"],
+  [/^gemma-3-270m/i,"140+ 種語言","140+ languages"],
+  [/^Llama-3\.2-1B/i,"英、德、法、意、葡、印地、西班牙、泰文","English, German, French, Italian, Portuguese, Hindi, Spanish, Thai"],
+  [/^ERNIE-4\.5-0\.3B/i,"中、英","Chinese, English"],
+  [/^MiniCPM4-0\.5B/i,"中、英","Chinese, English"],
+];
+const ISO=new Set("en zh ja ko fr de es it pt ru ar hi th vi id nl pl tr".split(" "));
+function info(m){
+  const t=T(),zh=document.documentElement.lang==="zh-Hant";
+  const k=INFO.find(x=>x[0].test(m.name));
+  let lang=k?(zh?k[1]:k[2]):null;
+  if(!lang){
+    const codes=(m.tags||[]).filter(c=>ISO.has(c));
+    if(codes.length){
+      const dn=new Intl.DisplayNames([zh?"zh-Hant":"en"],{type:"language"});
+      lang=codes.map(c=>dn.of(c)).join(t.sep)+t.tagged;
+    }else lang=t.unknown;
+  }
+  return lang;
+}
+function showInfo(){
+  const el=$("info-mnn"),m=models.find(x=>x.name===$("src-mnn").value);
+  if(!m){el.textContent="";return;}
+  el.textContent=`${T().lang}: ${info(m)}`;
+}
 
 // 名入面嘅參數量（0.5B／360M）→ 以 B 計；冇標就回 null。
 function sizeB(name){
@@ -1488,38 +1540,109 @@ function setStatus(fn,cls){status={fn,cls};const el=$("st-mnn");el.textContent=f
 function bar(p){$("bar-mnn").style.width=Math.max(0,Math.min(100,p))+"%";}
 const mb=n=>(n/1048576).toFixed(1);
 
+// 按檔案大小比對 HF（同大小嘅改動偵測唔到）。
+function stateOf(name){
+  const have=local.get(name);if(!have)return null;
+  if(!REQUIRED.every(f=>have.has(f)))return "partial";
+  const tree=treeCache.get(name);
+  return tree&&tree.some(f=>have.get(f.path)!==f.size)?"update":"installed";
+}
+function needBytes(name){
+  const tree=treeCache.get(name),have=local.get(name);
+  return tree?tree.reduce((n,f)=>n+(have&&have.get(f.path)===f.size?0:f.size),0):0;
+}
+// toolbox（Free 欄帶 K/M/G）同 toybox（1K-blocks）都係第 4 欄。
+function parseDf(text){
+  const lines=String(text).trim().split("\n"),kb=/1K-blocks/i.test(lines[0]);
+  const v=lines.slice(1).join(" ").trim().split(/\s+/)[3],m=/^(\d+(?:\.\d+)?)([KMGT]?)$/i.exec(v||"");
+  if(!m)return null;
+  const unit=m[2]?1024**("KMGT".indexOf(m[2].toUpperCase())+1):kb?1024:1;
+  return Math.floor(m[1]*unit);
+}
+const readFree=async host=>parseDf(await host.shell("df /sdcard"));
+async function scan(){
+  const host=window.mnnHost,adb=host&&host.adb();
+  if(!adb||scanning)return;
+  scanning=true;scannedFor=adb;
+  let s=null;
+  try{
+    s=await adb.sync();
+    const found=new Map(),dirs=[];
+    for await(const e of s.opendir(ROOT))
+      if((Number(e.mode)&61440)===16384&&/^[\w.-]+$/.test(e.name)&&e.name!=="."&&e.name!=="..")dirs.push(e.name);
+    for(const name of dirs.sort()){
+      const files=new Map();
+      for await(const e of s.opendir(`${ROOT}/${name}`))
+        if((Number(e.mode)&61440)===32768)files.set(e.name,Number(e.size));
+      found.set(name,files);
+    }
+    local=found;free=await readFree(host);
+  }catch(e){host.log(T().fail(e.message),"err");}
+  finally{if(s)await s.dispose().catch(()=>{});scanning=false;fillSelect();renderLocal();sync();}
+}
+function renderLocal(){
+  const box=$("local-mnn"),t=T();box.textContent="";
+  for(const [name,files] of local){
+    const row=document.createElement("div"),label=document.createElement("div"),btn=document.createElement("button");
+    row.className="app";label.className="ai";btn.type="button";btn.className="secondary";
+    const bytes=[...files.values()].reduce((a,b)=>a+b,0);
+    label.textContent=`${name} (${mb(bytes)} MB) · ${t[stateOf(name)]}`;
+    btn.textContent=t.del;btn.addEventListener("click",()=>remove(name));
+    row.append(label,btn);box.append(row);
+  }
+}
+async function remove(name){
+  const host=window.mnnHost;
+  if(!host||!host.adb())return setStatus(()=>T().need,"err");
+  if(host.busy())return setStatus(()=>T().busy,"err");
+  if(!local.has(name)||!confirm(T().askDel(name)))return;
+  host.setBusy(true);sync();
+  try{
+    await host.shell("rm -r "+host.quote(`${ROOT}/${name}`));
+    await scan();
+    if(local.has(name))throw new Error(T().delFail(name));
+    setStatus(()=>T().deleted(name),"ok");host.log(T().deleted(name),"ok");
+  }catch(e){setStatus(()=>T().fail(e.message),"err");}
+  finally{host.setBusy(false);sync();}
+}
+
 function fillSelect(){
   const sel=$("src-mnn"),keep=sel.value;
   sel.textContent="";
-  sel.add(new Option(T().pick,""));
-  for(const m of models)sel.add(new Option(m.bytes==null?m.name:`${m.name}（${Math.round(m.bytes/1048576)} MB）`,m.name));
-  sel.value=keep;
+  for(const m of models){
+    const size=m.bytes==null?"":` (${mb(m.bytes)} MB)`;
+    const st=stateOf(m.name),mark=st?` · ${T()[st]}`:"";
+    sel.add(new Option(`${m.date?m.date+" · ":""}${m.name}${size}${mark}`,m.name));
+  }
+  if(!models.length)sel.add(new Option($("reload-mnn").disabled?T().loading:T().none,""));
+  if(models.some(m=>m.name===keep))sel.value=keep;
+  else if(models.length)sel.value=models[0].name;
+  showInfo();
 }
 async function loadList(){
-  $("reload-mnn").disabled=true;setStatus(()=>T().loading);
+  $("reload-mnn").disabled=true;setStatus(()=>T().loading);fillSelect();
   try{
     const found=[];
-    let url=`${HF}/api/models?author=${ORG}&limit=1000`;
+    let url=`${HF}/api/models?author=${ORG}&limit=1000&full=true`;
     while(url){
       const {data,link}=await getJson(url);
-      for(const m of data){const name=String(m.id||"").split("/")[1]||"";if(usable(name))found.push({name,size:sizeB(name)});}
+      for(const m of data){const name=String(m.id||"").split("/")[1]||"";if(usable(name))found.push({name,size:sizeB(name),date:String(m.lastModified||m.createdAt||"").slice(0,10),tags:m.tags||[]});}
       const next=/<([^>]+)>;\s*rel="next"/.exec(link||"");
       url=next&&next[1].startsWith(HF+"/")?next[1]:null;
     }
     // 讀取每個模型實際檔案大小（bytes；API 唔提供，要查 tree）。
     await Promise.all(found.map(async m=>{
-      if(sizeCache.has(m.name))return;
+      if(treeCache.has(m.name))return;
       try{
         const {data}=await getJson(`${HF}/api/models/${ORG}/${m.name}/tree/main?recursive=true`);
-        if(Array.isArray(data))sizeCache.set(m.name,data.reduce((n,f)=>n+(f.type==="file"?(f.size||0):0),0));
+        if(Array.isArray(data))treeCache.set(m.name,data.filter(wanted).map(f=>({path:f.path,size:f.size||0})));
       }catch(e){}
     }));
-    for(const m of found)m.bytes=sizeCache.has(m.name)?sizeCache.get(m.name):null;
-    const sk=m=>m.bytes==null?Number.MAX_SAFE_INTEGER:m.bytes;
-    models=found.sort((a,b)=>sk(a)-sk(b)||a.size-b.size||a.name.localeCompare(b.name));
-    fillSelect();setStatus(()=>T().count(models.length));
+    for(const m of found)m.bytes=treeCache.has(m.name)?treeCache.get(m.name).reduce((n,f)=>n+f.size,0):null;
+    models=found.sort((a,b)=>b.date.localeCompare(a.date)||a.size-b.size||a.name.localeCompare(b.name));
+    fillSelect();renderLocal();setStatus(()=>T().count(models.length));
   }catch(e){setStatus(()=>T().listFail(e.message),"err");}
-  finally{$("reload-mnn").disabled=false;sync();}
+  finally{$("reload-mnn").disabled=false;if(!models.length)fillSelect();sync();}
 }
 
 // 固定用同一個 commit 讀清單同下載；config.json 排最後，未裝完 App 唔會認到。
@@ -1527,7 +1650,7 @@ async function modelFiles(name,signal){
   const id=`${ORG}/${name}`;
   const rev=(await getJson(`${HF}/api/models/${id}`,signal)).data.sha;
   const tree=(await getJson(`${HF}/api/models/${id}/tree/${rev}`,signal)).data;
-  const files=tree.filter(f=>f.type==="file"&&/^[\w][\w.-]*$/.test(f.path)&&!/\.md$|^llm\.mnn\.json$/i.test(f.path))
+  const files=tree.filter(wanted)
     .map(f=>({path:f.path,size:f.size,sha:f.lfs?f.lfs.oid:null,url:`${HF}/${id}/resolve/${rev}/${f.path}`}));
   for(const need of ["config.json","llm.mnn","llm.mnn.weight"])
     if(!files.some(f=>f.path===need))throw new Error(T().notLlm);
@@ -1548,6 +1671,14 @@ async function install(){
     const total=files.reduce((n,f)=>n+f.size,0)||1;let sent=0,shown=0;
     await host.shell("mkdir "+host.quote(ROOT));await host.shell("mkdir "+host.quote(dir));
     s=await host.adb().sync();
+    let need=0,changed=false;
+    for(const f of files){
+      const have=await sizeOnDevice(s,`${dir}/${f.path}`);
+      if(have!==f.size){need+=f.size;changed=true;}
+    }
+    const space=await readFree(host);
+    if(space!==null&&need+MARGIN>space)throw new Error(T().space(mb(space),mb(need))+T().nospace);
+    if(changed)await host.shell(`rm ${host.quote(dir+"/config.json")} 2>/dev/null`);
     for(let i=0;i<files.length;i++){
       const f=files[i],dest=`${dir}/${f.path}`;
       // 大檔之前已驗過先會改返正名，同大小就唔使再傳。
@@ -1575,26 +1706,34 @@ async function install(){
   }finally{
     if(s)await s.dispose().catch(()=>{});
     abort=null;host.setBusy(false);sync();
+    await scan();
   }
 }
 function sync(){
   const host=window.mnnHost;
-  $("go-mnn").disabled=!host||!host.adb()||host.busy()||!$("src-mnn").value;
+  const adb=host&&host.adb(),name=$("src-mnn").value,t=T();
+  if(!adb&&scannedFor){scannedFor=null;local=new Map();free=null;fillSelect();renderLocal();}
+  else if(adb&&adb!==scannedFor&&!host.busy())scan();
+  const st=stateOf(name),need=st==="installed"?0:needBytes(name),full=free!==null&&need>0&&need+MARGIN>free;
+  $("go-mnn").textContent=st==="installed"?t.reinstall:st==="update"?t.upgrade:t.go;
+  $("go-mnn").disabled=!adb||host.busy()||scanning||!name||full;
+  $("space-mnn").textContent=free===null?"":t.space(mb(free),need?mb(need):"")+(full?t.nospace:"");
+  for(const b of $("local-mnn").querySelectorAll("button"))b.disabled=!adb||host.busy();
   $("cancel-mnn").hidden=!abort;$("src-mnn").disabled=!!abort;
 }
 function relabel(){
   const t=T();
   $("h-mnn").textContent=t.h;$("d-mnn").innerHTML=t.d;
   $("reload-mnn").textContent=t.reload;$("go-mnn").textContent=t.go;$("cancel-mnn").textContent=t.cancel;
-  fillSelect();if(status)setStatus(status.fn,status.cls);
+  fillSelect();renderLocal();sync();if(status)setStatus(status.fn,status.cls);
 }
 $("go-mnn").addEventListener("click",install);
 $("cancel-mnn").addEventListener("click",()=>abort&&abort.abort());
 $("reload-mnn").addEventListener("click",loadList);
-$("src-mnn").addEventListener("change",sync);
+$("src-mnn").addEventListener("change",()=>{sync();showInfo();});
 new MutationObserver(relabel).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
 relabel();setInterval(sync,500);loadList();
-window.mnnTest={sha256,sizeB,usable,install,loadList};
+window.mnnTest={sha256,sizeB,usable,install,loadList,parseDf,scan,remove};
 })();
 </script>
 </body>

@@ -109,6 +109,7 @@ public final class HttpServerE2ETest {
             check(HttpServer.maxBodyFor("/upload/servo-fw") == 64 * 1024, "servo-fw body limit 64KB");
             check(HttpServer.maxBodyFor("/upload/audio") == 256 * 1024, "audio body limit 256KB");
             check(HttpServer.maxBodyFor("/upload/chest") == 1024 * 1024, "chest body limit 1MB");
+            check(HttpServer.maxBodyFor("/upload/battery") == 256 * 1024, "battery body limit 256KB");
             check(HttpServer.maxBodyFor("/upload/policy") == 12 * 1024 * 1024, "policy body limit 12MB");
             check(HttpServer.maxBodyFor("/upload/music") == 32 * 1024 * 1024, "music body limit 32MB");
             before = handled.get();

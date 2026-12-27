@@ -372,15 +372,15 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 54 | `0x36` | `CHEST_WRITE_SID_EEPROM` | 寫 EEPROM（**機械人 UUID**，非舵機 ID） | ✅ 已用——寫機械人 UUID（`/api/misc/set_uuid`）：payload `[len][SN ASCII]`（無 terminator／padding），源碼手砌 raw 幀（00 00 頭）。⚠ 舊表寫成「寫伺服 ID EEPROM」，與源碼不符；改舵機 ID 係 `0x0A` |
 | 55 | `0x37` | `CHEST_READ_SID_EEPROM` | 讀 EEPROM（**機械人 UUID**） | ✅ 已用——`readSidEeprom()` 送 payload `[0x20]`（V352 firmware 將 `payload[0]` 當讀取長度並鉗 ≤`0x20`，原廠 base.3.002 同樣送 `[0x20]`；舊版無 payload 靠 checksum 位 >32 巧合鉗成 32）；回覆 cmd `0x37`，payload＝`[flag 00][SN ASCII][00 padding]`（`/api/misc/request_uuid`；舊「讀伺服 ID EEPROM」說法不符源碼） |
 | 56 | `0x38` | `CHEST_SQUAT` | 蹲下 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：亦無 sender（蹲下靠 action 檔＋0x92 流程） **V352 firmware（靜態反組譯，未上機）**：落 dispatcher default：完全唔理。 |
-| 57 | `0x39` | `CHEST_POWER_INFO` | 電池資訊／版本（V352 POWER_INFO） | ✅ 已用——`readBatteryVersion()` payload `[3]`；回覆 payload `[57,00,03,"V1.5"]`（`/api/battery/version`） **V352 firmware（靜態反組譯，未上機）**：最多讀 9 byte payload，經 byte-stuffing（`0xF0`／`0xF1` 轉義，`0x0800F9E4`）透傳去電池 MCU，唔止 `[3]`。 |
+| 57 | `0x39` | `CHEST_POWER_INFO` | 電池資訊／版本（V352 POWER_INFO） | ✅ 已用——`readBatteryVersion()` payload `[3]`；回覆 payload `[57,00,03,"V1.5"]`（`/api/battery/version`） **V352 firmware（靜態反組譯，未上機）**：最多讀 9 byte payload，經 byte-stuffing（`0xF0`／`0xF1` 轉義，`0x0800F9E4`）透傳去電池 MCU，唔止 `[3]`。 **電池韌體對照（靜態）**：透傳 frame 格式同指令見「附錄：電池 MCU 協議」。payload `[3]` 組成嘅 `F1 03 F2` 唔符合 V2.3 韌體嘅 frame 格式，回覆 `V1.5` 嘅來源待實機確認。 |
 | 64 | `0x40` | `CHEST_POWER_SAVE` | 省電模式 | ✅ 已用——`PowerControl.powerSaveResponse()` 經 `/api/misc/power_save` 按**原廠 `robotTakeARest()`** 送 **2 byte** payload：進入 `[01 01]`、離開 `[00 00]`（流程見下方「省電模式」）；**原廠 1.1.7.3**：`AlphaMainSeviceImpl.robotTakeARest()` 同 `Alpha2FirstimeBoot` 發，payload 同為 2 byte `{1,1}`／`{0,0}`（單 byte `[on?1:0]` 係舊估計，已更正） |
 | 65 | `0x41` | `CMD_READ_HAND_VERSION` | 讀手部版本（已棄用） | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，已棄用，冇 caller **V352 firmware（靜態反組譯，未上機）**：**唔係 no-op**：V352 有 2.3KB handler（hdr `0xFC`，(aa,ab)＝(0x19,0)）。 |
 | 66 | `0x42` | `CMD_READ_BOOT_VERSION` | 讀 boot 版本（已棄用） | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，已棄用，冇 caller **V352 firmware（靜態反組譯，未上機）**：有 handler 並會回覆（用途同名稱未逐項核實）。 |
 | 67 | `0x43` | `CMD_READ_MOTOR_HARDWARE_VERSION` | 讀舵機硬件版本（已棄用） | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，已棄用，冇 caller **V352 firmware（靜態反組譯，未上機）**：有 handler 並會回覆（用途同名稱未逐項核實）。 |
 | 68 | `0x44` | `CMD_SET_MUTE_KEY` | 胸口 mute LED 開／熄 | ✅ 已用——胸口 mute LED `[1]`亮／`[0]`熄，raw 幀 `f8 8f 08 00 00 44 <d> <sum> ed`；**單發一次**（舊 openapi 註解「連發三次」已過期）。用處：`/api/led/mute/set`、小智連線狀態（`XiaozhiBridge`）、電量 <5% 全鎖時熄燈 |
-| 69 | `0x45` | `CHEST_BATTERY_UPDATE_START` | 電池模組升級開始 | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，`BatteryModuleUpgradeTaskTask` 使用；payload 同 0x30：`[檔案長度 4 byte 大端]` |
-| 70 | `0x46` | `CHEST_BATTERY_UPDATE_PAGE` | 電池模組升級分頁 | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，`BatteryModuleUpgradeTaskTask` 使用；payload 同 0x31：`[長度 2 byte 大端, 資料 ≤128 byte]` |
-| 71 | `0x47` | `CHEST_BATTERY_UPDATE_END` | 電池模組升級完成 | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003** `ChestCmds` 常數，`BatteryModuleUpgradeTaskTask` 使用；payload 同 0x32：`[MD5 16 byte]` |
+| 69 | `0x45` | `CHEST_BATTERY_UPDATE_START` | 電池模組升級開始 | ✅ 已用（**高危**）——`BatteryUpgrade`／`DirectChestController.startBatteryUpdate`：payload 同 0x30：`[檔案長度 4 byte 大端]`；`ID=1`＋滾動 index 1..127，回覆 status 0 先接受；硬閘機上固件恰好 45056 bytes（0xB000，`/sdcard/AlphaII_BATTERY_fw.bin`）＋電量 ≥50%；WS 事件 `battery_upgrade_progress`／`battery_upgrade_done`。**原廠 upgrade.base.2.003** `ChestCmds` 常數，`BatteryModuleUpgradeTaskTask` 使用；**電池韌體對照（靜態）**：電池 app 收 `B0 C3 3C` 會重啟入更新模式；胸板之後用 `AA 55` 開頭嘅協議（未完整解碼）。 |
+| 70 | `0x46` | `CHEST_BATTERY_UPDATE_PAGE` | 電池模組升級分頁 | ✅ 已用（**高危**）——`BatteryUpgrade`／`DirectChestController.updateBatteryPage`：payload 同 0x31：`[長度 2 byte 大端, 資料 ≤128 byte]`；每頁最多重試 3 次（每次新 index）；WS 事件 `battery_upgrade_progress`。**原廠 upgrade.base.2.003** `ChestCmds` 常數，`BatteryModuleUpgradeTaskTask` 使用 |
+| 71 | `0x47` | `CHEST_BATTERY_UPDATE_END` | 電池模組升級完成 | ✅ 已用（**高危**）——`BatteryUpgrade`／`DirectChestController.endBatteryUpdate`：payload 同 0x32：`[MD5 16 byte]`（原始 16 byte，非 ASCII hex）；status 0＝成功，WS 事件 `battery_upgrade_done`。**原廠 upgrade.base.2.003** `ChestCmds` 常數，`BatteryModuleUpgradeTaskTask` 使用 |
 | 72 | `0x48` | *(沒有對應常數名)* | 被動式紅外線開關 | ✅ **已確認（真機）＝被動式紅外線（PIR）開關**——`setPirEnabled(on)` payload `[1]`開／`[0]`關。開機時 `SonarCenter` 預設送一次關（最多重試 10 秒）；`/api/pir/set`、MCP `set_pir_enabled`、手柄映射共用。觸發事件見 `0x93` |
 | 73 | `0x49` | `CHEST_SHUTDOWN_SETTING` | 關機設定：`[01]`＝禁止關機、`[00]`＝可以關機 | 未用過（open-alpha2 源碼無 call site）；**原廠 upgrade.base.2.003**：升級開始前 `forbidPowerOFF(true)` 發 `[01]`，全部升級完成後發 `[00]`；**原廠 base.3.002**：`MainService` 首次開機（`FORBIT_INSTALL` 未設）發一次 `[00]`。1.1.7.3 冇呢條；**原廠 alpha2services（alexa 版）**：開機站起（`action_stand_up`）完成後發 `[00]` |
 | 18 | `0x12` | *(沒有對應常數名)* | V352 firmware 新增（MD 舊表無） | **V352 firmware（靜態反組譯，未上機）**：servo-bus handler（ID 白名單 1–22，分兩條 bus），hdr `0xFA`，(aa,ab)＝(5,1)；用途未解碼 |
@@ -426,7 +426,7 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | -111 | `0x91` | `CHES_MUTE_KEY_STATE` | 心口 mute 鍵按下 | ✅ 已用——mute 鍵：`payload[1]` 1＝按下／0＝放開 → `chest_mute_key` 事件＋`onMuteKeyEvent`（XiaozhiBridge）；raw 幀 `f8 8f 08 00 00 91 01 9a ed`／`… 91 00 99 ed`；**原廠 alpha2services（alexa 版）**：`param[0]!=0` 行按下流程，`param[0]==0` 只 log「OPEN THE MIC」 |
 | -110 | `0x92` | `CHES_SEND_TEMPBEYOND` | 過熱通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`）；**原廠 1.1.7.3**：`param[0]==1` 時 `createEvent` 播「蹲下」（`action_squat`）並 `setmIsClosePowerAfterCompleted(true)`，動作播完後由 0x19 `[0]` 關馬達電 |
 | -109 | `0x93` | `CHES_PIR_STATE` | 被動式紅外線感應（"PIR HUMON DETECT"） | ✅ 已用——PIR 觸發：`payload[1]` 1＝進入／0＝離開 → `alpha2_pir_state` 事件＋`onPirStateReceived`；**原廠 alpha2services（alexa 版）**：PIR 感應狀態開啟時 broadcast `com.ubtech.securityCamera.pirStatus`（extra `pirStatus`＝`param[0]`，1 進入／0 離開），進入時觸發 Alexa `SurveillanceVideo_TriggeredByMonitors` |
-| -108 | `0x94` | `CHES_BATTERY_UPGRADE` | 電池升級通知（接收方向） | 未用過；**原廠 base.3.002**：`param[0]==0` 時 publish 內部事件 `ku`，冇訂閱者；**upgrade.base.2.003** 只有常數、冇 handler。**原廠 alpha2services（alexa 版）**：常數名 `StaticValue.CHES_BATTERY_UPDATE_SUCCESS`，`param[0]==0`＝電池升級成功，broadcast `function.master`（`get_command=5`、`get_parameter=成功?`）。1.1.7.3 冇 case |
+| -108 | `0x94` | `CHES_BATTERY_UPGRADE` | 電池升級通知（接收方向） | ✅ 已用——`ChestHeadReactions`：`param[0]==0`（成功）publish WS 事件 `chest_battery_update`；升級進度／完成另見 `battery_upgrade_progress`／`battery_upgrade_done`（`BatteryUpgrade`，0x45–0x47）。**原廠 base.3.002**：`param[0]==0` 時 publish 內部事件 `ku`，冇訂閱者；**upgrade.base.2.003** 只有常數、冇 handler。**原廠 alpha2services（alexa 版）**：常數名 `StaticValue.CHES_BATTERY_UPDATE_SUCCESS`，`param[0]==0`＝電池升級成功，broadcast `function.master`（`get_command=5`、`get_parameter=成功?`）。1.1.7.3 冇 case |
 | -107 | `0x95` | *(沒有對應常數名，0x95)* | 未命名上行 | 未用過；**原廠 base.3.002** 已知但忽略（no-op case） **V352 firmware（靜態反組譯，未上機）**：疑似 V352 `0x28` handler 會回此 cmd（未逐項核實）。 |
 | -106 | `0x96` | `CHES_SEND_TRANSFORM` | 姿態轉換通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`）；**原廠 1.1.7.3**：**兩個方向都有**——chest 收到即原樣轉發去 header 板（`mHeaderSerialService.sendCommand(0x96)`），header 收到亦原樣轉發去 chest 板，即兩板之間嘅透明橋 **V352 firmware（靜態反組譯，未上機）**：**V352 胸板本身唔係透明橋**：收到 `0x96` 且 `payload[0]==3` 會回 `[03]`＋ASCII `Oct 31 2017 10:18:11`（韌體 build 日期時間）；其他 payload 冇回覆。透明橋係原廠 Android 層行為。 |
 | -105 | `0x97` | `CHES_SEND_FALLDOWN` | 跌倒通知（接收方向） | 未用過（只會原樣 publish 做 `chest_rcv`）；**原廠 1.1.7.3**：亦無 handler（只 log `ches cmd = -105`）；跌倒偵測靠頭板 0x83 |
@@ -624,6 +624,7 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 - 完成成功後記 `needReboot`：`ScheduleManager` 發 `android.intent.action.REBOOT`（`nowait=1`）重啟 Android；`UpgradeManager` 另有路徑殺 `com.ubtechinc.alpha2services` 再重啟主服務。
 - 升級前後用 `0x49`：`forbidPowerOFF(true)` 發 `[01]`（禁止關機），全部完成發 `[00]`。
 - `UpgradeModel` 有 `embedded-head`、`embedded-motor` 模組名，`SerialType` 亦有 `TYPE_HEADER`，但實際只有 `ChestModuleUpgradeTaskTask`（0x30–0x32）同 `BatteryModuleUpgradeTaskTask`（0x45–0x47）兩個任務；**頭板、舵機（0x10／0x11）升級 task 呢個 APK 冇實作**（舵機只有常數＋上行通知 `0x86`）。1.1.7.3 `RobotSoftWareUpdate` 係咪真係升級頭板仍然要睇其 payload，未驗證。
+- open-alpha2 已實作兩個任務：胸板 `ChestUpgrade`（0x30–0x32）同電池 `BatteryUpgrade`（0x45–0x47，兩者共用胸板串口，`ApiDispatcher` 擋同時啟動）；電池固件只收恰好 45056 bytes（0xB000 app 區，例如 `battery-V2.3.bin`），寫 `/sdcard/AlphaII_BATTERY_fw.bin`，上載後／開始前雙重驗大小，電量 ≥50%，每頁重試 3 次；API `/api/battery/upgrade`、`/api/battery/upgrade/status`、`/api/battery/upgrade/abort`、`/upload/battery`，WS 事件 `battery_upgrade_progress`／`battery_upgrade_done`。
 
 **`ChestCmds` 標示 `@Deprecated` 嘅 cmd**：`0x07`、`0x08`、`0x09`、`0x0B`、`0x13`、`0x15`、`0x16`、`0x18`、`0x38`、`0x41`–`0x43`；上行 `0x81`、`0x82`、`0x84`、`0x87`、`0x89`、`0x97`。（`0x92`、`0x85`、`0x88`、`0x8E`、`0x8F`、`0x90`、`0x95` 喺呢份表冇出現。）
 
@@ -743,3 +744,86 @@ ALPHA_XMPP_SERVER              = "com.ubtechinc.services.Alpha2XmppServices"
 ## 反編譯方法
 
 這份文件全部數據都來自用 `androguard` 直接讀取 `alpha2services` v1.1.7.3.20 這隻 APK 的 `ISomeInterface$Stub.onTransact()` bytecode，抽取那個 `sparse-switch` 裡面實際 call 著哪個方法、幾個參數、什麼型別——這是 transaction id 的 ground truth，比起靠 class/method 名或者 `TRANSACTION_*` 常數的名字來推斷更可靠（後者順序未必反映真實 declaration order）。
+
+---
+
+## 附錄：電池 MCU 協議（胸板 ↔ 電池）
+
+來源：`battery-V2.3.bin`（release `beta2`，SHA-256 `77fe69893d809e7cb099a2fcd3b62293b04e09263d9aba8a9006f3f4de7f3ad3`）同胸板 V352 嘅**靜態反組譯，未上機**。
+
+呢度嘅 cmd 同上面胸板 cmd 係**兩個獨立編號空間**，號碼相同唔代表意思相同。
+
+### 硬件
+
+- MCU：MSP430G2855（板上絲印）；app 由 `0x4000` 起，向量表 `0xEFE0`，`0xF000` 以上嘅 bootloader 唔喺呢個 bin。
+- 板號 `SUN-INTE-44-01`；測試點 `TX`/`RX`（UART）、`GND`/`TEST`/`RST`/`V3.3`（Spy-Bi-Wire）。
+- 電量計：TI，經 SMBus（地址 `0x0B`）；型號未確認（bq30z55／bq40z50 系列）。
+
+### Frame
+
+```
+胸板 → 電池:  F1 ID CMD LEN DATA… SUM F2     原廠胸板 ID = 02
+電池 → 胸板:  F2 01 CMD LEN DATA… SUM F1
+SUM = ID 至 DATA 尾嘅 8-bit 加總（escape 之前計）
+Escape: F0→F0 02，F1→F0 01，F2→F0 00
+```
+
+9600 baud。電池韌體似乎唔檢查 ID。多 byte 數值係 big-endian（ASCII 除外）。
+
+### 讀取指令
+
+| CMD | 內容 | 回覆 data | Request frame |
+|---|---|---|---|
+| `0x30` | 生產日期 | 4B BCD | `F1 02 30 00 32 F2` |
+| `0x32` | 韌體版本 | 4B ASCII（`V2.3`） | `F1 02 32 00 34 F2` |
+| `0x33` | 廠商名 | 10B ASCII | `F1 02 33 00 35 F2` |
+| `0x40` | 總電壓 mV | 4B | `F1 02 40 00 42 F2` |
+| `0x41` | Cell 1–3 電壓 mV | 每個 4B | `F1 02 41 00 43 F2` |
+| `0x42` | 電流絕對值 mA | 2B | `F1 02 42 00 44 F2` |
+| `0x60` | 溫度，0.1°C（`61` 相同） | 2B | `F1 02 60 00 62 F2` |
+| `0x80` | 狀態旗標 | 2B | `F1 02 80 00 82 F2` |
+| `0x90` | 電量 % | 1B | `F1 02 90 00 92 F2` |
+| `0xA1` | 滿充容量 | 2B | `F1 02 A1 00 A3 F2` |
+| `0xA2` | 循環次數 | 2B | `F1 02 A2 00 A4 F2` |
+| `0xA3` | 設計容量 | 2B | `F1 02 A3 00 A5 F2` |
+| `0xA4` | 設計電壓 | 2B | `F1 02 A4 00 A6 F2` |
+| `0xA5` | 序號 | 2B | `F1 02 A5 00 A7 F2` |
+| `0xA6` | 電量計型號第 3–7 個字 | 5B ASCII | `F1 02 A6 00 A8 F2` |
+| `0xA7` | 平均電流絕對值 | 2B | `F1 02 A7 00 A9 F2` |
+| `0x31` | 讀 Info Flash C | 8B | `F1 02 31 00 33 F2` |
+| `0xA9` | 讀 Info Flash B | 不定長 | `F1 02 A9 00 AB F2` |
+
+容量、電壓單位按電量計預設（mAh／mV）推斷。
+
+### 控制／寫入（危險）
+
+| CMD | 作用 |
+|---|---|
+| `0x74` | 設內部旗標，回覆冇 data；胸板會定期發，用途未確認 |
+| `0x99` | P1.5 係 high 就關斷輸出 |
+| `0xA8` | erase 後寫 Info Flash B |
+| `0xE1` | erase 後寫 Info Flash C（8B） |
+| `0xB0` + `C3 3C` | 重啟，入更新模式：`F1 02 B0 02 C3 3C B3 F2` |
+
+冇 unseal、清 PF、讀 PFStatus 嘅指令。
+
+### `0x80` 旗標（按 TI 標準 SafetyStatus 位序推斷）
+
+| Byte | Bit | 意思 |
+|---|---|---|
+| 0 | 2 | CUV 欠壓 |
+| 1 | 2 | OCC 充電過流 |
+| 1 | 3 | COV 過壓 |
+| 1 | 4 | OTC／OTD 過溫 |
+| 1 | 7 | OCD 放電過流 |
+
+### 經胸板 `0x39` 透傳（未驗證）
+
+payload 放 `ID CMD LEN DATA SUM`，胸板加 `F1`/`F2` 同 escape。回覆會唔會轉返 Android 未確認。
+
+```
+A6: f8 8f 0b 00 00 39 02 a6 00 a8 94 ed
+41: f8 8f 0b 00 00 39 02 41 00 43 ca ed
+```
+
+透傳如果成立，`B0`／`A8`／`E1` 一樣會直達電池，唔好亂掃指令。

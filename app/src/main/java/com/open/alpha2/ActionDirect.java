@@ -165,6 +165,15 @@ public final class ActionDirect {
      *  若該群組因任何原因為空則回傳 null（絕不拋出例外）——
      *  呼叫端必須將其視為正常的「無可播放內容」情況，而非錯誤。 */
     public String resolveRandomActionId() {
+        return pickRandomAction(false);
+    }
+
+    /** 傾偈手勢：只揀「隨機短」，一樣排除有聲同起身動作。 */
+    public String resolveTalkGestureId() {
+        return pickRandomAction(true);
+    }
+
+    private String pickRandomAction(boolean shortOnly) {
         java.util.List<org.json.JSONObject> actions = loadXiaozhiActions();
         java.util.List<String> pool = new java.util.ArrayList<>();
         for (org.json.JSONObject a : actions) {
@@ -179,7 +188,7 @@ public final class ActionDirect {
                     break;
                 }
             }
-            if (!inRandomGroup && !inBasicExtras) continue;
+            if (shortOnly ? !cn.startsWith("隨機短") : !inRandomGroup && !inBasicExtras) continue;
             if (isNeuronAction(id, cn)) continue;
             boolean noisy = false;
             for (String sid : SOUND_ACTION_IDS) {

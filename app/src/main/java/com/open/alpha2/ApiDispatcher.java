@@ -43,6 +43,7 @@ public final class ApiDispatcher {
     private final ChestQuery chestQuery;
     private final ChestUpgrade chestUpgrade;
     private final ServoUpgrade servoUpgrade;
+    private final BatteryUpgrade batteryUpgrade;
     private final TtsCenter ttsCenter;
     private final VoskApi voskApi;
     private final LlmApi llmApi;
@@ -70,7 +71,7 @@ public final class ApiDispatcher {
 
     public ApiDispatcher(Context context, Host host, XiaozhiBridge.HostState sensorState,
             ActionDirect actionDirect, UbxApi ubxApi, ChestQuery chestQuery,
-            ChestUpgrade chestUpgrade, ServoUpgrade servoUpgrade, TtsCenter ttsCenter, VoskApi voskApi,
+            ChestUpgrade chestUpgrade, ServoUpgrade servoUpgrade, BatteryUpgrade batteryUpgrade, TtsCenter ttsCenter, VoskApi voskApi,
             LlmApi llmApi,
             LedCenter ledCenter, SemanticCenter semanticCenter, DeviceStatus deviceStatus,
             CameraApi cameraApi, AudioCenter audioCenter, RingtoneCenter ringtoneCenter,
@@ -88,6 +89,7 @@ public final class ApiDispatcher {
         this.chestQuery = chestQuery;
         this.chestUpgrade = chestUpgrade;
         this.servoUpgrade = servoUpgrade;
+        this.batteryUpgrade = batteryUpgrade;
         this.ttsCenter = ttsCenter;
         this.voskApi = voskApi;
         this.llmApi = llmApi;
@@ -196,8 +198,35 @@ public final class ApiDispatcher {
                     return HttpServer.ApiResponse.ok("{\"ok\":false,\"version\":\"not found\"}");
                 }
             }
+            // -- 電池韌體升級（body 在 BatteryUpgrade；胸板 cmds 0x45/0x46/0x47，薄 delegate）--
+            // 三個升級共用胸板串口：擋住同胸板／舵機升級同時啟動（否則兩邊 ID=1／index
+            // 會互搶 ACK）。檔案上載見 MainActivity handleUpload 的 "battery" 分支。
+            case "battery/upgrade": {
+                if (chestUpgrade.isInProgress()) {
+                    return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"chest upgrade in progress\"}");
+                }
+                if (servoUpgrade.isInProgress()) {
+                    return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"servo upgrade in progress\"}");
+                }
+                String err = batteryUpgrade.startBatteryUpgrade();
+                if (err == null) {
+                    return HttpServer.ApiResponse.ok("{\"ok\":true,\"started\":true}");
+                } else {
+                    return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"" + MainActivity.jsonSafe(err) + "\"}");
+                }
+            }
+            case "battery/upgrade/status": {
+                return HttpServer.ApiResponse.ok("{\"ok\":true," + batteryUpgrade.getBatteryUpgradeStatusJson().substring(1));
+            }
+            case "battery/upgrade/abort": {
+                batteryUpgrade.abort();
+                return HttpServer.ApiResponse.ok("{\"ok\":true,\"aborted\":true}");
+            }
             case "chest/upgrade": {
                 // 觸發胸口升級：讀 /sdcard/AlphaII_CHEST_kernel.bin 經 48/49/50 協議升級
+                if (batteryUpgrade.isInProgress()) {
+                    return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"battery upgrade in progress\"}");
+                }
                 String err = chestUpgrade.startChestUpgrade();
                 if (err == null) {
                     return HttpServer.ApiResponse.ok("{\"ok\":true,\"started\":true}");
@@ -483,6 +512,12 @@ public final class ApiDispatcher {
                 return llmApi.llmCancel();
             case "llm/generate":
                 return llmApi.llmGenerate(query);
+            case "llm/settings/get":
+                return llmApi.llmSettingsGet();
+            case "llm/settings/set":
+                return llmApi.llmSettingsSet(query);
+            case "llm/history/clear":
+                return llmApi.llmHistoryClear();
             case "llm/max_tokens/get":
                 return llmApi.llmMaxTokensGet();
             case "llm/max_tokens/set":
@@ -535,6 +570,9 @@ public final class ApiDispatcher {
                 return ubxApi.servoHardwareAllResponse();
             // -- 舵機韌體升級（body 在 ServoUpgrade；薄 delegate，不要在這裡加 logic）--
             case "servo/upgrade":
+                if (batteryUpgrade.isInProgress()) {
+                    return HttpServer.ApiResponse.ok("{\"ok\":false,\"error\":\"battery upgrade in progress\"}");
+                }
                 return servoUpgrade.servoUpgradeResponse(query);
             case "servo/upgrade/status":
                 return servoUpgrade.servoUpgradeStatusResponse();

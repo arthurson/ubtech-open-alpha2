@@ -39,6 +39,13 @@ public final class RobotWire {
     public static final byte CHES_CMD_START_UPDATE = 48;
     public static final byte CHES_CMD_UPDATE_PAGE = 49;
     public static final byte CHES_CMD_UPDATE_END = 50;
+    /** 電池韌體升級開始 cmd 0x45（官方 upgrade.base.2.003 BatteryModuleUpgradeTaskTask；
+     *  payload [檔案長度 4 byte 大端]，ACK status 0＝接受）。 */
+    public static final byte CHEST_BATTERY_UPDATE_START = 0x45;
+    /** 電池韌體升級資料頁 cmd 0x46（payload [長度 2 byte 大端, 資料 ≤128 byte]）。 */
+    public static final byte CHEST_BATTERY_UPDATE_PAGE = 0x46;
+    /** 電池韌體升級完成 cmd 0x47（payload = 原始 16 byte MD5）。 */
+    public static final byte CHEST_BATTERY_UPDATE_END = 0x47;
     public static final byte CHEST_READ_VERSION = 51;
     /** 電池資訊/版本 cmd 57（V352 新命令 POWER_INFO；payload [3] 讀版本，
      *  官方 Alpha2Services VersionCollector 同款問法，回覆經 parseBatteryVersion

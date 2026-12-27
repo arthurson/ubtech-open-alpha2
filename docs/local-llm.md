@@ -22,9 +22,9 @@ python3 scripts/fetch_mnn_models.py [--push]
 ## 使用
 
 1. 語音 tab「🧠 本地 AI 對話 (MNN)」卡：頁面自動掃 sdcard（頂層同下一層目錄，避開 `Android`、媒體目錄等）搵齊 `config.json`／`llm.mnn`／`llm.mnn.weight` 嘅模型目錄。模型鍵統一用 segmented 樣式，顯示名只去掉尾綴 `-MNN`（例：`MNN-Pocket-0.3B-MNN` → `MNN-Pocket-0.3B`、`Qwen2.5-0.5B-Instruct-MNN` → `Qwen2.5-0.5B-Instruct`）並按名排序；按模型鍵即背景載入（一次一個模型），載入需幾秒。
-2. 模型 ready 後自動接管對話：`SemanticCenter.semanticSimulateResponse()` 會將文字交俾本地 MNN 模型生成回覆，以 `llm_reply` event 串流送出，TTS 逐句讀，唔行離線語意庫。未載入模型／生成失敗就照舊行離線語意庫。語音對話（`LocalLlmController.chat` → `keepHistory=true`）會保留最近 4 輪（8 條 user／assistant message）並啟用 MNN `prompt_cache`：第一輪 full prefill，之後只 prefill 新增 user suffix；換模型、取消、改 system prompt／thinking mode 或超過 4 輪會 reset 清空。HTTP `/api/llm/generate` 維持無狀態，每次 reset（會順帶清走語音 history／KV cache）。
+2. 模型 ready 後自動接管對話：`SemanticCenter.semanticSimulateResponse()` 會將文字交俾本地 MNN 模型生成回覆，以 `llm_reply` event 串流送出，TTS 逐句讀，唔行離線語意庫。未載入模型／生成失敗就照舊行離線語意庫。語音對話（`LocalLlmController.chat` → `keepHistory=true`）上下文上限 512 tokens（超過只留最近一輪），輪數預設不限，並啟用 MNN `prompt_cache`：第一輪 full prefill，之後只 prefill 新增 user suffix；換模型、取消、改 system prompt／thinking mode 或超過 4 輪會 reset 清空。HTTP `/api/llm/generate` 維持無狀態，每次 reset（會順帶清走語音 history／KV cache）。
 3. 「💭 Thinking mode」開關（記 `llm_thinking_enabled` SharedPreferences，預設關）：只會對 chat template 支援 `enable_thinking` 嘅模型啟用；其他模型會停用。開啟後會經 MNN `set_config` 將 `jinja.context.enable_thinking` 設為 `true`，`LocalLlmController` 會用 `ThinkingTextFilter` 略過推理內容，氣泡／TTS 只收最終答案；Thinking mode 需要較多 token，可將輸出上限調高。模型唔支援時開關無效。
-4. 「輸出 token 上限」slider（16–256，step 16，預設 128，記 `llm_max_tokens` SharedPreferences）：對所有模型都有效，語音對話同測試生成共用同一個上限。
+4. 「輸出 token 上限」slider（16–256，step 16，預設 64，記 `llm_max_tokens` SharedPreferences）：對所有模型都有效，語音對話同測試生成共用同一個上限。
 5. 卡入面亦有測試輸入框（「生成」／「停止」），可以直接試模型輸出同睇 token 數／tok/s。
 
 取樣參數（temperature／top_p／top_k／repeat_penalty 等）跟模型目錄嘅 `config.json`；API 嘅對應 query 參數只為相容而保留，MNN 路徑唔會覆寫模型設定。
@@ -39,6 +39,8 @@ python3 scripts/fetch_mnn_models.py [--push]
 - `llm/unload` — 卸載釋放記憶體
 - `llm/cancel` — 取消進行中嘅生成
 - `llm/generate?text=...` — 同步生成（可選 `system`、`max_tokens` 1–256，唔帶就跟 `llm/max_tokens`；`stream_id` 會經 `llm_reply` event 送 delta）
+- `llm/settings/get`、`llm/settings/set`（`command_direct`、`talk_gesture`、`system_prompt` 最多 300 字、`reset_prompt`、`auto_load`、`history_rounds` 0–8（0＝不限）；每個模型嘅 `temperature`、`repetition_penalty`、`reset_sampling`、`threads`（0＝自動）、`use_mmap`、`clear_mmap`）— 動作開關、角色、取樣
+- `llm/history/clear` — 清除語音對話記憶
 - `llm/max_tokens/get`、`llm/max_tokens/set?max_tokens=...`（16–256）— 輸出 token 上限
 - `llm/thinking/get`、`llm/thinking/set?enabled=...` — Thinking mode 開關（只對支援 `enable_thinking` 嘅已載入模型有效）
 

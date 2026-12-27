@@ -129,6 +129,87 @@ function llmSetMaxTokens(value) {
 function llmApplyUiLanguage() {
   llmRenderModelBtns();
   if (llmLastStatus) llmRenderStatus(llmLastStatus);
+  llmRoundsInput(document.getElementById("llmRoundsSlider").value);
+  llmThreadsInput(document.getElementById("llmThreadsSlider").value);
+}
+
+function llmSettingsError(msg) {
+  setStatusMessage(document.getElementById("llmStatusOut"),
+      t("llm_settings_fail_prefix") + (msg || "?"), "err");
+}
+
+function llmRenderSettings(res) {
+  document.getElementById("llmCommandToggle").checked = !!res.commandDirect;
+  document.getElementById("llmGestureToggle").checked = !!res.talkGesture;
+  document.getElementById("llmAutoLoadToggle").checked = !!res.autoLoad;
+  document.getElementById("llmRoundsSlider").value = res.historyRounds;
+  llmRoundsInput(res.historyRounds);
+  llmRenderSampling("llmTempSlider", "llmTempVal", res.temperature, res.model);
+  llmRenderSampling("llmRepSlider", "llmRepVal", res.repetitionPenalty, res.model);
+  document.getElementById("llmSamplingResetBtn").disabled = !res.model;
+  document.querySelectorAll(".llm-style").forEach(function (b) { b.disabled = !res.model; });
+  document.getElementById("llmThreadsSlider").max = res.maxThreads;
+  document.getElementById("llmThreadsSlider").value = res.threads;
+  llmThreadsInput(res.threads);
+  document.getElementById("llmMmapToggle").checked = !!res.useMmap;
+}
+
+function llmRoundsInput(value) {
+  document.getElementById("llmRoundsVal").textContent = Number(value) === 0 ? t("llm_unlimited") : value;
+}
+
+function llmThreadsInput(value) {
+  document.getElementById("llmThreadsVal").textContent = Number(value) === 0 ? t("llm_auto") : value;
+}
+
+function llmToggleSection(btn) {
+  const body = document.getElementById(btn.getAttribute("aria-controls"));
+  body.hidden = !body.hidden;
+  btn.setAttribute("aria-expanded", String(!body.hidden));
+}
+
+function llmRenderSampling(sliderId, valueId, value, model) {
+  const slider = document.getElementById(sliderId);
+  slider.disabled = !model;
+  if (value != null) slider.value = value;
+  document.getElementById(valueId).textContent =
+      value == null ? "—" : String(Math.round(value * 100) / 100);
+}
+
+// loadPrompt：只喺開卡／儲存角色後覆寫輸入框，切開關唔好冚走打緊嘅字。
+function llmApplySettings(res, loadPrompt) {
+  llmRenderSettings(res);
+  if (loadPrompt) document.getElementById("llmPromptInput").value = res.systemPrompt || "";
+}
+
+function llmLoadSettings() {
+  return Alpha2Api.llmSettingsGet().then(function (res) {
+    if (res && res.ok) llmApplySettings(res, true);
+  }).catch(function (e) { llmSettingsError(e && e.message); });
+}
+
+function llmSaveSettings(params) {
+  const promptChanged = "system_prompt" in params || "reset_prompt" in params;
+  return Alpha2Api.llmSettingsSet(params).then(function (res) {
+    if (!res || !res.ok) {
+      llmSettingsError(res && (res.message || res.error));
+      return llmLoadSettings();
+    }
+    llmApplySettings(res, promptChanged);
+    setStatusMessage(document.getElementById("llmStatusOut"), t("llm_settings_saved"), "ok");
+  }).catch(function (e) { llmSettingsError(e && e.message); });
+}
+
+function llmSavePrompt() {
+  const text = document.getElementById("llmPromptInput").value.trim();
+  return llmSaveSettings(text ? { system_prompt: text } : { reset_prompt: true });
+}
+
+function llmClearHistory() {
+  return Alpha2Api.llmHistoryClear().then(function (res) {
+    if (!res || !res.ok) return llmSettingsError(res && (res.message || res.error));
+    setStatusMessage(document.getElementById("llmStatusOut"), t("llm_history_cleared"), "ok");
+  }).catch(function (e) { llmSettingsError(e && e.message); });
 }
 
 function llmRefreshModels() {
@@ -223,8 +304,19 @@ function llmSyncModelBtns() {
   }
 }
 
+let llmSettingsModel = null;
+function llmSyncModelSettings(res) {
+  const model = res.state === "ready" ? res.model : null;
+  if (model === llmSettingsModel) return;
+  llmSettingsModel = model;
+  Alpha2Api.llmSettingsGet().then(function (r) {
+    if (r && r.ok) llmRenderSettings(r);
+  }).catch(function (e) { llmSettingsError(e && e.message); });
+}
+
 function llmRenderStatus(res) {
   if (!res) return;
+  llmSyncModelSettings(res);
   const prev = llmLastStatus;
   if (res.thinkingSupported === undefined) {
     res.thinkingSupported = prev ? !!prev.thinkingSupported : false;

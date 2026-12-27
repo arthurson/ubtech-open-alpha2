@@ -65,6 +65,8 @@ components:
               - authorize
               - battery
               - battery_fw
+              - battery_upgrade_done
+              - battery_upgrade_progress
               - bt_connection
               - chest_battery_update
               - chest_broadcast_debug
@@ -143,6 +145,16 @@ components:
           payload:
             type: battery_fw
             data: { version: "V1.5" }
+        - name: battery_upgrade_progress
+          summary: 電池固件升級進度（胸板 cmd 0x45/0x46；progress 0-100，page/total 為 128B 頁數）
+          payload:
+            type: battery_upgrade_progress
+            data: { state: page, page: 20, total: 352, progress: 5 }
+        - name: battery_upgrade_done
+          summary: 電池固件升級完成（胸板 cmd 0x47 ACK status 0＝成功；失敗／中止 ok=false）
+          payload:
+            type: battery_upgrade_done
+            data: { ok: true, progress: 100 }
         - name: sonar
           payload:
             type: sonar_obstacle

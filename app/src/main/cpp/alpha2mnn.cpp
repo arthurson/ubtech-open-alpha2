@@ -29,7 +29,11 @@ std::string g_last_stats = "{}";
 // 第一輪 full prefill；之後只 prefill 新增嘅 user suffix。HTTP /llm/generate
 // 維持無狀態（每次 reset、清 history）。最多 8 條 message＝4 輪問答，之後
 // 下次對話自動 reset 由短 system prompt 重建，避免 history／KV 無限增長。
-constexpr size_t kMaxHistoryMessages = 8;
+// 記憶輪數 ×2（一問一答）；由 nativeSetHistoryRounds 改。
+std::atomic<size_t> g_max_history_messages{8};
+// 上下文長度（tokens，包埋預留俾回覆嘅位）。RK3288 實測 prefill 約 60ms/token，
+// 所以要細：超過就只留最近一問一答，令重新 prefill 保持喺幾秒內。
+constexpr size_t kContextTokens = 512;
 ChatMessages g_history;
 std::string g_history_system;
 bool g_history_thinking = false;
@@ -167,7 +171,7 @@ void freeLocked() {
 
 #define JNI_FN(ret, name) extern "C" JNIEXPORT ret JNICALL Java_com_open_alpha2_MnnLlmNative_##name
 
-JNI_FN(jstring, nativeLoad)(JNIEnv * env, jclass, jstring jconfig, jint nThreads) {
+JNI_FN(jstring, nativeLoad)(JNIEnv * env, jclass, jstring jconfig, jint nThreads, jfloat temperature, jfloat repetitionPenalty, jstring jmmapDir) {
     std::lock_guard<std::mutex> lock(g_mutex);
     freeLocked();
     g_cancel.store(false);
@@ -179,6 +183,21 @@ JNI_FN(jstring, nativeLoad)(JNIEnv * env, jclass, jstring jconfig, jint nThreads
     llm->set_config("{\"backend_type\":\"cpu\",\"thread_num\":"
             + std::to_string(nThreads)
             + ",\"precision\":\"low\",\"memory\":\"low\",\"prompt_cache\":true}");
+    // 負數＝跟模型 config.json。有覆蓋先轉 mixed sampler（greedy 唔理呢兩個值）。
+    if (temperature >= 0.0f || repetitionPenalty >= 0.0f) {
+        std::string o = "{\"sampler_type\":\"mixed\","
+                "\"mixed_samplers\":[\"topK\",\"topP\",\"min_p\",\"temperature\"]";
+        if (temperature >= 0.0f) o += ",\"temperature\":" + std::to_string(temperature);
+        if (repetitionPenalty >= 0.0f) {
+            o += ",\"repetition_penalty\":" + std::to_string(repetitionPenalty);
+        }
+        llm->set_config(o + "}");
+    }
+    const std::string mmapDir = jstringToUtf8(env, jmmapDir);
+    if (!mmapDir.empty()) {
+        // mmap_size 預設 1024MB，32-bit 位址空間好易 map 唔到，改細。
+        llm->set_config("{\"use_mmap\":true,\"mmap_size\":64,\"tmp_path\":\"" + mmapDir + "\"}");
+    }
     if (!llm->load()) {
         Llm::destroy(llm);
         return utf8ToJstring(env, "failed to load MNN model (missing file or incompatible export)");
@@ -191,6 +210,16 @@ JNI_FN(void, nativeUnload)(JNIEnv *, jclass) {
     g_cancel.store(true);
     std::lock_guard<std::mutex> lock(g_mutex);
     freeLocked();
+    g_cancel.store(false);
+}
+
+JNI_FN(void, nativeSetHistoryRounds)(JNIEnv *, jclass, jint rounds) {
+    g_max_history_messages.store(static_cast<size_t>(rounds) * 2);
+}
+
+JNI_FN(void, nativeResetHistory)(JNIEnv *, jclass) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    clearHistoryLocked(true);
     g_cancel.store(false);
 }
 
@@ -231,11 +260,18 @@ JNI_FN(jstring, nativeGenerate)(JNIEnv * env, jclass, jstring jsystem, jstring j
     if (!keep_history) {
         clearHistoryLocked(true);  // HTTP /llm/generate: stateless, fresh single turn
     } else {
-        // Voice chat: reuse prior KV via prompt_cache while system prompt and
-        // thinking mode stay the same, up to kMaxHistoryMessages.
-        if (g_history.empty() || g_history.size() >= kMaxHistoryMessages
-                || g_history_system != systemText || g_history_thinking != thinking) {
+        // Voice chat: reuse prior KV via prompt_cache。同 MNN Chat 一樣累積成段對話；
+        // 角色／thinking 改咗只 reset KV，記憶保留。max 為 0＝不限。
+        if (g_history.empty()) {
             clearHistoryLocked(true);
+        } else {
+            bool stale = g_history_system != systemText || g_history_thinking != thinking;
+            const size_t max = g_max_history_messages.load();
+            if (max > 0 && g_history.size() > max) {
+                g_history.erase(g_history.begin(), g_history.begin() + (g_history.size() - max));
+                stale = true;
+            }
+            if (stale) g_llm->reset();
         }
         g_history_system = systemText;
         g_history_thinking = thinking;
@@ -253,6 +289,22 @@ JNI_FN(jstring, nativeGenerate)(JNIEnv * env, jclass, jstring jsystem, jstring j
         chat.insert(chat.end(), g_history.begin(), g_history.end());
     }
     chat.emplace_back("user", userText);
+    if (keep_history && g_history.size() >= 2) {
+        const size_t used = g_llm->tokenizer_encode(g_llm->apply_chat_template(chat)).size();
+        if (used + limit > kContextTokens) {
+            // 只留最後一對；連佢都太長就全部唔要。
+            g_history.erase(g_history.begin(), g_history.end() - 2);
+            if (g_llm->tokenizer_encode(g_history[0].second + g_history[1].second).size()
+                    > kContextTokens / 4) {
+                g_history.clear();
+            }
+            chat.clear();
+            chat.emplace_back("system", systemText);
+            chat.insert(chat.end(), g_history.begin(), g_history.end());
+            chat.emplace_back("user", userText);
+            g_llm->reset();
+        }
+    }
     if (thinking) {
         // Qwen3 / MiniCPM5 put the opening think tag in the generation prompt,
         // so the generated stream may start straight with reasoning text.
@@ -277,7 +329,20 @@ JNI_FN(jstring, nativeGenerate)(JNIEnv * env, jclass, jstring jsystem, jstring j
     for (int i = 0; i < limit && !g_llm->stoped(); i++) {
         if (g_cancel.load()) {
             g_last_error = "cancelled";
-            clearHistoryLocked(true);
+            if (keep_history) {
+                // 同 MNN Chat：保留已講出嘅部分。thinking 中途或者乜都未出就唔記今輪，
+                // reset KV 令下一輪由保留落嚟嘅 history 重新 prefill。
+                const std::string partial = os.str();
+                if (!thinking && !partial.empty()) {
+                    g_history.emplace_back("user", userText);
+                    g_history.emplace_back("assistant", partial);
+                    ChatMessages synced = chat;
+                    synced.emplace_back("assistant", partial);
+                    g_llm->syncPromptCache(synced);
+                } else {
+                    g_llm->reset();
+                }
+            }
             return nullptr;
         }
         if (ctx->status == LlmStatus::INTERNAL_ERROR) break;
@@ -303,8 +368,8 @@ JNI_FN(jstring, nativeGenerate)(JNIEnv * env, jclass, jstring jsystem, jstring j
     const std::string rawReply = os.str();
     if (keep_history) {
         if (rawReply.empty()) {
-            // 空回覆唔入 history，避免 KV 同 cached text 唔一致。
-            clearHistoryLocked(true);
+            // 空回覆唔入 history；reset KV 避免同 cached text 唔一致。
+            g_llm->reset();
         } else {
             g_history.emplace_back("user", userText);
             g_history.emplace_back("assistant", rawReply);

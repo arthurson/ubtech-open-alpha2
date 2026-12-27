@@ -565,27 +565,14 @@
          模型經網頁工具箱「安裝 MNN LLM 模型」或 scripts/fetch_mnn_models.py 裝入。 -->
     <section class="card" id="llmCard">
       <h2 data-i18n="llm_heading">🧠 本地 AI 對話 (MNN)</h2>
-      <p class="hint" data-i18n="llm_hint">支援 MNN-Pocket-0.3B-MNN、Qwen2.5-0.5B-Instruct-MNN 等 MNN 模型（經 MNN-LLM CPU 推理，取樣參數跟模型 config.json）。成個模型目錄放 sdcard（例如 /sdcard/MNN/&lt;模型名&gt;/，可用網頁工具箱「安裝 MNN LLM 模型」或 scripts/fetch_mnn_models.py），開啟頁面自動偵測，需 Android 5.0+。載入需幾秒，一次一個模型；模型就緒後自動接管對話，生成完會顯示 token 數同 tok/s 速度。</p>
+      <p class="hint" data-i18n="llm_hint">離線對話。揀模型載入後自動接管語音；模型用網頁工具箱安裝。</p>
       <div class="row">
         <label data-i18n="llm_model_label">模型：</label>
         <div id="llmModelBtns" class="segmented segmented-wrap grow"></div>
+      </div>
+      <div class="row">
         <button class="secondary" id="llmUnloadBtn" onclick="llmUnload()" data-i18n="llm_unload_btn">卸載</button>
-      </div>
-      <div class="row items-center">
-        <label class="switch-label" title="只對 chat template 支援 enable_thinking 嘅模型有效" data-i18n-title="tip_llm_thinking">
-          <span data-i18n="llm_thinking_toggle_label">💭 Thinking mode（模型支援先有效）</span>
-          <span class="toggle-switch">
-            <input type="checkbox" id="llmThinkingToggle" role="switch" onchange="llmSetThinkingEnabled()" disabled>
-            <span class="toggle-track"></span>
-          </span>
-        </label>
-      </div>
-      <p class="hint" data-i18n="llm_thinking_hint">只對 chat template 支援 enable_thinking 嘅模型有效；開啟時思考內容會喺背景進行，只顯示同朗讀最終答案。輸出 token 上限對所有模型通用，Thinking mode 需要較多 token 時可調高。</p>
-      <div class="row tts-prosody-row">
-        <label for="llmMaxTokensSlider" data-i18n="llm_max_tokens_label">輸出 token 上限：</label>
-        <input id="llmMaxTokensSlider" type="range" min="16" max="256" step="16" value="128"
-               oninput="llmMaxTokensInput(this.value)" onchange="llmSetMaxTokens(this.value)">
-        <span id="llmMaxTokensVal" class="volume-val">128</span>
+        <button class="secondary" id="llmClearHistoryBtn" onclick="llmClearHistory()" data-i18n="llm_clear_history_btn">清除對話記憶</button>
       </div>
       <p class="status mt-6" id="llmStatusOut">—</p>
       <div class="row">
@@ -594,6 +581,120 @@
         <button class="secondary" id="llmGenCancelBtn" onclick="llmCancelGenerate()" hidden data-i18n="llm_gen_cancel_btn">停止</button>
       </div>
       <p class="status mt-6" id="llmGenOut">—</p>
+          <h3 class="card-collapse-heading mt-6">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="llmChatBox" onclick="llmToggleSection(this)">
+          <span class="card-collapse-title" data-i18n="llm_section_chat">💬 對話設定</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h3>
+      <div id="llmChatBox" class="card-collapse-body" hidden>
+        <div class="row items-center">
+          <label class="switch-label" title="只對 chat template 支援 enable_thinking 嘅模型有效" data-i18n-title="tip_llm_thinking">
+            <span data-i18n="llm_thinking_toggle_label">💭 Thinking mode</span>
+            <span class="toggle-switch">
+              <input type="checkbox" id="llmThinkingToggle" role="switch" onchange="llmSetThinkingEnabled()" disabled>
+              <span class="toggle-track"></span>
+            </span>
+          </label>
+        </div>
+        <div class="row tts-prosody-row">
+          <label for="llmMaxTokensSlider" data-i18n="llm_max_tokens_label">回覆長度</label>
+          <input id="llmMaxTokensSlider" type="range" min="16" max="256" step="16" value="64"
+                 oninput="llmMaxTokensInput(this.value)" onchange="llmSetMaxTokens(this.value)">
+          <span id="llmMaxTokensVal" class="volume-val">64</span>
+        </div>
+        <div class="row tts-prosody-row">
+          <label for="llmRoundsSlider" data-i18n="llm_rounds_label">記憶輪數</label>
+          <input id="llmRoundsSlider" type="range" min="0" max="8" step="1" value="0"
+                 oninput="llmRoundsInput(this.value)" onchange="llmSaveSettings({ history_rounds: Number(this.value) })">
+          <span id="llmRoundsVal" class="volume-val">0</span>
+        </div>
+        <p class="hint" data-i18n="llm_style_hint">回覆風格（套用到目前模型）：</p>
+      <div class="row">
+        <button class="secondary llm-style" onclick="llmSaveSettings({ temperature: 0.2, repetition_penalty: 1.1 })" data-i18n="llm_style_stable" disabled>穩定</button>
+        <button class="secondary llm-style" onclick="llmSaveSettings({ temperature: 0.7, repetition_penalty: 1.1 })" data-i18n="llm_style_balanced" disabled>平衡</button>
+        <button class="secondary llm-style" onclick="llmSaveSettings({ temperature: 1.1, repetition_penalty: 1.15 })" data-i18n="llm_style_lively" disabled>活潑</button>
+      </div>
+      <p class="hint" data-i18n="llm_prompt_hint">角色設定（system prompt，最多 300 字）。越長，第一句回覆越慢。</p>
+      <div class="row">
+        <textarea id="llmPromptInput" class="grow" rows="3" maxlength="300"></textarea>
+      </div>
+      <div class="row">
+        <button onclick="llmSavePrompt()" data-i18n="llm_prompt_save_btn">儲存角色</button>
+        <button class="secondary" onclick="llmSaveSettings({ reset_prompt: true })" data-i18n="llm_prompt_reset_btn">還原預設</button>
+      </div>
+      </div>
+      <h3 class="card-collapse-heading mt-6">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="llmMotionBox" onclick="llmToggleSection(this)">
+          <span class="card-collapse-title" data-i18n="llm_section_motion">🕺 動作</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h3>
+      <div id="llmMotionBox" class="card-collapse-body" hidden>
+        <div class="row items-center">
+          <label class="switch-label">
+            <span data-i18n="llm_command_direct_label">語音指令直接執行</span>
+            <span class="toggle-switch">
+              <input type="checkbox" id="llmCommandToggle" role="switch" onchange="llmSaveSettings({ command_direct: this.checked })">
+              <span class="toggle-track"></span>
+            </span>
+          </label>
+          <label class="switch-label">
+            <span data-i18n="llm_talk_gesture_label">傾偈手勢</span>
+            <span class="toggle-switch">
+              <input type="checkbox" id="llmGestureToggle" role="switch" onchange="llmSaveSettings({ talk_gesture: this.checked })">
+              <span class="toggle-track"></span>
+            </span>
+          </label>
+        </div>
+      </div>
+      <h3 class="card-collapse-heading mt-6">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="llmAdvBox" onclick="llmToggleSection(this)">
+          <span class="card-collapse-title" data-i18n="llm_section_adv">⚙️ 進階</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h3>
+      <div id="llmAdvBox" class="card-collapse-body" hidden>
+        <div class="row items-center">
+          <label class="switch-label">
+            <span data-i18n="llm_auto_load_label">開機自動載入上次模型</span>
+            <span class="toggle-switch">
+              <input type="checkbox" id="llmAutoLoadToggle" role="switch" onchange="llmSaveSettings({ auto_load: this.checked })">
+              <span class="toggle-track"></span>
+            </span>
+          </label>
+          <label class="switch-label">
+            <span data-i18n="llm_mmap_label">用 mmap 慳 RAM</span>
+            <span class="toggle-switch">
+              <input type="checkbox" id="llmMmapToggle" role="switch" onchange="llmSaveSettings({ use_mmap: this.checked })">
+              <span class="toggle-track"></span>
+            </span>
+          </label>
+        </div>
+        <div class="row tts-prosody-row">
+          <label for="llmThreadsSlider" data-i18n="llm_threads_label">線程數</label>
+          <input id="llmThreadsSlider" type="range" min="0" max="4" step="1" value="0"
+                 oninput="llmThreadsInput(this.value)" onchange="llmSaveSettings({ threads: Number(this.value) })">
+          <span id="llmThreadsVal" class="volume-val">自動</span>
+        </div>
+        <p class="hint" data-i18n="llm_sampling_hint">以下兩項每個模型分開記；改完會重新載入模型。</p>
+        <div class="row tts-prosody-row">
+          <label for="llmTempSlider">Temperature</label>
+          <input id="llmTempSlider" type="range" min="0.1" max="1.5" step="0.1" value="0.7" disabled
+                 oninput="document.getElementById('llmTempVal').textContent = this.value" onchange="llmSaveSettings({ temperature: Number(this.value) })">
+          <span id="llmTempVal" class="volume-val">—</span>
+        </div>
+        <div class="row tts-prosody-row">
+          <label for="llmRepSlider" data-i18n="llm_repetition_label">重複懲罰</label>
+          <input id="llmRepSlider" type="range" min="1" max="1.5" step="0.05" value="1.1" disabled
+                 oninput="document.getElementById('llmRepVal').textContent = this.value" onchange="llmSaveSettings({ repetition_penalty: Number(this.value) })">
+          <span id="llmRepVal" class="volume-val">—</span>
+        </div>
+        <div class="row">
+          <button class="secondary" id="llmSamplingResetBtn" onclick="llmSaveSettings({ reset_sampling: true })" data-i18n="llm_sampling_reset_btn" disabled>跟模型預設</button>
+          <button class="secondary" onclick="llmSaveSettings({ clear_mmap: true })" data-i18n="llm_mmap_clear_btn">清除 mmap cache</button>
+        </div>
+      </div>
     </section>
 
     <section class="card">
@@ -1773,6 +1874,39 @@
       </div>
     </section>
 
+    <!-- ============ 電池固件（實驗 tab；胸板 cmds 0x45/0x46/0x47，官方 BatteryModuleUpgradeTaskTask 協議） ============ -->
+    <!-- 上載恰好 45056 bytes (0xB000) .bin（例如 battery-V2.3.bin）→ /sdcard/AlphaII_BATTERY_fw.bin →
+         二次確認 → 胸板 cmd 0x45 START／0x46 PAGE×352／0x47 END(16B MD5) → 輪詢 battery/upgrade/status。
+         高危：燒錄期間斷電／重啟可能令電池模組變磚；電量 ≥50%。與胸板卡一致可摺疊。 -->
+    <section class="card" id="batteryCard">
+      <h2 class="card-collapse-heading">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="batteryCardBody"
+                onclick="batteryToggle(this)">
+          <span class="card-collapse-title" data-i18n="battery_title">🔋 電池固件</span>
+          <span class="card-badge card-badge-high" data-i18n="badge_high_risk">高危</span>
+          <span class="card-collapse-chevron" aria-hidden="true">▼</span>
+        </button>
+      </h2>
+      <p id="batteryCardDisabledHint" class="hint" data-i18n="battery_hint_disabled">展開後顯示電池固件版本與升級</p>
+      <div id="batteryCardBody" class="card-collapse-body" hidden>
+        <div class="row items-center">
+          <span class="hint" data-i18n="battery_current_version">當前版本：</span><span id="batteryVersionText" class="hint bold"></span>
+        </div>
+        <p class="hint mt-10" data-i18n="battery_hint_upload">選擇恰好 45056 bytes（44KB，0xB000）的電池固件 .bin（例如 battery-V2.3.bin），選擇後將自動上傳至 /sdcard/AlphaII_BATTERY_fw.bin，再按「開始升級」：</p>
+        <div class="row items-center">
+          <input type="file" id="batteryBinFile" data-file-picker accept=".bin" onchange="batteryUpload()">
+          <button class="danger-btn ms-8" onclick="batteryUpgrade()" data-i18n="battery_btn_upgrade">開始升級</button>
+        </div>
+        <p id="batteryUploadStatus" class="status"></p>
+        <div id="batteryProgressWrap" class="mt-6" hidden>
+          <div class="progress-track">
+            <div id="batteryProgressBar" class="progress-bar progress-bar-success"></div>
+          </div>
+          <span id="batteryProgressText" class="status"></span>
+        </div>
+      </div>
+    </section>
+
     <section class="card">
       <h2 data-i18n="about_version_heading">ℹ️ Open Alpha2 版本</h2>
       <div class="row">
@@ -1821,9 +1955,9 @@
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完才到那個 inline script。 -->
 <script src="theme.js?v=20261219b"></script>
-<script src="app-core.js?v=20261226b"></script>
-<script src="api-client.js?v=20261226b"></script>
-<script src="app-status.js?v=20261222park"></script>
+<script src="app-core.js?v=20261227a"></script>
+<script src="api-client.js?v=20261227a"></script>
+<script src="app-status.js?v=20261227a"></script>
 <script src="app-actions.js?v=20261217b"></script>
 <script src="app-speech.js?v=20261225a"></script>
 <script src="app-vosk.js?v=20261225a"></script>
@@ -1841,9 +1975,10 @@
 <script src="app-accel.js?v=20261219a"></script>
 <script src="app-qr.js?v=20261001a"></script>
 <script src="app-chest.js?v=20261218a"></script>
+<script src="app-battery.js?v=20261227a"></script>
 <script src="app-policy.js?v=20261220a"></script>
 <script src="app-fall.js?v=20261217b"></script>
-<script src="app-log.js?v=20261225a"></script>
+<script src="app-log.js?v=20261227a"></script>
 
 <!-- ============================================================
      Sample: 4角度傾側控制頭/眼 LED
