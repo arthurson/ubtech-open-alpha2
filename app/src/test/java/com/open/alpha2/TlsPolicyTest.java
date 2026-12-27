@@ -105,6 +105,18 @@ public final class TlsPolicyTest {
         try { tlsGet(url, f); return null; } catch (Throwable t) { return t; }
     }
 
+    private static Throwable wrapFailure(int port, SSLSocketFactory f, javax.net.ssl.HostnameVerifier v) {
+        try {
+            java.net.Socket raw = new java.net.Socket("127.0.0.1", port);
+            try {
+                XiaozhiTls.wrapVerified(raw, "127.0.0.1", port, f, v).close();
+            } finally {
+                raw.close();
+            }
+            return null;
+        } catch (Throwable t) { return t; }
+    }
+
     private static boolean hasCause(Throwable t, Class<?> k) {
         for (Throwable c = t; c != null; c = c.getCause()) if (k.isInstance(c)) return true;
         return false;
@@ -154,6 +166,14 @@ public final class TlsPolicyTest {
             t = tlsFailure("https://127.0.0.1:" + expired.getAddress().getPort() + "/", testCa);
             check(t instanceof SSLException && hasCause(t, CertificateExpiredException.class),
                     "expired cert is rejected (CertificateExpiredException in cause chain): " + t);
+
+            // XiaozhiTls：raw socket 要握手＋自驗 hostname
+            javax.net.ssl.HostnameVerifier yes = (h, s) -> true, no = (h, s) -> false;
+            int okPort = ok.getAddress().getPort();
+            check(wrapFailure(okPort, testCa, yes) == null, "xiaozhi wrap: trusted CA + verifier ok");
+            check(wrapFailure(okPort, testCa, no) instanceof SSLException, "xiaozhi wrap: hostname rejected -> fails");
+            check(wrapFailure(self.getAddress().getPort(), testCa, yes) instanceof SSLException,
+                    "xiaozhi wrap: untrusted cert rejected");
 
             // 正式配置（系統 CA ∪ 內建 Mozilla bundle）不信測試 CA：中間人換證會失敗
             t = tlsFailure(okUrl, BundledCaSsl.socketFactory());

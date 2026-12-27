@@ -615,6 +615,8 @@ function xiaozhiLoadOtaConfig() {
     const deviceIdInput = document.getElementById("xiaozhiDeviceIdOverride");
     const tokenInput = document.getElementById("xiaozhiTokenOverride");
     if (toggle) toggle.checked = !!res.customEnabled;
+    const insecure = document.getElementById("xiaozhiInsecureTlsSwitch");
+    if (insecure) insecure.checked = !!res.insecureTls;
     if (urlInput && res.customUrl) urlInput.value = res.customUrl;
     if (wsInput && res.wsUrlOverride) wsInput.value = res.wsUrlOverride;
     if (deviceIdInput && res.deviceIdOverride) deviceIdInput.value = res.deviceIdOverride;
@@ -662,7 +664,9 @@ function xiaozhiSaveOtaCustom() {
     xiaozhiAppendChatLine("xiaozhi-msg-system", t("xiaozhi_ota_custom_url_required"));
     return;
   }
-  Alpha2Api.xiaozhiOtaConfigSet({ enabled: "true", url: url, wsUrl: wsUrl, deviceId: deviceId, token: token })
+  const insecure = document.getElementById("xiaozhiInsecureTlsSwitch");
+  const insecureTls = insecure && insecure.checked ? "true" : "false";
+  Alpha2Api.xiaozhiOtaConfigSet({ enabled: "true", url: url, wsUrl: wsUrl, deviceId: deviceId, token: token, insecureTls: insecureTls })
     .then(function (res) {
       if (res.ok) {
         xiaozhiAppendChatLine("xiaozhi-msg-system", t("xiaozhi_ota_custom_saved"));

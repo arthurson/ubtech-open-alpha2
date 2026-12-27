@@ -16706,6 +16706,9 @@
                         "customEnabled": {
                           "type": "boolean"
                         },
+                        "insecureTls": {
+                          "type": "boolean"
+                        },
                         "customUrl": {
                           "type": "string"
                         },
@@ -16776,6 +16779,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "insecureTls",
+            "in": "query",
+            "description": "不驗證 TLS 憑證（只限自架 server；省略＝保留原值）",
+            "schema": {
+              "type": "boolean"
             }
           },
           {

@@ -29,6 +29,8 @@ public final class XiaozhiConfig {
     public static final String PREF_XIAOZHI_WS_URL_OVERRIDE = "xiaozhi_ws_url_override";
     public static final String PREF_XIAOZHI_DEVICE_ID_OVERRIDE = "xiaozhi_device_id_override";
     public static final String PREF_XIAOZHI_TOKEN_OVERRIDE = "xiaozhi_token_override";
+    /** 自架 server 用自簽證書時才開；官方 server 一律驗證。 */
+    public static final String PREF_XIAOZHI_INSECURE_TLS = "xiaozhi_insecure_tls";
     // MCP tool 個別 enable/disable 設定。總開關預設 true (保持現有
     // 行為 - 已經在用的人不應該因為這個功能上線而工具突然全部消失)。
     // disabled tool 清單預設空 (也就是全部 enabled), 用逗號分隔的 tool name 儲存
@@ -59,7 +61,10 @@ public final class XiaozhiConfig {
         public final String wsUrl;
         public final String deviceId;
         public final String token;
-        OtaConfig(boolean customEnabled, String otaUrl, String wsUrl, String deviceId, String token) {
+        public final boolean insecureTls;
+        OtaConfig(boolean customEnabled, String otaUrl, String wsUrl, String deviceId, String token,
+                boolean insecureTls) {
+            this.insecureTls = insecureTls;
             this.customEnabled = customEnabled;
             this.otaUrl = otaUrl;
             this.wsUrl = wsUrl;
@@ -107,7 +112,8 @@ public final class XiaozhiConfig {
                         : XiaozhiOtaClient.DEFAULT_OTA_URL,
                 customEnabled ? p.getString(PREF_XIAOZHI_WS_URL_OVERRIDE, "") : "",
                 customEnabled ? p.getString(PREF_XIAOZHI_DEVICE_ID_OVERRIDE, "") : "",
-                customEnabled ? p.getString(PREF_XIAOZHI_TOKEN_OVERRIDE, "") : "");
+                customEnabled ? p.getString(PREF_XIAOZHI_TOKEN_OVERRIDE, "") : "",
+                customEnabled && p.getBoolean(PREF_XIAOZHI_INSECURE_TLS, false));
     }
 
     /** 開機語音模式（off/xiaozhi/vosk），帶舊 boolean 遷移，未存過一律 off。 */
@@ -183,6 +189,7 @@ public final class XiaozhiConfig {
         String tokenOverride = p.getString(PREF_XIAOZHI_TOKEN_OVERRIDE, "");
         return HttpServer.ApiResponse.ok("{\"ok\":true,"
                 + "\"customEnabled\":" + customEnabled + ","
+                + "\"insecureTls\":" + p.getBoolean(PREF_XIAOZHI_INSECURE_TLS, false) + ","
                 + "\"customUrl\":\"" + MainActivity.jsonSafe(customUrl) + "\","
                 + "\"defaultUrl\":\"" + MainActivity.jsonSafe(XiaozhiOtaClient.DEFAULT_OTA_URL) + "\","
                 + "\"wsUrlOverride\":\"" + MainActivity.jsonSafe(wsUrlOverride) + "\","
@@ -198,6 +205,10 @@ public final class XiaozhiConfig {
         String wsUrlOverride = ApiValidator.optionalNullable(query, "wsUrl");
         String deviceIdOverride = ApiValidator.optionalNullable(query, "deviceId");
         String tokenOverride = ApiValidator.optionalNullable(query, "token");
+        String insecureRaw = ApiValidator.optionalNullable(query, "insecureTls");
+        // 沒帶＝保留原值
+        Boolean insecureTls = insecureRaw == null ? null
+                : Boolean.valueOf(ApiValidator.requireBoolean(query, "insecureTls"));
         if (enabled) {
             if (url == null) {
                 throw new IllegalArgumentException("url is required when enabled=true");
@@ -230,6 +241,7 @@ public final class XiaozhiConfig {
         if (wsUrlOverride != null) editor.putString(PREF_XIAOZHI_WS_URL_OVERRIDE, wsUrlOverride.trim());
         if (deviceIdOverride != null) editor.putString(PREF_XIAOZHI_DEVICE_ID_OVERRIDE, deviceIdOverride.trim());
         if (tokenOverride != null) editor.putString(PREF_XIAOZHI_TOKEN_OVERRIDE, tokenOverride.trim());
+        if (insecureTls != null) editor.putBoolean(PREF_XIAOZHI_INSECURE_TLS, insecureTls);
         editor.apply();
         return HttpServer.ApiResponse.okTrue();
     }

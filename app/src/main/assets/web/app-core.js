@@ -811,6 +811,7 @@ const I18N = {
                                  en: "Use self-hosted server (on = self-hosted, off = official xiaozhi.me)" },
   xiaozhi_ota_custom_hint:    { zh: "只有 OTA 位址是必填；其餘留空會自動取回來，連接期間不可以更改。",
                                  en: "Only the OTA URL is required; leave the rest blank to fetch automatically. Cannot be changed while connected." },
+  xiaozhi_ota_insecure_label: { zh: "不驗證 TLS 憑證（只限自簽證書，有被竊聽風險）", en: "Skip TLS certificate check (self-signed only; can be intercepted)" },
   xiaozhi_ota_field_ota:      { zh: "OTA 位址",             en: "OTA URL" },
   xiaozhi_ota_field_ws:       { zh: "WebSocket 位址",        en: "WebSocket URL" },
   xiaozhi_ota_field_mac:      { zh: "MAC (Device-Id)",      en: "MAC (Device-Id)" },

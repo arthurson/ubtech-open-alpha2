@@ -194,8 +194,10 @@ public class XiaozhiClient {
      * （https://xiaozhi.me/console/）會顯示某個裝置註冊確切的端點與權杖。
      *
      * @param accessToken  以「Authorization: Bearer <token>」送出。
+     * @param insecureTls  true＝不驗證憑證（只限自架 server 明確開啟）。
      */
-    public synchronized void connect(String wsUrl, String accessToken) throws IOException {
+    public synchronized void connect(String wsUrl, String accessToken, boolean insecureTls)
+            throws IOException {
         if (open) {
             throw new IOException("already connected (call disconnect() first)");
         }
@@ -211,14 +213,7 @@ public class XiaozhiClient {
             socket = rawSocket; // 先登記，TLS 包裝失敗時 closeQuietly() 先關得到
             rawSocket.setTcpNoDelay(true);
             if (url.secure) {
-                // 用 XiaozhiTrustAllSsl 的 factory 代替
-                // SSLSocketFactory.getDefault() - 後者跟系統 CA store, 在部分
-                // Android 5.1 (API 22) 機上會撞
-                // java.security.cert.CertPathValidatorException: Trust anchor
-                // for certification path not found (詳見 XiaozhiTrustAllSsl
-                // 的 class javadoc)。
-                socket = XiaozhiTrustAllSsl.getTrustAllSocketFactory()
-                        .createSocket(rawSocket, url.host, url.port, true);
+                socket = XiaozhiTls.wrap(rawSocket, url.host, url.port, insecureTls);
             } else {
                 socket = rawSocket;
             }

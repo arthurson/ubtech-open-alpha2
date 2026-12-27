@@ -1159,6 +1159,15 @@
         <input type="text" id="xiaozhiTokenOverride" placeholder="Access Token（留空自動）" data-i18n="xz_ph_token" data-i18n-attr="placeholder" class="grow">
       </div>
       <div class="row">
+        <label class="switch-label">
+          <span data-i18n="xiaozhi_ota_insecure_label">不驗證 TLS 憑證（只限自簽證書，有被竊聽風險）</span>
+          <span class="toggle-switch">
+            <input type="checkbox" id="xiaozhiInsecureTlsSwitch" role="switch">
+            <span class="toggle-track"></span>
+          </span>
+        </label>
+      </div>
+      <div class="row">
         <button id="xiaozhiOtaCustomSaveBtn" onclick="xiaozhiSaveOtaCustom()" data-i18n="xiaozhi_ota_custom_save">儲存</button>
       </div>
     </div>

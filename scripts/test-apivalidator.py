@@ -294,6 +294,9 @@ def main() -> int:
         str(src / "BundledCaSsl.java"),
         str(src / "Tls12SocketFactory.java"),
         str(src / "SecureDownload.java"),
+        str(src / "XiaozhiTls.java"),
+        str(src / "XiaozhiTrustAllSsl.java"),
+        str(ROOT / "app" / "src" / "test" / "stubs" / "android" / "util" / "Log.java"),
         str(testdir / "TlsPolicyTest.java"),
     ]
     cp7 = [javac, "-encoding", "UTF-8", "-nowarn", "-d", str(tmp)] + files7
@@ -323,6 +326,8 @@ def main() -> int:
         ("SafeUnzipTest", ["SafeUnzip.java"]),
         ("AuthThrottleTest", ["AuthThrottle.java"]),
         ("RandomMovePolicyTest", ["RandomMovePolicy.java"]),
+        ("CrashLoopGuardTest", ["CrashLoopGuard.java", "LowBattDebounce.java"]),
+        ("LlmCommandPolicyTest", ["LlmCommandPolicy.java"]),
     ):
         cmd = [javac, "-encoding", "UTF-8", "-nowarn", "-d", str(tmp)] \
             + [str(src / f) for f in files] + [str(testdir / (cls + ".java"))]

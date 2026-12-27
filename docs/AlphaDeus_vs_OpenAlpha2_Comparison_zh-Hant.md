@@ -258,7 +258,7 @@
 | Web 認證預設 | 🔴 未見 token／登入說明 | 🟢 **預設啟用**：首次啟動自動產生 50-bit token 並顯示在機身畫面；用戶主動清除才停用 | 本地 console 8080 無認證；Open 預設已上鎖 |
 | 認證實作 | ❓ 無法確認 | 🟢 constant-time 比對、SecureRandom 50-bit token（`XXXXX-XXXXX`）、格式 8–64、Bearer header 主／`panel_token` query fallback、改／清 token 要舊值、fail-closed、按 IP 節流（10 次免費失敗後 5s 指數鎖至 60s 上限）、log 脫敏 | Open 設計不錯；token 存 SharedPreferences 明文，query fallback 仍可能入 URL |
 | Panel TLS | ❓ 未見 | 🔴 純 HTTP，無 TLS | 同網段可 sniff token／畫面 |
-| 對外 TLS | ❓ 原廠 libs 不明 | 🟠 小智 OTA／WebSocket 仍用 `XiaozhiTrustAllSsl`（接受任意憑證／hostname）；其他下載（動作包／TTS APK／Vosk）及 YouTube Music／camera vision 已改用 `BundledCaSsl`（系統 CA ∪ 內建 Mozilla CA、嚴格 hostname）＋`SecureDownload`（HTTPS/443、host 白名單、最多 5 次 redirect）；TTS APK 另有 pinned SHA-256 | MITM 風險已收窄至小智路徑；不可信網絡避免小智 |
+| 對外 TLS | ❓ 原廠 libs 不明 | 🟢 小智、下載、YouTube Music、camera vision 預設用 `BundledCaSsl` 嚴格驗證（憑證鏈＋hostname）；只有自架小智 server 可明確關閉驗證 | 開啟「不驗證」時有 MITM 風險 |
 | 相機／mic 暴露 | 🟠 Live Vision；mic 功能未明 | 🟢／🟡 MJPEG＋mic stream；預設 token 保護 `/stream/*` 同 `/ws`；用戶清除 token 就全開 | 預設安全，但仍只放 trusted LAN |
 | Firmware 上載／燒錄 | ❓ 原廠功能未列 | 🟠 chest／servo 上載＋燒錄；token 保護；chest 只收 app-only 小鏡像（1..114,688 bytes），servo 固定 7,168 bytes；每次燒錄前要重新上載 | token 洩漏或被停用時，LAN 用戶可攻擊 |
 | 雲端／隱私 | 🟠 保留 iflytek／Nuance／XMPP 元件；service config 指 127.0.0.1；SQL memory；assets 有 `pkcs8_rsa_private_key.pem` | 🟡 可選小智雲端；Vosk 離線；mic 可串流；YouTube Music／網絡電台／下載會連外 | 本地原廠遺留物較多；Open 用網絡功能時有正常外連 |
@@ -282,7 +282,7 @@
 #### Open Alpha2
 
 1. **純 HTTP、無 TLS。** 即使 panel token 預設啟用，token 同畫面內容都明文傳送；同網段可 sniff。官方明說只限 trusted LAN，永不 expose 到互聯網。
-2. **小智 OTA／WebSocket 仍 trust-all SSL。** `XiaozhiTrustAllSsl` 已不再用於下載器（動作包／APK／Vosk 改用嚴格 TLS），但小智兩條連線仍接受任意憑證／hostname；不可信網絡可被 MITM 偷 token／語音。
+2. **自架小智 server 可關閉 TLS 驗證。** 預設嚴格驗證；開啟「不驗證 TLS 憑證」後，不可信網絡可被 MITM 偷 token／語音。
 3. **Token 管理仍有邊界風險。** Token 存 SharedPreferences 明文；`?panel_token=` query fallback 可能入 URL／browser history；用戶可自行清除 token 變全開；靜態頁與 spec 永遠公開；API 回應 CORS `*`。預設 50-bit token＋按 IP 節流令線上暴力破解不實際，但實體／root 存取可讀 token。
 4. **Firmware／servo 燒錄。** 雖然有 token 同大小閘（chest ≤114,688 bytes app-only；servo 7,168 bytes），一旦 token 洩漏或被停用，LAN 用戶可上載／燒錄高風險固件。
 5. **實驗性功能物理安全。** ONNX policy real-run（預設 dry-run）、跌倒自救（預設關閉）、後退行走未在實機驗證；錯誤使用可能令機械人失衡／動作異常；要有人監督。
@@ -335,7 +335,7 @@
 - **保留預設 panel token**：第一次啟動記住機身畫面顯示的 `XXXXX-XXXXX`，可在 Experiment 改成更長（8–64 字元）的自訂 token；不要清除 token。
 - 優先使用 `Authorization: Bearer` header；避免把 `?panel_token=` 放在 URL（尤其截圖／分享連結）。
 - 永遠不要把 8888 expose 到互聯網；只在可信 LAN 使用。
-- 避免在不可信網絡使用小智（OTA／WebSocket trust-all）；下載雖已用嚴格 TLS，仍建議可信網絡。
+- 自架小智 server 除非必要，不要開「不驗證 TLS 憑證」；仍建議使用可信網絡。
 - 只用官方 GitHub release／CI artifact／官方 Toolbox（GitHub Pages）；安裝前先看 source，有疑慮可自己 build。
 - 不需要相機／mic 時避免分享面板，亦不要停用 token。
 - 實驗性 ONNX policy／跌倒自救／後退行走：先在吊起或扶住機械人下測試，保持 dry-run／關閉直到確認。
@@ -475,7 +475,7 @@
 | 問題 | 答案 |
 |---|---|
 | 哪個功能多？ | **Open Alpha2** 壓倒性多，尤其 API、Blockly、gamepad、IK、相機、音樂、servo、電源控制。 |
-| 哪個較安全？ | **Open Alpha2**，因為不改 system、不 root、權限少、可 uninstall、panel token 預設啟用、下載用嚴格 TLS；但它仍有純 HTTP／小智 trust-all SSL／debug 簽名／prebuilt `.so` 的缺口。 |
+| 哪個較安全？ | **Open Alpha2**，因為不改 system、不 root、權限少、可 uninstall、panel token 預設啟用、下載用嚴格 TLS；但它仍有純 HTTP／debug 簽名／prebuilt `.so` 的缺口。 |
 | 哪個代碼完整？ | **Open Alpha2**：165 個 Java 檔／74,792 行、268 API paths、25 個 Java 測試類＋9 個測試腳本、3 個 CI workflow、GPL-3.0；Alpha Deus 只有 binary＋566 行安裝腳本。 |
 | 哪個更可信？ | **Open Alpha2** — GPL-3.0 源碼公開、有 CI、可重現 build。Alpha Deus Revival 係付費、未授權嘅原廠 APK smali 修改版，重新簽名後靠停用簽名校驗以 system UID 運行；APK 同 patcher 都閉源，無法排除 malware。 |
 | 哪個較適合長期使用？ | **Open Alpha2**，前提是保留 panel token、只放 trusted LAN、接受 beta 風險。 |
@@ -498,7 +498,7 @@
 
 ## 10. 總結
 
-**Open Alpha2 整體是較強的專案。** 它是一個真正的 Android 應用，有完整 source tree、268-path 文檔化 API、256 個 typed wrappers、35 個 MCP tools、自動化 build、25 個 Java 測試類＋9 個測試腳本、3 個 CI workflow，以及小得多的系統足跡。beta 8.9 已預設啟用 panel token、下載改用嚴格 TLS、加入電源控制／YouTube Music／物件追蹤／相簿／逐軸舵機開關等功能。它的主要弱點是仍然 beta、只有純 HTTP（token 明文）、小智 OTA／WebSocket 仍用 trust-all SSL、debug-signed APK 與 prebuilt `.so`，部分實驗性功能未實機驗證。
+**Open Alpha2 整體是較強的專案。** 它是一個真正的 Android 應用，有完整 source tree、268-path 文檔化 API、256 個 typed wrappers、35 個 MCP tools、自動化 build、25 個 Java 測試類＋9 個測試腳本、3 個 CI workflow，以及小得多的系統足跡。beta 8.9 已預設啟用 panel token、下載改用嚴格 TLS、加入電源控制／YouTube Music／物件追蹤／相簿／逐軸舵機開關等功能。它的主要弱點是仍然 beta、只有純 HTTP（token 明文）、debug-signed APK 與 prebuilt `.so`，部分實驗性功能未實機驗證。
 
 **Alpha Deus Revival 係一個付費、未授權、以 smali 修改原廠 UBTECH APK 再由改機 installer 包裝嘅套件，唔係可維護嘅應用專案。** 它適合保留原廠 UBTECH 行為、Sleep／Wake、Memory Manager 或 Virtual Input，但佢要 root 係源於自己重新簽名：修改後嘅 APK 唔可以再以 UID 1000 身分運行，所以索性停用簽名校驗，而唔係提供正常可安裝嘅 App。佢以 system UID 運行、冇源碼，而 APK 同 patcher 都閉源，無法排除隱藏或惡意行為。應把它視為嚟自不可信供應鏈嘅高風險閉源 binary distribution，而不是可長期建構的平台。
 

@@ -96,11 +96,13 @@ public class XiaozhiOtaClient {
         }
     }
 
+    private final boolean insecureTls;
     private final String otaUrl;
     private final String deviceId;
     private final String clientId;
 
-    public XiaozhiOtaClient(String otaUrl, String deviceId, String clientId) {
+    public XiaozhiOtaClient(String otaUrl, String deviceId, String clientId, boolean insecureTls) {
+        this.insecureTls = insecureTls;
         this.otaUrl = otaUrl;
         this.deviceId = deviceId;
         this.clientId = clientId;
@@ -267,14 +269,8 @@ public class XiaozhiOtaClient {
             URL url = new URL(urlStr);
             NetLog.out("xiaozhi-ota", urlStr);
             conn = (HttpURLConnection) url.openConnection();
-            // 部份 Android 5.1 機出廠 CA store 沒收錄 api.tenclass.net 現用那條
-            // 憑證鏈的根, 會在這句 openConnection() 之後、實際發送 request 的時候
-            // 撞 CertPathValidatorException - 用 XiaozhiTrustAllSsl 幫這個
-            // HttpsURLConnection 裝回一個全信任的 SSLSocketFactory (詳見那個
-            // class 的 javadoc)。如果 urlStr 不是 https:// (例如自訂 OTA URL
-            // 打了 http://), applyTrustAll() 見到不是 HttpsURLConnection 會
-            // 什麼都不做。
-            XiaozhiTrustAllSsl.applyTrustAll(conn);
+            // 舊機系統 CA 可能過時：用內建 CA bundle 嚴格驗證（見 XiaozhiTls）。
+            XiaozhiTls.apply(conn, insecureTls);
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(HTTP_TIMEOUT_MS);
             conn.setReadTimeout(HTTP_TIMEOUT_MS);

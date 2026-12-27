@@ -48,7 +48,7 @@ adb shell am start -n com.open.alpha2/.MainActivity
 - 只限可信內網——純 HTTP，口令明文傳送。
 - 首次啟動機械人螢幕會顯示口令。所有 `/api/*`、`/upload/*`、`/stream/*`、`/ws` 都要 `Authorization: Bearer <token>`（圖片／WebSocket 用 `?panel_token=`）。可喺「實驗」更改／停用；亂猜按 IP 節流；清除 App 資料會換新口令。
 - 下載用嚴格 TLS（系統＋Mozilla CA）、限制重定向、zip-slip／大小檢查。
-- 已知缺口：小智 OTA／WebSocket 未驗證證書。
+- 小智 OTA／WebSocket 預設驗證證書同 hostname。自架 server 用自簽證書可開「不驗證 TLS 憑證」，但會有被竊聽風險。
 
 ## API
 

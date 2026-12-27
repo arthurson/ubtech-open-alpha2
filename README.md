@@ -48,7 +48,7 @@ Signed with `app/debug.keystore` (password `android`); uninstall first on a sign
 - Trusted LAN only — plain HTTP, so the token travels in clear text.
 - The robot shows the token on first launch. Every `/api/*`, `/upload/*`, `/stream/*` and `/ws` call needs `Authorization: Bearer <token>` (or `?panel_token=` for images/WebSocket). Change or disable it in Experiment; guessing is throttled per IP; clearing app data rotates it.
 - Downloads use strict TLS (system + Mozilla CAs), restricted redirects and zip-slip/size checks.
-- Known gap: Xiaozhi OTA/WebSocket skips certificate verification.
+- Xiaozhi OTA/WebSocket verify certificates and hostnames by default. A custom server with a self-signed certificate can opt out ("Skip TLS certificate check"), which allows interception.
 
 ## API
 

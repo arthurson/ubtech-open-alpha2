@@ -1027,7 +1027,7 @@ public final class XiaozhiBridge {
             final String effectiveDeviceId = deviceIdOverride.isEmpty() ? deviceId : deviceIdOverride;
             final String effectiveClientId = java.util.UUID.randomUUID().toString();
             XiaozhiOtaClient ota = new XiaozhiOtaClient(otaUrl,
-                effectiveDeviceId, effectiveClientId);
+                effectiveDeviceId, effectiveClientId, otaCfg.insecureTls);
             XiaozhiOtaClient.CheckVersionResult checkResult = ota.checkVersion();
 
             String wsUrl;
@@ -1150,7 +1150,7 @@ public final class XiaozhiBridge {
                 xiaozhiActivationStatus.set(XiaozhiActivationStatus.idle());
                 return;
             }
-            xiaozhiClient.connect(wsUrl, wsToken);
+            xiaozhiClient.connect(wsUrl, wsToken, otaCfg.insecureTls);
             xiaozhiActivationStatus.set(XiaozhiActivationStatus.connected(xiaozhiClient.getSessionId()));
             // mute 鍵 LED = 小智連線指示燈，真正連上才亮 (按鍵當下只是即時反應，
             // 這裡才是權威狀態)。
