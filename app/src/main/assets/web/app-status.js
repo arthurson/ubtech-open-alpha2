@@ -64,7 +64,7 @@ function refreshDeviceInfo() {
   });
 }
 
-// 裝置資訊「更新」掣：手動讀 UUID＋胸板固件＋電池固件（三者都要經胸板串口，逐個順序問，
+// 裝置資訊「更新」掣：讀 UUID＋胸板固件＋電池固件，再同步胸板時鐘（全部經胸板串口，逐個順序問，
 // 唔好同時打；電池固件可能要重試約 5 秒）。每格各自處理錯誤，一格失敗唔影響其他格。
 function refreshDeviceExtra() {
   const btn = document.getElementById("deviceUpdateBtn");
@@ -78,7 +78,38 @@ function refreshDeviceExtra() {
     })
     .then(function () { return refreshChestFw(); })
     .then(function () { return refreshBatteryFw(); })
+    .then(function () { return syncChestRtc(); })
     .then(done, done);
+}
+
+// 時鐘警告：機械人冇 RTC 電池，重開後可能返 2002，TLS 憑證驗證會失敗。
+// 同瀏覽器時間差超過一日就提示；警告中每分鐘再查，校正後自動收起。
+let clockRecheckTimer = null;
+function renderClockWarning(robotMs) {
+  const el = document.getElementById("clockWarning");
+  if (!el || typeof robotMs !== "number") return;
+  const wrong = Math.abs(Date.now() - robotMs) > 24 * 60 * 60 * 1000;
+  el.hidden = !wrong;
+  if (wrong) el.textContent = t("clock_wrong", { robot: new Date(robotMs).toLocaleString() });
+  clearTimeout(clockRecheckTimer);
+  if (wrong) clockRecheckTimer = setTimeout(refreshAppVersion, 60000);
+}
+
+// 胸板 RTC：裝置資訊「更新」時用瀏覽器時間寫入（0x1C），再讀返（0x1D）顯示。
+// 只改胸板，唔改 Android 時鐘。
+function syncChestRtc() {
+  const el = document.getElementById("chestRtcOut");
+  const d = new Date();
+  return Alpha2Api.chestRtcSet({
+    year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), weekday: d.getDay(),
+    hour: d.getHours(), minute: d.getMinutes(), second: d.getSeconds()
+  }).then(function (r) {
+    if (!r || !r.ok) throw new Error((r && r.error) || t("status_read_failed"));
+    const p = function (n) { return String(n).padStart(2, "0"); };
+    el.textContent = r.year + "-" + p(r.month) + "-" + p(r.day) + " " + p(r.hour) + ":" + p(r.minute) + ":" + p(r.second);
+  }).catch(function (err) {
+    el.textContent = t("err_prefix", { msg: err.message });
+  });
 }
 
 // 左上角版本字：讀 /api/status 的 appVersion（後端 PackageManager versionName，
@@ -88,6 +119,7 @@ function refreshAppVersion() {
   const el = document.getElementById("sideBrandVersion");
   if (!el) return Promise.resolve();
   return Alpha2Api.status().then(function (r) {
+    if (r && r.ok) renderClockWarning(r.timeMs);
     if (r && r.ok && r.powerSave != null && !powerSaveTouched) powerSaveUi(r.powerSave);
     if (r && r.ok && r.appVersion && r.appVersion !== "?") {
       el.textContent = r.appVersion;

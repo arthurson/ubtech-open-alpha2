@@ -41,6 +41,9 @@ Serial (`com.ubtechinc.alpha.hardware`):
   20- or full 22-joint frames; 20 only refreshes the first 20 joints).
 - `HardwareDirectManager` / `LocalAlpha2Services` — single entry point the
   app starts on a background thread; reports whether direct mode is active.
+- `MediaPlayerCompat` — shared MediaPlayer create/release helper for the
+  Android 5.1 ROM (hidden SubtitleController placeholder; safe release without
+  `stop()` and pending EventHandler callback drain).
 
 `.ubx` playback (`...hardware/ubx`):
 

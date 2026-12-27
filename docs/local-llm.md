@@ -50,6 +50,7 @@ WebSocket event：`llm_state`、`llm_reply`。
 
 - `armeabi-v7a`、CPU only：MNN 以 `backend_type=cpu`、`precision=low`、`memory=low`、`prompt_cache=true`、`thread_num=1..4` 載入（4 核機用 4 threads；預設 system prompt 刻意寫短，因為 prefill 係第一句延遲主要成本：實測 MNN-Pocket-0.3B 每 prompt token 約 60ms，舊長 prompt 63 tokens ≈ 3.9s，短 prompt 37 tokens ≈ 2.3s）。
 - MNN 3.6.2 source（`app/src/main/cpp/mnn/`，保留 CPU backend、`express`、LLM engine 同必要 third_party）由 `app/src/main/cpp/CMakeLists.txt` 以 `add_subdirectory(mnn)` 編譯；`MNN`、`MNN_Express`、`llm`、`alpha2mnn` 全部用 `c++_shared`（`app/build.gradle` 設 `-DANDROID_STL=c++_shared`）。build 關咗 OpenCL／Vulkan／OpenCV／Audio／demo／tool／test／converter／LLM HTTP resource download。
+- 因為 `MNN_BUILD_OPENCV=OFF`（冇 `LLM_SUPPORT_VISION`），`Omni::initProcessorRuntime()` 會跳過 visual encoder／`VisionProcessor` 初始化；VLM 格式 checkpoint（例如 `MiniCPM-V-4.7-1B-MNN`）照可以被 `Llm`／`Omni` 以純文字模式載入同生成，只係冇圖片／影片／音訊輸入能力。CPU backend 探測 cpufreq sysfs 時，唔存在嘅 optional 屬性（例如 `affected_cpus`）會先檢查可讀性，唔會再當 `MNN_ERROR` 打 log。
 - `MnnLlmNative` 會先檢查 `Build.VERSION.SDK_INT >= 21`，再按次序 `System.loadLibrary`（`c++_shared`、`MNN`、`MNN_Express`、`llm`、`alpha2mnn`；Android 6 之前 linker 需要逐個載）。
 - 每次生成 `alpha2mnn.cpp` 將新增 UTF-8 完整片段經 `TokenSink` 回呼 Java。HTTP 生成前 `reset()` 清空狀態；語音 chat 保留最近 4 輪 messages 並在 decode 完後 `syncPromptCache()`（external `generate(1)` 唔會自動 sync），等下次 prefill 只計新增 suffix；取消／錯誤／清空 history 時 reset。MNN prompt cache 統計嘅 `promptTokens` 係今次實際 prefill 嘅 token 數（cache hit 時只計 delta）。
 - 生成係同步呼叫，但只會喺 HTTP worker thread／背景 thread 行，唔會阻塞主線程。
@@ -59,4 +60,5 @@ WebSocket event：`llm_state`、`llm_reply`。
 - MNN-LLM 要 Android 5.0 / API 21 或以上（`MnnLlmNative` runtime 檢查）；舊機（API 19／Android 4.4）會顯示 native library 不可用。
 - 生成速度視模型大細同 CPU 而定；`max_tokens` 上限 256（MNN 卡 slider 範圍 16–256）。
 - 一次只可以載入一個模型、同時只可以有一個生成請求；生成中載入／卸載會被擋或先取消。
+- 目前 build 冇 vision／audio runtime，本地 LLM 只支援文字輸入／輸出（VLM 模型亦只行文字模式）。
 - 模型唔會打包入 APK；要用家自行下載或放入 sdcard。

@@ -1626,6 +1626,12 @@ static void _getRISCVInfoHwprobe(MNNCPUInfo* cpuinfo) {
 
 
 static bool _readAll(const std::string& fileName, MNN::AutoStorage<uint8_t>& buffer) {
+    // Used for optional /sys/devices/system/cpu/cpufreq probes: some kernels expose
+    // directories without affected_cpus. Check readability first so FileLoader does
+    // not log "Can't open file" as an error for a normal absent sysfs attribute.
+    if (::access(fileName.c_str(), R_OK) != 0) {
+        return false;
+    }
     MNN::FileLoader l(fileName.c_str());
     if (false == l.read()) {
         return false;

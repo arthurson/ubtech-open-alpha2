@@ -49,9 +49,6 @@ public class RobotEventReceiver extends BroadcastReceiver {
                 case "com.ubtechinc.robot.tts_hint_wakeup": {
                     Object hint = readAny(intent, "hint_event");
                     EventBus.get().publish("wakeup", "{\"hintEvent\":" + jsonValue(hint) + "}");
-                    // 用戶開口那一刻立刻探測一次雲端連通性
-                    // (見 MainActivity.triggerWakeupProbe() 的 comment)。
-                    MainActivity.triggerWakeupProbe();
                     break;
                 }
                 case "come.ubt.alpha2.gesture": {

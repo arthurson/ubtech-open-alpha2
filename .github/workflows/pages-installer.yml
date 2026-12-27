@@ -52,6 +52,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           mkdir -p site/files
@@ -125,6 +126,7 @@ jobs:
           # 2) 最新成功嘅 CI build（artifact 只保留 7 日，冇就跳過）
           try:
               runs = json.loads(sh("gh", "run", "list", "-R", repo, "--workflow", "build-apk.yml",
+                                   "--branch", os.environ["DEFAULT_BRANCH"], "--event", "push",
                                    "--status", "success", "--limit", "1", "--json", "databaseId,updatedAt,headSha"))
               if runs:
                   d = f"{site}/files/ci"

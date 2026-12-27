@@ -21,6 +21,9 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.REBOOT" />
+    <!-- 開機對時（ChestClockSync）。只有裝喺 /system/priv-app 先會授予。 -->
+    <uses-permission android:name="android.permission.SET_TIME"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
@@ -40,8 +43,13 @@
         android:largeHeap="true"
         android:theme="@android:style/Theme.Material.Light">
 
+        <!-- 2026-12: 機身狀態頁只有幾個 TextView/Button 卡片，唔需要 GPU 加速。呢部
+             Android 5.1 ROM 嘅 ThreadedRenderer asset atlas validateMap 一開硬體加速就會
+             出 "Atlas: Pointer 0x0, not in getPreloadedDrawables?" 系統 warning（system_server
+             都有）；關咗本 Activity 嘅 hardware acceleration 就唔會初始化 ThreadedRenderer。 -->
         <activity
             android:name=".MainActivity"
+            android:hardwareAccelerated="false"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>

@@ -593,6 +593,23 @@ const Alpha2Api = (function() {
     return api('chest/page', params);
   }
 
+  function chestRtc(params) {
+    // 讀胸板 RTC (cmd 0x1D)
+    return api('chest/rtc', params);
+  }
+
+  function chestRtcSet(params) {
+    if (params && params.year != null) assertRange(Number(params.year), 2000, 2099, 'year');
+    if (params && params.month != null) assertRange(Number(params.month), 1, 12, 'month');
+    if (params && params.day != null) assertRange(Number(params.day), 1, 31, 'day');
+    if (params && params.weekday != null) assertRange(Number(params.weekday), 0, 7, 'weekday');
+    if (params && params.hour != null) assertRange(Number(params.hour), 0, 23, 'hour');
+    if (params && params.minute != null) assertRange(Number(params.minute), 0, 59, 'minute');
+    if (params && params.second != null) assertRange(Number(params.second), 0, 59, 'second');
+    // 寫胸板 RTC (cmd 0x1C)，再讀返
+    return api('chest/rtc/set', params);
+  }
+
   function chestUpgrade(params) {
     // 觸發胸口升級 (讀 /sdcard/AlphaII_CHEST_kernel.bin, 48/49/50 協議)
     return api('chest/upgrade', params);
@@ -1304,16 +1321,6 @@ const Alpha2Api = (function() {
     return api('speech/cur_tts_voice', params);
   }
 
-  function speechGetDefaultGrammar(params) {
-    // 取得預設 BNF 文法檔內容 (assets/semantic/default_grammar.bnf；文法本身已無處上載，僅供參考)
-    return api('speech/get_default_grammar', params);
-  }
-
-  function speechOfflineAutoSwitch(params) {
-    // 查詢或設定離線自動切換 (依 hasRealInternet() 探測)
-    return api('speech/offline_auto_switch', params);
-  }
-
   function speechSemanticRandomMoveGet(params) {
     // 查詢離線對話隨機動作開關 (offline chat random move, default true)
     return api('speech/semantic_random_move/get', params);
@@ -1736,6 +1743,8 @@ const Alpha2Api = (function() {
     batteryVersion,
     btStatus,
     chestPage,
+    chestRtc,
+    chestRtcSet,
     chestUpgrade,
     chestUpgradeAbort,
     chestUpgradeResume,
@@ -1858,8 +1867,6 @@ const Alpha2Api = (function() {
     speechCurTtsFollowVosk,
     speechCurTtsLang,
     speechCurTtsVoice,
-    speechGetDefaultGrammar,
-    speechOfflineAutoSwitch,
     speechSemanticRandomMoveGet,
     speechSemanticRandomMoveSet,
     speechSemanticSimulate,

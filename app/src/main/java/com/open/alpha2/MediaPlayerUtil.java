@@ -1,47 +1,37 @@
 package com.open.alpha2;
 
+import android.content.Context;
+import android.media.MediaPlayer;
+
+import com.ubtechinc.alpha.hardware.MediaPlayerCompat;
+
 /**
- * MediaPlayer 收尾共用形。
+ * MediaPlayer 共用建立／收尾形（app 側入口）。
  *
- * 之前 stop()+release()／reset()+release() 各自 try/catch 吞錯的 8 行模板在
- * RingtoneCenter / AudioCenter（本地＋電台）/ MusicController 各複製一份。
- * 收斂到這裡，行為不變：
- * - stop()/reset() 擲錯照吞（prepareAsync 中途 race 的 IllegalStateException 屬正常），
- *   release() 一樣照做；
- * - null 即 no-op，調用方不用再寫 if (player != null) 包住。
- *
- * 不做 synchronized——調用方各自持有自己把鎖（*Locked／synchronized method），
- * 這裡僅做事，不碰鎖。
+ * <p>實際嘅反射相容邏輯收斂喺 sdk-module 嘅
+ * {@link com.ubtechinc.alpha.hardware.MediaPlayerCompat}，咁 app 同 UbxPlayer
+ * （hardware-direct 模組內）都行同一套：
+ * <ul>
+ *   <li>建立：預先掛好隱藏 SubtitleController 佔位，避免 AOSP 5.1.1 喺
+ *       prepare/prepareAsync 完成時 scanInternalSubtitleTracks() 打
+ *       E "Should have subtitle controller already set"。</li>
+ *   <li>收尾：直接 release()（任何狀態合法，包括 PREPARING），唔先 stop()，
+ *       並喺 release 前後清走該 player 自己 EventHandler 未處理嘅訊息，避免
+ *       E "stop called in state 4"／error (-38, 0) 同 W
+ *       "mediaplayer went away with unhandled events"。</li>
+ * </ul>
+ * 反射失敗照返回正常 player，唔影響播放功能。
  */
 public final class MediaPlayerUtil {
     private MediaPlayerUtil() {}
 
-    /** stop()＋release()（Ringtone／本地音樂／電台用）。 */
-    public static void stopRelease(android.media.MediaPlayer p) {
-        if (p == null) return;
-        try {
-            p.stop();
-        } catch (Exception ignored) {
-            // prepareAsync 中途 race 可能 IllegalStateException，release 照做。
-        }
-        try {
-            p.release();
-        } catch (Exception ignored) {
-            // 已釋放／無效——忽略
-        }
+    /** 建立一般 per-player MediaPlayer，並預先掛好 subtitle controller。 */
+    public static MediaPlayer create(Context context) {
+        return MediaPlayerCompat.create(context);
     }
 
-    /** reset()＋release()（MusicController 用：它部 player 會重用，不 stop）。 */
-    public static void resetRelease(android.media.MediaPlayer p) {
-        if (p == null) return;
-        try {
-            p.reset();
-        } catch (Exception ignored) {
-        }
-        try {
-            p.release();
-        } catch (Exception ignored) {
-        }
+    /** release() 並清走該 player 未處理嘅 framework callback 訊息（可傳 null）。 */
+    public static void release(MediaPlayer p) {
+        MediaPlayerCompat.release(p);
     }
 }
-

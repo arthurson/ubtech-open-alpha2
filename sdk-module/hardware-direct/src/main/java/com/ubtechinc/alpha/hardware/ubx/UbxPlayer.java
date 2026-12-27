@@ -3,6 +3,7 @@ package com.ubtechinc.alpha.hardware.ubx;
 import android.util.Log;
 
 import com.ubtechinc.alpha.hardware.DirectChestController;
+import com.ubtechinc.alpha.hardware.MediaPlayerCompat;
 import com.ubtechinc.alpha.hardware.MotionLock;
 import com.ubtechinc.alpha.hardware.ServoPoseTracker;
 
@@ -389,7 +390,7 @@ public final class UbxPlayer {
         }
         android.media.MediaPlayer mp = null;
         try {
-            mp = new android.media.MediaPlayer();
+            mp = MediaPlayerCompat.create();
             mp.setDataSource(v.file.getAbsolutePath());
             final android.media.MediaPlayer self = mp;
             mp.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
@@ -399,9 +400,7 @@ public final class UbxPlayer {
                         // release 過就不再碰（防雙 release native crash），
                         // 已被新歌取代就不要誤殺新 player。
                         if (voicePlayer == self) {
-                            try { self.release(); } catch (Exception ignore) {
-                                // 忽略
-                            }
+                            MediaPlayerCompat.release(self);
                             voicePlayer = null;
                             voiceSong = "";
                         }
@@ -417,9 +416,7 @@ public final class UbxPlayer {
         } catch (Exception e) {
             Log.w(TAG, "voice failed " + v.name + ": " + e.getMessage());
             if (mp != null) {
-                try { mp.release(); } catch (Exception ignore) {
-                    // prepare/start 炸了不 release 會漏 native mediaplayer fd
-                }
+                MediaPlayerCompat.release(mp);
             }
         }
     }
@@ -431,16 +428,9 @@ public final class UbxPlayer {
         if (vs != null) vs.abort();
         voiceSong = "";
         if (voicePlayer != null) {
-            try {
-                voicePlayer.stop();
-            } catch (Exception ignored) {
-                // 中途狀態 race，照 release，吞掉。
-            }
-            try {
-                voicePlayer.release();
-            } catch (Exception ignored) {
-                // 忽略
-            }
+            // release() 任何狀態都合法，唔好先 stop()（PREPARING 途中 stop 會打
+            // E "stop called in state 4"/error 再留低 unhandled events warning）。
+            MediaPlayerCompat.release(voicePlayer);
             voicePlayer = null;
         }
     }

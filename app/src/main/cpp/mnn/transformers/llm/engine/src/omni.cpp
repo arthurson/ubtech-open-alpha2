@@ -649,6 +649,7 @@ bool Omni::initProcessorRuntime() {
         return module != nullptr;
     };
     if (mConfig->is_visual()) {
+#ifdef LLM_SUPPORT_VISION
         if (!load(mConfig->visual_model(), "vision_processor", mVisionModule, mVisionConfig)) {
             return false;
         }
@@ -660,6 +661,11 @@ bool Omni::initProcessorRuntime() {
         if (!info->inputs.empty()) {
             mVisionInputOrder = info->inputs[0].order;
         }
+#else
+        // Build without the vision runtime (MNN_BUILD_OPENCV=OFF): skip the visual
+        // encoder/processor. Text-only prompts still work through Omni's regular
+        // tokenizer/addPositionIds path, including VLM checkpoints such as MiniCPM-V.
+#endif
     }
     if (mConfig->is_audio()) {
         if (!load(mConfig->audio_model(), "audio_processor", mAudioModule, mAudioConfig)) {

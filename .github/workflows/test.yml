@@ -1,11 +1,8 @@
 name: test
 
+# 由 build-apk.yml 呼叫（測試唔過就唔 build）；亦可手動跑。
 on:
-  push:
-    branches: [main, master]
-    paths-ignore: ['**.md', 'docs/**']
-  pull_request:
-    paths-ignore: ['**.md', 'docs/**']
+  workflow_call: {}
   workflow_dispatch: {}
 
 permissions:

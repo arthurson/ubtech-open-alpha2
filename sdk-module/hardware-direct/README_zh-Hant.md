@@ -39,6 +39,9 @@ Android library 模組：連接應用程式與 Alpha2 胸板／頭板的硬件�
   20 軸只更新前 20 軸）。
 - `HardwareDirectManager`／`LocalAlpha2Services`——單一入口，App 在後台
   線程啟動，並回報直驅是否生效。
+- `MediaPlayerCompat`——Android 5.1 ROM 共用 MediaPlayer 建立／收尾：反射掛
+  隱藏 SubtitleController 佔位、直接 release（唔先 stop）並清走 EventHandler
+  未處理 callback。
 
 `.ubx` 播放（`...hardware/ubx`）：
 

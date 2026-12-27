@@ -122,7 +122,7 @@ function mirrorShouldSend(prefix, path) {
   if (/camera\/video\//.test(full)) return false;              // 錄影（存儲副作用，用萬能指令逐部開）
   if (/favorites\//.test(full)) return false;                  // 收藏：數據管理，不跟
   if (/\/cur_tts_/.test(full)) return false;                   // TTS 現況查詢
-  if (/\/get/.test(full)) return false;                        // /get、/get_xxx、get_default_grammar（純讀；寫入類無一個含 /get，已驗）
+  if (/\/get/.test(full)) return false;                        // /get、/get_xxx（純讀；寫入類無一個含 /get，已驗）
   if (/(voices|languages|engines|status|search|sizes|request_uuid)$/.test(full)) return false; // 各類查詢尾
   if (/\/(list|verify|info|catalog|models|supported|fps|spectrum|probe|page)$/.test(full)) return false; // 各類查詢尾
   return true;

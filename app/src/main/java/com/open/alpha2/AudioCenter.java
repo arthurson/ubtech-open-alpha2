@@ -834,7 +834,7 @@ public final class AudioCenter {
     private static final String PREF_EQ_ENABLED = "music_eq_enabled";
     private static final String PREF_EQ_PRESET = "music_eq_preset";
     private static final String PREF_EQ_LEVELS = "music_eq_levels"; // 自定 mB csv
-    private volatile android.media.audiofx.Equalizer musicEqualizer;
+    private volatile EqHandle musicEqualizer;
     /** 部機 EQ caps（band 數／中心頻率／範圍）快取：讀過一次 live Equalizer 就記住；
      *  未播歌時直接用 cache／5-band 參考值，唔可以為咗問 caps 每次 new Equalizer(0,0)
      *  ——呢部機重複建立／釋放 session 0 effect 會慢成秒，嚴重時會塞住 audio HAL。 */
@@ -844,8 +844,8 @@ public final class AudioCenter {
     /** 連續 setup 失敗次數：達 3 次先 latch eqUnsupported（單次 transient 失敗唔可以永久停用 EQ）。 */
     private int eqSetupFailures = 0;
 
-    /** Equalizer（AudioEffect 子類）：setEnabled 拋咗都要 release，否則 native effect 洩漏。 */
-    private static void releaseEffectQuietly(android.media.audiofx.AudioEffect e) {
+    /** EQ handle（包 Equalizer／GlobalOutputEqualizer）：setEnabled 拋咗都要 release，否則 native effect 洩漏。 */
+    private static void releaseEqQuietly(EqHandle e) {
         if (e == null) return;
         try { e.setEnabled(false); } catch (Exception ignored) { }
         try { e.release(); } catch (Exception ignored) { }
@@ -859,10 +859,14 @@ public final class AudioCenter {
     }
 
     // -- Global EQ（影響整部機所有聲音，不止音樂播放器）-----------
-    // Equalizer(0, 0)＝session 0＝global output mix，TTS／鈴聲／動作音效／
-    // 其他 app 都經過。不過呢部機嘅 session 0 EQ 唔會過落 MediaPlayer 聲
-    // （offload／HAL 只做 per-stream），所以 global 開住時音樂照樣要 per-player
-    // EQ 先有聲：global 只負責其它聲音，per-player 確保音樂一定生效。
+    // session 0（global output mix）＝TTS／鈴聲／動作音效／其他 app 都經過。
+    // 唔用 framework Equalizer(0, 0)：Android 4.4（API 19）起佢 constructor 會
+    // 無條件出 "W/Equalizer: attaching an Equalizer to global output mix is
+    // deprecated!" warning；改用 GlobalOutputEqualizer（同一個 EFFECT_TYPE_EQUALIZER
+    // UUID 直接經 AudioEffect 掛 session 0），功能一樣但唔會出 warning。
+    // 不過呢部機嘅 session 0 EQ 唔會過落 MediaPlayer 聲（offload／HAL 只做
+    // per-stream），所以 global 開住時音樂照樣要 per-player EQ 先有聲：global 只
+    // 負責其它聲音，per-player 確保音樂一定生效。
     // 注意：Visualizer 綁 player session，喺呢部機拎到嘅係未過 EQ 嘅 dry 聲
     // （per-player 都一樣），所以無論 global 開定關，updateMusicSpectrumFromFft
     // 都會按現行 EQ 頻響（MusicEq.interpDb 近似）逐 band 乘返倍數，令頻譜
@@ -870,13 +874,13 @@ public final class AudioCenter {
     // 預設關（影響範圍大，要用戶自己開）；effect 隨 process 消失，
     // 所以 constructor 要重建。
     private static final String PREF_EQ_GLOBAL = "music_eq_global";
-    private volatile android.media.audiofx.Equalizer globalEqualizer;
+    private volatile EqHandle globalEqualizer;
     /** 頻譜顯示用嘅 EQ 頻響快照 {中心頻率 Hz[], 各 band dB[]}；null＝唔補償。
      *  有 per-player EQ 就影 per-player（音樂實際聽到嗰條），冇才影 global。
      *  單一 volatile 免讀到一半新一半舊。 */
     private volatile double[][] spectrumEqCurve;
 
-    private void snapshotSpectrumEqCurve(android.media.audiofx.Equalizer eq, boolean enabled) {
+    private void snapshotSpectrumEqCurve(EqHandle eq, boolean enabled) {
         if (!enabled || eq == null) { spectrumEqCurve = null; return; }
         try {
             short n = eq.getNumberOfBands();
@@ -895,8 +899,7 @@ public final class AudioCenter {
     /** 重影頻譜補償曲線（呼叫方要持 this 鎖）：音樂行 per-player 優先，
      *  未播歌／冇 per-player 才用 global。 */
     private void refreshSpectrumEqCurveLocked() {
-        android.media.audiofx.Equalizer eq =
-                musicEqualizer != null ? musicEqualizer : globalEqualizer;
+        EqHandle eq = musicEqualizer != null ? musicEqualizer : globalEqualizer;
         snapshotSpectrumEqCurve(eq, isEqEnabled());
     }
 
@@ -909,9 +912,9 @@ public final class AudioCenter {
     }
 
     private void releaseGlobalEqualizerLocked() {
-        android.media.audiofx.Equalizer g = globalEqualizer;
+        EqHandle g = globalEqualizer;
         globalEqualizer = null;
-        releaseEffectQuietly(g);
+        releaseEqQuietly(g);
         // 音樂嗰條 per-player 仍在就照用它的曲線；兩條都冇才清空。
         refreshSpectrumEqCurveLocked();
     }
@@ -925,11 +928,11 @@ public final class AudioCenter {
             releaseGlobalEqualizerLocked();
             return false;
         }
-        android.media.audiofx.Equalizer eq = globalEqualizer;
+        EqHandle eq = globalEqualizer;
         boolean created = false;
         try {
             if (eq == null) {
-                eq = new android.media.audiofx.Equalizer(0, 0);
+                eq = new GlobalOutputEqualizer();
                 created = true;
             }
             applyEqSettingsLocked(eq);
@@ -941,9 +944,7 @@ public final class AudioCenter {
             return true;
         } catch (Throwable t) {
             Log.w(TAG, "Global equalizer unavailable on this device", t);
-            if (created && eq != null) {
-                try { eq.release(); } catch (Exception ignored) {}
-            }
+            if (created) releaseEqQuietly(eq);
             releaseGlobalEqualizerLocked();
             return false;
         }
@@ -951,8 +952,8 @@ public final class AudioCenter {
 
     /** 而家音樂／UI 對住嘅 EQ：per-player 優先（音樂實際聽到嗰條，band 數／範圍
      *  同 UI 曲線一致），冇才用 global。 */
-    private android.media.audiofx.Equalizer activeEq() {
-        android.media.audiofx.Equalizer m = musicEqualizer;
+    private EqHandle activeEq() {
+        EqHandle m = musicEqualizer;
         return m != null ? m : globalEqualizer;
     }
 
@@ -987,9 +988,9 @@ public final class AudioCenter {
         } catch (IllegalStateException released) {
             return; // player 已 release：唔係「機唔支援 EQ」，唔好 latch
         }
-        android.media.audiofx.Equalizer eq = null;
+        EqHandle eq = null;
         try {
-            eq = new android.media.audiofx.Equalizer(0, session);
+            eq = new PlayerEq(new android.media.audiofx.Equalizer(0, session));
             applyEqSettingsLocked(eq);
             eq.setEnabled(isEqEnabled());
             musicEqualizer = eq;
@@ -999,7 +1000,7 @@ public final class AudioCenter {
         } catch (Throwable t) {
             // 與 Visualizer 一樣：effect 不保證每台機都有，無就無 EQ，不要拖累播歌。
             Log.w(TAG, "Equalizer unavailable on this device (failure " + (eqSetupFailures + 1) + ")", t);
-            releaseEffectQuietly(eq);
+            releaseEqQuietly(eq);
             musicEqualizer = null;
             if (++eqSetupFailures >= 3) eqUnsupported = true;
             refreshSpectrumEqCurveLocked();
@@ -1008,7 +1009,7 @@ public final class AudioCenter {
 
     private void releaseMusicEqualizerLocked() {
         if (musicEqualizer != null) {
-            releaseEffectQuietly(musicEqualizer);
+            releaseEqQuietly(musicEqualizer);
             musicEqualizer = null;
         }
         // global 仍在就轉用它的曲線（音樂停了但 global 照影響其它聲音）。
@@ -1016,7 +1017,7 @@ public final class AudioCenter {
     }
 
     /** 按 prefs（preset／custom levels）寫入全部 bands，逐 band clamp 落 device range。 */
-    private void applyEqSettingsLocked(android.media.audiofx.Equalizer eq) {
+    private void applyEqSettingsLocked(EqHandle eq) {
         short nBands = eq.getNumberOfBands();
         int[] mb = resolveEqLevelsMb(nBands);
         short[] range = eq.getBandLevelRange(); // {min,max} mB：一次問完，不要逐 band 問
@@ -1054,7 +1055,7 @@ public final class AudioCenter {
         short[] maxMb;
     }
 
-    private static EqCaps readEqCaps(android.media.audiofx.Equalizer eq) {
+    private static EqCaps readEqCaps(EqHandle eq) {
         EqCaps c = new EqCaps();
         c.bands = eq.getNumberOfBands();
         c.freqMHz = new int[c.bands];
@@ -1081,7 +1082,7 @@ public final class AudioCenter {
     }
 
     private EqCaps liveEqCaps() {
-        android.media.audiofx.Equalizer eq = activeEq();
+        EqHandle eq = activeEq();
         if (eq == null) return null;
         try {
             EqCaps c = readEqCaps(eq);
@@ -1109,7 +1110,7 @@ public final class AudioCenter {
     }
 
     private int[] liveEqLevels(EqCaps caps) {
-        android.media.audiofx.Equalizer eq = activeEq();
+        EqHandle eq = activeEq();
         if (eq == null || caps == null) return null;
         try {
             int[] out = new int[caps.bands];
@@ -1207,7 +1208,7 @@ public final class AudioCenter {
                         ? preparedMusicPlayer : currentRadioPlayer;
                 if (mp != null) setupMusicEqualizerLocked(mp);
             }
-            android.media.audiofx.Equalizer eq = musicEqualizer;
+            EqHandle eq = musicEqualizer;
             if (eq != null) {
                 try {
                     applyEqSettingsLocked(eq);
@@ -1447,7 +1448,7 @@ public final class AudioCenter {
         currentYouTubeDurationMs = 0;
         android.media.MediaPlayer player = null;
         try {
-            player = new android.media.MediaPlayer();
+            player = MediaPlayerUtil.create(appContext);
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
             player.setDataSource(file.getAbsolutePath());
             player.setOnPreparedListener(mp -> {
@@ -1484,10 +1485,7 @@ public final class AudioCenter {
             // 注意：這裡不動 currentMusicPlayer（它還是舊那部/null），
             // 只放了這部新起不到的。
             if (player != null) {
-                try {
-                    player.release();
-                } catch (Throwable ignored) {
-                }
+                MediaPlayerUtil.release(player);
             }
         }
     }
@@ -1518,7 +1516,7 @@ public final class AudioCenter {
 
         android.media.MediaPlayer player = null;
         try {
-            player = new android.media.MediaPlayer();
+            player = MediaPlayerUtil.create(appContext);
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
             if (url.startsWith("http")) NetLog.out("youtube-play", url); // 本機檔案路徑不是網絡請求
             final long prepareStartMs = System.currentTimeMillis();
@@ -1564,10 +1562,7 @@ public final class AudioCenter {
         } catch (Exception e) {
             Log.w(TAG, "Failed to play YouTube stream " + url, e);
             if (player != null) {
-                try {
-                    player.release();
-                } catch (Throwable ignored) {
-                }
+                MediaPlayerUtil.release(player);
             }
             if (currentMusicPlayer == player) {
                 currentMusicPlayer = null;
@@ -1596,7 +1591,7 @@ public final class AudioCenter {
             releaseMusicEqualizerLocked();
         }
         if (currentMusicPlayer != null) {
-            MediaPlayerUtil.stopRelease(currentMusicPlayer);
+            MediaPlayerUtil.release(currentMusicPlayer);
             currentMusicPlayer = null;
         }
         preparedMusicPlayer = null;
@@ -1621,7 +1616,7 @@ public final class AudioCenter {
             releaseMusicVisualizerLocked();
             releaseMusicEqualizerLocked();
         }
-        mp.release();
+        MediaPlayerUtil.release(mp);
         if (preparedMusicPlayer == mp) preparedMusicPlayer = null;
         if (currentMusicPlayer == mp) {
             currentMusicPlayer = null;
@@ -1683,7 +1678,7 @@ public final class AudioCenter {
         final String resolvedUrl = url;
         android.media.MediaPlayer player = null;
         try {
-            player = new android.media.MediaPlayer();
+            player = MediaPlayerUtil.create(appContext);
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
             NetLog.out("radio-play", resolvedUrl);
             player.setDataSource(url);
@@ -1722,10 +1717,7 @@ public final class AudioCenter {
             // 起不到／setDataSource 炒：currentRadioPlayer 可能已經指向這部
             // 爛 player（上面賦值了），不清的話下次轉台／stop 會撞到個死 reference。
             if (player != null) {
-                try {
-                    player.release();
-                } catch (Throwable ignored) {
-                }
+                MediaPlayerUtil.release(player);
             }
             currentRadioPlayer = null;
             currentRadioStationId = null;
@@ -1736,7 +1728,7 @@ public final class AudioCenter {
     /** 電台 OnCompletion/OnError 共用：release 那部 player、是 current 先清掉、
      *  （本地沒在播先）放共用頻譜、關 disco 燈、停 filler（與 releaseDoneMusicPlayerLocked 對稱）。 */
     private void releaseDoneRadioPlayerLocked(android.media.MediaPlayer mp) {
-        mp.release();
+        MediaPlayerUtil.release(mp);
         if (currentRadioPlayer == mp) {
             currentRadioPlayer = null;
             currentRadioStationId = null;
@@ -1756,7 +1748,7 @@ public final class AudioCenter {
     }
 
     private void stopRadioPlaybackLocked() {
-        MediaPlayerUtil.stopRelease(currentRadioPlayer);
+        MediaPlayerUtil.release(currentRadioPlayer);
         currentRadioPlayer = null;
         currentRadioStationId = null;
         currentRadioStationName = null;

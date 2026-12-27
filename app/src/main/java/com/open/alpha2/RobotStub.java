@@ -30,35 +30,11 @@ public final class RobotStub {
         this.mContext = context.getApplicationContext();
     }
 
-    /** Grammar-build callback (binder 時代遺留接口，listener 永遠不會被叫）。 */
-    public interface IAlpha2SpeechGrammarInitListener {
-        void speechGrammarInitCallback(String grammarId, int errorCode);
-    }
-
-    /** Grammar-result callback （同上）。 */
-    public interface IAlpha2SpeechGrammarListener {
-        void onSpeechGrammarResult(int type, String result);
-        void onSpeechGrammarError(int errorCode);
-    }
-
     // 2026-09 移除: action_getActionList / action_PlayActionName /
     // action_StopAction (零調用；動作一律經 UbxPlayer 直驅，見 actionListDirect())。
     // -- Speech / TTS (全死：無 speech service) --------------------------------
 
     public UbxErrorCode.API_ERROR_CODE speech_startTTS(String language, String text, String strVoiceName) {
-        return UbxErrorCode.API_ERROR_CODE.API_ERROR_NOT_INIT;
-    }
-
-    public UbxErrorCode.API_ERROR_CODE speech_initGrammar(String strGrammar,
-            IAlpha2SpeechGrammarInitListener listener) {
-        return UbxErrorCode.API_ERROR_CODE.API_ERROR_NOT_INIT;
-    }
-
-    public UbxErrorCode.API_ERROR_CODE speech_startGrammar(IAlpha2SpeechGrammarListener listener) {
-        return UbxErrorCode.API_ERROR_CODE.API_ERROR_NOT_INIT;
-    }
-
-    public UbxErrorCode.API_ERROR_CODE speech_stopGrammar() {
         return UbxErrorCode.API_ERROR_CODE.API_ERROR_NOT_INIT;
     }
 

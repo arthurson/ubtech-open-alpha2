@@ -81,6 +81,7 @@
 <div id="pagesAlpha2" data-backend-pages="alpha2">
   <!-- ============ 分頁：狀態 ============ -->
   <div id="tab-status" class="tab-page active">
+    <div id="clockWarning" class="callout callout-warning" hidden></div>
     <section class="card">
       <h2 data-i18n="volume_heading">🔊 機械人音量</h2>
       <div class="row volume-row mt-0">
@@ -124,6 +125,10 @@
         <div class="device-tile">
           <div class="device-label" data-i18n="device_chest_fw">🧠 胸板固件</div>
           <div id="chestFwOut" class="device-value">-</div>
+        </div>
+        <div class="device-tile">
+          <div class="device-label" data-i18n="device_rtc">🕒 胸板時鐘</div>
+          <div id="chestRtcOut" class="device-value">-</div>
         </div>
         <div class="device-tile">
           <div class="device-label" data-i18n="device_battery_fw">🔋 電池固件</div>

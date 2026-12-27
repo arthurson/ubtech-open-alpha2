@@ -994,6 +994,21 @@ public final class XiaozhiBridge {
         }
     }
 
+    /** 網絡未通（offline／DNS 未 ready）係預期狀態，唔應出 warning；其餘協定／TLS
+     *  錯誤才當 warning。 */
+    private static boolean isNetworkUnavailable(Throwable e) {
+        for (Throwable c = e; c != null; c = c.getCause()) {
+            if (c instanceof java.net.UnknownHostException
+                    || c instanceof java.net.ConnectException
+                    || c instanceof java.net.NoRouteToHostException
+                    || c instanceof java.net.SocketTimeoutException) {
+                return true;
+            }
+            if (c.getCause() == c) break;
+        }
+        return false;
+    }
+
     /** 第三階段：在背景執行緒上執行完整的 OTA／啟用握手（由 handleXiaozhiApi
      * 的「connect」分支啟動），在每個階段將進度發布到
      * xiaozhiActivationStatus，讓「xiaozhi/activation_status」的輪詢可以跟上。
@@ -1170,9 +1185,15 @@ public final class XiaozhiBridge {
         } catch (Throwable e) {
             // catch (Throwable) 兜底 (不止 IOException——handshake/URL parse 等
             // RuntimeException 都包含)，保證任何失敗 stage 都退回 ERROR，不卡死中途。
-            Log.w(TAG, "XiaoZhi activation flow failed: " + e.getMessage());
-            xiaozhiActivationStatus.set(XiaozhiActivationStatus.error(
-                    e.getMessage() != null ? e.getMessage() : e.toString()));
+            String errorMsg = e.getMessage() != null ? e.getMessage() : e.toString();
+            if (isNetworkUnavailable(e)) {
+                // 開機／network 未通係預期狀態（例如 WiFi 未出街、DNS 未 ready），
+                // 用 info 唔好出 warning；UI status 照樣保留 error 讓用戶睇到。
+                Log.i(TAG, "XiaoZhi activation failed (network unavailable): " + errorMsg);
+            } else {
+                Log.w(TAG, "XiaoZhi activation flow failed: " + errorMsg);
+            }
+            xiaozhiActivationStatus.set(XiaozhiActivationStatus.error(errorMsg));
             // activation 失敗 (例如 TLS 證書/網絡問題)，mute LED 關閉，不留「假連線」燈號。
             setChestMuteLed(false);
         } finally {

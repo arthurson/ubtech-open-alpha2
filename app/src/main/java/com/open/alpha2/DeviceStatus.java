@@ -723,6 +723,7 @@ public final class DeviceStatus implements SensorEventListener {
         // pure-direct: chest/header 可用性改由直驅串口報告，不再經 binder。
         return HttpServer.ApiResponse.ok("{\"ok\":true,"
                 + "\"appVersion\":\"" + appVer + "\","
+                + "\"timeMs\":" + System.currentTimeMillis() + ","
                 + "\"apiLevel\":" + android.os.Build.VERSION.SDK_INT + ","
                 + "\"chestAvailable\":" + directChestReady() + ","
                 + "\"headerAvailable\":" + directHeaderReady() + ","

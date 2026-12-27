@@ -359,8 +359,8 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 25 | `0x19` | `CHES_CMD_MOTOR_POWER` | 馬達電源 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`AlphaActonServiceUtil.DetectCompletedThread` 於動作播完（且已 `setmIsClosePowerAfterCompleted(true)`，即 0x92 蹲下流程）後發 `[0]` 關馬達電 |
 | 26 | `0x1A` | `CHES_CMD_SAVE_ALARM` | 儲存鬧鐘 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：XMPP／Socket handler 有發（儲存鬧鐘） **V352 firmware（靜態反組譯，未上機）**：2-byte 空 stub，冇回覆；「鬧鐘」喺 V352 冇實作。 |
 | 27 | `0x1B` | `CHES_CMD_END_ALARM` | 結束鬧鐘 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`AlarmManager`／`StandardAlarmListener` 發（結束鬧鐘） **V352 firmware（靜態反組譯，未上機）**：2-byte 空 stub，冇回覆；「鬧鐘」喺 V352 冇實作。 |
-| 28 | `0x1C` | `CHES_CMD_AJUST_TIME` | 調校時間 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`setRTCTime()`、XMPP `onAjustTimeRES`、Socket handler 發，7 byte `[年-2000, 月, 日, 星期, 時, 分, 秒]` **V352 firmware（靜態反組譯，未上機）**：讀 7 byte payload 寫入 RTC（I²C 地址 `0xA2`）。 |
-| 29 | `0x1D` | `CHES_CMD_READ_TIME` | 讀取時間 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：`getRTCTime()` 無 payload；回覆 7 byte 同上排列，`isRobot` 為真時 `setSystemTime` **V352 firmware（靜態反組譯，未上機）**：讀 RTC（I²C `0xA3`）後回覆。 |
+| 28 | `0x1C` | `CHES_CMD_AJUST_TIME` | 調校時間 | ✅ 已用——open-alpha2 `ChestQuery.writeRtc`（`/api/chest/rtc/set`）；**原廠 1.1.7.3**：`setRTCTime()`、XMPP `onAjustTimeRES`、Socket handler 發，7 byte `[年-2000, 月, 日, 星期, 時, 分, 秒]` **V352 firmware（靜態反組譯）**：讀 7 byte payload 寫入 RTC（I²C 地址 `0xA2`）。**實機（open-alpha2，2026-12-27）：寫入成功**。open-alpha2 星期用 0＝星期日（韌體定義未核實）。 |
+| 29 | `0x1D` | `CHES_CMD_READ_TIME` | 讀取時間 | ✅ 已用——open-alpha2 `ChestQuery.readRtc`（`/api/chest/rtc`）；**原廠 1.1.7.3**：`getRTCTime()` 無 payload；回覆 7 byte 同上排列，`isRobot` 為真時 `setSystemTime` **V352 firmware（靜態反組譯）**：讀 RTC（I²C `0xA3`）後回覆。**實機（open-alpha2，2026-12-27）：讀取成功**；熄機後保唔保到時間未測。 |
 | 30 | `0x1E` | `CHES_CMD_READ_ALARM` | 讀取鬧鐘 | 未用過（源碼無 call site）；**原廠 1.1.7.3**：XMPP／Socket handler 有發（讀鬧鐘） **V352 firmware（靜態反組譯，未上機）**：落 dispatcher default：完全唔理（V352 冇「讀鬧鐘」）。 |
 | 33 | `0x21` | `CMD_MOTOR_HARDWARE_VERSION` | 讀舵機硬件資訊 | ✅ 已用——`readMotorHardware(id)` payload `[id]`，servo 碼 18；純讀（`/api/servo/hardware`）。⚠ 與頭部表嘅 `33`（`HEADER_SYSTEM_REBOOT`）同值但屬不同 MCU |
 | 48 | `0x30` | `CHES_CMD_START_UPDATE` | 開始韌體更新 | ✅ 已用（**危險**）——`ChestUpgrade`：`startUpdate` payload `[fileLen BE32]`。升級幀用 `01 <index>` 頭（index 1..127 滾動），**唔係** `05 00` |
@@ -516,7 +516,7 @@ id##type##中文名##英文名##id##type##中文名##英文名## ...
 | 胸 | `0x91` 咪鑰匙 | `param[0]==1` 按下 | base.3.002：短按切換咪靜音＋`0x44 [0/1]`；按住 3 秒開始／觸發配網 | ⚠ 短按切換靜音 LED 已有（`toggleChestMuteLed`）；3 秒長按配網未移植 |
 | 胸 | `0x81` | — | `onEventHandlerTrigger(1, ...)` | ❌ 未移植（open-alpha2 有自己嘅 `SonarCenter`） |
 | 胸 | `0x35` 回覆 | `payload[2]!=0` | 更新 `mOpenChargePlay` | ✅ 已移植（`PowerControl.onChestFrame`） |
-| 胸 | `0x1D` 回覆 | 7 byte RTC | `setSystemTime` | ❌ 未移植（需系統時間權限） |
+| 胸 | `0x1D` 回覆 | 7 byte RTC | `setSystemTime` | ⚠ open-alpha2 已讀取同顯示；回寫 Android 時鐘未完成驗證（需 `SET_TIME` 權限） |
 | 胸／頭 | `0x96` | — | 原樣轉發去另一塊板 | ✅ 已移植（100ms 內相反方向同內容視為回聲丟棄） |
 | 頭 | `0x81` | `param[0]` 4／5／6／7 | 音量＋／音量－／總停（先離開省電） | ✅ 已移植（`GestureCenter.onHeadMcuKey`，同 `HeadKeyPoller` 總停 1 秒去重） |
 | 頭 | `0x83` 跌倒方向 | `param[0]==1` 仰躺，否則趴住 | 播「躺着起来」／「趴着起来」 | ✅ 跌倒看門狗已開時自動起身（`BackStand`／`FrontStand`），否則只 publish `head_fall_direction` |

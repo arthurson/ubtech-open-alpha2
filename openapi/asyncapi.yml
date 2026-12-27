@@ -87,9 +87,6 @@ components:
               - gamepad_state
               - gamepad_touch
               - gesture
-              - grammar_error
-              - grammar_init
-              - grammar_result
               - head_fall_direction
               - head_key
               - head_key_native
@@ -99,7 +96,6 @@ components:
               - llm_state
               - mic_broadcast_debug
               - mic_state
-              - offline_mode
               - qr_code
               - robot_interrupted
               - robot_uuid
@@ -229,9 +225,4 @@ components:
           type: { type: string, enum: [ping] }
           ts: { type: integer }
 
-  schemas:
-    AsrResult:
-      type: object
-      properties:
-        text: { type: string }
-        type: { type: integer, description: "1=grammar, 0=dictation" }
+  schemas: {}

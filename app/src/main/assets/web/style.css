@@ -1099,10 +1099,6 @@ input[type="range"] {
 .log-time { color: var(--muted); }
 .log-type-head_key { color: var(--warning); }
 .log-type-asr_result { color: var(--accent); }
-.log-type-grammar_init { color: #9333ea; }
-.log-type-grammar_result { color: var(--warning-hover); }
-.log-type-grammar_error { color: var(--err); }
-.log-type-offline_mode { color: #9333ea; }
 
 /* .log-type-* 顏色保留 (Event Log 照樣顯示這些 type)。 */
 .log-type-tts_end { color: var(--ok); }
@@ -3260,8 +3256,6 @@ html[data-theme="dark"] .yt-fav-btn.on { color: #fb7185; border-color: rgba(251,
 html[data-theme="dark"] .yt-fav-btn.on:hover { background: rgba(244, 63, 94, 0.26); }
 html[data-theme="dark"] .yt-suggest { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
 html[data-theme="dark"] .event-log-card { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
-html[data-theme="dark"] .log-type-grammar_init,
-html[data-theme="dark"] .log-type-offline_mode { color: #c084fc; }
 html[data-theme="dark"] .log-type-gesture { color: #a78bfa; }
 html[data-theme="dark"] .log-type-qr_code { color: #facc15; }
 html[data-theme="dark"] .log-type-head_rcv,

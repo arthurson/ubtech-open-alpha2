@@ -1,5 +1,6 @@
 package com.open.alpha2;
 
+import android.content.Context;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.util.Log;
@@ -49,11 +50,16 @@ public class MusicController {
         }
     }
 
+    private final Context appContext;
     private final Object lock = new Object();
     private MediaPlayer player;
     private String currentPath;
     private boolean prepared;
     private boolean playRequestedOnPrepare;
+
+    public MusicController(Context context) {
+        this.appContext = context.getApplicationContext();
+    }
 
     /** 列出全部找到的音樂檔, 跨 SCAN_DIRS, 用檔名排序。*/
     public List<Track> listTracks() {
@@ -108,7 +114,7 @@ public class MusicController {
             currentPath = path;
             prepared = false;
             playRequestedOnPrepare = true;
-            player = new MediaPlayer();
+            player = MediaPlayerUtil.create(appContext);
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
             try {
                 player.setDataSource(path);
@@ -262,7 +268,7 @@ public class MusicController {
     }
 
     private void releaseLocked() {
-        MediaPlayerUtil.resetRelease(player);
+        MediaPlayerUtil.release(player);
         player = null;
         prepared = false;
         playRequestedOnPrepare = false;

@@ -142,6 +142,7 @@
                 "example": {
                   "ok": true,
                   "appVersion": "beta 9",
+                  "timeMs": 1798329600000,
                   "chestAvailable": true,
                   "headerAvailable": true,
                   "powerSave": false,
@@ -4361,116 +4362,6 @@
           }
         },
         "operationId": "speechSemanticSimulate_get"
-      }
-    },
-    "/api/speech/get_default_grammar": {
-      "get": {
-        "tags": [
-          "speech"
-        ],
-        "summary": "取得預設 BNF 文法檔內容 (assets/semantic/default_grammar.bnf；文法本身已無處上載，僅供參考)",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PanelToken"
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "面板 token 缺／錯（僅啟用後）",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkWrapper"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "BNF 文本",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/OkWrapper"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "bnf": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "operationId": "speechGetDefaultGrammar_get"
-      }
-    },
-    "/api/speech/offline_auto_switch": {
-      "get": {
-        "tags": [
-          "speech"
-        ],
-        "summary": "查詢或設定離線自動切換 (依 hasRealInternet() 探測)",
-        "parameters": [
-          {
-            "name": "on",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            },
-            "description": "不帶=查詢，帶 true/false=設定並立即探測套用 (寫 SharedPreferences)"
-          },
-          {
-            "$ref": "#/components/parameters/PanelToken"
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "面板 token 缺／錯（僅啟用後）",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkWrapper"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "自動切換狀態",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/OkWrapper"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "auto": {
-                          "type": "boolean"
-                        },
-                        "connected": {
-                          "type": "boolean"
-                        },
-                        "offlineActive": {
-                          "type": "boolean"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "operationId": "speechOfflineAutoSwitch_get"
       }
     },
     "/api/vosk/models": {
@@ -18282,7 +18173,7 @@
           "websocket"
         ],
         "summary": "WebSocket 即時事件總線 (RFC6455)",
-        "description": "升級至 WebSocket 後推送 JSON 事件，type 欄位區分：\n`grammar_result`/`grammar_init`/`mic_state`/`accel`/`sonar_distance`/`pir_state`/`robot_uuid`/`xiaozhi_status`/`mcp_tool_call` 等（`asr_result`/`speech_ready` 已隨機身 ASR 引擎移除，不再推送）。 另有對外留痕：`net_connect`（app 主動連出面網站，`{purpose, url}`， 見 NetLog.java——收音機搜尋／串流、小智雲 WS／vision／OTA）。\n前端 `app-log.js` 與 `EventBus.java` 全量訂閱，無需輪詢。\n面板 token 啟用後要認證（瀏覽器 WebSocket 設不到 header，用 `?panel_token=` query； 缺／錯回 401 後斷線，不做 101 升級）。\n",
+        "description": "升級至 WebSocket 後推送 JSON 事件，type 欄位區分：\n`mic_state`/`accel`/`sonar_distance`/`pir_state`/`robot_uuid`/`xiaozhi_status`/`mcp_tool_call` 等（`asr_result`/`speech_ready` 已隨機身 ASR 引擎移除，不再推送）。 另有對外留痕：`net_connect`（app 主動連出面網站，`{purpose, url}`， 見 NetLog.java——收音機搜尋／串流、小智雲 WS／vision／OTA）。\n前端 `app-log.js` 與 `EventBus.java` 全量訂閱，無需輪詢。\n面板 token 啟用後要認證（瀏覽器 WebSocket 設不到 header，用 `?panel_token=` query； 缺／錯回 401 後斷線，不做 101 升級）。\n",
         "parameters": [
           {
             "$ref": "#/components/parameters/PanelToken"
@@ -18355,6 +18246,128 @@
           }
         },
         "operationId": "blocklyhtml_get"
+      }
+    },
+    "/api/chest/rtc": {
+      "get": {
+        "tags": [
+          "core"
+        ],
+        "summary": "讀胸板 RTC (cmd 0x1D)",
+        "operationId": "chestRtc",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "7 byte RTC（未上機驗證）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chest/rtc/set": {
+      "get": {
+        "tags": [
+          "core"
+        ],
+        "summary": "寫胸板 RTC (cmd 0x1C)，再讀返",
+        "operationId": "chestRtcSet",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2099
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 31
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            }
+          },
+          {
+            "name": "hour",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 23
+            }
+          },
+          {
+            "name": "minute",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 59
+            }
+          },
+          {
+            "name": "second",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 59
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "7 byte RTC（未上機驗證）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -19051,6 +19064,10 @@
             "properties": {
               "appVersion": {
                 "type": "string"
+              },
+              "timeMs": {
+                "type": "integer",
+                "format": "int64"
               },
               "chestAvailable": {
                 "type": "boolean"

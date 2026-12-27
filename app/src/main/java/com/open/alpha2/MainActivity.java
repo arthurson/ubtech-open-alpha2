@@ -111,7 +111,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     private final AudioPlaybackController audioPlaybackController = new AudioPlaybackController();
     private MicCenter micCenter;
     private GestureCenter gestureCenter;
-    private final MusicController musicController = new MusicController();
+    private MusicController musicController;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     /** 開機 15s 後試播開機語音。field 化方便 onDestroy removeCallbacks。 */
     private final Runnable bootVoiceRunnable = new Runnable() {
@@ -197,7 +197,6 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     private DeviceStatus deviceStatus;
     private XiaozhiBridge xiaozhiBridge;
     private ApiDispatcher apiDispatcher;
-    private GrammarCenter grammarCenter;
     private SpeechCenter speechCenter;
     private SonarCenter sonarCenter;
     private GamepadCenter gamepadCenter;
@@ -288,6 +287,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         // mainHandler，無其他依賴，提早建構行為不變。
         ringtoneCenter = new RingtoneCenter(this);
         ledCenter = new LedCenter(this, mainHandler, ringtoneCenter);
+        musicController = new MusicController(this);
         registerDynamicReceiver();
         ledCenter.registerWifiLedReceiver();
         initRobot();
@@ -329,6 +329,13 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                     // 站姿與 START 握手完成（或失敗）先放行外部 servo 指令；
                     // 下面電池 warm-up 純讀，不必再擋。
                     bootServoReady = true;
+                    // 開機對時：胸板 RTC → Android。放喺電池 warm-up 之前，
+                    // 免得時鐘一跳令 warm-up 嘅 wall-clock deadline 即時過期。
+                    try {
+                        ChestClockSync.run(getApplicationContext(), chestQuery);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "chest clock sync failed", t);
+                    }
                     // 電池固件 warm-up：智能電池 UART 閒置會睡（深睡實測要 poke
                     // ~10 下先醒）。開機熱身：第一輪 10s，不得隔 2s 再一輪 4s，
                     // 之後面板／API 一問即回。純讀，失敗不影響開機。
@@ -453,9 +460,6 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         gestureCenter = new GestureCenter(this, mainHandler, ledCenter, ringtoneCenter,
                 actionDirect, audioCenter, this);
         gestureCenter.start();
-        grammarCenter = new GrammarCenter(this, robot, xiaozhiBridge);
-        // sticky broadcast，註冊立即有現狀 (起好先叫得)。
-        grammarCenter.registerConnectivityReceiver();
         voskApi = new VoskApi(vosk, xiaozhiBridge, semanticCenter);
         // TTS orchestration 包 (speech/tts＋stop＋總停)：要 xiaozhiBridge
         // (經 stopSpeechPlayback 停小智管道)，放 voskApi 之後、dispatcher 之前。
@@ -521,7 +525,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         // 放最尾——要等齊所有 collaborator (上面 speechCenter 最遲)。
         apiDispatcher = new ApiDispatcher(this, speechCenter, this, actionDirect, ubxApi, chestQuery,
                 chestUpgrade, servoUpgrade, batteryUpgrade, ttsCenter, voskApi, llmApi, ledCenter, semanticCenter, deviceStatus,
-                cameraApi, audioCenter, ringtoneCenter, micCenter, robot, grammarCenter,
+                cameraApi, audioCenter, ringtoneCenter, micCenter, robot,
                 ubxPlayer, musicController, localServices, sonarCenter, actionsPackController,
                 apkDownloadController, gamepadCenter, walkCenter, policyCenter, fallRecoveryCenter);
         // YouTube Music MCP tool 與面板 HTTP 共用 dispatcher 內嗰個單例 controller。
@@ -1488,7 +1492,6 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
             } catch (IllegalArgumentException ignored) {
             }
         }
-        if (grammarCenter != null) grammarCenter.unregisterConnectivityReceiver();
         if (faceTrackCenter != null) {
             try { faceTrackCenter.shutdown(); } catch (Throwable ignored) {}
         }
@@ -1506,7 +1509,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         if (audioPlaybackController != null) audioPlaybackController.shutdown();
         if (ledCenter != null) ledCenter.shutdown();
         if (ringtoneCenter != null) ringtoneCenter.stopRingtonePlayback();
-        musicController.shutdown(); // 音樂 tab 的 MediaPlayer：之前沒有人 release，Activity 銷毀即洩漏
+        if (musicController != null) musicController.shutdown(); // 音樂 tab 的 MediaPlayer：之前沒有人 release，Activity 銷毀即洩漏
         // 之前這裡沒有呼叫 stopLocalMusicPlayback()/stopRadioPlayback() -
         // onDestroy() 就算執行了也不會釋放正在播放的 currentMusicPlayer/currentRadioPlayer,
         // 一直以來都是個 leak (MediaPlayer native resource 沒有 release())。沿用
@@ -1699,6 +1702,20 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                         @Override public void run() { updatePanelUrlDisplay(); }
                     }, 700);
                 }
+                if (android.net.ConnectivityManager.CONNECTIVITY_ACTION.equals(action)
+                        && xiaozhiBridge != null) {
+                    boolean online = false;
+                    try {
+                        android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                                getSystemService(Context.CONNECTIVITY_SERVICE);
+                        android.net.NetworkInfo ni = cm != null ? cm.getActiveNetworkInfo() : null;
+                        online = ni != null && ni.isConnected();
+                    } catch (Throwable ignored) {
+                    }
+                    if (online) {
+                        xiaozhiBridge.maybeAutoConnect("connectivity");
+                    }
+                }
             }
         };
         IntentFilter filter = new IntentFilter();
@@ -1726,7 +1743,7 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         return IOUtil.readFully(in);
     }
 
-    // -- handleApi 缺口 (mic/grammar core 未搬)：dispatcher 經 Host 調回來，
+    // -- handleApi 缺口 (mic core 未搬)：dispatcher 經 Host 調回來，
     // core 搬完跟著走。 --
 
     // -- GestureCenter.Host (0x5e 總停鍵)：轉交 SpeechCenter (TTS orchestration)。 --
@@ -1840,15 +1857,6 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     // JSON.parse() 的實機背景（詳見 git history）。
     static String jsonSafe(String s) {
         return JsonUtil.esc(s);
-    }
-
-    /** RobotEventReceiver tts_hint_wakeup 交給 GrammarCenter (wakeup probe)。 */
-    public static void triggerWakeupProbe() {
-        MainActivity m = sInstance;
-        if (m == null || m.grammarCenter == null) {
-            return;
-        }
-        m.grammarCenter.triggerWakeupProbe();
     }
 
     // 胸板 queryChestFirmwareVersion() 保留。

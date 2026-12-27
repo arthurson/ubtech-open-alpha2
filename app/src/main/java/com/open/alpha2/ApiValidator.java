@@ -268,7 +268,7 @@ public final class ApiValidator {
 
     // ── Nullable (缺席/空字串回 null, 有值則嚴格解析, 非法拋錯) ──────
     // 用於「兩個可選參數要一起給先有效」(camera w/h) 與「有參數=設定, 無=查詢」
-    // (speech/offline_auto_switch on) 這類三態邏輯, 取代 query.get() + 手動判空。
+    // (例如 speech/cur_tts_follow_vosk 的 on) 這類三態邏輯, 取代 query.get() + 手動判空。
     public static Integer optionalInteger(Map<String, String> q, String key) {
         String v = q.get(key);
         if (v == null || v.isEmpty()) return null;

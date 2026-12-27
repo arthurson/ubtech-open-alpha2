@@ -115,7 +115,7 @@ public final class RingtoneCenter {
             return;
         }
         try {
-            android.media.MediaPlayer player = new android.media.MediaPlayer();
+            android.media.MediaPlayer player = MediaPlayerUtil.create(appContext);
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
             player.setDataSource(appContext, uri);
             player.setOnPreparedListener(android.media.MediaPlayer::start);
@@ -147,14 +147,14 @@ public final class RingtoneCenter {
     }
 
     private void stopRingtonePlaybackLocked() {
-        MediaPlayerUtil.stopRelease(currentRingtonePlayer);
+        MediaPlayerUtil.release(currentRingtonePlayer);
         currentRingtonePlayer = null;
     }
 
     /** OnCompletion/OnError 共用：release 播完／出錯那部 player，是 current 先清掉
      *  （之前兩個 listener 內逐字一樣；裸 release——completed/errored state 不合 stop）。 */
     private void releaseDonePlayerLocked(android.media.MediaPlayer mp) {
-        mp.release();
+        MediaPlayerUtil.release(mp);
         if (currentRingtonePlayer == mp) {
             currentRingtonePlayer = null;
         }

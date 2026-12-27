@@ -15,7 +15,6 @@ import java.util.Map;
  * 跨域 core 經下面 Host 縫調回：
  * - speech/tts、speech/stop 由 SpeechCenter 直實現（MainActivity 不再 implements Host）
  * （speech/set_mic、set_mic_keep_held 經下面 micCenter 直調。）
- * （speech/offline_auto_switch、get_default_grammar 經下面 grammarCenter 直調，Host 不經手。）
  * （servo/sonar 經下面 sonarCenter 直調——discover 的
  * sensors 三值繼續經 sensorState 照讀，正在轉交同一個 SonarCenter。）
  * directChestReady/directHeaderReady 是內聯副本
@@ -55,7 +54,6 @@ public final class ApiDispatcher {
     private final RingtoneCenter ringtoneCenter;
     private final MicCenter micCenter;
     private final RobotStub robot;
-    private final GrammarCenter grammarCenter;
     private final UbxPlayer ubxPlayer;
     private final MusicController musicController;
     private final YouTubeMusicController youTubeMusic;
@@ -76,7 +74,7 @@ public final class ApiDispatcher {
             LedCenter ledCenter, SemanticCenter semanticCenter, DeviceStatus deviceStatus,
             CameraApi cameraApi, AudioCenter audioCenter, RingtoneCenter ringtoneCenter,
             MicCenter micCenter, RobotStub robot,
-            GrammarCenter grammarCenter, UbxPlayer ubxPlayer, MusicController musicController,
+            UbxPlayer ubxPlayer, MusicController musicController,
             LocalAlpha2Services localServices, SonarCenter sonarCenter,
             ActionsPackController actionsPackController, ApkDownloadController apkDownloadController,
             GamepadCenter gamepadCenter, WalkCenter walkCenter, PolicyCenter policyCenter,
@@ -101,7 +99,6 @@ public final class ApiDispatcher {
         this.ringtoneCenter = ringtoneCenter;
         this.micCenter = micCenter;
         this.robot = robot;
-        this.grammarCenter = grammarCenter;
         this.ubxPlayer = ubxPlayer;
         this.musicController = musicController;
         this.youTubeMusic = new YouTubeMusicController(context, audioCenter);
@@ -160,6 +157,16 @@ public final class ApiDispatcher {
      * 的 AGENTS.md 對綁定／呼叫安全性的描述一致。
      */
 
+    /** 胸板 RTC 回覆：原始值照出（rawHex 方便核對韌體實際格式）。 */
+    private static HttpServer.ApiResponse rtcResponse(byte[] t) {
+        if (t == null) return HttpServer.ApiResponse.error("chest did not reply to 0x1D");
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"year\":" + (2000 + (t[0] & 0xFF))
+                + ",\"month\":" + (t[1] & 0xFF) + ",\"day\":" + (t[2] & 0xFF)
+                + ",\"weekday\":" + (t[3] & 0xFF) + ",\"hour\":" + (t[4] & 0xFF)
+                + ",\"minute\":" + (t[5] & 0xFF) + ",\"second\":" + (t[6] & 0xFF)
+                + ",\"rawHex\":\"" + MainActivity.toHex(t, t.length) + "\"}");
+    }
+
     public HttpServer.ApiResponse handleApi(String path, Map<String, String> query, String method, String body) {
         switch (path) {
             // -- 健康狀態聚合 (body 在 DeviceStatus；薄 delegate，不要在這裡加 logic) --
@@ -175,6 +182,23 @@ public final class ApiDispatcher {
                 } else {
                     return HttpServer.ApiResponse.ok("{\"ok\":false,\"version\":\"not found\"}");
                 }
+            }
+            case "chest/rtc": {
+                return rtcResponse(chestQuery.readRtc(1500L));
+            }
+            case "chest/rtc/set": {
+                byte[] time7 = new byte[]{
+                        (byte) (ApiValidator.requireIntRange(query, "year", 2000, 2099) - 2000),
+                        (byte) ApiValidator.requireIntRange(query, "month", 1, 12),
+                        (byte) ApiValidator.requireIntRange(query, "day", 1, 31),
+                        (byte) ApiValidator.requireIntRange(query, "weekday", 0, 7),
+                        (byte) ApiValidator.requireIntRange(query, "hour", 0, 23),
+                        (byte) ApiValidator.requireIntRange(query, "minute", 0, 59),
+                        (byte) ApiValidator.requireIntRange(query, "second", 0, 59)};
+                if (!chestQuery.writeRtc(time7, 1500L)) {
+                    return HttpServer.ApiResponse.error("chest did not reply to 0x1C");
+                }
+                return rtcResponse(chestQuery.readRtc(1500L));
             }
             case "mic/version": {
                 // MIC 固件版本：原廠系統信息畫面同名欄位（getprop ro.hardware.version，
@@ -469,15 +493,9 @@ public final class ApiDispatcher {
                 return semanticCenter.randomMoveGet();
             case "speech/semantic_random_move/set":
                 return semanticCenter.randomMoveSet(query);
-            // 已移除（死 binder）：speech/stop_inject。
-            // 已移除（死 binder）：speech/init_grammar、speech/start_grammar、
-            // speech/stop_grammar 三個 endpoint（機身已無 iFlytek 引擎，
-            // 恆回 NOT_INIT）。內部 doInitGrammar/doStartGrammar/doStopGrammar
-            // 保留（離線自動切換內部流程還正在用），get_default_grammar 照讀本地 asset。
-            case "speech/get_default_grammar":
-                return grammarCenter.getDefaultGrammar();
-            case "speech/offline_auto_switch":
-                return grammarCenter.offlineAutoSwitch(query);
+            // 已移除（死 binder）：speech/stop_inject、speech/init_grammar、
+            // speech/start_grammar、speech/stop_grammar（iFlytek 離線文法，
+            // 恆回 NOT_INIT），以及 speech/get_default_grammar、speech/offline_auto_switch。
             // -- Vosk 離線 ASR (body 在 VoskApi；薄 delegate，不要在這裡加 logic) --
             case "vosk/models":
                 return voskApi.voskModels();

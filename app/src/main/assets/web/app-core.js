@@ -811,6 +811,8 @@ const I18N = {
                                  en: "Use self-hosted server (on = self-hosted, off = official xiaozhi.me)" },
   xiaozhi_ota_custom_hint:    { zh: "只有 OTA 位址是必填；其餘留空會自動取回來，連接期間不可以更改。",
                                  en: "Only the OTA URL is required; leave the rest blank to fetch automatically. Cannot be changed while connected." },
+  device_rtc: { zh: "🕒 胸板時鐘", en: "🕒 Chest clock" },
+  clock_wrong: { zh: "⚠️ 機械人時鐘唔啱（機上：{robot}）。小智等 TLS 連線可能失敗，請喺機上「日期與時間」設定校正。", en: "⚠️ The robot clock is wrong (robot: {robot}). TLS connections such as Xiaozhi may fail; set it in the robot's Date & time settings." },
   xiaozhi_ota_insecure_label: { zh: "不驗證 TLS 憑證（只限自簽證書，有被竊聽風險）", en: "Skip TLS certificate check (self-signed only; can be intercepted)" },
   xiaozhi_ota_field_ota:      { zh: "OTA 位址",             en: "OTA URL" },
   xiaozhi_ota_field_ws:       { zh: "WebSocket 位址",        en: "WebSocket URL" },
