@@ -606,7 +606,7 @@ const Alpha2Api = (function() {
     if (params && params.hour != null) assertRange(Number(params.hour), 0, 23, 'hour');
     if (params && params.minute != null) assertRange(Number(params.minute), 0, 59, 'minute');
     if (params && params.second != null) assertRange(Number(params.second), 0, 59, 'second');
-    // 寫胸板 RTC (cmd 0x1C)，再讀返
+    // 寫胸板 RTC (cmd 0x1C)，再讀返；唔帶時間參數就寫 Android 時間
     return api('chest/rtc/set', params);
   }
 

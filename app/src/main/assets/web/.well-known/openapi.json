@@ -18262,7 +18262,7 @@
         ],
         "responses": {
           "200": {
-            "description": "7 byte RTC（未上機驗證）",
+            "description": "7 byte RTC（已上機驗證）",
             "content": {
               "application/json": {
                 "schema": {
@@ -18279,13 +18279,13 @@
         "tags": [
           "core"
         ],
-        "summary": "寫胸板 RTC (cmd 0x1C)，再讀返",
+        "summary": "寫胸板 RTC (cmd 0x1C)，再讀返；唔帶時間參數就寫 Android 時間",
         "operationId": "chestRtcSet",
         "parameters": [
           {
             "name": "year",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "minimum": 2000,
@@ -18295,7 +18295,7 @@
           {
             "name": "month",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -18305,7 +18305,7 @@
           {
             "name": "day",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -18315,7 +18315,7 @@
           {
             "name": "weekday",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "minimum": 0,
@@ -18325,7 +18325,7 @@
           {
             "name": "hour",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "minimum": 0,
@@ -18335,7 +18335,7 @@
           {
             "name": "minute",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "minimum": 0,
@@ -18345,7 +18345,7 @@
           {
             "name": "second",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "minimum": 0,
@@ -18358,7 +18358,7 @@
         ],
         "responses": {
           "200": {
-            "description": "7 byte RTC（未上機驗證）",
+            "description": "7 byte RTC（已上機驗證）",
             "content": {
               "application/json": {
                 "schema": {

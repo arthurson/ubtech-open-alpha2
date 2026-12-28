@@ -745,8 +745,9 @@ public final class LocalLlmController {
         return t > 0 ? t : Math.min(4, maxThreads());
     }
 
+    /** mmap 預設開啟；用家熄過就記住 false。 */
     public boolean isMmapEnabled() {
-        return prefs().getBoolean(PREF_MMAP, false);
+        return prefs().getBoolean(PREF_MMAP, true);
     }
 
     public void setMmapEnabled(boolean enabled) {

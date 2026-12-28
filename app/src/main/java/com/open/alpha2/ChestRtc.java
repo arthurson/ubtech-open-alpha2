@@ -10,6 +10,7 @@ import java.util.TimeZone;
  * 純 Java，方便單元測試。
  */
 public final class ChestRtc {
+    public static final int CMD_WRITE = 0x1C;
     public static final int CMD_READ = 0x1D;
     /** 早過呢年當胸板 RTC 未校／掉電，唔可以寫入 Android。 */
     static final int MIN_YEAR = 2025;
@@ -19,6 +20,30 @@ public final class ChestRtc {
     /** 查詢幀：f8 8f 07 00 00 1d 24 ed（sum = LEN + CMD）。 */
     public static byte[] readFrame() {
         return new byte[] {(byte) 0xF8, (byte) 0x8F, 7, 0, 0, CMD_READ, 7 + CMD_READ, (byte) 0xED};
+    }
+
+    /**
+     * 寫入幀：f8 8f 0e 05 00 1c [年-2000 月 日 星期 時 分 秒] SUM ED。
+     * LEN = 7 + 7 = 14；SUM = LEN + SRC + DST + CMD + Σpayload（官方 05 00 頭）。
+     */
+    public static byte[] writeFrame(byte[] time7) {
+        if (time7 == null || time7.length != 7) {
+            throw new IllegalArgumentException("time7 must be exactly 7 bytes");
+        }
+        int len = 14;
+        int sum = len + 0x05 + 0x00 + CMD_WRITE;
+        for (byte b : time7) sum += b & 0xFF;
+        byte[] frame = new byte[len + 1];
+        frame[0] = (byte) 0xF8;
+        frame[1] = (byte) 0x8F;
+        frame[2] = (byte) len;
+        frame[3] = 0x05;
+        frame[4] = 0x00;
+        frame[5] = (byte) CMD_WRITE;
+        System.arraycopy(time7, 0, frame, 6, 7);
+        frame[13] = (byte) (sum & 0xFF);
+        frame[14] = (byte) 0xED;
+        return frame;
     }
 
     /** @return epoch ms；格式錯或時間不合理回 -1。容許 cmd 後多一個 0x00 status byte。 */

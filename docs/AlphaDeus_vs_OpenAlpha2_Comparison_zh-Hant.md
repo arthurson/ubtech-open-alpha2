@@ -163,7 +163,7 @@
 | 轉向／橫移 | ✅ 語音指令 | 🟡 可用 `.ubx` 轉向動作；walk-follow 會左右轉；冇獨立 strafe API | |
 | Emergency stop | ✅ | ✅ | |
 | Sleep／Wake | ✅ 原生系統級 | 🟡 只有省電模式（胸板 `0x40[1,1]` 蹲低、關燈、停播放；非 Android 真休眠） | Alpha Deus 仍有優勢 |
-| Reboot／關機 | ✅ 有 system UID／REBOOT 權限 | ✅ 已實機驗證：關機用胸板 `0x02[00]`＋頭板 `0x16[00]` 真正斷電；重開機先送頭板 `0x21[00]`，再以 app UID `setprop sys.powerctl reboot` 真正重開 Android | 兩邊都做到；Open 唔需要改 `/system`；重開機時鐘會變返 2002（冇 RTC 電池） |
+| Reboot／關機 | ✅ 有 system UID／REBOOT 權限 | ✅ 已實機驗證：關機用胸板 `0x02[00]`＋頭板 `0x16[00]` 真正斷電；重開機先送頭板 `0x21[00]`，再以 app UID `setprop sys.powerctl reboot` 真正重開 Android | 兩邊都做到；Open 唔需要改 `/system`；開機後用胸板 RTC 自動校時 |
 | 舵機 slider | ✅ | ✅ 22 軸分組 | |
 | 角度回讀 | ❓ | ✅ `servo/back-angle-all`、單顆讀取 | |
 | Trim／offset 校准 | ❓ | ✅ 備份／還原／factory-style calibration | |
@@ -464,7 +464,7 @@
 3. **移除 Alpha Deus 前：** 先確認 `Recovery.bat` 能還原 `services.jar`，並保留 `saved/services.jar`、`saved/lynx/services.jar`。
 4. **Open Alpha2 保留 panel token**（預設已啟用）；用 `Authorization: Bearer` header，避免把 `panel_token` 放 URL；不要把 8888 expose 到互聯網；小智功能在不可信網絡要避免使用。
 5. **Alpha Deus 只放在完全隔離的 LAN**；它的 console 8080 未見認證／TLS 說明、系統權限太高，而且作為未授權閉源 repack，無法排除隱藏行為（包括 malware）。如果你唔信任賣家，就唔好裝。
-6. **Open Alpha2 重開機時鐘會變返 2002**（冇 RTC 電池）；要用小智／TLS 下載前先校正時間。
+6. **Open Alpha2 開機後用胸板 RTC 自動校時**。
 7. **實驗性功能要有人監督：** ONNX policy real-run、跌倒自救、後退行走先在吊起／扶住機械人下測試，保持 dry-run／關閉直到確認。
 8. **胸板固件燒錄後要真正斷電重開**（電源燈藍 → 紅 → 綠，綠燈穩定即完成），只 reboot Android 不會套用。
 

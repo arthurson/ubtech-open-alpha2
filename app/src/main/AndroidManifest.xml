@@ -21,7 +21,7 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.REBOOT" />
-    <!-- 開機對時（ChestClockSync）。只有裝喺 /system/priv-app 先會授予。 -->
+    <!-- 開機對時（ChestClockSync）。實機裝喺 /data/app 都改到時間。 -->
     <uses-permission android:name="android.permission.SET_TIME"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.CAMERA" />

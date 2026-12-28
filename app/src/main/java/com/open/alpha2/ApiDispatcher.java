@@ -157,13 +157,21 @@ public final class ApiDispatcher {
      * 的 AGENTS.md 對綁定／呼叫安全性的描述一致。
      */
 
-    /** 胸板 RTC 回覆：原始值照出（rawHex 方便核對韌體實際格式）。 */
+    /** 胸板 RTC 回覆：payload 係 cmd-prefixed（[0x1D, 7 bytes] 或
+     *  [0x1D, 0x00, 7 bytes]），年月日由 offset = length - 7 開始；rawHex 方便核對。 */
     private static HttpServer.ApiResponse rtcResponse(byte[] t) {
         if (t == null) return HttpServer.ApiResponse.error("chest did not reply to 0x1D");
-        return HttpServer.ApiResponse.ok("{\"ok\":true,\"year\":" + (2000 + (t[0] & 0xFF))
-                + ",\"month\":" + (t[1] & 0xFF) + ",\"day\":" + (t[2] & 0xFF)
-                + ",\"weekday\":" + (t[3] & 0xFF) + ",\"hour\":" + (t[4] & 0xFF)
-                + ",\"minute\":" + (t[5] & 0xFF) + ",\"second\":" + (t[6] & 0xFF)
+        if (t.length != 8 && t.length != 9) {
+            return HttpServer.ApiResponse.error("invalid chest RTC reply");
+        }
+        if ((t[0] & 0xFF) != ChestRtc.CMD_READ || (t.length == 9 && t[1] != 0)) {
+            return HttpServer.ApiResponse.error("invalid chest RTC reply");
+        }
+        int o = t.length - 7;
+        return HttpServer.ApiResponse.ok("{\"ok\":true,\"year\":" + (2000 + (t[o] & 0xFF))
+                + ",\"month\":" + (t[o + 1] & 0xFF) + ",\"day\":" + (t[o + 2] & 0xFF)
+                + ",\"weekday\":" + (t[o + 3] & 0xFF) + ",\"hour\":" + (t[o + 4] & 0xFF)
+                + ",\"minute\":" + (t[o + 5] & 0xFF) + ",\"second\":" + (t[o + 6] & 0xFF)
                 + ",\"rawHex\":\"" + MainActivity.toHex(t, t.length) + "\"}");
     }
 
@@ -187,14 +195,31 @@ public final class ApiDispatcher {
                 return rtcResponse(chestQuery.readRtc(1500L));
             }
             case "chest/rtc/set": {
-                byte[] time7 = new byte[]{
-                        (byte) (ApiValidator.requireIntRange(query, "year", 2000, 2099) - 2000),
-                        (byte) ApiValidator.requireIntRange(query, "month", 1, 12),
-                        (byte) ApiValidator.requireIntRange(query, "day", 1, 31),
-                        (byte) ApiValidator.requireIntRange(query, "weekday", 0, 7),
-                        (byte) ApiValidator.requireIntRange(query, "hour", 0, 23),
-                        (byte) ApiValidator.requireIntRange(query, "minute", 0, 59),
-                        (byte) ApiValidator.requireIntRange(query, "second", 0, 59)};
+                byte[] time7;
+                if (query.get("year") == null) {
+                    // 冇帶時間參數（面板「更新」掣）→ 寫 Android 系統時間。
+                    java.util.Calendar c = java.util.Calendar.getInstance();
+                    int year = c.get(java.util.Calendar.YEAR);
+                    if (year < ChestRtc.MIN_YEAR) {
+                        return HttpServer.ApiResponse.error("Android clock not set, chest RTC unchanged");
+                    }
+                    time7 = new byte[]{(byte) (year - 2000),
+                            (byte) (c.get(java.util.Calendar.MONTH) + 1),
+                            (byte) c.get(java.util.Calendar.DAY_OF_MONTH),
+                            (byte) (c.get(java.util.Calendar.DAY_OF_WEEK) - 1),  // 0=星期日
+                            (byte) c.get(java.util.Calendar.HOUR_OF_DAY),
+                            (byte) c.get(java.util.Calendar.MINUTE),
+                            (byte) c.get(java.util.Calendar.SECOND)};
+                } else {
+                    time7 = new byte[]{
+                            (byte) (ApiValidator.requireIntRange(query, "year", 2000, 2099) - 2000),
+                            (byte) ApiValidator.requireIntRange(query, "month", 1, 12),
+                            (byte) ApiValidator.requireIntRange(query, "day", 1, 31),
+                            (byte) ApiValidator.requireIntRange(query, "weekday", 0, 7),
+                            (byte) ApiValidator.requireIntRange(query, "hour", 0, 23),
+                            (byte) ApiValidator.requireIntRange(query, "minute", 0, 59),
+                            (byte) ApiValidator.requireIntRange(query, "second", 0, 59)};
+                }
                 if (!chestQuery.writeRtc(time7, 1500L)) {
                     return HttpServer.ApiResponse.error("chest did not reply to 0x1C");
                 }

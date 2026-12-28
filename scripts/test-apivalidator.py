@@ -328,6 +328,7 @@ def main() -> int:
         ("RandomMovePolicyTest", ["RandomMovePolicy.java"]),
         ("CrashLoopGuardTest", ["CrashLoopGuard.java", "LowBattDebounce.java"]),
         ("LlmCommandPolicyTest", ["LlmCommandPolicy.java"]),
+        ("ChestRtcTest", ["ChestRtc.java"]),
     ):
         cmd = [javac, "-encoding", "UTF-8", "-nowarn", "-d", str(tmp)] \
             + [str(src / f) for f in files] + [str(testdir / (cls + ".java"))]

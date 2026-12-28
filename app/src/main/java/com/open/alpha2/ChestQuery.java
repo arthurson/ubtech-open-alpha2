@@ -122,14 +122,16 @@ public final class ChestQuery {
     private volatile CountDownLatch batteryVerLatch;
     private volatile byte[] batteryVerPayload = null;
 
-    // 胸板 RTC 讀取 (cmd 29 / 0x1D) latch，見 ChestClockSync。
+    // 胸板 RTC 讀寫 (cmd 0x1D 讀 / 0x1C 寫) 共用 latch，read/write 都 synchronized 序列化。
     private volatile CountDownLatch rtcLatch;
     private volatile byte[] rtcPayload;
+    private volatile int rtcExpectCmd = -1;
 
     /** @return 回覆 payload（bytes[0]=0x1D）；逾時／發送失敗回 null。 */
     synchronized byte[] queryRtc(long timeoutMs) {
         CountDownLatch latch = new CountDownLatch(1);
         rtcPayload = null;
+        rtcExpectCmd = ChestRtc.CMD_READ;
         rtcLatch = latch;
         try {
             if (!HardwareDirectManager.get(appContext).chest().sendRaw(ChestRtc.readFrame())) return null;
@@ -140,6 +142,7 @@ public final class ChestQuery {
             return null;
         } finally {
             rtcLatch = null;
+            rtcExpectCmd = -1;
         }
     }
 
@@ -148,27 +151,34 @@ public final class ChestQuery {
         return queryRtc(timeoutMs);
     }
 
-    /** 胸板 RTC 寫入 (cmd 0x1C)：寫 7 bytes [年-2000, 月, 日, 星期, 時, 分, 秒]。 */
-    public boolean writeRtc(byte[] time7, long timeoutMs) {
-        if (!chestReady()) return false;
+    /** 胸板 RTC 寫入 (cmd 0x1C)：寫 7 bytes [年-2000, 月, 日, 星期, 時, 分, 秒]，
+     *  等 firmware 回 ACK payload [0x1C, status]（status=0 成功）。 */
+    public synchronized boolean writeRtc(byte[] time7, long timeoutMs) {
+        if (!chestReady() || time7 == null || time7.length != 7) return false;
         CountDownLatch latch = new CountDownLatch(1);
         rtcPayload = null;
+        rtcExpectCmd = ChestRtc.CMD_WRITE;
         rtcLatch = latch;
         try {
-            int sum = 14 + 0x1C;
-            for (byte b : time7) sum += b & 0xFF;
-            byte[] frame = new byte[]{
-                    (byte) 0xF8, (byte) 0x8F, 14, 0, 0, (byte) 0x1C,
-                    time7[0], time7[1], time7[2], time7[3], time7[4], time7[5], time7[6],
-                    (byte) (sum & 0xFF), (byte) 0xED};
-            if (!HardwareDirectManager.get(appContext).chest().sendRaw(frame)) return false;
+            if (!HardwareDirectManager.get(appContext).chest().sendRaw(ChestRtc.writeFrame(time7))) return false;
             boolean ok = latch.await(timeoutMs, TimeUnit.MILLISECONDS);
-            return ok && rtcPayload != null;
+            byte[] reply = rtcPayload;
+            if (!ok || reply == null || reply.length < 2
+                    || (reply[0] & 0xFF) != ChestRtc.CMD_WRITE) {
+                Log.w(TAG, "writeRtc no ACK from chest");
+                return false;
+            }
+            if (reply[1] != 0) {
+                Log.w(TAG, "writeRtc rejected status=" + (reply[1] & 0xFF));
+                return false;
+            }
+            return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
         } finally {
             rtcLatch = null;
+            rtcExpectCmd = -1;
         }
     }
 
@@ -190,11 +200,17 @@ public final class ChestQuery {
      */
     public boolean onFrame(byte[] frame, byte[] payload, int plen) {
         CountDownLatch rtc = rtcLatch;
-        if (rtc != null && plen >= 8
-                && (payload[0] == ChestRtc.CMD_READ || payload[0] == (byte) 0x1C)) {
-            rtcPayload = java.util.Arrays.copyOf(payload, plen);
-            rtc.countDown();
-            return true;
+        if (rtc != null && plen >= 1) {
+            int cmd = payload[0] & 0xFF;
+            int expect = rtcExpectCmd;
+            boolean rtcReadReply = cmd == ChestRtc.CMD_READ && expect == ChestRtc.CMD_READ && plen >= 8;
+            // 0x1C 寫入 ACK = [0x1C, status]（plen=2），唔係讀取嗰種 7-byte payload。
+            boolean rtcWriteAck = cmd == ChestRtc.CMD_WRITE && expect == ChestRtc.CMD_WRITE && plen >= 2;
+            if (rtcReadReply || rtcWriteAck) {
+                rtcPayload = java.util.Arrays.copyOf(payload, plen);
+                rtc.countDown();
+                return true;
+            }
         }
         // UUID/SN 回覆 latch (cmd 55)。放在版本 latch 之前優先處理,
         // 避免版本查詢的 fallback 誤吞 uuid 幀 (uuid 幀 plen 很長, 不是 sonar ack /
@@ -371,6 +387,9 @@ public final class ChestQuery {
         motorHwPayload = null;
         batteryVerLatch = null;
         batteryVerPayload = null;
+        rtcLatch = null;
+        rtcPayload = null;
+        rtcExpectCmd = -1;
     }
 
     /** 最後一次版本回覆原幀 (拷貝，可 null)，供升級超時診斷 log 用。 */

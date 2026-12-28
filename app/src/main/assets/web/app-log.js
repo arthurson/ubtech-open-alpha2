@@ -16,11 +16,23 @@ function connectWs() { // 舊 tab（裝機的時候開住）斷線重連見到�
     if (pt) wsUrl += "?panel_token=" + encodeURIComponent(pt);
   } catch (ign) {}
   ws = new WebSocket(wsUrl);
+  const sock = ws;
+  let lastRx = Date.now();
+  // 機械人 reboot 後舊 socket 可能半開（或者卡喺 CONNECTING），onclose 唔會嚟。
+  // server 約每 10 秒送 hb，30 秒收唔到任何嘢就自己棄掉重連。
+  const watchdog = setInterval(function () {
+    if (Date.now() - lastRx < 30000) return;
+    const onclose = sock.onclose;
+    sock.onopen = sock.onmessage = sock.onerror = sock.onclose = null;
+    try { sock.close(); } catch (ign) {}
+    onclose();
+  }, 5000);
 
   ws.onopen = function () {
     appendLog({ type: "connection", time: nowTimeStr(), data: t("ws_connected") });
   };
   ws.onclose = function () {
+    clearInterval(watchdog);
     appendLog({ type: "connection", time: nowTimeStr(), data: t("ws_disconnected_retry") });
     // 機械人死機／reboot：停 IK 動畫，不要重連後自動做回舊動作。
     try { if (typeof ikOnLinkDown === "function") ikOnLinkDown(); } catch (ign) {}
@@ -32,8 +44,10 @@ function connectWs() { // 舊 tab（裝機的時候開住）斷線重連見到�
     ws.close();
   };
   ws.onmessage = function (evt) {
+    lastRx = Date.now();
     try {
       const msg = JSON.parse(evt.data);
+      if (msg && msg.type === "hb") return;
       if (msg && msg.type === "connected" && msg.bootId) {
         if (wsBootId && wsBootId !== msg.bootId) {
           location.reload(); // app 重裝/重啟，這頁 JS 舊了——立即取新版。

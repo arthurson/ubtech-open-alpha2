@@ -268,6 +268,13 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Android 關機途中被 ActivityManager 重啟：胸板 0x02 已經令機械人坐低，
+        // 唔可以再行一次開機流程送 0x03 站姿（否則會坐低→企返起身→斷電）。
+        if (PowerControl.isShutdownInProgress(this)) {
+            Log.i(TAG, "shutdown in progress: skip startup (no boot standup)");
+            finish();
+            return;
+        }
         // 機身狀態頁用自訂卡片標題；不要系統 ActionBar 再顯示一次 "Open Alpha2"
         //（與下面個標題重複，亦與 web panel 的卡片式排版不一致）。
         requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -324,11 +331,20 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                         Log.w(TAG, "official boot standup skipped: chest serial unavailable after 30s");
                         return;
                     }
+                    if (PowerControl.isShutdownInProgress(MainActivity.this)) {
+                        Log.i(TAG, "official boot standup skipped: shutdown in progress");
+                        return;
+                    }
                     boolean stood = actionDirect.officialBootStandup();
                     Log.i(TAG, "official boot standup sent=" + stood);
-                    // 站姿與 START 握手完成（或失敗）先放行外部 servo 指令；
-                    // 下面電池 warm-up 純讀，不必再擋。
-                    bootServoReady = true;
+                    // 跟 1.1.7.3 次序：站姿 → 等 5s → 0x1D 對時 → 0x01 START
+                    // → 0x33 胸板版本 → 0x35[2]。
+                    try {
+                        Thread.sleep(5000);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
                     // 開機對時：胸板 RTC → Android。放喺電池 warm-up 之前，
                     // 免得時鐘一跳令 warm-up 嘅 wall-clock deadline 即時過期。
                     try {
@@ -336,6 +352,13 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                     } catch (Throwable t) {
                         Log.w(TAG, "chest clock sync failed", t);
                     }
+                    if (stood) {
+                        dm.chest().sendStart();
+                        chestQuery.queryFirmwareVersion(1500L);
+                        dm.chest().queryChargePlay();
+                    }
+                    // 握手完成（或失敗）先放行外部 servo 指令；下面電池 warm-up 純讀。
+                    bootServoReady = true;
                     // 電池固件 warm-up：智能電池 UART 閒置會睡（深睡實測要 poke
                     // ~10 下先醒）。開機熱身：第一輪 10s，不得隔 2s 再一輪 4s，
                     // 之後面板／API 一問即回。純讀，失敗不影響開機。
@@ -387,6 +410,16 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
         ttsCenter.initAndroidTts(null);
         localLlm = new LocalLlmController(this);
         localLlm.autoLoadLastModel();
+        // LLM 生成期間暫停 Vosk decode，RK3288 兩樣一齊跑會積 backlog。
+        if (vosk != null) {
+            final LocalLlmController llmForAsr = localLlm;
+            vosk.setBusyProbe(new VoskController.BusyProbe() {
+                @Override
+                public boolean isBusy() {
+                    return llmForAsr.isGenerating();
+                }
+            });
+        }
         llmApi = new LlmApi(localLlm);
         semanticCenter = new SemanticCenter(semanticMatcherZh, semanticMatcherEn, semanticMatcherEs, semanticMatcherFr, semanticMatcherJa,
                 semanticMatcherDe, semanticMatcherIt, semanticMatcherPt, semanticMatcherKo, semanticMatcherRu, actionDirect, ttsCenter);
@@ -1080,10 +1113,10 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
      * 胸板 0x83（CHES_SEND_SHUTDWON）＝胸板通知 Android 佢要斷電。
      * 停目前 TTS／動作／小智播放 → 胸板 cmd 0x02＋頭板 cmd 0x16 →
      * 再等 500ms → 嘗試 Android shutdown。關機告別 TTS 已移除，所以唔使等 2 秒。
-     * 重複的 0x83 由上層 {@link PowerControl#beginShutdown()} 擋掉。
+     * 重複的 0x83 由上層 {@link PowerControl#beginShutdown(Context)} 擋掉。
      */
     private void onChestShutdownNotify() {
-        if (!PowerControl.beginShutdown()) {
+        if (!PowerControl.beginShutdown(this)) {
             Log.i(TAG, "chest 0x83 shutdown notify ignored (already shutting down)");
             return;
         }
@@ -1114,6 +1147,9 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     }
 
     private void prepareForShutdownInternal() {
+        // 坐低到斷電之間唔准再郁舵機（任何入口嘅「停止」會播蹲下站起）。
+        // 關機 frame 0x02 唔經呢個鎖。
+        com.ubtechinc.alpha.hardware.MotionLock.lock("");
         try {
             ubxPlayer.stop();
         } catch (Throwable t) {
@@ -1525,6 +1561,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
     @Override
     protected void onResume() {
         super.onResume();
+        // onCreate 見到關機標記會直接 finish()；防生命週期仍然行到呢度時 NPE。
+        if (deviceStatus == null) return;
         // web panel 改／清 token 會寫同一個 SharedPreferences：註冊監聽即時刷新。
         registerPanelAuthPrefListener();
         // Wi-Fi IP 可能喺 pause 期間轉咗而 receiver 冇補到，入返畫面再對一次。

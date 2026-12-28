@@ -1,7 +1,9 @@
 package com.open.alpha2;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.util.Log;
 
 import com.ubtechinc.alpha.hardware.DirectLedController;
@@ -72,6 +74,18 @@ final class PowerControl {
      * 0x02／0x16／0x21 handler 會讀 payload[0]，冇呢個 byte 就會讀到 checksum。
      */
     private static final byte[] ZERO_PARAM = new byte[]{0};
+
+    /**
+     * 跨 process 關機標記（app 私有 SharedPreferences，唔喺會被卸載嘅 internal_sd）。
+     *
+     * <p>胸板 0x02 已經令機械人坐低之後，Android 關機卸載 internal_sd 會殺死持有 model
+     * 檔案嘅 app；ActivityManager 喺關機途中會重啟仲喺 stack 頂嘅 MainActivity。新 process
+     * 再行一次開機流程就會送 0x03 固定站姿，令機械人「坐低、企返起身、再斷電」。
+     * 新 process 一開 onCreate 見到呢個標記就即刻 finish，跳過所有開機站姿／初始化。</p>
+     */
+    private static final String PREF_SHUTDOWN_ELAPSED = "shutdown_in_progress_elapsed";
+    /** 關機途中 app 被重啟嘅窗口；過咗當舊標記（例如 Android shutdown 失敗或用戶重開 app）。 */
+    private static final long SHUTDOWN_GUARD_WINDOW_MS = 30000L;
 
     /** 原廠 processPowerOff() 只行一次；0x83 可能重複上報，靠這個鎖擋（唔重播 TTS）。 */
     private static final AtomicBoolean shutdownStarted = new AtomicBoolean(false);
@@ -197,7 +211,7 @@ final class PowerControl {
         if (query.containsKey("target") || query.containsKey("cmd") || query.containsKey("param")) {
             return experimentalSend(ctx, query, "power_off", POWER_OFF_DEFAULT_CMD);
         }
-        boolean first = beginShutdown();
+        boolean first = beginShutdown(ctx);
         // 同原廠一樣先停動作／播放，免得動作播放同胸板「坐低／放舵機」打架。
         MainActivity.prepareForShutdown();
         HardwareDirectManager hw = HardwareDirectManager.get(ctx);
@@ -231,7 +245,7 @@ final class PowerControl {
     /**
      * 0x83（胸板通知 Android 關機）用：停播後等 {@code preDelayMs}（本 App 傳 0，
      * 因為關機告別 TTS 已移除），再送胸板 0x02＋頭板 0x16，
-     * 再等 500ms 先嘗試 Android shutdown。呼叫方要先 {@link #beginShutdown()}。
+     * 再等 500ms 先嘗試 Android shutdown。呼叫方要先 {@link #beginShutdown(Context)}。
      */
     static void sendShutdownFramesAfter(Context ctx, long preDelayMs) {
         final Context app = ctx.getApplicationContext();
@@ -270,12 +284,59 @@ final class PowerControl {
      */
     static void lowBatteryRestore(Context ctx) {
         shutdownStarted.set(false);
+        clearShutdownInProgress(ctx);
         leavePowerSave(HardwareDirectManager.get(ctx), true);
     }
 
     /** 回 false 代表程序內已經有人開始關機（0x83 重複上報／面板重複按）。 */
-    static boolean beginShutdown() {
-        return shutdownStarted.compareAndSet(false, true);
+    static boolean beginShutdown(Context ctx) {
+        boolean first = shutdownStarted.compareAndSet(false, true);
+        // 同步寫入：送出 0x02 之後程序隨時會被關機流程殺死。
+        markShutdownInProgress(ctx);
+        return first;
+    }
+
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    private static void markShutdownInProgress(Context ctx) {
+        if (ctx == null) return;
+        try {
+            prefs(ctx).edit().putLong(PREF_SHUTDOWN_ELAPSED, SystemClock.elapsedRealtime()).commit();
+        } catch (Throwable t) {
+            Log.w(TAG, "markShutdownInProgress failed", t);
+        }
+    }
+
+    static void clearShutdownInProgress(Context ctx) {
+        if (ctx == null) return;
+        try {
+            prefs(ctx).edit().remove(PREF_SHUTDOWN_ELAPSED).commit();
+        } catch (Throwable t) {
+            Log.w(TAG, "clearShutdownInProgress failed", t);
+        }
+    }
+
+    /**
+     * Android 正喺關機途中（同一次開機、30 秒內曾 beginShutdown）？
+     * 供 MainActivity.onCreate 擋走被 ActivityManager 重啟後嘅開機站姿。
+     */
+    static boolean isShutdownInProgress(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            SharedPreferences sp = prefs(ctx);
+            long at = sp.getLong(PREF_SHUTDOWN_ELAPSED, -1L);
+            if (at < 0L) return false;
+            long now = SystemClock.elapsedRealtime();
+            // now < at 代表 reboot 後 elapsedRealtime 重新計過；過窗代表舊標記。
+            if (now >= at && now - at <= SHUTDOWN_GUARD_WINDOW_MS) return true;
+            clearShutdownInProgress(ctx);
+            return false;
+        } catch (Throwable t) {
+            Log.w(TAG, "isShutdownInProgress failed", t);
+            return false;
+        }
     }
 
     private static boolean scheduleAndroidShutdown(long delayMs) {

@@ -650,6 +650,8 @@ public final class SemanticCenter {
 
     /** 開一個 LLM 回合；成功回 id，已有回合進行中回 null。 */
     private String launchLlmTurn(final LocalLlmController llm, final String text) {
+        // HTTP /llm/generate 唔經 llmTurnBusy，要另外問 controller。
+        if (llm.isGenerating()) return null;
         if (!llmTurnBusy.compareAndSet(false, true)) return null;
         final String id = "c" + System.currentTimeMillis() + "-" + llmTurnSeq.incrementAndGet();
         final String lang = dialogueLang != null ? dialogueLang : (looksChinese(text) ? "zh" : "en");
@@ -695,7 +697,7 @@ public final class SemanticCenter {
     public boolean canHandleAsrDirect(String text) {
         LocalLlmController llm = localLlm;
         // 指令回 false：行返前端 semantic_simulate（執行動作兼出氣泡）。
-        return llm != null && llm.isReady() && !llmTurnBusy.get()
+        return llm != null && llm.isReady() && !llm.isGenerating() && !llmTurnBusy.get()
                 && !(llm.isCommandDirectEnabled() && isCommandText(text));
     }
 

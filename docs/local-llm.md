@@ -39,7 +39,7 @@ python3 scripts/fetch_mnn_models.py [--push]
 - `llm/unload` — 卸載釋放記憶體
 - `llm/cancel` — 取消進行中嘅生成
 - `llm/generate?text=...` — 同步生成（可選 `system`、`max_tokens` 1–256，唔帶就跟 `llm/max_tokens`；`stream_id` 會經 `llm_reply` event 送 delta）
-- `llm/settings/get`、`llm/settings/set`（`command_direct`、`talk_gesture`、`system_prompt` 最多 300 字、`reset_prompt`、`auto_load`、`history_rounds` 0–8（0＝不限）；每個模型嘅 `temperature`、`repetition_penalty`、`reset_sampling`、`threads`（0＝自動）、`use_mmap`、`clear_mmap`）— 動作開關、角色、取樣
+- `llm/settings/get`、`llm/settings/set`（`command_direct`、`talk_gesture`、`system_prompt` 最多 300 字、`reset_prompt`、`auto_load`、`history_rounds` 0–8（0＝不限）；每個模型嘅 `temperature`、`repetition_penalty`、`reset_sampling`、`threads`（0＝自動）、`use_mmap`（預設開）、`clear_mmap`）— 動作開關、角色、取樣
 - `llm/history/clear` — 清除語音對話記憶
 - `llm/max_tokens/get`、`llm/max_tokens/set?max_tokens=...`（16–256）— 輸出 token 上限
 - `llm/thinking/get`、`llm/thinking/set?enabled=...` — Thinking mode 開關（只對支援 `enable_thinking` 嘅已載入模型有效）

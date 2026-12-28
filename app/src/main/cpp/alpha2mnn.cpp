@@ -196,7 +196,11 @@ JNI_FN(jstring, nativeLoad)(JNIEnv * env, jclass, jstring jconfig, jint nThreads
     const std::string mmapDir = jstringToUtf8(env, jmmapDir);
     if (!mmapDir.empty()) {
         // mmap_size 預設 1024MB，32-bit 位址空間好易 map 唔到，改細。
-        llm->set_config("{\"use_mmap\":true,\"mmap_size\":64,\"tmp_path\":\"" + mmapDir + "\"}");
+        llm->set_config("{\"use_mmap\":true,\"use_cached_mmap\":true,"
+                "\"mmap_size\":64,\"tmp_path\":\"" + mmapDir + "\"}");
+    } else {
+        // 用家熄咗 mmap 就明確 override，唔好靠 MNN 預設。
+        llm->set_config("{\"use_mmap\":false,\"use_cached_mmap\":false}");
     }
     if (!llm->load()) {
         Llm::destroy(llm);

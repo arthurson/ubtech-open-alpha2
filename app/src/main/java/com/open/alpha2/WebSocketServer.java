@@ -191,6 +191,8 @@ public class WebSocketServer {
                     }
                     try {
                         sendFrame((byte) 0x89, new byte[0]); // ping
+                        // 瀏覽器 JS 見唔到 ping frame，要有 text frame 先偵測到半開連線。
+                        sendText("{\"type\":\"hb\"}");
                     } catch (IOException sendFailed) {
                         // send 都失敗, 這條 connection 一定死了, 不用等下一round timeout。
                         return;

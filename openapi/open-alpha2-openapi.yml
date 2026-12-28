@@ -121,7 +121,7 @@ paths:
       - $ref: '#/components/parameters/PanelToken'
       responses:
         '200':
-          description: 7 byte RTC（未上機驗證）
+          description: 7 byte RTC（已上機驗證）
           content:
             application/json:
               schema:
@@ -130,54 +130,54 @@ paths:
     get:
       tags:
       - core
-      summary: 寫胸板 RTC (cmd 0x1C)，再讀返
+      summary: 寫胸板 RTC (cmd 0x1C)，再讀返；唔帶時間參數就寫 Android 時間
       operationId: chestRtcSet
       parameters:
       - name: year
         in: query
-        required: true
+        required: false
         schema:
           type: integer
           minimum: 2000
           maximum: 2099
       - name: month
         in: query
-        required: true
+        required: false
         schema:
           type: integer
           minimum: 1
           maximum: 12
       - name: day
         in: query
-        required: true
+        required: false
         schema:
           type: integer
           minimum: 1
           maximum: 31
       - name: weekday
         in: query
-        required: true
+        required: false
         schema:
           type: integer
           minimum: 0
           maximum: 7
       - name: hour
         in: query
-        required: true
+        required: false
         schema:
           type: integer
           minimum: 0
           maximum: 23
       - name: minute
         in: query
-        required: true
+        required: false
         schema:
           type: integer
           minimum: 0
           maximum: 59
       - name: second
         in: query
-        required: true
+        required: false
         schema:
           type: integer
           minimum: 0
@@ -185,7 +185,7 @@ paths:
       - $ref: '#/components/parameters/PanelToken'
       responses:
         '200':
-          description: 7 byte RTC（未上機驗證）
+          description: 7 byte RTC（已上機驗證）
           content:
             application/json:
               schema:

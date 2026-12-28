@@ -64,13 +64,14 @@ function refreshDeviceInfo() {
   });
 }
 
-// 裝置資訊「更新」掣：讀 UUID＋胸板固件＋電池固件，再同步胸板時鐘（全部經胸板串口，逐個順序問，
+// 裝置資訊「更新」掣：讀 UUID＋胸板固件＋電池固件，最先同步胸板時鐘（全部經胸板串口，逐個順序問，
 // 唔好同時打；電池固件可能要重試約 5 秒）。每格各自處理錯誤，一格失敗唔影響其他格。
 function refreshDeviceExtra() {
   const btn = document.getElementById("deviceUpdateBtn");
   if (btn) btn.disabled = true;
   function done() { if (btn) btn.disabled = false; }
   return Promise.resolve()
+    .then(function () { return syncChestRtc(); })
     .then(function () { return requestUuid(); })
     .catch(function (err) {
       const el = document.getElementById("uuidOut");
@@ -78,11 +79,10 @@ function refreshDeviceExtra() {
     })
     .then(function () { return refreshChestFw(); })
     .then(function () { return refreshBatteryFw(); })
-    .then(function () { return syncChestRtc(); })
     .then(done, done);
 }
 
-// 時鐘警告：機械人冇 RTC 電池，重開後可能返 2002，TLS 憑證驗證會失敗。
+// 時鐘警告：開機會用胸板 RTC 校時（ChestClockSync）；校唔到先會差好遠，TLS 憑證驗證會失敗。
 // 同瀏覽器時間差超過一日就提示；警告中每分鐘再查，校正後自動收起。
 let clockRecheckTimer = null;
 function renderClockWarning(robotMs) {
@@ -95,15 +95,11 @@ function renderClockWarning(robotMs) {
   if (wrong) clockRecheckTimer = setTimeout(refreshAppVersion, 60000);
 }
 
-// 胸板 RTC：裝置資訊「更新」時用瀏覽器時間寫入（0x1C），再讀返（0x1D）顯示。
+// 胸板 RTC：裝置資訊「更新」時將 Android 時間寫入（0x1C），再讀返（0x1D）顯示。
 // 只改胸板，唔改 Android 時鐘。
 function syncChestRtc() {
   const el = document.getElementById("chestRtcOut");
-  const d = new Date();
-  return Alpha2Api.chestRtcSet({
-    year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), weekday: d.getDay(),
-    hour: d.getHours(), minute: d.getMinutes(), second: d.getSeconds()
-  }).then(function (r) {
+  return Alpha2Api.chestRtcSet().then(function (r) {
     if (!r || !r.ok) throw new Error((r && r.error) || t("status_read_failed"));
     const p = function (n) { return String(n).padStart(2, "0"); };
     el.textContent = r.year + "-" + p(r.month) + "-" + p(r.day) + " " + p(r.hour) + ":" + p(r.minute) + ":" + p(r.second);

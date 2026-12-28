@@ -1,6 +1,7 @@
 package com.ubtechinc.alpha.hardware;
 
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
@@ -10,6 +11,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Shared MediaPlayer create/release compat for the Alpha2 Android 5.1 ROM.
@@ -113,6 +116,8 @@ public final class MediaPlayerCompat {
         static final Constructor<?> CONTROLLER_CTOR;
         static final Method GET_TIME_PROVIDER;
         static final Method SET_SUBTITLE_ANCHOR;
+        private static final Object CAPTIONING_LOCK = new Object();
+        private static volatile Object sCaptioningManager;
 
         static {
             Class<?> anchorClass = null;
@@ -149,8 +154,8 @@ public final class MediaPlayerCompat {
             public Object invoke(Object proxy, Method method, Object[] args) {
                 String name = method.getName();
                 if ("getSubtitleLooper".equals(name)) {
-                    Looper mine = Looper.myLooper();
-                    return mine != null ? mine : Looper.getMainLooper();
+                    Looper main = Looper.getMainLooper();
+                    return main != null ? main : Looper.myLooper();
                 }
                 if ("setSubtitleWidget".equals(name)) {
                     return null;
@@ -168,6 +173,84 @@ public final class MediaPlayerCompat {
             }
         };
 
+        /**
+         * Android 5.1.1 {@code SubtitleController(Context, ...)} calls
+         * {@code context.getSystemService("captioning")}, whose ServiceFetcher constructs
+         * {@code CaptioningManager} with {@code new Handler()}. On a thread without a
+         * Looper (e.g. HttpServer worker / action worker) that throws, so attach used to
+         * fail silently and the framework logged "Should have subtitle controller already
+         * set" on prepare(). Build the real manager once on a private looper thread and
+         * inject it through a ContextWrapper; attach then works synchronously on any thread.
+         */
+        private static Object getCaptioningManager(Context context) {
+            Object cm = sCaptioningManager;
+            if (cm != null) return cm;
+            synchronized (CAPTIONING_LOCK) {
+                if (sCaptioningManager != null) return sCaptioningManager;
+                final Context app;
+                try {
+                    Context a = context.getApplicationContext();
+                    app = a != null ? a : context;
+                } catch (Throwable ignored) {
+                    return null;
+                }
+                final Object[] out = new Object[1];
+                final CountDownLatch ready = new CountDownLatch(1);
+                Thread t = new Thread("alpha2-captioning") {
+                    @Override public void run() {
+                        boolean prepared = false;
+                        try {
+                            Looper.prepare();
+                            prepared = true;
+                            Class<?> cls = Class.forName(
+                                    "android.view.accessibility.CaptioningManager");
+                            Constructor<?> ctor = cls.getDeclaredConstructor(Context.class);
+                            ctor.setAccessible(true);
+                            out[0] = ctor.newInstance(app);
+                        } catch (Throwable ignored) {
+                        } finally {
+                            ready.countDown();
+                        }
+                        if (prepared && out[0] != null) {
+                            try {
+                                Looper.loop();
+                            } catch (Throwable ignored) {
+                            }
+                        } else if (prepared) {
+                            Looper me = Looper.myLooper();
+                            if (me != null) me.quit();
+                        }
+                    }
+                };
+                t.setDaemon(true);
+                t.start();
+                try {
+                    if (!ready.await(1000, TimeUnit.MILLISECONDS)) return null;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+                sCaptioningManager = out[0];
+                return out[0];
+            }
+        }
+
+        private static final class SubtitleContext extends ContextWrapper {
+            private final Object captioningManager;
+
+            SubtitleContext(Context base, Object captioningManager) {
+                super(base);
+                this.captioningManager = captioningManager;
+            }
+
+            @Override public Object getSystemService(String name) {
+                if ("captioning".equals(name) && captioningManager != null) {
+                    return captioningManager;
+                }
+                return super.getSystemService(name);
+            }
+        }
+
         static void attach(MediaPlayer mp, Context context) {
             if (mp == null || context == null || ANCHOR_CLASS == null
                     || CONTROLLER_CTOR == null || GET_TIME_PROVIDER == null
@@ -175,13 +258,12 @@ public final class MediaPlayerCompat {
                 return;
             }
             try {
-                // SubtitleController dereferences CaptioningManager from the context.
-                if (context.getSystemService(Context.CAPTIONING_SERVICE) == null) {
-                    return;
-                }
+                Object captioning = getCaptioningManager(context);
+                if (captioning == null) return;
                 Object timeProvider = GET_TIME_PROVIDER.invoke(mp);
                 if (timeProvider == null) return;
-                Object controller = CONTROLLER_CTOR.newInstance(context, timeProvider, mp);
+                Context controllerContext = new SubtitleContext(context, captioning);
+                Object controller = CONTROLLER_CTOR.newInstance(controllerContext, timeProvider, mp);
                 ClassLoader loader = ANCHOR_CLASS.getClassLoader();
                 if (loader == null) {
                     // Bootstrap interfaces report a null loader; define the proxy in

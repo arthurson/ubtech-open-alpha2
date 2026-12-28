@@ -27,6 +27,8 @@ public class BootReceiver extends BroadcastReceiver {
             return;
         }
         Log.i(TAG, "Boot completed - launching MainActivity");
+        // 新開機清除上一個 session 嘅關機中標記，確保開機站姿正常執行。
+        PowerControl.clearShutdownInProgress(context);
         Intent launch = new Intent(context, MainActivity.class);
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {

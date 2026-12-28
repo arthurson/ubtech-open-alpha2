@@ -163,7 +163,7 @@ These are **not two versions of the same project**. They solve the same problem 
 | Turn / strafe | ✅ voice commands | 🟡 `.ubx` turn actions available; walk-follow turns left/right; no dedicated strafe API | |
 | Emergency stop | ✅ | ✅ | |
 | Sleep / wake | ✅ native system-level | 🟡 power-save mode only (chest `0x40[1,1]` crouches, lights off, playback stopped; not true Android sleep) | Alpha Deus still has an advantage |
-| Reboot / shutdown | ✅ system UID and REBOOT permission | ✅ hardware-verified per author: shutdown sends chest `0x02[00]` + head `0x16[00]` and truly cuts power; reboot sends head `0x21[00]`, then app UID runs `setprop sys.powerctl reboot` to truly restart Android | Both can do it; Open needs no `/system` modification; reboot resets the clock to 2002 (no RTC battery) |
+| Reboot / shutdown | ✅ system UID and REBOOT permission | ✅ hardware-verified per author: shutdown sends chest `0x02[00]` + head `0x16[00]` and truly cuts power; reboot sends head `0x21[00]`, then app UID runs `setprop sys.powerctl reboot` to truly restart Android | Both can do it; Open needs no `/system` modification; clock is set from the chest RTC after boot |
 | Servo sliders | ✅ | ✅ 22 axes grouped | |
 | Live angle read-back | ❓ | ✅ `servo/back-angle-all`, single-servo reads | |
 | Trim / offset calibration | ❓ | ✅ backup/restore and factory-style calibration | |
@@ -464,7 +464,7 @@ This list covers every material risk found in the APK, installer, and distributi
 3. **Before removing Alpha Deus**, verify that `Recovery.bat` can restore `services.jar`, and keep `saved/services.jar` and `saved/lynx/services.jar`.
 4. **Keep Open Alpha2's panel token** (enabled by default); use the `Authorization: Bearer` header and avoid putting `panel_token` in URLs; never expose port 8888 to the internet; avoid Xiaozhi features on untrusted networks.
 5. **Keep Alpha Deus on an isolated LAN**; its 8080 console has no documented authentication or TLS, its system privileges are very broad, and as an unauthorized closed repack its hidden behavior (including malware) cannot be ruled out. If you do not trust the seller, do not install it.
-6. **Open Alpha2 reboot resets the clock to 2002** (no RTC battery); set the clock before using Xiaozhi/TLS downloads.
+6. **Open Alpha2 sets the clock from the chest RTC after boot**.
 7. **Supervise experimental features:** test ONNX policy real runs, fall self-recovery, and backward walking with the robot suspended or supported; keep dry-run/off until verified.
 8. **After flashing chest firmware, fully power-cycle the robot** (power LED blue → red → green; steady green means done). Rebooting Android alone does not apply it.
 

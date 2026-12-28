@@ -156,18 +156,30 @@ function connectWs() {
     scheduleReconnect();
     return;
   }
+  const sock = ws;
+  let lastRx = Date.now();
+  // 與 app-log.js 一樣：30 秒收唔到任何嘢（server 約每 10 秒送 hb）就棄掉重連。
+  const watchdog = setInterval(function () {
+    if (Date.now() - lastRx < 30000) return;
+    const onclose = sock.onclose;
+    sock.onopen = sock.onmessage = sock.onerror = sock.onclose = null;
+    try { sock.close(); } catch (e) {}
+    onclose();
+  }, 5000);
   ws.onopen = function () { setWsStatus(true); };
-  ws.onclose = function () { setWsStatus(false); scheduleReconnect(); };
+  ws.onclose = function () { clearInterval(watchdog); setWsStatus(false); scheduleReconnect(); };
   // 2026-09-09：error 即 close，行統一 onclose→重連（之前僅 set 燈，
   // error 後無 close 事件就永不重連；與 app-log.js 看齊）。
   ws.onerror = function () { setWsStatus(false); try { ws.close(); } catch (e) {} };
   ws.onmessage = function (evt) {
+    lastRx = Date.now();
     let parsed;
     try {
       parsed = JSON.parse(evt.data);
     } catch (e) {
       return;
     }
+    if (parsed && parsed.type === "hb") return;
     // 與主面板一樣：app 重裝/重啟 bootId 轉了，這頁 JS 舊了即 reload（見 app-log.js）。
     if (parsed && parsed.type === "connected" && parsed.bootId) {
       if (wsBootId && wsBootId !== parsed.bootId) {

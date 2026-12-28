@@ -882,6 +882,22 @@ public final class VoskController {
         }
     }
 
+    /** 回 true＝CPU 要讓俾其他嘢（LLM 生成中），暫停 decode。 */
+    public interface BusyProbe {
+        boolean isBusy();
+    }
+
+    private volatile BusyProbe busyProbe;
+
+    public void setBusyProbe(BusyProbe probe) {
+        busyProbe = probe;
+    }
+
+    private boolean isCpuBusy() {
+        BusyProbe p = busyProbe;
+        return p != null && p.isBusy();
+    }
+
     /** TTS 播音時 pause 回來（不放 mic、capture 照讀走，只是唔餵 Vosk），播完 resume。
      *  不在聽就 no-op。 */
     public void setPaused(boolean paused) {
@@ -1022,7 +1038,7 @@ public final class VoskController {
                         if (!stop) abortSession(gen, "mic read failed: " + n);
                         return;
                     }
-                    if (n == 0 || stop || paused) continue;
+                    if (n == 0 || stop || paused || isCpuBusy()) continue;
                     long sumSq = 0;
                     for (int i = 0; i < n; i++) {
                         int v = buf[i];
@@ -1080,11 +1096,22 @@ public final class VoskController {
                 }
                 while (!stop) {
                     final int n = DECODE_CHUNK_SAMPLES;
+                    // LLM 生成中：丟掉已排隊嘅音，之後 reset，唔好將前後兩段駁埋解。
+                    // 用 poll 而唔用 setPaused，免得 TTS 播完 resume 咗個仲生成緊嘅 LLM。
+                    if (isCpuBusy()) {
+                        synchronized (ringLock) {
+                            ringHead = ringTail = ringCount = 0;
+                            resetNeeded = true;
+                            ringLock.wait(100);
+                        }
+                        continue;
+                    }
                     synchronized (ringLock) {
-                        while (!stop && (paused || ringCount < n)) {
+                        while (!stop && !isCpuBusy() && (paused || ringCount < n)) {
                             ringLock.wait(100);
                         }
                         if (stop) return;
+                        if (isCpuBusy()) continue;
                         int head = ringHead;
                         int first = Math.min(n, ring.length - head);
                         System.arraycopy(ring, head, decodeBuf, 0, first);

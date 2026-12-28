@@ -99,7 +99,7 @@ Third-party notices: [THIRD-PARTY.md](THIRD-PARTY.md) (MNN Apache-2.0, runtime-d
 ## Known limitations
 
 - Plain HTTP → browser microphone talk-back unavailable (robot mic listening works).
-- Reboot resets the clock to 2002 (no RTC battery); set it for Xiaozhi/TLS.
+- After boot the app sets the Android clock from the chest RTC.
 - No servo current feedback; chest `cmd6` reads briefly relax the servo — use `servo/angle-restore`.
 - After a chest firmware flash, power-cycle the robot; LED blue → red → green.
 - Battery firmware flashing needs ≥50% battery and no power loss mid-flash; restart the robot if the version does not update afterwards.

@@ -546,31 +546,7 @@ public final class ActionDirect {
                 return false;
             }
         }
-        if (!sent) return false;
-        // 等 2s 站姿 move 行完才發官方開機握手（與官方一樣是之後才出）。
-        try {
-            Thread.sleep(OFFICIAL_BOOT_STANDUP_TIME_MS + 200L);
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            return true; // 站姿已經發出，握手不發都不改變結果
-        }
-        dm.chest().sendStart();
-        dm.chest().queryChargePlay();
-        // START／掃描可能令胸板重播上次動作（例如死機前最後一格 IK）。
-        // 再送站姿兩次，確保開機最終停在站姿，不會「自己做回之前既動作」。
-        for (int i = 0; i < 2; i++) {
-            try {
-                Thread.sleep(i == 0 ? 600L : 1200L);
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                return true;
-            }
-            if (dm.chest().setAllServos(OFFICIAL_BOOT_STANDUP_POSE,
-                    (short) OFFICIAL_BOOT_STANDUP_TIME_MS)) {
-                ubxPlayer.notePose(OFFICIAL_BOOT_STANDUP_POSE);
-            }
-        }
-        return true;
+        return sent;
     }
 
     /**
@@ -594,6 +570,10 @@ public final class ActionDirect {
      * MCP stop_action、HTTP action/stop 共用。
      */
     public UbxErrorCode.API_ERROR_CODE stopActionWithRecovery() {
+        if (com.ubtechinc.alpha.hardware.MotionLock.isLocked()) {
+            // 帶 stack trace，方便查係邊個喺鎖住期間叫停止（回位動作會被擋）。
+            Log.w(TAG, "stopActionWithRecovery while motion locked", new Throwable());
+        }
         ubxPlayer.stop();
         try {
             UbxErrorCode.API_ERROR_CODE rec = playActionDirect(STOP_RECOVERY_ACTION_ID);

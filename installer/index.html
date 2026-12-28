@@ -1138,15 +1138,32 @@ async function usbConflictCopy(){
   C(p("usbConflictCopied",t),"ok")
 }
 function usbFinishConnect(){Y(),q&&(In(),sr=null,Jr=!1,Io(),Nl(),Ge=null,ko=null,Qr=null,Pn(),Pr(),devInfoLoad(),fmReset(),vp(!0))}
+// 停喺「按允許」嗰步有時要 refresh 先連到：1.5 秒未握手成功就自己 reload，之後自動接返。
+// 最多連續 reload 3 次；之後照原本咁等（例如真係要喺機上按「允許」）。
+const RELOAD_KEY="usbAllowReload";
+function reloadCount(){try{return Number(sessionStorage.getItem(RELOAD_KEY))||0}catch{return 0}}
+function reloadSet(n){try{n?sessionStorage.setItem(RELOAD_KEY,String(n)):sessionStorage.removeItem(RELOAD_KEY);return!0}catch{return!1}}
+async function usbAutoResume(){
+  if(!reloadCount()||!hn.BROWSER)return;
+  let t=(await hn.BROWSER.getDevices())[0];
+  if(!t||q)return;
+  let r=await usbConnectDevice(t);
+  r==="ok"?usbFinishConnect():r==="busy"&&usbConflictShow(t.serial)
+}
+setTimeout(usbAutoResume,500);
 async function usbConnectDevice(t){
+  let reloadTimer;
   try{
     usbConflictActive||C(p("usbOpen"));
-    let e=await t.connect(),r=await Ai.authenticate({serial:t.serial,connection:e,credentialStore:new mn("Open Alpha2 Installer")});q=new yi(r);
+    let rc=reloadCount();
+    rc<3&&(reloadTimer=setTimeout(()=>{reloadSet(rc+1)&&location.reload()},1500));
+    let e=await t.connect(),r=await Ai.authenticate({serial:t.serial,connection:e,credentialStore:new mn("Open Alpha2 Installer")});
+    clearTimeout(reloadTimer),reloadSet(0);q=new yi(r);
     let n=await z("getprop ro.product.model"),i=await z("getprop ro.build.version.release"),o=await z("getprop ro.build.version.sdk");
     Tr={m:n||t.serial,v:i,s:o},Bs(),C(p("connectedLog",Tr.m,i,o),"ok"),Number(o)&&Number(o)<21&&C(p("apiLow"),"warn");
     return"ok"
   }catch(e){
-    q=null,Tr=null,Bs();
+    clearTimeout(reloadTimer),reloadSet(0),q=null,Tr=null,Bs();
     try{let r=t&&t.raw;r&&r.opened&&await r.close()}catch{}
     if(usbIsBusy(e)){usbConflictActive||C(p("usbBusy"),"warn");return"busy"}
     return C(p("connFail",e&&e.message?e.message:e),"err"),"err"
@@ -1183,7 +1200,7 @@ function usbRetryOnce(){
 }
 async function Uu(){
   if(!hn.BROWSER){C(p("noWebusb"),"err");return}
-  let t=!!q;usbConflictHide();
+  let t=!!q;usbConflictHide(),reloadSet(0);
   if(usbRetryPromise){try{await usbRetryPromise}catch{}}
   if(!t&&q)return;
   try{
