@@ -73,6 +73,27 @@ function batteryCheck() {
   });
 }
 
+function batteryDiag() {
+  const out = document.getElementById("batteryDiagText");
+  if (!out) return;
+  out.textContent = t("battery_querying");
+  const cmds = { 1: "0x30", 2: "0x31", 3: "0x32", 4: "0x33", 5: "0x74", 6: "0x61" };
+  Alpha2Api.batteryDiag().then(function(json) {
+    if (!json.ok || !json.items) { out.textContent = json.error || "not found"; return; }
+    out.textContent = json.items.map(function(it) {
+      const label = (it.sel === 3 ? t("battery_diag_version") : t("battery_diag_item")) + " " + cmds[it.sel];
+      if (it.hex === null) return label + ": " + t("battery_diag_noreply");
+      const text = it.hex.trim().split(/\s+/).map(function(h) {
+        const c = parseInt(h, 16);
+        return c >= 32 && c < 127 ? String.fromCharCode(c) : ".";
+      }).join("");
+      return label + ": " + (it.hex.trim() ? it.hex + "  |" + text + "|" : t("battery_diag_empty"));
+    }).join("\n");
+  }).catch(function(err) {
+    out.textContent = t("err_prefix", { msg: err.message });
+  });
+}
+
 // 固件大小閘（與 BatteryUpgrade.isAcceptedFirmwareSize 一致）：只收恰好 45056 bytes。
 function batterySizeOk(n, s) {
   const want = (s && Number(s.wantSizeBytes)) || BATTERY_FW_SIZE;

@@ -634,7 +634,7 @@ public final class ChestQuery {
      * 期間每隔 ~0.9s 補發一次，醒即收工；不會死等一發。
      * @return 解碼後版本字串，失敗／超時回 null
      */
-    public String queryBatteryVersion(long timeoutMs) {
+    public synchronized String queryBatteryVersion(long timeoutMs) {
         if (!chestReady()) {
             Log.w(TAG, "queryBatteryVersion: chest not ready (pure-direct)");
             return null;
@@ -673,6 +673,34 @@ public final class ChestQuery {
         } finally {
             batteryVerLatch = null;
         }
+    }
+
+    /**
+     * 電池診斷查詢 (cmd 0x39 [selector])。只收 1–6（唯讀）；7 係寫入 (0xE1)，拒絕。
+     * @return 回覆入面 [39, 00, selector] 之後嘅 data bytes；null = 冇回覆。
+     */
+    public synchronized byte[] queryBatteryInfo(int selector, long timeoutMs) {
+        if (selector < 1 || selector > 6 || !chestReady()) return null;
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        try {
+            while (System.currentTimeMillis() < deadline) {
+                CountDownLatch latch = new CountDownLatch(1);
+                batteryVerPayload = null;
+                batteryVerLatch = latch;
+                if (!HardwareDirectManager.get(appContext).chest()
+                        .send(RobotWire.CHEST_POWER_INFO, new byte[]{(byte) selector})) return null;
+                latch.await(900, TimeUnit.MILLISECONDS);
+                byte[] p = batteryVerPayload;
+                if (p != null && p.length >= 3 && (p[2] & 0xFF) == selector) {
+                    return java.util.Arrays.copyOfRange(p, 3, p.length);
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            batteryVerLatch = null;
+        }
+        return null;
     }
 
     /**

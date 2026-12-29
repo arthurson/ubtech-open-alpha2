@@ -577,6 +577,11 @@ const Alpha2Api = (function() {
     return api('battery/upgrade/status', params);
   }
 
+  function batteryDiag(params) {
+    // 唯讀電池查詢 0x39 [1..6]
+    return api('battery/diag', params);
+  }
+
   function batteryVersion(params) {
     // 讀電池固件版本 (原廠「系統信息」同名欄位；胸 cmd 57 [3] POWER_INFO)
     return api('battery/version', params);
@@ -1741,6 +1746,7 @@ const Alpha2Api = (function() {
     batteryUpgradeAbort,
     batteryUpgradeStatus,
     batteryVersion,
+    batteryDiag,
     btStatus,
     chestPage,
     chestRtc,

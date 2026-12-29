@@ -258,31 +258,39 @@ const CHEST_CMD_NAMES = {
   0x0E: { zh: "讀舵機版本", en: "Read servo version" },
   0x10: { zh: "舵機升級開始", en: "Servo upgrade start" },
   0x11: { zh: "舵機升級資料", en: "Servo upgrade data" },
+  0x12: { zh: "舵機指令 0xBA（用途未確認）", en: "Servo cmd 0xBA (unknown)" },
   0x13: { zh: "心跳（已棄用）", en: "Heartbeat (deprecated)" },
   0x14: { zh: "WiFi 狀態", en: "WiFi status" },
   0x15: { zh: "動作", en: "Action" },
   0x16: { zh: "藍牙狀態", en: "Bluetooth status" },
   0x17: { zh: "讀舵機實際角度", en: "Read actual servo angle" },
-  0x18: { zh: "壓力歸零校正（已棄用）", en: "Pressure zero adjust (deprecated)" },
+  0x18: { zh: "舵機指令 FC CF 04（用途未確認）", en: "Servo cmd FC CF 04 (unknown)" },
   0x19: { zh: "馬達電源", en: "Motor power" },
   0x1A: { zh: "儲存鬧鐘", en: "Save alarm" },
   0x1B: { zh: "結束鬧鐘", en: "End alarm" },
   0x1C: { zh: "調校時間", en: "Set time" },
   0x1D: { zh: "讀取時間", en: "Read time" },
   0x1E: { zh: "讀取鬧鐘", en: "Read alarm" },
+  0x1F: { zh: "熄頭板電源", en: "Head board power off" },
+  0x20: { zh: "debug log 開關", en: "Debug log switch" },
   0x21: { zh: "讀舵機硬件", en: "Read servo hardware" },
+  0x23: { zh: "22 軸角度", en: "22-servo angles" },
+  0x25: { zh: "電池板 raw 透傳", en: "Battery raw passthrough" },
+  0x26: { zh: "聲納 debug", en: "Sonar debug" },
+  0x27: { zh: "Android 電源控制", en: "Android power control" },
+  0x28: { zh: "電池 debug", en: "Battery debug" },
   0x30: { zh: "胸板升級開始", en: "Chest upgrade start" },
   0x31: { zh: "胸板升級分頁", en: "Chest upgrade page" },
   0x32: { zh: "胸板升級完成", en: "Chest upgrade end" },
   0x33: { zh: "胸板固件版本", en: "Chest firmware version" },
   0x34: { zh: "全舵機角度", en: "All servo angles" },
-  0x35: { zh: "充電播放查詢", en: "Charge-play query" },
+  0x35: { zh: "充電播放設定", en: "Charge-play setting" },
   0x36: { zh: "寫 UUID", en: "Write UUID" },
   0x37: { zh: "讀 UUID", en: "Read UUID" },
   0x38: { zh: "蹲下", en: "Squat" },
-  0x39: { zh: "電池固件版本", en: "Battery firmware version" },
+  0x39: { zh: "電池查詢", en: "Battery query" },
   0x40: { zh: "省電模式", en: "Power save" },
-  0x41: { zh: "讀手部版本（已棄用）", en: "Read hand version (deprecated)" },
+  0x41: { zh: "舵機指令 FC CF 03（用途未確認）", en: "Servo cmd FC CF 03 (unknown)" },
   0x42: { zh: "讀 boot 版本（已棄用）", en: "Read boot version (deprecated)" },
   0x43: { zh: "讀舵機硬件版本（已棄用）", en: "Read motor hardware version (deprecated)" },
   0x44: { zh: "mute LED", en: "Mute LED" },
@@ -291,6 +299,16 @@ const CHEST_CMD_NAMES = {
   0x47: { zh: "電池升級完成", en: "Battery upgrade end" },
   0x48: { zh: "被動式紅外線開關", en: "PIR switch" },
   0x49: { zh: "關機設定（[01] 禁止關機／[00] 可關機）", en: "Shutdown setting ([01] forbid / [00] allow)" },
+  0x4A: { zh: "舵機指令（用途未確認）", en: "Servo cmd (unknown)" },
+  0x4B: { zh: "舵機指令 0x13（用途未確認）", en: "Servo cmd 0x13 (unknown)" },
+  0x4C: { zh: "舵機指令 0x05（用途未確認）", en: "Servo cmd 0x05 (unknown)" },
+  0x50: { zh: "聲納類模式", en: "Sonar-like mode" },
+  0x52: { zh: "重設序號", en: "Reset serial number" },
+  0x53: { zh: "廣播讀舵機版本", en: "Broadcast servo version" },
+  0x55: { zh: "讀電量", en: "Read battery percent" },
+  0x5A: { zh: "寫 RTC＋讀回", en: "Write RTC + read back" },
+  0x61: { zh: "讀設定頁", en: "Read config page" },
+  0x63: { zh: "開 PIR 旗標", en: "Set PIR flag" },
   0x80: { zh: "電量", en: "Battery level" },
   0x81: { zh: "聲納障礙", en: "Sonar obstacle" },
   0x82: { zh: "角度回報", en: "Angle report" },
@@ -304,7 +322,7 @@ const CHEST_CMD_NAMES = {
   0x8A: { zh: "DC 狀態", en: "DC state" },
   0x8B: { zh: "聲納距離", en: "Sonar distance" },
   0x8C: { zh: "充電播放回應／禁止動作", en: "Charge-play reply / action forbidden" },
-  0x8D: { zh: "過熱警示", en: "Overheat warning" },
+  0x8D: { zh: "電池狀態警示", en: "Battery status alert" },
   0x8E: { zh: "未命名上行（原廠 base.3 列為已知但忽略）", en: "Unnamed upstream (known but ignored by stock base.3)" },
   0x8F: { zh: "未命名上行（原廠 base.3 列為已知但忽略）", en: "Unnamed upstream (known but ignored by stock base.3)" },
   0x90: { zh: "未命名上行（原廠 base.3 列為已知但忽略）", en: "Unnamed upstream (known but ignored by stock base.3)" },
@@ -312,7 +330,7 @@ const CHEST_CMD_NAMES = {
   0x92: { zh: "過熱通知（蹲下＋關馬達電）", en: "Overheat notice (squat + motor power off)" },
   0x93: { zh: "被動式紅外線感應", en: "PIR" },
   0x94: { zh: "電池升級結果（param[0]==0＝成功）", en: "Battery update result (param[0]==0 = success)" },
-  0x95: { zh: "未命名上行（原廠 base.3 列為已知但忽略）", en: "Unnamed upstream (known but ignored by stock base.3)" },
+  0x95: { zh: "電池 debug 回覆", en: "Battery debug reply" },
   0x96: { zh: "姿態轉換（兩板互轉）", en: "Pose transition (relayed between boards)" },
   0x97: { zh: "跌倒（原廠無處理）", en: "Fall down (unhandled in stock firmware app)" }
 };
@@ -393,12 +411,28 @@ function chestCmdFromHex(hex) {
   return null;
 }
 
+/**
+ * 0x8D 要睇 param 先知意思（V352 靜態反組譯）：[01 hi lo]＝過熱、[00 hi lo]＝回復正常
+ * （溫度單位 0.1°C）、[02]＝胸板收唔到電池板回覆。其他 cmd／格式回 null。
+ */
+function chestAlertText(hex) {
+  const b = String(hex || "").replace(/[()]/g, "").trim().split(/\s+/).map(function (x) { return parseInt(x, 16); });
+  if (b[0] !== 0xF8 || b[1] !== 0x8F || b[5] !== 0x8D || b.length < b[2] + 1) return null;
+  const p = b.slice(6, b[2] - 1);
+  const en = isEnLang();
+  if (p[0] === 2) return en ? "Battery board not responding" : "電池板無回應";
+  if (p.length < 3 || p[0] > 1) return null;
+  const c = " " + (((p[1] << 8) | p[2]) / 10).toFixed(1) + "°C";
+  if (p[0] === 1) return (en ? "Battery overheat" : "電池過熱") + c;
+  return (en ? "Battery temperature normal" : "電池溫度回復正常") + c;
+}
+
 /** Event Log 顯示用 label：解釋型 event 加來源 cmd；raw chest frame 直接顯示 cmd＋解釋。 */
 function logLabel(msg) {
   if (msg.type === "chest_rcv" && msg.data && msg.data.hex) {
     const c = chestCmdFromHex(msg.data.hex);
     if (c != null) {
-      return formatCmd(c) + " " + (chestCmdName(c) || t("log_unknown_cmd"));
+      return formatCmd(c) + " " + (chestAlertText(msg.data.hex) || chestCmdName(c) || t("log_unknown_cmd"));
     }
     return t("log_unknown_frame");
   }

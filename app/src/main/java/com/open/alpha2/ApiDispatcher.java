@@ -234,6 +234,20 @@ public final class ApiDispatcher {
                         + "\",\"is5Mic\":" + "alpha2_10005".equals(v)
                         + ",\"is2Mic\":" + "alpha2_10002".equals(v) + "}");
             }
+            case "battery/diag": {
+                // 唯讀：逐個查 0x39 [1..6]。電池板瞓咗就頭一項冇回覆，之後唔再等。
+                StringBuilder sb = new StringBuilder("{\"ok\":true,\"items\":[");
+                long wait = 4000L;
+                for (int sel = 1; sel <= 6; sel++) {
+                    byte[] d = chestQuery.queryBatteryInfo(sel, wait);
+                    wait = 1000L;
+                    if (sel > 1) sb.append(',');
+                    sb.append("{\"sel\":").append(sel).append(",\"hex\":");
+                    if (d == null) sb.append("null}");
+                    else sb.append('"').append(MainActivity.toHex(d, d.length)).append("\"}");
+                }
+                return HttpServer.ApiResponse.ok(sb.append("]}").toString());
+            }
             case "battery/version": {
                 // 電池固件版本：原廠系統信息同名欄位（胸 cmd 57 [3] POWER_INFO，
                 // 智能電池 UART 協議；官方 VersionCollector 同款問法）。

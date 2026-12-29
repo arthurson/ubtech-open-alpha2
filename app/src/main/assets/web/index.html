@@ -106,7 +106,7 @@
           <div id="batteryOut" class="device-value">-</div>
         </div>
         <div class="device-tile">
-          <div class="device-label" data-i18n="device_overheat">🌡️ 過熱警示</div>
+          <div class="device-label" data-i18n="device_overheat">🔋 電池警示</div>
           <div id="overheatOut" class="device-value">-</div>
         </div>
         <div class="device-tile">
@@ -1906,6 +1906,10 @@
         <div class="row items-center">
           <span class="hint" data-i18n="battery_current_version">當前版本：</span><span id="batteryVersionText" class="hint bold"></span>
         </div>
+        <div class="row items-center mt-6">
+          <button type="button" onclick="batteryDiag()" data-i18n="battery_diag_btn">🔍 電池診斷</button>
+        </div>
+        <pre id="batteryDiagText" class="hint" style="white-space:pre-wrap;word-break:break-all"></pre>
         <p class="hint mt-10" data-i18n="battery_hint_upload">選擇恰好 45056 bytes（44KB，0xB000）的電池固件 .bin（例如 battery-V2.3.bin），選擇後將自動上傳至 /sdcard/AlphaII_BATTERY_fw.bin，再按「開始升級」：</p>
         <div class="row items-center">
           <input type="file" id="batteryBinFile" data-file-picker accept=".bin" onchange="batteryUpload()">

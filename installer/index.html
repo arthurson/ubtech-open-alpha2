@@ -439,6 +439,7 @@ html[data-theme="dark"]{--lcL:70%}
   <button class="tab-btn" role="tab" data-tab="tab-files"><span class="ti">📁</span><span class="tl" data-i18n="tabFiles"></span></button>
   <button class="tab-btn" role="tab" data-tab="tab-process"><span class="ti">⚙️</span><span class="tl" data-i18n="tabProcess"></span></button>
   <button class="tab-btn" role="tab" data-tab="tab-logcat"><span class="ti">📜</span><span class="tl" data-i18n="tabLogcat"></span></button>
+  <button class="tab-btn" role="tab" data-tab="tab-chest"><span class="ti">🧪</span><span class="tl" data-ct="胸板 CMD"></span></button>
   <button class="tab-btn" role="tab" data-tab="tab-scrcpy"><span class="ti">🖥️</span><span class="tl" data-i18n="tabScrcpy"></span></button>
   <button class="tab-btn" role="tab" data-tab="tab-urdf"><span class="ti">🦾</span><span class="tl" data-i18n="tabUrdf"></span></button>
   <div class="tab-actions">
@@ -628,6 +629,24 @@ html[data-theme="dark"]{--lcL:70%}
   </div>
   <div id="adbQuick" class="row" style="margin-bottom:8px"></div>
   <pre id="adbOut" class="rawpre" style="max-height:280px;min-height:90px"></pre>
+</section>
+    </div>
+    <div id="tab-chest" class="tab-page">
+<section class="card" id="card-chest">
+  <h2 data-ct="胸板 command 測試"></h2>
+  <p class="desc" data-ct="先用 USB 連接機械人，Open Alpha2 要開緊。按一下就送出，回覆喺下面。logcat 唔會逐條印 0x8B／0x8D。指令意思主要來自 V352 靜態分析。"></p>
+  <div class="row" style="margin-bottom:8px">
+    <input type="text" id="chestToken" class="mono gi" data-ct-ph="面板密碼（留空＝自動讀）" autocomplete="off">
+    <select id="chestWait" class="inl" data-ct-title="等回覆時間"><option value="1500">1.5 s</option><option value="3000">3 s</option><option value="5000">5 s</option></select>
+    <button id="chestClear" class="secondary" data-ct="清除"></button>
+  </div>
+  <pre id="chestOut" class="rawpre" style="max-height:280px;min-height:90px"></pre>
+  <div class="h3" data-ct="只讀"></div><div id="chestRead" class="row"></div>
+  <div class="h3" data-ct="有動作／燈效（↩＝還原）"></div><div id="chestEffect" class="row"></div>
+  <div class="h3" data-ct="用途未明（可能有風險）"></div><div id="chestUnknown" class="row"></div>
+  <div class="h3" data-ct="其餘未用 command"></div><div id="chestRest" class="row"></div>
+  <div class="h3" data-ct="自訂（hex：cmd payload…）"></div>
+  <div class="row"><input type="text" id="chestHex" class="mono gi" placeholder="39 03" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="chestCustom" data-ct="送出"></button></div>
 </section>
     </div>
     <div id="tab-files" class="tab-page fill">
@@ -1751,6 +1770,124 @@ $("src-mnn").addEventListener("change",()=>{sync();showInfo();});
 new MutationObserver(relabel).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
 relabel();setInterval(sync,500);loadList();
 window.mnnTest={sha256,sizeB,usable,install,loadList,parseDf,scan,remove};
+})();
+</script>
+<script>
+/* 胸板 command 測試：經 ADB socket 打機上 /api/debug/serial/send，回覆由 logcat (DirectSerialPort) 讀。 */
+(()=>{
+const $=id=>document.getElementById(id);
+const EN={"胸板 CMD":"Chest CMD","胸板 command 測試":"Chest command tester","先用 USB 連接機械人，Open Alpha2 要開緊。按一下就送出，回覆喺下面。logcat 唔會逐條印 0x8B／0x8D。指令意思主要來自 V352 靜態分析。":"Connect the robot over USB with Open Alpha2 running. One tap sends a command and the reply appears below. logcat does not print every 0x8B/0x8D frame. Command meanings come mainly from static analysis of V352.","面板密碼（留空＝自動讀）":"Panel password (blank = auto-read)","等回覆時間":"Reply wait time","清除":"Clear","只讀":"Read only","有動作／燈效（↩＝還原）":"Movement / LED (↩ = undo)","用途未明（可能有風險）":"Unknown purpose (may be risky)","其餘未用 command":"Other unused commands","自訂（hex：cmd payload…）":"Custom (hex: cmd payload…)","送出":"Send","胸板版本":"Chest version","build 時間":"Build time","序號":"Serial number","電量 %":"Battery %","電池版本":"Battery version","電池 0x30":"Battery 0x30","電池 0x31":"Battery 0x31","電池 0x33":"Battery 0x33","電池 0x74":"Battery 0x74","電池 0x61":"Battery 0x61","充電播放設定":"Charge-play setting","boot 版本?":"Flash 0x1FE4","設定頁":"Config page","設定頁 (0x61)":"Config page (0x61)","廣播舵機版本":"Broadcast servo version","舵機1 版本":"Servo 1 version","舵機1 硬件版本":"Servo 1 HW version","舵機1 偏差":"Servo 1 offset","舵機1 角度":"Servo 1 angle","mute LED 亮":"Mute LED on","舵機1 LED":"Servo 1 LED","聲納＋燈輪閃":"Sonar + LED cycle","聲納 debug":"Sonar debug","電池 log 開":"Battery log on","PIR 開":"PIR on","省電 (馬達斷電)":"Power save (motors off)","舵機1 脫力":"Release servo 1","馬達會斷電，先扶穩機械人。":"Motors will lose power. Hold the robot first.","舵機 1 會脫力。":"Servo 1 will go limp.","未知舵機指令，可能改到舵機 1 嘅設定或者令佢郁。建議用後備舵機。":"Unknown servo command: it may change servo 1 settings or move it. Use a spare servo if possible.","舵機 BA":"Servo BA","舵機 FC CF 04":"Servo FC CF 04","舵機 FC CF 03":"Servo FC CF 03","舵機 03 (20 byte)":"Servo 03 (20 bytes)","舵機 13":"Servo 13","舵機 05":"Servo 05","舵機 FC CF 01":"Servo FC CF 01","旗標 (回 5D)":"Flag (replies 5D)","旗標 (回 56)":"Flag (replies 56)","暫停":"Pause","恢復":"Resume","停止":"Stop","心跳":"Heartbeat","動作 stub":"Action stub","藍牙 stub":"Bluetooth stub","鬧鐘 stub":"Alarm stub","讀鬧鐘":"Read alarm","蹲下":"Crouch","WiFi 狀態":"WiFi state","開 PIR 旗標":"Set PIR flag","禁止關機":"Block shutdown","透傳: 電池版本":"Passthrough: battery version","透傳: 電池溫度":"Passthrough: battery temp","log 溫度":"Log temperature","log 電量/電壓":"Log level/voltage","讀 EEPROM (回 95)":"Read EEPROM (replies 95)","清過熱狀態":"Clear overheat state","模擬過熱":"Simulate overheat","會模擬 75°C 過熱。":"Simulates 75°C overheat.","停清超時計數":"Stop timeout reset","之後會報 8d 02，要重啟先復原。":"8d 02 will be reported until a power cycle.","馬達斷電":"Motors off","熄頭板電源":"Head board power off","頭板會熄，可能要重啟成部機先復原。":"The head board powers off; Android may reboot.","熄 Android":"Android power off","Android 會斷電，呢個頁面會失去連接，要重啟機械人。":"Android will power off, this page will disconnect, and the robot needs restarting.","掃空號":"Scan empty codes","空號":"Empty code","掃描完":"Scan finished","自訂":"Custom","還原":"undo","請先連接機械人 (USB)。":"Connect the robot (USB) first.","其他工作進行中。":"Another task is running.","API 失敗: ":"API failed: ","(冇回應，app 有冇開？)":"(no response, is the app running?)","冇收到回覆":"No reply received","錯誤: ":"Error: ","電量 ":"Battery ","面板密碼唔啱或者讀唔到。睇機身螢幕「面板密碼 · PANEL PASSWORD」，輸入上面再按。":"Wrong or unreadable panel password. Read \"PANEL PASSWORD\" on the robot screen, type it above and retry.","格式：cmd 加 payload，例如 39 03":"Format: cmd then payload, e.g. 39 03"," 繼續？":" Continue?","⚠ 呢個 command 可能寫入資料、熄機或者整壞韌體！":"⚠ This command may write data, power off or break firmware!","會逐個送 ":"Will send "," 個冇 handler 嘅號碼。分析用嘅唔係 PATCHED 版，有機會唔同。先扶穩機械人，繼續？":" codes with no handler. The analysed firmware is not the PATCHED build, so behaviour may differ. Hold the robot first. Continue?"};
+const isZh=()=>document.documentElement.lang==="zh-Hant";
+const T=s=>isZh()?s:(EN[s]||s);
+// [cmd, payload, 名, 還原 payload, 警告]
+const READ=[[0x33,[],"胸板版本"],[0x96,[3],"build 時間"],[0x37,[],"序號"],[0x1D,[],"RTC"],[0x55,[],"電量 %"],
+ [0x39,[3],"電池版本"],[0x39,[1],"電池 0x30"],[0x39,[2],"電池 0x31"],[0x39,[4],"電池 0x33"],[0x39,[5],"電池 0x74"],[0x39,[6],"電池 0x61"],
+ [0x35,[2],"充電播放設定"],[0x42,[],"boot 版本?"],[0x43,[],"設定頁"],[0x61,[],"設定頁 (0x61)"],[0x53,[],"廣播舵機版本"],
+ [0x0E,[1],"舵機1 版本"],[0x21,[1],"舵機1 硬件版本"],[0x0D,[1],"舵機1 偏差"],[0x17,[1],"舵機1 角度"],[0x5E,[],"ACK"]];
+const EFFECT=[[0x44,[1],"mute LED 亮",[0]],[0x0B,[1,1],"舵機1 LED",[1,0]],[0x50,[1],"聲納＋燈輪閃",[0]],[0x26,[],"聲納 debug",[]],
+ [0x20,[1],"電池 log 開",[0]],[0x48,[1],"PIR 開",[0]],[0x40,[1,0],"省電 (馬達斷電)",[0,0],"馬達會斷電，先扶穩機械人。"],[0x06,[1],"舵機1 脫力",null,"舵機 1 會脫力。"]];
+// 用途未明：[cmd, payload, 名, null, 警告]。servo 類只對舵機 1 送
+const SV="未知舵機指令，可能改到舵機 1 嘅設定或者令佢郁。建議用後備舵機。";
+const UNKNOWN=[[0x12,[1],"舵機 BA",null,SV],[0x18,[1],"舵機 FC CF 04",null,SV],[0x41,[1,0],"舵機 FC CF 03",null,SV],
+ [0x4A,Array(20).fill(0),"舵機 03 (20 byte)",null,SV],[0x4B,[1],"舵機 13",null,SV],[0x4C,[1],"舵機 05",null,SV],[0x59,[1,0,0],"舵機 FC CF 01",null,SV],
+ [0x56,[],"旗標 (回 5D)"],[0x5D,[],"旗標 (回 56)"]];
+// MD 索引入面冇 ✅ 嘅其餘 command。0x52（重設序號）、0x5A（改時鐘）、0x23（22 軸一齊郁）刻意唔設掣
+const REST=[
+ ...[[0x07,"暫停"],[0x08,"恢復"],[0x09,"停止"],[0x13,"心跳"],[0x15,"動作 stub"],[0x16,"藍牙 stub"],[0x1A,"鬧鐘 stub"],[0x1B,"鬧鐘 stub"],[0x1E,"讀鬧鐘"],[0x38,"蹲下"],[0x60,"ACK"]].map(([c,n])=>[c,[],n]),
+ [0x14,[0],"WiFi 狀態"],[0x63,[],"開 PIR 旗標"],[0x49,[1],"禁止關機",[0]],
+ [0x25,[2,0x32,0,0x34],"透傳: 電池版本"],[0x25,[2,0x60,0,0x62],"透傳: 電池溫度"],
+ [0x28,[1,2],"log 溫度"],[0x28,[1,3],"log 電量/電壓"],[0x28,[1,4],"讀 EEPROM (回 95)"],[0x28,[1,0],"清過熱狀態"],
+ [0x28,[1,1],"模擬過熱",[1,0],"會模擬 75°C 過熱。"],
+ [0x28,[0],"停清超時計數",null,"之後會報 8d 02，要重啟先復原。"],
+ [0x19,[0],"馬達斷電",[1],"馬達會斷電，先扶穩機械人。"],
+ [0x1F,[2,1],"熄頭板電源",null,"頭板會熄，可能要重啟成部機先復原。"],
+ [0x27,[0],"熄 Android",null,"Android 會斷電，呢個頁面會失去連接，要重啟機械人。"]];
+// V352 (171031) 冇 handler 嘅號碼
+const EMPTY="00 07 08 0f 13 1e 22 24 29 2a 2b 2c 2d 2e 2f 38 3a 3b 3c 3d 3e 3f 4d 4e 4f 51 54 57 58 5b 5c 5f 62".split(" ").map(x=>parseInt(x,16));
+const DANGER=new Set([0x02,0x0A,0x0C,0x10,0x11,0x1C,0x1F,0x25,0x27,0x28,0x30,0x31,0x32,0x36,0x39,0x45,0x46,0x47,0x52,0x5A]);
+const hex=b=>b.map(x=>x.toString(16).padStart(2,"0")).join(" ");
+const frame=(c,p)=>{const body=[7+p.length,0,0,c,...p];return hex([0xF8,0x8F,...body,body.reduce((a,b)=>a+b,0)&255,0xED]);};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function out(t,cls){const d=document.createElement("div");d.textContent=t;if(cls)d.style.color=cls;const o=$("chestOut");o.appendChild(d);o.scrollTop=o.scrollHeight;}
+function decode(line){
+  const m=line.match(/RX\([^)]*\)\s+((?:[0-9a-f]{2}\s*)+)/i);if(!m)return"";
+  const b=m[1].trim().split(/\s+/).map(x=>parseInt(x,16));if(b[0]!==0xF8||b[1]!==0x8F||b.length<b[2]+1)return"";
+  const c=b[5],p=b.slice(6,b[2]-1),txt=p.filter(x=>x>=32&&x<127).map(x=>String.fromCharCode(x)).join("");
+  let s="cmd 0x"+c.toString(16).padStart(2,"0")+" data ["+hex(p)+"]";
+  if(c===0x55&&p.length>1)s+=" → "+T("電量 ")+p[1]+"%";else if(txt.length>2)s+=' → "'+txt+'"';
+  return s;
+}
+async function api(adb,path,token){
+  const sock=await adb.createSocket("tcp:8888");let timer;
+  try{
+    const w=sock.writable.getWriter();
+    await w.write(new TextEncoder().encode("GET "+path+" HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer "+token+"\r\nConnection: close\r\n\r\n"));
+    w.releaseLock();
+    const rd=sock.readable.getReader(),dec=new TextDecoder();let s="";
+    const all=(async()=>{for(;;){const{done,value}=await rd.read();if(done)return s;s+=dec.decode(value,{stream:true});}})();
+    return await Promise.race([all,new Promise(r=>{timer=setTimeout(()=>r(s),3000);})]);
+  }finally{clearTimeout(timer);try{await sock.close();}catch{}}
+}
+let running=false;
+async function send(c,p,name){
+  const H=window.mnnHost,adb=H&&H.adb();
+  if(!adb)return out(T("請先連接機械人 (USB)。"),"#e55");
+  if(running||H.busy())return out(T("其他工作進行中。"),"#e55");
+  running=true;
+  try{
+    let token=($("chestToken").value||"").trim();
+    if(!token){  // 自己向 app 嘅設定讀（要 debug 版 APK）；讀唔到就照送，由 API 決定
+      let x="";try{x=await H.shell("run-as com.open.alpha2 cat shared_prefs/robotpanel.xml");}catch{}
+      const m=x.match(/name="panel_auth_token">([^<]*)</);
+      token=(m?m[1]:($("panelPw")&&$("panelPw").textContent)||"").trim();
+      if(token)$("chestToken").value=token;
+    }
+    const f=frame(c,p),mark="m"+Date.now();
+    out("▶ 0x"+c.toString(16).padStart(2,"0")+" "+T(name)+"  "+f);
+    await H.shell("log -t CHESTTEST "+mark);
+    const res=await api(adb,"/api/debug/serial/send?port=chest&hex="+encodeURIComponent(f),token);
+    const status=res.split("\r\n")[0]||T("(冇回應，app 有冇開？)");
+    if(/ 401 /.test(status)){$("chestToken").value="";return out("  "+T("面板密碼唔啱或者讀唔到。睇機身螢幕「面板密碼 · PANEL PASSWORD」，輸入上面再按。"),"#e55");}
+    if(!/ 200 /.test(status)||!/"ok":true/.test(res))return out("  "+T("API 失敗: ")+status+" "+(res.split("\r\n\r\n")[1]||""),"#e55");
+    await sleep(Number($("chestWait").value)||1500);
+    const log=await H.shell("logcat -d -v time -s DirectSerialPort:D CHESTTEST:I");
+    const at=log.indexOf(mark);
+    const lines=at<0?[]:log.slice(at).split("\n").filter(l=>/(TX|RX)\([^)]*ttyS1/.test(l));
+    if(!lines.some(l=>l.includes("RX(")))out("  "+T("冇收到回覆"),"#c80");
+    for(const l of lines){const d=decode(l);out("  "+l.replace(/^.*?((TX|RX)\()/,"$1").trim()+(d?"   "+d:""),d?"#2a8":"");}
+  }catch(e){out("  "+T("錯誤: ")+(e&&e.message||e),"#e55");}
+  finally{running=false;}
+}
+const labels=[];
+function button(box,label,fn){const b=document.createElement("button");b.className="secondary chip";const set=()=>{b.textContent=label();};set();labels.push(set);b.addEventListener("click",fn);box.appendChild(b);}
+function add(box,[c,p,name,undo,warn]){
+  const id="0x"+c.toString(16).padStart(2,"0").toUpperCase();
+  button(box,()=>id+" "+T(name),()=>{if(warn&&!confirm(T(warn)+T(" 繼續？")))return;send(c,p,name);});
+  if(undo)button(box,()=>"↩ "+id,()=>send(c,undo,T(name)+" "+T("還原")));
+}
+READ.forEach(t=>add($("chestRead"),t));UNKNOWN.forEach(t=>add($("chestUnknown"),t));
+REST.forEach(t=>add($("chestRest"),t));
+button($("chestUnknown"),()=>T("掃空號")+" ("+EMPTY.length+")",async()=>{
+  if(!confirm(T("會逐個送 ")+EMPTY.length+T(" 個冇 handler 嘅號碼。分析用嘅唔係 PATCHED 版，有機會唔同。先扶穩機械人，繼續？")))return;
+  for(const c of EMPTY){if(!window.mnnHost||!window.mnnHost.adb())break;await send(c,[],"空號");}
+  out(T("掃描完"));
+});EFFECT.forEach(t=>add($("chestEffect"),t));
+$("chestCustom").addEventListener("click",()=>{
+  const v=$("chestHex").value.trim().split(/\s+/);
+  if(!v.every(x=>/^[0-9a-f]{1,2}$/i.test(x)))return out(T("格式：cmd 加 payload，例如 39 03"),"#e55");
+  const [c,...p]=v.map(x=>parseInt(x,16));
+  if(!confirm((DANGER.has(c)?T("⚠ 呢個 command 可能寫入資料、熄機或者整壞韌體！")+"\n":"")+T("送出")+" "+frame(c,p)+" ?"))return;
+  send(c,p,"自訂");
+});
+function relabel(){
+  document.querySelectorAll("[data-ct]").forEach(e=>{e.textContent=T(e.dataset.ct);});
+  document.querySelectorAll("[data-ct-ph]").forEach(e=>{e.placeholder=T(e.dataset.ctPh);});
+  document.querySelectorAll("[data-ct-title]").forEach(e=>{e.title=T(e.dataset.ctTitle);});
+  labels.forEach(f=>f());
+}
+relabel();
+new MutationObserver(relabel).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+$("chestClear").addEventListener("click",()=>{$("chestOut").textContent="";});
 })();
 </script>
 </body>

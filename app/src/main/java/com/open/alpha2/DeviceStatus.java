@@ -236,8 +236,9 @@ public final class DeviceStatus implements SensorEventListener {
     }
 
     /**
-     * 胸板 0x8D 過熱警示（~5s 一幀，param[0] = level，實測 2）。
-     * 只在 level 變先 publish battery event；30 秒無新 frame 自動回落 0。
+     * 胸板 0x8D：param[0] 0=溫度回復正常、1=過熱（只喺狀態改變時發）、
+     * 2=電池板無回應（~5s 一幀）。
+     * 只在 level 變先 publish battery event；2 喺 30 秒無新 frame 後回落 0；1 要等胸板發 0。
      */
     public void onChestTempBeyond(int level) {
         if (level < 0) return;
@@ -262,7 +263,7 @@ public final class DeviceStatus implements SensorEventListener {
         @Override public void run() {
             boolean changed = false;
             synchronized (batteryLock) {
-                if (chestTempBeyondLevel != 0
+                if (chestTempBeyondLevel > 1
                         && SystemClock.elapsedRealtime() - chestTempBeyondAtMs > TEMP_BEYOND_TIMEOUT_MS) {
                     chestTempBeyondLevel = 0;
                     changed = true;
@@ -278,7 +279,8 @@ public final class DeviceStatus implements SensorEventListener {
     /** 讀目前有效的過熱 level（0=正常；>0=警示）。必須在 batteryLock 內呼叫。 */
     private int currentTempBeyondLocked() {
         if (chestTempBeyondLevel <= 0) return 0;
-        if (SystemClock.elapsedRealtime() - chestTempBeyondAtMs > TEMP_BEYOND_TIMEOUT_MS) return 0;
+        if (chestTempBeyondLevel > 1
+                && SystemClock.elapsedRealtime() - chestTempBeyondAtMs > TEMP_BEYOND_TIMEOUT_MS) return 0;
         return chestTempBeyondLevel;
     }
 

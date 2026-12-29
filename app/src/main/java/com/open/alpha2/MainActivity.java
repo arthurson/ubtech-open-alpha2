@@ -1051,9 +1051,8 @@ public class MainActivity extends Activity implements XiaozhiBridge.HostState, G
                 Log.w(TAG, "onChestPower2Mic failed", t);
             }
         }
-        // CHES_SEND_TEMPBEYOND (cmd 0x8D) = 胸板 ~5s 一幀過熱警示：
-        //   F8 8F 08 00 00 8D | <level> | SUM ED（實測 level=2）
-        // 只在熱的時候出；DeviceStatus 收到後 30 秒無新 frame 會自動回落正常。
+        // CHES_DC_TEMP_BEYOND (cmd 0x8D)：[01 hi lo]=過熱、[00 hi lo]=回復正常、
+        //   [02]=胸板收唔到電池板回覆（唔係過熱）。
         if (plen >= 2 && payload[0] == (byte) 0x8D && deviceStatus != null) {
             try {
                 deviceStatus.onChestTempBeyond(payload[1] & 0xFF);
