@@ -20,9 +20,14 @@ jobs:
   test:
     uses: ./.github/workflows/test.yml
 
+  # 同 test 並行。test fail 成個 run 仍然係 failure，pages-installer 只收成功嘅 run。
   build:
-    needs: test
     runs-on: ubuntu-latest
+    env:
+      USE_CCACHE: '1'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -47,6 +52,15 @@ jobs:
           key: gradle-${{ runner.os }}-7.0-${{ hashFiles('**/*.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             gradle-${{ runner.os }}-7.0-
+      - name: Install ccache
+        run: sudo apt-get update -q && sudo apt-get install -y -q ccache
+      - name: ccache (native 編譯結果)
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-
       - name: Strip comments from web assets
         run: |
           npm install --no-save terser@5
@@ -55,6 +69,13 @@ jobs:
         run: chmod +x gradlew
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
+      - name: Verify API specs inside APK
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          cmp <(unzip -p "$apk" assets/web/openapi.yml) openapi/open-alpha2-openapi.yml
+          cmp <(unzip -p "$apk" assets/web/asyncapi.yml) openapi/asyncapi.yml
+          unzip -l "$apk" assets/web/well-known/openapi.json
       - name: Rename APK
         run: mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/open-alpha2-beta9.apk
       - name: Upload APK artifact
@@ -75,3 +96,5 @@ jobs:
           for id in $ids; do
             gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" || true
           done
+      - name: ccache stats
+        run: ccache -s

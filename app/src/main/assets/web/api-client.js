@@ -557,6 +557,11 @@ const Alpha2Api = (function() {
   }
 
   // ── core ──────────────────────────────────────────────
+  function batteryDiag(params) {
+    // 電池診斷（唯讀；胸 cmd 57 [1..6]）
+    return api('battery/diag', params);
+  }
+
   function batteryStatus(params) {
     // 查詢電池狀態 (胸板 CHEST_SEND_POWER 0x80；Android BatteryManager 只作 fallback)
     return api('battery/status', params);
@@ -575,11 +580,6 @@ const Alpha2Api = (function() {
   function batteryUpgradeStatus(params) {
     // 查詢電池固件升級進度
     return api('battery/upgrade/status', params);
-  }
-
-  function batteryDiag(params) {
-    // 唯讀電池查詢 0x39 [1..6]
-    return api('battery/diag', params);
   }
 
   function batteryVersion(params) {
@@ -1741,12 +1741,12 @@ const Alpha2Api = (function() {
     objectTrackStart,
     objectTrackStatus,
     objectTrackStop,
+    batteryDiag,
     batteryStatus,
     batteryUpgrade,
     batteryUpgradeAbort,
     batteryUpgradeStatus,
     batteryVersion,
-    batteryDiag,
     btStatus,
     chestPage,
     chestRtc,

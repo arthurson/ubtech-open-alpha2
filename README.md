@@ -61,7 +61,7 @@ python scripts/generate-api-client.py   # add --check for drift
 python scripts/generate-mcp-tools.py
 python scripts/check-openapi-drift.py
 python scripts/check-api-client-routes.py
-python scripts/check-spec-copies.py --fix
+python scripts/check-spec-copies.py
 ```
 
 ## Voice

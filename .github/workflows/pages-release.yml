@@ -1,0 +1,20 @@
+name: Pages release trigger
+# release event 嘅 ref 係 tag，會被 github-pages environment 嘅 branch protection
+# （只准 main）擋；所以喺 default branch 觸發 pages-installer.yml 再跑。
+on:
+  release:
+    types: [published, edited]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rebuild Pages from default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.event.repository.default_branch }}
+        run: gh workflow run pages-installer.yml --repo "$GITHUB_REPOSITORY" --ref "$REF"

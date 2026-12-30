@@ -617,11 +617,12 @@ public class HttpServer implements Runnable {
             path = "/docs/index.html";
         }
         if (path.startsWith("/.well-known/")) {
-            // dotfiles 會被 aapt strip：先試 dot path，不得即 fallback 無點版，一次 open 完成。
-            String fallback = "web/well-known" + path.substring("/.well-known".length());
+            // aapt 唔打包點開頭嘅 folder，所以檔案放喺 web/well-known/。
+            // openapi.yml 唔另存副本，直接用 web/openapi.yml。
+            String fallback = path.equals("/.well-known/openapi.yml") ? "web/openapi.yml"
+                    : "web/well-known" + path.substring("/.well-known".length());
             try {
                 byte[] wellKnown = readAsset(fallback);
-                if (wellKnown == null) wellKnown = readAsset("web" + path);
                 if (wellKnown != null) {
                     writeResponse(out, 200, mimeType(path), wellKnown, keepAlive, true, headOnly);
                     return;

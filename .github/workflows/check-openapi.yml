@@ -23,9 +23,6 @@ on:
       - 'app/src/main/assets/web/api-client.js'
       - 'scripts/**'
       - 'sdk-module/**'
-      - 'app/src/main/assets/web/openapi.yml'
-      - 'app/src/main/assets/web/asyncapi.yml'
-      - 'app/src/main/assets/web/.well-known/**'
       - 'app/src/main/assets/web/well-known/**'
       - '.github/workflows/check-openapi.yml'
   pull_request:
@@ -49,9 +46,6 @@ on:
       - 'app/src/main/assets/web/api-client.js'
       - 'scripts/**'
       - 'sdk-module/**'
-      - 'app/src/main/assets/web/openapi.yml'
-      - 'app/src/main/assets/web/asyncapi.yml'
-      - 'app/src/main/assets/web/.well-known/**'
       - 'app/src/main/assets/web/well-known/**'
   workflow_dispatch:
 

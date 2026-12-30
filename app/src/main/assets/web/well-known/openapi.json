@@ -315,6 +315,67 @@
         "operationId": "batteryVersion_get"
       }
     },
+    "/api/battery/diag": {
+      "get": {
+        "tags": [
+          "core"
+        ],
+        "summary": "電池診斷（唯讀；胸 cmd 57 [1..6]）",
+        "description": "逐個查 POWER_INFO 選擇子 1–6，回原始 hex；冇回覆嘅項目 hex 係 null。欄位意思大多未解。寫入用嘅 7 唔會送。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "面板 token 缺／錯（僅啟用後）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "各選擇子嘅原始回覆",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OkWrapper"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sel": {
+                                "type": "integer"
+                              },
+                              "hex": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operationId": "batteryDiag_get"
+      }
+    },
     "/api/battery/upgrade": {
       "post": {
         "tags": [

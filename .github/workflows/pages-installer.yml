@@ -4,8 +4,6 @@ name: Pages installer
 # 先去 Settings → Pages → Source 揀 "GitHub Actions"。
 on:
   workflow_dispatch: {}
-  release:
-    types: [published, edited]
   workflow_run:
     workflows: ["Build APK"]
     types: [completed]
@@ -21,23 +19,8 @@ permissions:
   id-token: write
 
 jobs:
-  # release event 嘅 ref 係 tag（refs/tags/beta8.x），會被 github-pages environment
-  # 嘅 branch protection（只准 main）擋；所以改用 workflow_dispatch 喺 main 再跑一次。
-  dispatch-release:
-    if: github.event_name == 'release'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Rebuild Pages from default branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REF: ${{ github.event.repository.default_branch }}
-        run: gh workflow run pages-installer.yml --repo "$GITHUB_REPOSITORY" --ref "$REF"
-
   deploy:
-    if: github.event_name != 'release' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     concurrency:
       group: pages
       cancel-in-progress: true
