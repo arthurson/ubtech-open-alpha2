@@ -411,7 +411,7 @@ const I18N = {
   llm_settings_fail_prefix: { zh: "設定失敗：", en: "Setting failed: " },
   llm_auto_load_label: { zh: "開機自動載入上次模型", en: "Load last model at startup" },
   llm_rounds_label: { zh: "記憶輪數", en: "Memory rounds" },
-  llm_sampling_hint: { zh: "以下兩項每個模型分開記；改完會重新載入模型。", en: "The two below are saved per model; changing them reloads the model." },
+  llm_sampling_hint: { zh: "以下項目每個模型分開記；下次生成生效。", en: "The settings below are saved per model; changes apply from the next reply." },
   llm_repetition_label: { zh: "重複懲罰", en: "Repetition penalty" },
   llm_sampling_reset_btn: { zh: "跟模型預設", en: "Use model defaults" },
   llm_style_hint: { zh: "回覆風格（套用到目前模型）：", en: "Reply style (for the current model):" },

@@ -3042,28 +3042,24 @@ paths:
           type: number
           minimum: 0
           maximum: 2
-          default: 0.7
       - name: top_p
         in: query
         schema:
           type: number
           minimum: 0.05
           maximum: 1
-          default: 0.9
       - name: top_k
         in: query
         schema:
           type: integer
           minimum: 1
           maximum: 100
-          default: 40
       - name: repeat_penalty
         in: query
         schema:
           type: number
           minimum: 1
           maximum: 2
-          default: 1.1
       - $ref: '#/components/parameters/PanelToken'
       responses:
         '401':
@@ -3202,6 +3198,27 @@ paths:
           type: number
           minimum: 1
           maximum: 1.5
+      - name: top_p
+        in: query
+        required: false
+        schema:
+          type: number
+          minimum: 0.05
+          maximum: 1
+      - name: top_k
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: min_p
+        in: query
+        required: false
+        schema:
+          type: number
+          minimum: 0
+          maximum: 0.5
       - name: reset_sampling
         in: query
         required: false

@@ -96,10 +96,10 @@ public final class LlmApi {
                 llm.getSystemPrompt());
         int maxTokens = ApiValidator.optionalIntRange(query, "max_tokens", 1, 256,
                 llm.getMaxTokens());
-        float temperature = ApiValidator.optionalFloatRange(query, "temperature", 0.0, 2.0, 0.7f);
-        float topP = ApiValidator.optionalFloatRange(query, "top_p", 0.05, 1.0, 0.9f);
-        int topK = ApiValidator.optionalIntRange(query, "top_k", 1, 100, 40);
-        float repeatPenalty = ApiValidator.optionalFloatRange(query, "repeat_penalty", 1.0, 2.0, 1.1f);
+        float temperature = ApiValidator.optionalFloatRange(query, "temperature", 0.0, 2.0, -1f);
+        float topP = ApiValidator.optionalFloatRange(query, "top_p", 0.05, 1.0, -1f);
+        int topK = ApiValidator.optionalIntRange(query, "top_k", 1, 100, -1);
+        float repeatPenalty = ApiValidator.optionalFloatRange(query, "repeat_penalty", 1.0, 2.0, -1f);
         final String streamId = ApiValidator.optional(query, "stream_id", "");
         LocalLlmController.TokenSink sink = streamId.isEmpty() ? null
                 : new LocalLlmController.TokenSink() {
@@ -136,6 +136,9 @@ public final class LlmApi {
                 + ",\"historyRounds\":" + llm.getHistoryRounds()
                 + ",\"model\":" + (id == null ? "null" : JsonUtil.quote(id))
                 + ",\"temperature\":" + (temp < 0 ? "null" : String.valueOf(temp))
+                + ",\"topP\":" + (id == null || llm.getTopP(id) < 0 ? "null" : String.valueOf(llm.getTopP(id)))
+                + ",\"topK\":" + (id == null || llm.getTopK(id) < 0 ? "null" : String.valueOf(llm.getTopK(id)))
+                + ",\"minP\":" + (id == null || llm.getMinP(id) < 0 ? "null" : String.valueOf(llm.getMinP(id)))
                 + ",\"repetitionPenalty\":" + (rep < 0 ? "null" : String.valueOf(rep))
                 + ",\"threads\":" + llm.getThreads()
                 + ",\"maxThreads\":" + LocalLlmController.maxThreads()
@@ -187,11 +190,13 @@ public final class LlmApi {
                 && ApiValidator.requireBoolean(query, "reset_sampling");
         Float temp = reset ? Float.valueOf(-1f) : optionalFloat(query, "temperature");
         Float rep = reset ? Float.valueOf(-1f) : optionalFloat(query, "repetition_penalty");
-        if (temp != null || rep != null) {
+        Float topP = reset ? Float.valueOf(-1f) : optionalFloat(query, "top_p");
+        Float topK = reset ? Float.valueOf(-1f) : optionalFloat(query, "top_k");
+        Float minP = reset ? Float.valueOf(-1f) : optionalFloat(query, "min_p");
+        if (temp != null || topP != null || topK != null || minP != null || rep != null) {
             String id = llm.getModelId();
             if (id == null) return HttpServer.ApiResponse.error("no local LLM model loaded");
-            llm.setSampling(id, temp, rep);
-            reload = true;
+            llm.setSampling(id, temp, topP, topK, minP, rep);
         }
         if (reload) {
             String err = llm.reload();

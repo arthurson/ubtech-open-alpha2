@@ -154,6 +154,128 @@
         }
       }
     },
+    "/api/chest/rtc": {
+      "get": {
+        "tags": [
+          "core"
+        ],
+        "summary": "讀胸板 RTC (cmd 0x1D)",
+        "operationId": "chestRtc",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "7 byte RTC（已上機驗證）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chest/rtc/set": {
+      "get": {
+        "tags": [
+          "core"
+        ],
+        "summary": "寫胸板 RTC (cmd 0x1C)，再讀返；唔帶時間參數就寫 Android 時間",
+        "operationId": "chestRtcSet",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2099
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 31
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            }
+          },
+          {
+            "name": "hour",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 23
+            }
+          },
+          {
+            "name": "minute",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 59
+            }
+          },
+          {
+            "name": "second",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 59
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PanelToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "7 byte RTC（已上機驗證）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkWrapper"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/chest/version": {
       "get": {
         "tags": [
@@ -5033,8 +5155,7 @@
             "schema": {
               "type": "number",
               "minimum": 0,
-              "maximum": 2,
-              "default": 0.7
+              "maximum": 2
             }
           },
           {
@@ -5043,8 +5164,7 @@
             "schema": {
               "type": "number",
               "minimum": 0.05,
-              "maximum": 1,
-              "default": 0.9
+              "maximum": 1
             }
           },
           {
@@ -5053,8 +5173,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
-              "default": 40
+              "maximum": 100
             }
           },
           {
@@ -5063,8 +5182,7 @@
             "schema": {
               "type": "number",
               "minimum": 1,
-              "maximum": 2,
-              "default": 1.1
+              "maximum": 2
             }
           },
           {
@@ -5290,6 +5408,36 @@
               "type": "number",
               "minimum": 1,
               "maximum": 1.5
+            }
+          },
+          {
+            "name": "top_p",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 1
+            }
+          },
+          {
+            "name": "top_k",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "min_p",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
             }
           },
           {
@@ -18307,128 +18455,6 @@
           }
         },
         "operationId": "blocklyhtml_get"
-      }
-    },
-    "/api/chest/rtc": {
-      "get": {
-        "tags": [
-          "core"
-        ],
-        "summary": "讀胸板 RTC (cmd 0x1D)",
-        "operationId": "chestRtc",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PanelToken"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "7 byte RTC（已上機驗證）",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkWrapper"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/chest/rtc/set": {
-      "get": {
-        "tags": [
-          "core"
-        ],
-        "summary": "寫胸板 RTC (cmd 0x1C)，再讀返；唔帶時間參數就寫 Android 時間",
-        "operationId": "chestRtcSet",
-        "parameters": [
-          {
-            "name": "year",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 2000,
-              "maximum": 2099
-            }
-          },
-          {
-            "name": "month",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 12
-            }
-          },
-          {
-            "name": "day",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 31
-            }
-          },
-          {
-            "name": "weekday",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 7
-            }
-          },
-          {
-            "name": "hour",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 23
-            }
-          },
-          {
-            "name": "minute",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 59
-            }
-          },
-          {
-            "name": "second",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 59
-            }
-          },
-          {
-            "$ref": "#/components/parameters/PanelToken"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "7 byte RTC（已上機驗證）",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkWrapper"
-                }
-              }
-            }
-          }
-        }
       }
     }
   },

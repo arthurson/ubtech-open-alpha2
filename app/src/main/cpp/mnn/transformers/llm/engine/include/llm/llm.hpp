@@ -199,6 +199,10 @@ public:
     // config function
     std::string dump_config();
     bool set_config(const std::string& content);
+    // open-alpha2: rebuild the sampler with temporary overrides (config is left unchanged).
+    // Returns the previous sampler, to be handed back to restoreSampler().
+    std::shared_ptr<Sampler> swapSampler(const std::string& content);
+    void restoreSampler(std::shared_ptr<Sampler> sampler);
     void setDebugCallback(MNN::TensorCallBackWithInfo&& before, MNN::TensorCallBackWithInfo&& after);
     Llm* create_lora(const std::string& lora_path);
     // tokenier function

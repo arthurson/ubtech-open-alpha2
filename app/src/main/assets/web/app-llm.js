@@ -145,6 +145,9 @@ function llmRenderSettings(res) {
   document.getElementById("llmRoundsSlider").value = res.historyRounds;
   llmRoundsInput(res.historyRounds);
   llmRenderSampling("llmTempSlider", "llmTempVal", res.temperature, res.model);
+  llmRenderSampling("llmTopPSlider", "llmTopPVal", res.topP, res.model);
+  llmRenderSampling("llmTopKSlider", "llmTopKVal", res.topK, res.model);
+  llmRenderSampling("llmMinPSlider", "llmMinPVal", res.minP, res.model);
   llmRenderSampling("llmRepSlider", "llmRepVal", res.repetitionPenalty, res.model);
   document.getElementById("llmSamplingResetBtn").disabled = !res.model;
   document.querySelectorAll(".llm-style").forEach(function (b) { b.disabled = !res.model; });

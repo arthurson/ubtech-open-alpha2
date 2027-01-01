@@ -170,6 +170,19 @@ bool Llm::set_config(const std::string& content) {
     return true;
 }
 
+std::shared_ptr<Sampler> Llm::swapSampler(const std::string& content) {
+    auto saved = mConfig->config_;
+    auto previous = mSampler;
+    mConfig->config_.merge(ujson::json::parse(content));
+    mSampler.reset(Sampler::createSampler(mContext, mConfig));
+    mConfig->config_ = saved;
+    return previous;
+}
+
+void Llm::restoreSampler(std::shared_ptr<Sampler> sampler) {
+    mSampler = sampler;
+}
+
 void Llm::setDebugCallback(MNN::TensorCallBackWithInfo&& before, MNN::TensorCallBackWithInfo&& after) {
     mExecutor->setCallBack(std::move(before), std::move(after));
 }

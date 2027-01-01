@@ -1013,6 +1013,9 @@ const Alpha2Api = (function() {
     if (params && params.history_rounds != null) assertRange(Number(params.history_rounds), 0, 8, 'history_rounds');
     if (params && params.temperature != null) assertRange(Number(params.temperature), 0.1, 1.5, 'temperature');
     if (params && params.repetition_penalty != null) assertRange(Number(params.repetition_penalty), 1, 1.5, 'repetition_penalty');
+    if (params && params.top_p != null) assertRange(Number(params.top_p), 0.05, 1, 'top_p');
+    if (params && params.top_k != null) assertRange(Number(params.top_k), 1, 100, 'top_k');
+    if (params && params.min_p != null) assertRange(Number(params.min_p), 0, 0.5, 'min_p');
     if (params && params.threads != null) assertRange(Number(params.threads), 0, 8, 'threads');
     // 設定本地 LLM 動作開關同角色（只改有帶嘅參數）
     return api('llm/settings/set', params);

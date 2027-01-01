@@ -682,12 +682,30 @@
                  oninput="llmThreadsInput(this.value)" onchange="llmSaveSettings({ threads: Number(this.value) })">
           <span id="llmThreadsVal" class="volume-val">自動</span>
         </div>
-        <p class="hint" data-i18n="llm_sampling_hint">以下兩項每個模型分開記；改完會重新載入模型。</p>
+        <p class="hint" data-i18n="llm_sampling_hint">以下項目每個模型分開記；下次生成生效。</p>
         <div class="row tts-prosody-row">
           <label for="llmTempSlider">Temperature</label>
           <input id="llmTempSlider" type="range" min="0.1" max="1.5" step="0.1" value="0.7" disabled
                  oninput="document.getElementById('llmTempVal').textContent = this.value" onchange="llmSaveSettings({ temperature: Number(this.value) })">
           <span id="llmTempVal" class="volume-val">—</span>
+        </div>
+        <div class="row">
+          <label for="llmTopPSlider">Top P</label>
+          <input id="llmTopPSlider" type="range" min="0.05" max="1" step="0.05" value="0.9" disabled
+                 oninput="document.getElementById('llmTopPVal').textContent = this.value" onchange="llmSaveSettings({ top_p: Number(this.value) })">
+          <span id="llmTopPVal" class="volume-val">—</span>
+        </div>
+        <div class="row">
+          <label for="llmTopKSlider">Top K</label>
+          <input id="llmTopKSlider" type="range" min="1" max="100" step="1" value="40" disabled
+                 oninput="document.getElementById('llmTopKVal').textContent = this.value" onchange="llmSaveSettings({ top_k: Number(this.value) })">
+          <span id="llmTopKVal" class="volume-val">—</span>
+        </div>
+        <div class="row">
+          <label for="llmMinPSlider">Min P</label>
+          <input id="llmMinPSlider" type="range" min="0" max="0.5" step="0.01" value="0.1" disabled
+                 oninput="document.getElementById('llmMinPVal').textContent = this.value" onchange="llmSaveSettings({ min_p: Number(this.value) })">
+          <span id="llmMinPVal" class="volume-val">—</span>
         </div>
         <div class="row tts-prosody-row">
           <label for="llmRepSlider" data-i18n="llm_repetition_label">重複懲罰</label>
@@ -1973,13 +1991,13 @@
      尾段 inline <script> 會覆寫 window.onAccelSample，假設 app-accel.js 已定義原本版本——
      所以全部 <script src> 一定要行完才到那個 inline script。 -->
 <script src="theme.js?v=20261219b"></script>
-<script src="app-core.js?v=20261227a"></script>
-<script src="api-client.js?v=20261227a"></script>
+<script src="app-core.js?v=20270101b"></script>
+<script src="api-client.js?v=20270101b"></script>
 <script src="app-status.js?v=20261227a"></script>
 <script src="app-actions.js?v=20261217b"></script>
 <script src="app-speech.js?v=20261225a"></script>
 <script src="app-vosk.js?v=20261225a"></script>
-<script src="app-llm.js?v=20261226b"></script>
+<script src="app-llm.js?v=20270101b"></script>
 <script src="app-servo.js?v=20261218a"></script>
 <script src="app-ik.js?v=20261217b"></script>
 <script src="app-gamepad.js?v=20261222lazy"></script>

@@ -416,7 +416,8 @@ public final class LocalLlmController {
             if (state == State.LOADING) {
                 return "already loading (" + loadingId + ")";
             }
-            if (generating) return "generation in progress";
+            // reload() unload 完嗰陣 generating 可能未清；model 已卸載就照載入。
+            if (generating && state == State.READY) return "generation in progress";
             if (state == State.READY && info.id.equals(modelId)) return null;
             state = State.LOADING;
             loadingId = info.id;
@@ -441,8 +442,8 @@ public final class LocalLlmController {
                     unloadNative();
                     if (!isLoadCurrent(seq)) return;
                     MnnLlmNative.nativeSetHistoryRounds(getHistoryRounds());
-                    String err = MnnLlmNative.nativeLoad(tpath, threads,
-                            getTemperature(tid), getRepetitionPenalty(tid), mmapDirFor(tid, tpath));
+                    pushSampling(tid);
+                    String err = MnnLlmNative.nativeLoad(tpath, threads, mmapDirFor(tid, tpath));
                     if (err == null) prefs().edit().putString(PREF_LAST_MODEL, tid).apply();
                     // 載入有返結果（冇令 app 死）就解除自動載入保護。
                     prefs().edit().remove(PREF_AUTO_PENDING).commit();
@@ -570,11 +571,12 @@ public final class LocalLlmController {
                                 if (visible != null && !visible.isEmpty()) cleanSink.onToken(visible);
                             }
                         };
-                // MNN 的取樣參數跟模型 config.json（load 時定死），呢度只傳 maxTokens；
+                // 取樣參數：負數＝用 card／config.json 設定；否則只覆蓋今次生成。
                 // thinking flag 會覆寫 chat template context 嘅 enable_thinking
                 // （只對支援嘅模型有作用，其他模型 template 會忽略）。
                 String reply = MnnLlmNative.nativeGenerate(
-                        sys, userText.trim(), maxTokens, thinking, keepHistory, activeSink);
+                        sys, userText.trim(), maxTokens, thinking, keepHistory,
+                        temperature, topP, topK, repeatPenalty, activeSink);
                 if (reply == null) {
                     String err = MnnLlmNative.nativeLastError();
                     if (err == null || err.isEmpty()) err = "local LLM generation failed";
@@ -609,8 +611,8 @@ public final class LocalLlmController {
      *  第二輪起只 prefill 新 user suffix（第一句毋須再等全文 system prompt）。 */
     public GenerateResult chat(String userText, TokenSink sink) {
         int maxTokens = getMaxTokens();
-        return generateInternal(userText, getSystemPrompt(), maxTokens, 0.7f, 0.9f, 40,
-                1.1f, sink, true);
+        return generateInternal(userText, getSystemPrompt(), maxTokens, -1f, -1f, -1,
+                -1f, sink, true);
     }
 
     public void cancelGeneration() {
@@ -710,18 +712,49 @@ public final class LocalLlmController {
         return prefs().getFloat(PREF_REPETITION + id, -1f);
     }
 
-    /** null＝唔改；負數＝還原跟 config.json。要重新載入先生效。 */
-    public void setSampling(String id, Float temperature, Float repetition) {
+    public float getTopP(String id) {
+        return prefs().getFloat("llm_top_p:" + id, -1f);
+    }
+
+    public int getTopK(String id) {
+        return prefs().getInt("llm_top_k:" + id, -1);
+    }
+
+    public float getMinP(String id) {
+        return prefs().getFloat("llm_min_p:" + id, -1f);
+    }
+
+    /** null＝唔改；負數＝還原跟 config.json。下次生成生效。 */
+    public void setSampling(String id, Float temperature, Float topP, Float topK,
+            Float minP, Float repetition) {
         SharedPreferences.Editor e = prefs().edit();
         if (temperature != null) {
             if (temperature < 0) e.remove(PREF_TEMPERATURE + id);
             else e.putFloat(PREF_TEMPERATURE + id, Math.max(0.1f, Math.min(1.5f, temperature)));
+        }
+        if (topP != null) {
+            if (topP < 0) e.remove("llm_top_p:" + id);
+            else e.putFloat("llm_top_p:" + id, Math.max(0.05f, Math.min(1f, topP)));
+        }
+        if (topK != null) {
+            if (topK < 0) e.remove("llm_top_k:" + id);
+            else e.putInt("llm_top_k:" + id, Math.max(1, Math.min(100, Math.round(topK))));
+        }
+        if (minP != null) {
+            if (minP < 0) e.remove("llm_min_p:" + id);
+            else e.putFloat("llm_min_p:" + id, Math.max(0f, Math.min(0.5f, minP)));
         }
         if (repetition != null) {
             if (repetition < 0) e.remove(PREF_REPETITION + id);
             else e.putFloat(PREF_REPETITION + id, Math.max(1f, Math.min(1.5f, repetition)));
         }
         e.apply();
+        if (id.equals(modelId)) pushSampling(id);
+    }
+
+    private void pushSampling(String id) {
+        MnnLlmNative.nativeSetSampling(getTemperature(id), getTopP(id), getTopK(id),
+                getMinP(id), getRepetitionPenalty(id));
     }
 
     private static final String PREF_THREADS = "llm_threads";
