@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -53,6 +54,18 @@ def find_sdk() -> pathlib.Path:
     raise SystemExit("找不到 Android SDK (試過 local.properties / ANDROID_SDK_ROOT / 常見路徑)")
 
 
+def javac_max_class_version() -> int:
+    """PATH 上 javac 讀得到嘅最高 class file major (JDK 8=52、11=55、17=61)。"""
+    r = subprocess.run(["javac", "-version"], capture_output=True, text=True)
+    m = re.search(r"javac (?:1\.)?(\d+)", r.stdout + r.stderr)
+    return 44 + int(m.group(1)) if m else 52
+
+
+def class_version(jar: pathlib.Path) -> int:
+    with zipfile.ZipFile(jar) as z:
+        return int.from_bytes(z.read("android/util/Log.class")[6:8], "big")
+
+
 def find_android_jar(sdk: pathlib.Path) -> pathlib.Path:
     # 跟 app/build.gradle compileSdkVersion，找不到就用最高版 (stub 來，邊版都得)
     want = "android-25"
@@ -62,15 +75,21 @@ def find_android_jar(sdk: pathlib.Path) -> pathlib.Path:
         want = "android-" + m.group(1)
     plats = sorted(
         (p for p in (sdk / "platforms").iterdir() if (p / "android.jar").exists()),
-        key=lambda p: p.name,
+        # 按版本數字排（字串排序會將 android-9 排喺 android-38 後面）
+        key=lambda p: [int(n) for n in re.findall(r"\d+", p.name)],
     )
     if not plats:
         raise SystemExit(f"{sdk}/platforms 入面無 android.jar")
     for p in plats:
         if p.name == want:
             return p / "android.jar"
-    print(f"注意：無 {want}，用 {plats[-1].name} 代替 (只是 stub，无影响)");
-    return plats[-1] / "android.jar"
+    # 新平台嘅 android.jar 可能係舊 javac 讀唔到嘅 class version，要跳過
+    limit = javac_max_class_version()
+    for p in reversed(plats):
+        if class_version(p / "android.jar") <= limit:
+            print(f"注意：無 {want}，用 {p.name} 代替 (只是 stub，无影响)")
+            return p / "android.jar"
+    raise SystemExit(f"{sdk}/platforms 嘅 android.jar 全部新過呢個 javac，請裝 {want}")
 
 
 def main() -> int:
